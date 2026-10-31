@@ -47,3 +47,17 @@ describe('generation reference audio playback', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('generation reference face masks', () => {
+  const sheet: MediaGenerationReferencePresentation = {
+    kind: 'image', requestPointer: '/references/0', reviewLabel: 'Fictional sheet', available: true,
+    browserUrl: '/media/fictional-sheet.png',
+  };
+
+  it('labels a face-masked copy and stays quiet otherwise', () => {
+    const { rerender } = render(<MediaGenerationReferenceCard reference={{ ...sheet, faceMasked: true }} />);
+    expect(screen.getByText('Faces masked')).toBeTruthy();
+    rerender(<MediaGenerationReferenceCard reference={sheet} />);
+    expect(screen.queryByText('Faces masked')).toBeNull();
+  });
+});

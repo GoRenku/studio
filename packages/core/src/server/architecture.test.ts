@@ -90,6 +90,16 @@ describe('Core server architecture boundaries', () => {
     );
   });
 
+  it('leaves image pixel work to agents', async () => {
+    const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const sources = await Promise.all(
+      (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
+    );
+    expect(sources.join('\n')).not.toMatch(
+      /from ['"](?:sharp|jimp|canvas|@napi-rs\/canvas|pngjs|jpeg-js)['"]/,
+    );
+  });
+
   it('keeps Core independent from the Codex panel runtime', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(

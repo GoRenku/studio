@@ -85,6 +85,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         locale: flags.locale,
         limit: flags.limit,
         cursor: flags.cursor,
+        replace: flags.replace,
       },
       json: flags.json,
       io,

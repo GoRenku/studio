@@ -8,8 +8,9 @@ import type {
 } from '@/ui/media-card/media-card-contract';
 import { VideoPreviewDialog } from '@/ui/video-preview-dialog';
 import { ImagePreviewDialog } from '@/ui/image-preview-dialog';
+import { Badge } from '@/ui/badge';
 
-export type MediaGenerationReferencePresentation = Pick<MediaGenerationReferenceView, 'requestPointer' | 'kind' | 'reviewLabel' | 'promptMention' | 'browserUrl' | 'available'>;
+export type MediaGenerationReferencePresentation = Pick<MediaGenerationReferenceView, 'requestPointer' | 'kind' | 'reviewLabel' | 'promptMention' | 'faceMasked' | 'browserUrl' | 'available'>;
 
 export interface MediaGenerationReferenceSource {
   browserUrl?: string;
@@ -63,6 +64,7 @@ export function MediaGenerationReferenceCard({
         })}
         emptyState={{ kind: referenceEmptyState(reference) }}
       />
+      {reference.faceMasked ? <Badge variant='accent' className='mt-2'>Faces masked</Badge> : null}
       {loading ? <p role='status' className='mt-2 text-xs text-muted-foreground'>Loading preview…</p> : null}
       {error ? <p role='alert' className='mt-2 text-xs text-destructive'>{error}</p> : null}
       {source && imagePreviewOpen && previewUrl ? <ImagePreviewDialog images={[{ src: previewUrl, alt: accessibleName, title: accessibleName }]} currentIndex={0} onOpenChange={setImagePreviewOpen} /> : null}

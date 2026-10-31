@@ -13,6 +13,7 @@ import {
 import { ProjectDataError } from '../project-data-error.js';
 import { withProject } from '../project-operation.js';
 import { readProjectRecord } from '../database/access/project.js';
+import { hashFile } from '../project-asset-files/file-operations.js';
 import { resolveMediaGenerationReferenceFile } from './reference-files.js';
 
 interface Marker {
@@ -79,15 +80,19 @@ export async function projectLocalMediaReferences(input: {
           : 'Choose an available AssetFile, or restore the referenced file.',
       ));
     }
+    const previewVersion = file?.faceMaskedSource === undefined
+      ? ''
+      : `&v=${await hashFile(file.absolutePath)}`;
     references.push({
       requestPointer,
       kind,
       projectRelativePath,
       reviewLabel: marker.reviewLabel,
       ...(marker.promptMention === undefined ? {} : { promptMention: marker.promptMention }),
+      ...(file?.faceMaskedSource === undefined ? {} : { faceMasked: true as const }),
       available,
       ...(available ? {
-        browserUrl: `/studio-api/projects/${encodeURIComponent(input.projectName)}/generation-reference-file?path=${encodeURIComponent(projectRelativePath)}`,
+        browserUrl: `/studio-api/projects/${encodeURIComponent(input.projectName)}/generation-reference-file?path=${encodeURIComponent(projectRelativePath)}${previewVersion}`,
       } : {}),
     });
   }

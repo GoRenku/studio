@@ -1,4 +1,5 @@
 import { importReferenceFiles } from '../reference-files/index.js';
+import { importFaceMaskedReference, showFaceMaskedReference } from '../face-masked-references/index.js';
 import { discardAssetFile } from '../commands/discard-asset-file.js';
 import { restoreAssetFile } from '../commands/restore-asset-file.js';
 import {
@@ -15,6 +16,8 @@ import type { ProjectDataService } from '../project-data-service-contracts.js';
 export function createAssetFileServiceWiring(): Pick<
   ProjectDataService,
   | 'importReferenceFiles'
+  | 'importFaceMaskedReference'
+  | 'showFaceMaskedReference'
   | 'listAssetFilePage'
   | 'resolveProjectAssetFile'
   | 'resolveProjectAssetFileById'
@@ -27,6 +30,8 @@ export function createAssetFileServiceWiring(): Pick<
 > {
   return {
     importReferenceFiles,
+    importFaceMaskedReference,
+    showFaceMaskedReference,
     listAssetFilePage,
     resolveProjectAssetFile,
     resolveProjectAssetFileById,

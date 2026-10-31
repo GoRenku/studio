@@ -1,7 +1,11 @@
+import fs from 'node:fs';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import { eq, inArray } from 'drizzle-orm';
 import { assetFiles, shotPlanClips, shotPlanClipTakes } from '../schema/index.js';
 import { ProjectDataError } from '../project-data-error.js';
+import { readAssetFileRecordByPath } from '../database/access/asset-files.js';
+import { faceMaskedPathFor } from '../project-asset-files/index.js';
+import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
 import type {
   TrashFileDraft,
   TrashObjectDiscardContext,
@@ -68,10 +72,18 @@ export function collectAssetFile(
   if (assetFile.discardOperationId !== input.trashItem.operationId) {
     return [];
   }
+  const faceMaskedPath = assetFile.mediaKind === 'image'
+    ? faceMaskedPathFor(normalizeProjectRelativePath(assetFile.projectRelativePath))
+    : null;
+  const faceMaskedCopy = faceMaskedPath !== null
+    && !readAssetFileRecordByPath(input.session, faceMaskedPath)
+    && fs.existsSync(resolveProjectRelativePath(input.projectFolder, faceMaskedPath))
+    ? [{ trashItemId: input.trashItem.id, originalProjectRelativePath: faceMaskedPath }]
+    : [];
   return [{
     trashItemId: input.trashItem.id,
     originalProjectRelativePath: assetFile.projectRelativePath,
-  }];
+  }, ...faceMaskedCopy];
 }
 
 export function requireAssetFileSnapshot(

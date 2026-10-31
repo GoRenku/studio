@@ -2,6 +2,7 @@ import type { RunAssetFileCommandOptions, AssetFileCommandFlags } from './types.
 import { parseAssetFileOwner, parseSelectionTarget, requiredFlag, requiredAssetFileId, readLocale, optionalTrimmed } from './parsing.js';
 import { writeAssetFileMutation, writeAssetFileList, writeSelectionMutation } from './formatting.js';
 import { importReferenceFiles } from './reference-import.js';
+import { runFaceMaskCommand } from './face-mask.js';
 import {
   StructuredError,
   createDiagnosticError,
@@ -30,17 +31,19 @@ export async function runAssetFileCommand(
       return selectAssetFile(options);
     case 'clear-selection':
       return clearAssetFileSelection(options);
+    case 'face-mask':
+      return runFaceMaskCommand(options);
     default:
       throw new StructuredError({
         code: 'CLI040',
         message:
-          'Unknown asset command. Usage: renku asset import|update|list|select|clear-selection ...',
+          'Unknown asset command. Usage: renku asset import|update|list|select|clear-selection|face-mask ...',
         issues: [
           createDiagnosticError(
             'CLI040',
             'Unknown asset command.',
             { path: ['asset'], context: 'renku CLI arguments' },
-            'Use renku asset import, update, list, select, or clear-selection.'
+            'Use renku asset import, update, list, select, clear-selection, or face-mask.'
           ),
         ],
       });

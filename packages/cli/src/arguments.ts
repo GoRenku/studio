@@ -126,6 +126,7 @@ Options
   --selection          Media import selection: select or take
                        Director context selection: Studio selection JSON
   --replace-selected   Replace the currently selected prepared input in the same slot
+  --replace            Replace an existing face-masked reference copy
   --select             Select an imported canonical Asset
   --include-visual-references
                        Include selected visual references in Scene Beats revision context
@@ -376,6 +377,10 @@ function createCliFlags() {
       type: 'string',
     },
     replaceSelected: {
+      type: 'boolean',
+      default: false,
+    },
+    replace: {
       type: 'boolean',
       default: false,
     },

@@ -22,6 +22,12 @@ export type {
   SelectAssetFileInput,
   UpdateAssetFileInput,
 } from './asset-files.js';
+export type {
+  FaceMaskedReference,
+  FaceMaskedReferenceImportReport,
+  ImportFaceMaskedReferenceInput,
+  ShowFaceMaskedReferenceInput,
+} from './face-masked-references.js';
 export type * from './media-generation-review.js';
 export type * from './json.js';
 export * from './media-attachments.js';

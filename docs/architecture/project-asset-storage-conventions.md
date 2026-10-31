@@ -259,6 +259,16 @@ production number, collision token, or filename.
 Paths are never parsed to recover Asset identity, membership, canonical
 selection, Scene/Plan/Shot/Beat identity, or generation provenance.
 
+### Face-masked reference copies
+
+The one fixed derived name is a face-masked copy of a registered image
+(ADR 0129): the same folder and name with `.face-masked` before the extension,
+for example `cast/ottavio/costume-sheet-g003.face-masked.png`.
+`naming/face-masked-names.ts` alone builds and parses it. The copy is not an
+AssetFile. Core reads the source path from the name only to check, when the
+copy is used as a request reference, that its source is an active image
+AssetFile. Empty Trash moves the copy with its source.
+
 ## Superseded Paths
 
 Current runtime code must not create durable media beneath the retired root-level

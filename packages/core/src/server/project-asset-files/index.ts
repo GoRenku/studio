@@ -22,3 +22,4 @@ export {
 } from './persistence.js';
 export { resolveTemporaryFileRoot, writeProjectTemporaryFile } from './temporary-files.js';
 export { allocateSceneStoryboardIterationFolderSync } from './destinations/scene-storyboard.js';
+export { faceMaskedPathFor, faceMaskedSourcePath } from './naming/face-masked-names.js';

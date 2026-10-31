@@ -12,6 +12,8 @@ const projectData = vi.hoisted(() => ({
   updateAssetFile: vi.fn(),
   listAssetFilePage: vi.fn(),
   importReferenceFiles: vi.fn(),
+  showFaceMaskedReference: vi.fn(),
+  importFaceMaskedReference: vi.fn(),
 }));
 
 vi.mock('@gorenku/studio-core/server', async (importOriginal) => ({
@@ -62,6 +64,35 @@ describe('Asset command', () => {
       expect.objectContaining({ report, command: 'asset import' })
     );
     expect(JSON.parse(stdout.log.mock.calls[0]![0])).toEqual(report);
+  });
+
+  it('delegates face-mask show and import to Core', async () => {
+    const reference = { sourceAssetFileId: 'file_1', sourceProjectRelativePath: 'cast/a/sheet-g003.png',
+      faceMaskedProjectRelativePath: 'cast/a/sheet-g003.face-masked.png', exists: false };
+    const report = { valid: true, ...reference, replaced: true };
+    projectData.showFaceMaskedReference.mockResolvedValue(reference);
+    projectData.importFaceMaskedReference.mockResolvedValue(report);
+    const stdout = { log: vi.fn() };
+    const run = (action: string, flags: Record<string, unknown>) => runAssetFileCommand({
+      input: ['face-mask', action],
+      flags: { project: 'movie', assetFile: 'file_1', ...flags },
+      json: true,
+      io: { stdout, stderr: { error: vi.fn() } },
+      homeDir: '/test-home',
+    });
+
+    await expect(run('show', {})).resolves.toBe(0);
+    await expect(run('import', { file: 'tmp/media/painted.png', replace: true })).resolves.toBe(0);
+
+    expect(projectData.showFaceMaskedReference).toHaveBeenCalledExactlyOnceWith({
+      projectName: 'movie', assetFileId: 'file_1', homeDir: '/test-home',
+    });
+    expect(projectData.importFaceMaskedReference).toHaveBeenCalledExactlyOnceWith({
+      projectName: 'movie', assetFileId: 'file_1', sourceProjectRelativePath: 'tmp/media/painted.png',
+      replace: true, homeDir: '/test-home',
+    });
+    expect(stdout.log.mock.calls.map(([line]) => JSON.parse(line))).toEqual([reference, report]);
+    await expect(run('paint', {})).rejects.toMatchObject({ code: 'CLI_FACE_MASK_COMMAND_UNKNOWN' });
   });
 
   it('reads a batch import document and delegates its envelope unchanged', async () => {

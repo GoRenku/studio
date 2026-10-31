@@ -2292,6 +2292,8 @@ renku asset update <asset-file-id> --project <project-name> --title <title> --su
 renku asset update <asset-file-id> --project <project-name> --clear-tags --json
 renku asset select --project <project-name> --target <selection-target> --asset-file <asset-file-id> --json
 renku asset clear-selection --project <project-name> --target <selection-target> --json
+renku asset face-mask show --project <project-name> --asset-file <image-asset-file-id> --json
+renku asset face-mask import --project <project-name> --asset-file <image-asset-file-id> --file tmp/<painted-image> [--replace] --json
 ```
 
 Options:
@@ -2314,6 +2316,15 @@ Options:
   stores `[]`; it cannot be combined with `--tag`. Omitting both leaves tags
   unchanged. Core trims, rejects empty entries, and removes exact duplicates
   without interpreting tag meaning.
+
+`face-mask show` returns an image Asset's fixed face-masked path and whether the
+copy exists. `face-mask import` copies an agent-painted file from `tmp/` to that
+name: the same folder and name with `.face-masked`
+before the extension, for example `costume-sheet-g003.face-masked.png`.
+`--asset-file` names an active image Asset and `--file` must use its extension.
+An existing copy is an error unless `--replace` is given. The copy is not an
+Asset: no listing shows it, and a request reference uses its path directly
+(ADR 0129). Core never reads or edits the image.
 
 Character Sheets, Location Sheets, Lookbook Sheets, and Dialogue Audio Takes
 have no global selection command. Their exact choices belong to the consuming

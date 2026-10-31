@@ -23,6 +23,7 @@ export interface MediaGenerationReferenceView {
   projectRelativePath: ProjectRelativePath;
   reviewLabel: string;
   promptMention?: string;
+  faceMasked?: true;
   browserUrl?: string;
   available: boolean;
 }

@@ -1,4 +1,10 @@
 import type { ImportReferenceFilesInput, ReferenceFilesImportReport } from '../client/asset-files.js';
+import type {
+  FaceMaskedReference,
+  FaceMaskedReferenceImportReport,
+  ImportFaceMaskedReferenceInput,
+  ShowFaceMaskedReferenceInput,
+} from '../client/face-masked-references.js';
 import type { ShotPlanClipCommands } from '../client/shot-plan-clips.js';
 import type { ReadShotPlanPrevisInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../client/shot-plan-previs.js';
 import type { CleanProjectTemporaryFilesInput, ProjectTemporaryFilesCleanupReport } from '../client/project-temporary-files.js';
@@ -284,6 +290,8 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   ): Promise<ResolvedProjectAssetFile>;
   updateAssetFile(input: UpdateAssetFileInput & RenkuConfigPathOptions): Promise<AssetFileUpdateReport>;
   importReferenceFiles(input: ImportReferenceFilesInput): Promise<ReferenceFilesImportReport>;
+  importFaceMaskedReference(input: ImportFaceMaskedReferenceInput): Promise<FaceMaskedReferenceImportReport>;
+  showFaceMaskedReference(input: ShowFaceMaskedReferenceInput): Promise<FaceMaskedReference>;
   listAssetFiles(input: ListAssetFilesInput): Promise<AssetFile[]>;
   selectAssetFile(input: RenkuConfigPathOptions & {
     projectName: string;

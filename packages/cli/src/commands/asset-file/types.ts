@@ -24,5 +24,6 @@ export interface AssetFileCommandFlags {
   locale?: string;
   limit?: number;
   cursor?: string;
+  replace?: boolean;
 }
 
