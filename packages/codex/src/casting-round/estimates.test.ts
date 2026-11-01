@@ -5,7 +5,7 @@ import { estimateCastingRoundOptions } from './estimates.js';
 import type { CastingRoundOptionRecord } from './options.js';
 
 const options: CastingRoundOptionRecord[] = [{
-  model: { key: 'acme-image', name: 'Acme Image' }, note: null,
+  model: { key: 'acme-image', name: 'Acme Image' },
   providers: [
     { provider: 'acme-cloud', providerLabel: 'Acme Cloud', recommended: true, route: 'acme/image', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } },
     { provider: 'acme-alt', providerLabel: 'Acme Alt', recommended: false, route: 'alt/acme-image', detail: { lowest: { size: 's' }, mid: { size: 'l' }, highest: { size: 'l' } } },

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { RouteChooser as RouteChooserSession, RouteChoiceProviderOption } from '@gorenku/studio-codex/route-choice';
+import type { RouteChoiceProviderOption } from '@gorenku/studio-core/client';
+import type { RouteChooser as RouteChooserSession } from '@gorenku/studio-codex/route-choice';
 import { CodexPanelNotice } from '@/features/codex-panels/codex-panel-notice';
 import { Alert, AlertDescription } from '@/ui/alert';
 import { Button } from '@/ui/button';

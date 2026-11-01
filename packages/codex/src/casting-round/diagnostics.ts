@@ -4,8 +4,7 @@ import { panelResourceResult, panelToolResult } from '../panel-sessions/panel-re
 
 export type CastingRoundErrorCode =
   | 'CODEX_CASTING_ROUND_INVALID'
-  | 'CODEX_CASTING_ROUND_NOT_FOUND'
-  | 'CODEX_CASTING_ROUND_NOT_SYNCED';
+  | 'CODEX_CASTING_ROUND_NOT_FOUND';
 
 export function castingRoundError(code: CastingRoundErrorCode, message: string, suggestion?: string): StructuredError {
   return new StructuredError({ code, message, suggestion });

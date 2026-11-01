@@ -7,26 +7,26 @@ import { createDefaultModelsRoute } from './default-models.js';
 
 describe('Default Model List route', () => {
   it('protects reads with the Studio runtime token', async () => {
-    const app = createDefaultModelsRoute({ token: createStudioRuntimeToken(), read: async () => ({ state: 'notSynced' }) });
+    const app = createDefaultModelsRoute({ token: createStudioRuntimeToken(), read: async () => ({ state: 'notLinked' }) });
     expect((await app.request('/')).status).toBe(403);
   });
 
-  it('returns notSynced from the Renku state directory before the first sync', async () => {
+  it('returns notLinked before any agent linked the list', async () => {
     const homeDir = await mkdtemp(path.join(os.tmpdir(), 'renku-default-models-route-'));
     try {
       const response = await createDefaultModelsRoute({ homeDir }).request('/');
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
-      expect(await response.json()).toEqual({ resource: { state: 'notSynced' } });
+      expect(await response.json()).toEqual({ resource: { state: 'notLinked' } });
     } finally {
       await rm(homeDir, { recursive: true, force: true });
     }
   });
 
-  it('serializes the synced lanes unchanged', async () => {
+  it('serializes the linked lanes unchanged', async () => {
     const resource = {
-      state: 'synced' as const,
-      syncedAt: '2026-10-12T10:00:00.000Z',
+      state: 'linked' as const,
+      file: '/fictional/skills/media-producer/references/default-models.json',
       lanes: {
         image: [],
         imageEdit: [{ model: 'fictional-edit', name: 'Fictional Edit', providers: [{ provider: 'provider-one', route: 'route/fictional-edit' }], recommendedFor: ['provider-one'] }],

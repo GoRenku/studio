@@ -247,6 +247,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         routeIndex: flags.routeIndex,
         query: flags.query,
         ifRevision: flags.ifRevision,
+        lane: flags.lane,
       },
       json: flags.json,
       io,

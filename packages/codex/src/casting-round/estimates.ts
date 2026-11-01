@@ -17,7 +17,6 @@ export async function estimateCastingRoundOptions(
 ): Promise<CastingRoundModelOption[]> {
   return Promise.all(options.map(async (option) => ({
     model: option.model,
-    note: option.note,
     providers: await Promise.all(option.providers.map(async (provider) => ({
       provider: provider.provider,
       providerLabel: provider.providerLabel,

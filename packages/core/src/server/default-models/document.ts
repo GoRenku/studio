@@ -16,14 +16,6 @@ const KEBAB_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const MODEL_KEY = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const ROUTE_MAX_LENGTH = 256;
 
-/** The stored copy of the Skill's Default Model List. */
-export interface StoredDefaultModelList {
-  formatVersion: typeof DEFAULT_MODEL_LIST_FORMAT_VERSION;
-  syncedAt: string;
-  sha256: string;
-  lanes: DefaultModelListLanes;
-}
-
 /**
  * Validates only the envelope Studio owns: lane names, entry shape, unique
  * model keys and one recommendation per provider. Model keys and names stay
@@ -34,19 +26,6 @@ export function parseDefaultModelList(contents: string, source: string): Default
     throw invalidList(source, [issue([], `The Default Model List is larger than ${DEFAULT_MODEL_LIST_MAX_BYTES} bytes.`)]);
   }
   return validateDefaultModelList(parseJsonObject(contents, source), source);
-}
-
-export function parseStoredDefaultModelList(contents: string, source: string): StoredDefaultModelList {
-  const value = parseJsonObject(contents, source);
-  if (typeof value.syncedAt !== 'string' || typeof value.sha256 !== 'string') {
-    throw invalidList(source, [issue([], 'The stored Default Model List is missing syncedAt or sha256.')]);
-  }
-  return {
-    formatVersion: DEFAULT_MODEL_LIST_FORMAT_VERSION,
-    syncedAt: value.syncedAt,
-    sha256: value.sha256,
-    lanes: validateDefaultModelList(value, source),
-  };
 }
 
 function parseJsonObject(contents: string, source: string): Record<string, unknown> {

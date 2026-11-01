@@ -6,7 +6,7 @@ import type { CastingWardrobeConsumeResult, CastingWardrobePanel } from './contr
 let fixture: CastingFixture;
 
 beforeAll(async () => {
-  fixture = await createCastingFixture({ syncModels: false });
+  fixture = await createCastingFixture();
 });
 
 afterAll(async () => {

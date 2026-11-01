@@ -4,12 +4,13 @@ import type { UpdateGenerationLaneSettingsChange } from '@gorenku/studio-core/cl
 import {
   createProjectDataService,
   createStudioOperationId,
+  isOffered,
   notifyStudioProjectResourcesChanged,
 } from '@gorenku/studio-core/server';
-import type { RouteChoiceSelection, RouteChooser, RouteConsumeResult, RouteRespondInput } from './contracts.js';
+import type { RouteChoiceSelection } from '@gorenku/studio-core/client';
+import type { RouteChooser, RouteConsumeResult, RouteRespondInput } from './contracts.js';
 import type { RouteChooserRecord, RouteChooserState } from './choice-state.js';
 import { routeChoiceError, routeChoiceToolResult } from './diagnostics.js';
-import { isOffered } from './options.js';
 import { routeConsumeSchema, routeRespondSchema } from './schemas.js';
 
 export function registerRouteChoiceTools(server: McpServer, state: RouteChooserState, homeDir?: string): void {

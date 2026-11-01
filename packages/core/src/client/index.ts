@@ -33,6 +33,7 @@ export type * from './json.js';
 export * from './media-attachments.js';
 export * from './generation-lanes.js';
 export * from './default-models.js';
+export type * from './route-choice.js';
 export * from './generation-cost-estimate.js';
 export type * from './media-generation-context.js';
 export type {

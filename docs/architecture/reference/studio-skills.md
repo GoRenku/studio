@@ -155,11 +155,13 @@ operational companions that teach agents how to use those contracts.
   concurrency limit. An unset model uses the Default Model List recommendation
   for the lane provider; Settings change only at the user's direct request
   through `renku settings generation set`.
-- Publishes `references/default-models.json` with `renku generation
-  default-models sync` beside its credentials check.
-- When the lane asks for a route, opens the Codex Route Chooser (or asks once
-  in other harnesses) after the target and before authoring; a missing default
-  opens it even when the setting is off.
+- Links `references/default-models.json` with `renku generation
+  default-models link` beside its credentials check, and hands that path to
+  every panel that lists models.
+- When the lane asks for a route, opens the Codex Route Chooser (in Claude
+  Code, asks one question built from `renku generation route options`) after
+  the target and before authoring; a missing default opens it even when the
+  setting is off.
 - When "Ask Before Generating" is on, opens the combined review panel in Codex,
   or Studio Generation Preview elsewhere (text when Studio is not running), with
   the estimated cost; a consumed Submit, or Ask off, is Renku's confirmation.

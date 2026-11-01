@@ -24,7 +24,8 @@ import type { GenerationExecutionReport } from './execution-result.js';
 import { showGenerationSchema } from './schema.js';
 import { listGenerationModels, showGenerationModel } from './models/queries.js';
 import { importGenerationModel, removeGenerationModel } from './models/mutations.js';
-import { syncGenerationDefaultModels } from './default-models-sync.js';
+import { linkGenerationDefaultModels } from './default-models-link.js';
+import { showGenerationRouteOptions } from './route-options.js';
 import { estimateGenerationRequest } from './estimate.js';
 import { recordGenerationPrice, showGenerationPrice } from './price.js';
 
@@ -44,6 +45,7 @@ export interface GenerationCommandFlags {
   routeIndex?: string[];
   query?: string;
   ifRevision?: string;
+  lane?: string;
 }
 
 export type GenerationCommandRuntime = CliCommandRuntime & {
@@ -69,7 +71,8 @@ const handlers = [
   { path: ['models', 'show'], run: showGenerationModel },
   { path: ['models', 'import'], run: importGenerationModel },
   { path: ['models', 'remove'], run: removeGenerationModel },
-  { path: ['default-models', 'sync'], run: syncGenerationDefaultModels },
+  { path: ['default-models', 'link'], run: linkGenerationDefaultModels },
+  { path: ['route', 'options'], run: showGenerationRouteOptions },
   { path: ['price', 'show'], run: showGenerationPrice },
   { path: ['price', 'record'], run: recordGenerationPrice },
   { path: ['estimate'], run: estimateGenerationRequest },
@@ -110,7 +113,7 @@ export async function runGenerationCommand(options: {
     unknownCommand: (commandPath) => new StructuredError({
       code: 'CLI019',
       message: `Unknown generation command: ${commandPath.join(' ') || '(none)'}.`,
-      suggestion: 'Use generation context, models, default-models sync, price show|record, estimate, schema show, prepare, validate, preview show, execute, or recover.',
+      suggestion: 'Use generation context, models, default-models link, route options, price show|record, estimate, schema show, prepare, validate, preview show, execute, or recover.',
     }),
   });
   const render = textRenderers[options.input.join(' ')];

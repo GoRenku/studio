@@ -6,8 +6,7 @@ import {
   type GenerationLaneSettings,
   type ProviderCredentialStatus,
 } from '@gorenku/studio-core/client';
-import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import { castingRoundError, castingRoundIssue } from './diagnostics.js';
+import { castingRoundError } from './diagnostics.js';
 
 /** A provider of an offered model before it is priced. */
 export interface CastingRoundProviderRecord {
@@ -23,7 +22,6 @@ export interface CastingRoundProviderRecord {
 /** An offered model before it is priced. */
 export interface CastingRoundOptionRecord {
   model: { key: string; name: string };
-  note: string | null;
   providers: CastingRoundProviderRecord[];
 }
 
@@ -31,12 +29,11 @@ export interface CastingRoundOptionRecord {
  * One option per model with at least one provider holding a saved key, in the
  * Default Model List order. Providers are ordered so the card opens on the
  * image lane's provider, then the Skill's recommendation. Core supplies
- * provider labels and key status; the Skill supplies the notes.
+ * provider labels and key status.
  */
 export function castingRoundOptions(
   entries: DefaultModelListEntry[],
   credentials: ProviderCredentialStatus[],
-  notes: Record<string, string>,
   laneProvider: string,
 ): CastingRoundOptionRecord[] {
   return entries.flatMap((entry) => {
@@ -55,19 +52,9 @@ export function castingRoundOptions(
       .sort((a, b) => rank(a.record) - rank(b.record) || a.index - b.index)
       .map(({ record }) => record);
     return ordered.length > 0
-      ? [{ model: { key: entry.model, name: entry.name }, note: notes[entry.model] ?? null, providers: ordered }]
+      ? [{ model: { key: entry.model, name: entry.name }, providers: ordered }]
       : [];
   });
-}
-
-/** Strength notes must name models the image lane lists. */
-export function castingRoundInputIssues(
-  entries: DefaultModelListEntry[],
-  input: { notes?: Record<string, string> },
-): DiagnosticIssue[] {
-  return Object.keys(input.notes ?? {})
-    .filter((modelKey) => !entries.some((entry) => entry.model === modelKey))
-    .map((modelKey) => castingRoundIssue(['notes', modelKey], `${modelKey} is not a model of the Default Model List image lane.`));
 }
 
 /** The offered model and provider a route names, or undefined when the model is not offered on that provider. */
@@ -117,7 +104,7 @@ function providerIdentity(provider: string, credentials: ProviderCredentialStatu
     throw castingRoundError(
       'CODEX_CASTING_ROUND_INVALID',
       `The Default Model List names provider ${provider}, which this Renku runtime does not know.`,
-      'Update Renku and its skills together, then sync the Default Model List again.',
+      'Update Renku and its skills together, then open the Casting round panel again.',
     );
   }
   return { label: credential.label, available: credential.configured };

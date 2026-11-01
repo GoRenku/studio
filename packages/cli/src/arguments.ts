@@ -28,7 +28,7 @@ Commands
                             --clear-model, --choose-route on|off, --ask-before-generating on|off
   credentials status   Show which provider API keys are saved
   inspiration          Manage Inspiration folders and analysis
-  generation           Discover models, sync default models, read context/schema, price, estimate, validate, preview, execute, or recover
+  generation           Discover models, link default models, list route options, read context/schema, price, estimate, validate, preview, execute, or recover
   lookbook             Manage Lookbooks and Lookbook images
   media                Import media files for a purpose
   project current      Show the current authoring project

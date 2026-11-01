@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createMediaEngine, createMemoryProviderMetadataCache, EngineError, type MediaProvider } from '@gorenku/studio-engines';
-import { createProjectDataService, initRenkuConfig, syncDefaultModelList } from '@gorenku/studio-core/server';
+import { createProjectDataService, initRenkuConfig, linkDefaultModelList } from '@gorenku/studio-core/server';
 import { runGenerationCommand } from './command.js';
 import { createGenerationCostEstimator } from './cost-estimator.js';
 import { estimateGenerationRequest } from './estimate.js';
@@ -89,12 +89,12 @@ describe('generation estimate', () => {
     expect(estimate).toMatchObject({ state: 'computed', amountUsd: 0.05, requestSha256: null });
   });
 
-  it('prices a route at a detail level from the synced Default Model List', async () => {
+  it('prices a route at a detail level from the linked Default Model List', async () => {
     const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-estimate-detail-'));
     const list = path.join(homeDir, 'default-models.json');
     const detail = { lowest: { resolution: '1K' }, mid: { resolution: '2K' }, highest: { resolution: '4K' } };
     await fs.writeFile(list, JSON.stringify({ formatVersion: 1, lanes: { image: [{ model: 'atlas-image', name: 'Atlas Image', providers: [{ provider: 'atlas', route: 'atlas/image', detail }], recommendedFor: [] }], imageEdit: [], video: [], audio: [] } }));
-    await syncDefaultModelList({ homeDir, file: list });
+    await linkDefaultModelList({ homeDir, file: list });
     const engine = fictionalEngine({
       readPrice: async () => ({
         currency: 'USD', components: [{ unit: 'image', unitPriceUsd: 0.05, quantity: { kind: 'constant', value: 1 }, tiers: [{ when: { '/resolution': '1K' }, unitPriceUsd: 0.05 }, { when: { '/resolution': '4K' }, unitPriceUsd: 0.2 }] }],

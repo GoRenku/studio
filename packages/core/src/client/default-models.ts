@@ -37,13 +37,15 @@ export interface DefaultModelListEntry {
 export type DefaultModelListLanes = Record<GenerationLane, DefaultModelListEntry[]>;
 
 export type DefaultModelListResource =
-  | { state: 'notSynced' }
-  | { state: 'synced'; syncedAt: string; lanes: DefaultModelListLanes };
+  | { state: 'notLinked' }
+  | { state: 'linked'; file: string; lanes: DefaultModelListLanes };
 
-export interface DefaultModelListSyncReport {
+export interface DefaultModelListLinkReport {
+  /** Absolute path of the Skill's Default Model List that Renku now reads. */
+  file: string;
+  /** False when Renku already read this file. */
   changed: boolean;
-  sha256: string;
-  path: string;
+  lanes: DefaultModelListLanes;
 }
 
 /** The native fields of one detail level for a provider route in the image lanes, or undefined when the list has none. */

@@ -1,67 +1,50 @@
 import fs from 'node:fs/promises';
-import { createHash } from 'node:crypto';
+import path from 'node:path';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import {
   findImageDetailFields,
+  type DefaultModelListLanes,
+  type DefaultModelListLinkReport,
   type DefaultModelListResource,
-  type DefaultModelListSyncReport,
   type ImageDetailLevel,
 } from '../../client/default-models.js';
 import type { JsonValue } from '../../client/json.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
-import {
-  DEFAULT_MODEL_LIST_FORMAT_VERSION,
-  parseDefaultModelList,
-} from './document.js';
-import {
-  readStoredDefaultModelList,
-  readStoredDefaultModelListSha256,
-  resolveDefaultModelListPath,
-  writeStoredDefaultModelList,
-} from './store.js';
+import { parseDefaultModelList } from './document.js';
+import { readDefaultModelListSource, writeDefaultModelListSource } from './source.js';
 
 /**
- * Copies the Skill's Default Model List into the Renku state directory so
- * Studio Settings and the Route Chooser can list models without locating the
- * installed Skills. Unchanged content is a no-op.
+ * Records where the Skill's Default Model List is, after checking it parses.
+ * Renku keeps no copy: every reader parses the linked file when it reads.
  */
-export async function syncDefaultModelList(
-  input: RenkuConfigPathOptions & { file: string; now?: () => Date }
-): Promise<DefaultModelListSyncReport> {
-  const contents = await readSourceFile(input.file);
-  const lanes = parseDefaultModelList(contents, input.file);
-  const sha256 = createHash('sha256').update(contents).digest('hex');
-  if (await readStoredDefaultModelListSha256(input) === sha256) {
-    return { changed: false, sha256, path: resolveDefaultModelListPath(input) };
-  }
-  const storePath = await writeStoredDefaultModelList({
-    formatVersion: DEFAULT_MODEL_LIST_FORMAT_VERSION,
-    syncedAt: (input.now ?? (() => new Date()))().toISOString(),
-    sha256,
-    lanes,
-  }, input);
-  return { changed: true, sha256, path: storePath };
+export async function linkDefaultModelList(
+  input: RenkuConfigPathOptions & { file: string }
+): Promise<DefaultModelListLinkReport> {
+  const file = path.resolve(input.file);
+  const lanes = await readListFile(file);
+  const changed = await writeDefaultModelListSource(file, input);
+  return { file, changed, lanes };
 }
 
 export async function readDefaultModelList(
   options: RenkuConfigPathOptions = {}
 ): Promise<DefaultModelListResource> {
-  const stored = await readStoredDefaultModelList(options);
-  return stored
-    ? { state: 'synced', syncedAt: stored.syncedAt, lanes: stored.lanes }
-    : { state: 'notSynced' };
+  const file = await readDefaultModelListSource(options);
+  return file === null
+    ? { state: 'notLinked' }
+    : { state: 'linked', file, lanes: await readListFile(file) };
 }
 
-/** The native fields of one detail level for a provider route, from the synced Default Model List. */
+/** The native fields of one detail level for a provider route, from the linked Default Model List. */
 export async function readImageDetailFields(
   input: RenkuConfigPathOptions & { provider: string; route: string; level: ImageDetailLevel }
 ): Promise<Record<string, JsonValue>> {
   const list = await readDefaultModelList(input);
-  if (list.state === 'notSynced') {
+  if (list.state === 'notLinked') {
     throw new StructuredError({
       code: 'DEFAULT_MODELS004',
-      message: 'The Default Model List has not been synced yet.',
-      suggestion: 'Run renku generation default-models sync --file <media-producer>/references/default-models.json, then try again.',
+      message: 'No Default Model List is linked yet.',
+      suggestion: 'Run renku generation default-models link --file <media-producer>/references/default-models.json, then try again.',
     });
   }
   const fields = findImageDetailFields(list.lanes, input, input.level);
@@ -75,14 +58,16 @@ export async function readImageDetailFields(
   return fields;
 }
 
-async function readSourceFile(file: string): Promise<string> {
+async function readListFile(file: string): Promise<DefaultModelListLanes> {
+  let contents: string;
   try {
-    return await fs.readFile(file, 'utf8');
+    contents = await fs.readFile(file, 'utf8');
   } catch (error) {
     throw new StructuredError({
       code: 'DEFAULT_MODELS003',
       message: `Cannot read the Default Model List at ${file}: ${error instanceof Error ? error.message : String(error)}`,
-      suggestion: 'Pass the default-models.json file from the installed Renku media-producer skill.',
+      suggestion: 'Link the default-models.json file of the installed Renku media-producer skill: renku generation default-models link --file <path>.',
     });
   }
+  return parseDefaultModelList(contents, file);
 }

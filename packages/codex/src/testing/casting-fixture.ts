@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import type { AssetFile, CastingRoundSubject, CastLook } from '@gorenku/studio-core/client';
-import { createProjectDataService, initRenkuConfig, syncDefaultModelList } from '@gorenku/studio-core/server';
+import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
 import { openCurrentProject } from '@gorenku/studio-core/server/project-selection';
 import { createCodexServer } from '../server.js';
 import type { GenerationCostEstimator } from '../generation-review-estimate.js';
@@ -29,6 +29,8 @@ export const CASTING_DEFAULT_MODELS = {
 export interface CastingFixture {
   root: string;
   homeDir: string;
+  /** The fictional Default Model List file the panels are handed. */
+  defaultModelList: string;
   projectFolder: string;
   client: Client;
   server: ReturnType<typeof createCodexServer>;
@@ -45,7 +47,7 @@ export interface CastingFixture {
 }
 
 /** A Project with one Cast Member, three scenes and two Looks, served by a connected Codex MCP server. */
-export async function createCastingFixture(options: { estimator?: GenerationCostEstimator; syncModels?: boolean } = {}): Promise<CastingFixture> {
+export async function createCastingFixture(options: { estimator?: GenerationCostEstimator } = {}): Promise<CastingFixture> {
   const service = createProjectDataService();
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-casting-panels-'));
   const homeDir = path.join(root, 'home');
@@ -69,11 +71,8 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
     homeDir, projectName: 'movie',
     document: { kind: 'castLooksPlan', castMemberId, looks: [{ name: 'Young', sceneIds: [sceneIds[0]!] }, { name: 'Older', sceneIds: sceneIds.slice(1) }] },
   });
-  if (options.syncModels !== false) {
-    const file = path.join(root, 'default-models.json');
-    await fs.writeFile(file, JSON.stringify(CASTING_DEFAULT_MODELS));
-    await syncDefaultModelList({ homeDir, file });
-  }
+  const defaultModelList = path.join(root, 'default-models.json');
+  await fs.writeFile(defaultModelList, JSON.stringify(CASTING_DEFAULT_MODELS));
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
   await fs.mkdir(path.join(projectFolder, 'tmp'), { recursive: true });
@@ -98,7 +97,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
   };
 
   return {
-    root, homeDir, projectFolder, client, server, service, castMemberId, sceneIds,
+    root, homeDir, defaultModelList, projectFolder, client, server, service, castMemberId, sceneIds,
     looks: { young: written.looks[0]!, older: written.looks[1]! },
     async call<T>(name: string, input: Record<string, unknown>): Promise<T> {
       const result = await client.callTool({ name, arguments: input });

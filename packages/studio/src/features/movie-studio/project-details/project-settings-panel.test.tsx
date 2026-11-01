@@ -15,7 +15,7 @@ vi.mock('@/services/studio-projects-api', () => ({
   replaceProjectSettings: vi.fn(),
 }));
 vi.mock('@/services/studio-default-models-api', () => ({
-  readDefaultModelList: vi.fn(async () => ({ state: 'notSynced' })),
+  readDefaultModelList: vi.fn(async () => ({ state: 'notLinked' })),
 }));
 vi.mock('@/services/studio-provider-credentials-api', () => ({
   readProviderCredentials: vi.fn(),

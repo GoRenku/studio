@@ -4,8 +4,7 @@ import { panelResourceResult, panelToolResult } from '../panel-sessions/panel-re
 
 export type RouteChoiceErrorCode =
   | 'CODEX_ROUTE_CHOICE_INVALID'
-  | 'CODEX_ROUTE_CHOICE_NOT_FOUND'
-  | 'CODEX_ROUTE_CHOICE_NOT_SYNCED';
+  | 'CODEX_ROUTE_CHOICE_NOT_FOUND';
 
 export function routeChoiceError(code: RouteChoiceErrorCode, message: string, suggestion?: string): StructuredError {
   return new StructuredError({ code, message, suggestion });

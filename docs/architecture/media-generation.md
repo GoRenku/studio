@@ -79,10 +79,11 @@ Every generation goes through the same stages:
 1. **Target**: the image target chooser resolves an ambiguous image edit.
 2. **Route choice**: when "Choose Provider and Model Each Time" is on, Codex
    shows the inline Route Chooser (`generation.route.choose`) preselected from
-   the lane default; other harnesses ask one short question. A missing default
-   opens the chooser even when the setting is off. The chooser lists the Skill's
-   Default Model List copy
-   ([ADR 0116](../decisions/0116-publish-the-skill-default-model-list-to-the-renku-state-directory.md)),
+   the lane default; Claude Code asks with its question box from
+   `renku generation route options`, and other harnesses ask in text. A missing
+   default opens the chooser even when the setting is off. The chooser reads
+   the Skill's Default Model List in place
+   ([ADR 0130](../decisions/0130-read-the-skill-default-model-list-in-place.md)),
    marks providers without a key, and applies "Save as Project default" and
    "Don't ask again" only on Continue, through Core's focused lane command.
 3. **Authoring**: the purpose desk (image edit or dialogue direction) when the

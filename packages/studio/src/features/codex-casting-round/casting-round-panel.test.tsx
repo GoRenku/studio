@@ -57,12 +57,12 @@ function roundFixture(overrides: Partial<CastingRound> = {}): CastingRound {
     brief: ['A girl of about 16', 'Neutral backdrop'],
     references: [],
     options: [
-      { model: portrait, note: 'Wide range of faces', providers: [
+      { model: portrait, providers: [
         { provider: 'acme-cloud', providerLabel: 'Acme Cloud', estimates: atEveryLevel({ ...estimate }) },
         { provider: 'acme-alt', providerLabel: 'Acme Alt', estimates: atEveryLevel({ ...estimate, amountUsd: 0.03 }) },
       ] },
-      { model: faces, note: null, providers: [{ provider: 'acme-cloud', providerLabel: 'Acme Cloud', estimates: atEveryLevel({ ...estimate, amountUsd: 0.02 }) }] },
-      { model: host, note: null, providers: [{ provider: 'acme-host', providerLabel: 'Acme Host', estimates: atEveryLevel(hostPlanUsageEstimate(null)) }] },
+      { model: faces, providers: [{ provider: 'acme-cloud', providerLabel: 'Acme Cloud', estimates: atEveryLevel({ ...estimate, amountUsd: 0.02 }) }] },
+      { model: host, providers: [{ provider: 'acme-host', providerLabel: 'Acme Host', estimates: atEveryLevel(hostPlanUsageEstimate(null)) }] },
     ],
     preselected: [{ provider: 'acme-cloud', model: portrait, count: 10 }],
     initialTotal: 10,
@@ -96,11 +96,10 @@ describe('round counts', () => {
 });
 
 describe('Casting round panel', () => {
-  it('shows the brief, notes, prices and the estimate for the preselected model', async () => {
+  it('shows the brief, prices and the estimate for the preselected model', async () => {
     await openRound();
     expect(screen.getByText('Ana · Young')).toBeTruthy();
     expect(screen.getByText('A girl of about 16')).toBeTruthy();
-    expect(screen.getByText('Wide range of faces')).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Acme Portrait provider' }).textContent).toContain('Acme Cloud · $0.04 each');
     expect(screen.getByText('$0.02')).toBeTruthy();
     expect(screen.getByText('Uses your ChatGPT plan\'s Codex usage')).toBeTruthy();

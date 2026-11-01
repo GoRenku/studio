@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
-import { createProjectDataService, initRenkuConfig, syncDefaultModelList } from '@gorenku/studio-core/server';
+import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
 import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
 import { createCodexServer } from '../server.js';
 import type { RouteChooser, RouteConsumeResult } from './contracts.js';
@@ -28,12 +28,14 @@ const defaultModels = {
 
 let root: string;
 let homeDir: string;
+let defaultModelList: string;
 let client: Client;
 let server: ReturnType<typeof createCodexServer>;
 
 beforeAll(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-route-choice-'));
   homeDir = path.join(root, 'home');
+  defaultModelList = path.join(root, 'default-models.json');
   await initRenkuConfig(path.join(root, 'movies'), { homeDir });
   await fs.writeFile(path.join(homeDir, '.config', 'renku', '.env'), 'FAL_KEY=test-key\n');
   await service.createMovieProject({ homeDir, projectName: 'movie', title: 'Route choice fixture' });
@@ -53,9 +55,7 @@ afterAll(async () => {
 });
 
 async function writeDefaultModels(value: unknown): Promise<void> {
-  const file = path.join(root, 'default-models.json');
-  await fs.writeFile(file, JSON.stringify(value));
-  await syncDefaultModelList({ homeDir, file });
+  await fs.writeFile(defaultModelList, JSON.stringify(value));
 }
 
 async function call<T>(name: string, input: Record<string, unknown>): Promise<T> {
@@ -71,7 +71,7 @@ async function callError(name: string, input: Record<string, unknown>) {
 }
 
 async function choose(input: Record<string, unknown> = {}): Promise<RouteChooser> {
-  return (await call<{ chooser: RouteChooser }>('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', ...input })).chooser;
+  return (await call<{ chooser: RouteChooser }>('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', defaultModelList, ...input })).chooser;
 }
 
 async function laneSettings() {
@@ -83,8 +83,8 @@ describe('Route Chooser', () => {
     await service.updateGenerationLaneSettings({ homeDir, projectName: 'movie', lane: 'imageEdit', provider: 'fal-ai', model: null, chooseRouteBeforeGenerating: true });
   });
 
-  it('fails clearly before the Default Model List is synced', async () => {
-    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit' })).error.code).toBe('CODEX_ROUTE_CHOICE_NOT_SYNCED');
+  it('fails clearly when the Default Model List file is missing', async () => {
+    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', defaultModelList })).error.code).toBe('DEFAULT_MODELS003');
   });
 
   it('exposes respond only to the app and the other tools to the model', async () => {
@@ -126,7 +126,7 @@ describe('Route Chooser', () => {
   });
 
   it('rejects a purpose outside the named lane', async () => {
-    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'cast.profile', lane: 'imageEdit' })).error.code).toBe('CODEX_ROUTE_CHOICE_INVALID');
+    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'cast.profile', lane: 'imageEdit', defaultModelList })).error.code).toBe('ROUTE_CHOICE001');
   });
 
   it('records one choice, consumes it once, and leaves settings unchanged without the toggles', async () => {
@@ -164,7 +164,13 @@ describe('Route Chooser', () => {
     await writeDefaultModels({ ...defaultModels, lanes: { ...defaultModels.lanes, imageEdit: [
       { model: 'acme-retouch', name: 'Acme Retouch', providers: [{ provider: 'acme-unknown', route: 'route/acme-retouch', detail: { lowest: {}, mid: {}, highest: {} } }], recommendedFor: [] },
     ] } });
-    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit' })).error.code).toBe('CODEX_ROUTE_CHOICE_INVALID');
+    expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', defaultModelList })).error.code).toBe('ROUTE_CHOICE002');
+    await writeDefaultModels(defaultModels);
+  });
+
+  it('shows an edit to the list file the next time it opens', async () => {
+    await writeDefaultModels({ ...defaultModels, lanes: { ...defaultModels.lanes, imageEdit: [defaultModels.lanes.imageEdit[2]] } });
+    expect((await choose()).providers.map((option) => option.provider)).toEqual(['codex']);
     await writeDefaultModels(defaultModels);
   });
 });

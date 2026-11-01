@@ -3,8 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_MODEL_LIST_MAX_BYTES } from './document.js';
-import { readDefaultModelList, readImageDetailFields, syncDefaultModelList } from './service.js';
-import { resolveDefaultModelListPath } from './store.js';
+import { linkDefaultModelList, readDefaultModelList, readImageDetailFields } from './service.js';
 
 let homeDir: string;
 let sourceDir: string;
@@ -41,40 +40,75 @@ async function writeSource(value: unknown): Promise<string> {
 }
 
 describe('Default Model List', () => {
-  it('reports notSynced before the first sync', async () => {
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'notSynced' });
+  it('reports notLinked before the first link', async () => {
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'notLinked' });
   });
 
-  it('stores a copy in the Renku state directory and is a no-op for unchanged content', async () => {
+  it('records only where the list is and reads it in place', async () => {
     const file = await writeSource(fictionalList());
-    const first = await syncDefaultModelList({ homeDir, file, now: () => new Date('2026-10-12T10:00:00Z') });
-    expect(first).toEqual({
-      changed: true,
-      sha256: expect.stringMatching(/^[0-9a-f]{64}$/),
-      path: path.join(homeDir, '.local', 'state', 'renku', 'default-models.json'),
-    });
-    const before = await fs.stat(resolveDefaultModelListPath({ homeDir }));
+    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
+    await expect(linkDefaultModelList({ homeDir, file })).resolves.toMatchObject({ changed: false });
 
-    const second = await syncDefaultModelList({ homeDir, file, now: () => new Date('2026-10-13T10:00:00Z') });
-    expect(second).toEqual({ ...first, changed: false });
-    expect((await fs.stat(resolveDefaultModelListPath({ homeDir }))).mtimeMs).toBe(before.mtimeMs);
-
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({
-      state: 'synced',
-      syncedAt: '2026-10-12T10:00:00.000Z',
-      lanes: fictionalList().lanes,
-    });
+    const stateDir = path.join(homeDir, '.local', 'state', 'renku');
+    expect(await fs.readdir(stateDir)).toEqual(['default-model-list-source.json']);
+    expect(JSON.parse(await fs.readFile(path.join(stateDir, 'default-model-list-source.json'), 'utf8'))).toEqual({ formatVersion: 1, file });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
   });
 
-  it('replaces the copy when the Skill list changes', async () => {
+  it('shows an edit to the linked file without linking again', async () => {
     const list = fictionalList();
-    const first = await syncDefaultModelList({ homeDir, file: await writeSource(list) });
+    const file = await writeSource(list);
+    await linkDefaultModelList({ homeDir, file });
     list.lanes.audio = [{ model: 'fictional-voice', name: 'Fictional Voice', providers: [{ provider: 'provider-three', route: 'fictional/provider-three' }], recommendedFor: ['provider-three'] }];
-    const second = await syncDefaultModelList({ homeDir, file: await writeSource(list) });
-    expect(second.changed).toBe(true);
-    expect(second.sha256).not.toBe(first.sha256);
+    await writeSource(list);
     const resource = await readDefaultModelList({ homeDir });
-    expect(resource.state === 'synced' && resource.lanes.audio).toEqual(list.lanes.audio);
+    expect(resource.state === 'linked' && resource.lanes.audio).toEqual(list.lanes.audio);
+  });
+
+  it.each(['{', JSON.stringify({ formatVersion: 1, file: 'relative.json' })])('replaces a malformed pointer when explicitly linking a valid list (%s)', async (contents) => {
+    const stateDir = path.join(homeDir, '.local', 'state', 'renku');
+    const pointer = path.join(stateDir, 'default-model-list-source.json');
+    await fs.mkdir(stateDir, { recursive: true });
+    await fs.writeFile(pointer, contents);
+    await expect(readDefaultModelList({ homeDir })).rejects.toMatchObject({ code: 'DEFAULT_MODELS002' });
+
+    const file = await writeSource(fictionalList());
+    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
+    expect(JSON.parse(await fs.readFile(pointer, 'utf8'))).toEqual({ formatVersion: 1, file });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
+  });
+
+  it.each(['{', JSON.stringify({ formatVersion: 1, file: '/existing/default-models.json' })])('preserves the pointer when the replacement list is invalid (%s)', async (contents) => {
+    const stateDir = path.join(homeDir, '.local', 'state', 'renku');
+    const pointer = path.join(stateDir, 'default-model-list-source.json');
+    await fs.mkdir(stateDir, { recursive: true });
+    await fs.writeFile(pointer, contents);
+
+    const file = await writeSource('{');
+    await expect(linkDefaultModelList({ homeDir, file })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
+    expect(await fs.readFile(pointer, 'utf8')).toBe(contents);
+  });
+
+  it('reports filesystem failures instead of treating them as malformed pointers', async () => {
+    const pointer = path.join(homeDir, '.local', 'state', 'renku', 'default-model-list-source.json');
+    await fs.mkdir(pointer, { recursive: true });
+    const file = await writeSource(fictionalList());
+
+    await expect(linkDefaultModelList({ homeDir, file })).rejects.toMatchObject({ code: 'DEFAULT_MODELS002' });
+    expect((await fs.stat(pointer)).isDirectory()).toBe(true);
+  });
+
+  it('records a relative path as absolute', async () => {
+    const file = await writeSource(fictionalList());
+    const report = await linkDefaultModelList({ homeDir, file: path.relative(process.cwd(), file) });
+    expect(report.file).toBe(file);
+  });
+
+  it('reports a linked file that has gone missing', async () => {
+    const file = await writeSource(fictionalList());
+    await linkDefaultModelList({ homeDir, file });
+    await fs.rm(file);
+    await expect(readDefaultModelList({ homeDir })).rejects.toMatchObject({ code: 'DEFAULT_MODELS003' });
   });
 
   it.each([
@@ -114,23 +148,15 @@ describe('Default Model List', () => {
       { model: 'Fictional Video', name: 'A', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] },
     ] } }],
     ['malformed JSON', '{'],
-  ])('rejects %s without writing a copy', async (_name, value) => {
+  ])('rejects %s without linking it', async (_name, value) => {
     const file = await writeSource(value);
-    await expect(syncDefaultModelList({ homeDir, file })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'notSynced' });
-  });
-
-  it('replaces a stored copy that no longer matches the current list shape', async () => {
-    const file = await writeSource(fictionalList());
-    await fs.mkdir(path.dirname(resolveDefaultModelListPath({ homeDir })), { recursive: true });
-    await fs.writeFile(resolveDefaultModelListPath({ homeDir }), JSON.stringify({ formatVersion: 1, syncedAt: '2026-10-01T00:00:00.000Z', sha256: 'f'.repeat(64), lanes: { image: [{ providers: ['provider-one'] }] } }));
-    await expect(syncDefaultModelList({ homeDir, file })).resolves.toMatchObject({ changed: true });
-    await expect(readDefaultModelList({ homeDir })).resolves.toMatchObject({ state: 'synced', lanes: fictionalList().lanes });
+    await expect(linkDefaultModelList({ homeDir, file })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'notLinked' });
   });
 
   it('reads the native fields of one detail level for an image route', async () => {
     await expect(readImageDetailFields({ homeDir, provider: 'provider-one', route: 'fictional/provider-one', level: 'mid' })).rejects.toMatchObject({ code: 'DEFAULT_MODELS004' });
-    await syncDefaultModelList({ homeDir, file: await writeSource(fictionalList()) });
+    await linkDefaultModelList({ homeDir, file: await writeSource(fictionalList()) });
     await expect(readImageDetailFields({ homeDir, provider: 'provider-one', route: 'fictional/provider-one', level: 'mid' })).resolves.toEqual({ size: 'medium' });
     await expect(readImageDetailFields({ homeDir, provider: 'provider-one', route: 'fictional/unlisted', level: 'mid' })).rejects.toMatchObject({ code: 'DEFAULT_MODELS005' });
   });
@@ -138,11 +164,11 @@ describe('Default Model List', () => {
   it('rejects a list larger than the size limit', async () => {
     const list = fictionalList();
     list.lanes.image = [{ model: 'fictional-image', name: 'x'.repeat(DEFAULT_MODEL_LIST_MAX_BYTES), providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] }];
-    await expect(syncDefaultModelList({ homeDir, file: await writeSource(list) })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
+    await expect(linkDefaultModelList({ homeDir, file: await writeSource(list) })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
   });
 
   it('reports an unreadable source file', async () => {
-    await expect(syncDefaultModelList({ homeDir, file: path.join(sourceDir, 'missing.json') }))
+    await expect(linkDefaultModelList({ homeDir, file: path.join(sourceDir, 'missing.json') }))
       .rejects.toMatchObject({ code: 'DEFAULT_MODELS003' });
   });
 });

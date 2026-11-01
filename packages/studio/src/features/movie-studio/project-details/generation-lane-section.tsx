@@ -62,7 +62,7 @@ function ModelSelectRow({ id, lane, provider, value, defaultModels, onValueChang
   defaultModels: DefaultModelListResource | null;
   onValueChange: (model: GenerationLaneModel | null) => void;
 }) {
-  const entries = defaultModels?.state === 'synced'
+  const entries = defaultModels?.state === 'linked'
     ? defaultModels.lanes[lane].filter((entry) => entry.providers.some((offered) => offered.provider === provider))
     : [];
   // An unset lane model shows the Skill's recommendation for the provider as the selected family.

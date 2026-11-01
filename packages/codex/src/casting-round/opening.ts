@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import {
   createProjectDataService,
-  readDefaultModelList,
+  linkDefaultModelList,
   readProviderCredentials,
   type StudioProjectRef,
 } from '@gorenku/studio-core/server';
@@ -11,9 +11,9 @@ import { assertGenerationReviewCapability } from '../generation-review-capabilit
 import type { GenerationCostEstimator } from '../generation-review-estimate.js';
 import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { CastingRound, CastingRoundOpenInput, CastingRoundReference } from './contracts.js';
-import { assertNoCastingRoundIssues, castingRoundError, castingRoundIssue, castingRoundToolResult } from './diagnostics.js';
+import { assertNoCastingRoundIssues, castingRoundIssue, castingRoundToolResult } from './diagnostics.js';
 import { estimateCastingRoundOptions } from './estimates.js';
-import { castingRoundInputIssues, castingRoundOptions, preselectCastingRoutes } from './options.js';
+import { castingRoundOptions, preselectCastingRoutes } from './options.js';
 import { CASTING_ROUND_MAX_COUNT_PER_MODEL, castingRoundOpenSchema } from './schemas.js';
 import { CASTING_ROUND_SCHEME, type CastingRoundState } from './session-state.js';
 import { readRoundSubject, ROUND_SUBJECT_DEFAULTS } from './subjects.js';
@@ -23,7 +23,7 @@ export const CASTING_ROUND_URI = 'ui://renku/casting-round';
 export function registerCastingRoundOpening(server: McpServer, state: CastingRoundState, estimator: GenerationCostEstimator, homeDir?: string): void {
   registerAppTool(server, 'casting.round.open', {
     title: 'Open the Casting round panel',
-    description: 'Show the Casting round panel for one Look (casting candidates) or for costumes of one cast Look (character sheets, one round per costume): brief, identity references, models, counts and approximate costs from saved provider prices. Requires a synced Default Model List. Supply the brief and optional strength notes; prices need no preparation. Return immediately and end the turn; the round arrives as a message. This tool never executes generation.',
+    description: 'Show the Casting round panel for one Look (casting candidates) or for costumes of one cast Look (character sheets, one round per costume): brief, identity references, models, counts and approximate costs from saved provider prices. Pass the Skill\'s default-models.json path; the panel reads it as it opens. Supply the brief; prices need no preparation. Return immediately and end the turn; the round arrives as a message. This tool never executes generation.',
     inputSchema: castingRoundOpenSchema,
     annotations: { readOnlyHint: true, openWorldHint: true },
     _meta: { ui: { resourceUri: CASTING_ROUND_URI, visibility: ['model'] } },
@@ -48,23 +48,15 @@ export async function openCastingRound(
   const [resolved, settings, models, credentials] = await Promise.all([
     readRoundSubject(projectRef, input.subject, homeDir),
     projectData.readProjectSettings({ projectName: projectRef.name, homeDir }),
-    readDefaultModelList({ homeDir }),
+    linkDefaultModelList({ file: input.defaultModelList, homeDir }),
     readProviderCredentials({ homeDir }),
   ]);
-  if (models.state === 'notSynced') {
-    throw castingRoundError(
-      'CODEX_CASTING_ROUND_NOT_SYNCED',
-      'The Default Model List has not been synced yet.',
-      'Run renku generation default-models sync --file <media-producer>/references/default-models.json, then open the Casting round panel again.',
-    );
-  }
   const entries = models.lanes.image;
-  assertNoCastingRoundIssues(castingRoundInputIssues(entries, input), 'The Casting round panel cannot open.');
   const defaults = ROUND_SUBJECT_DEFAULTS[resolved.subject.kind];
   const panelId = randomUUID();
   const media = new PanelMediaRegistry(CASTING_ROUND_SCHEME, panelId);
   const lane = settings.settings.generation.image;
-  const optionRecords = castingRoundOptions(entries, credentials.providers, input.notes ?? {}, lane.provider);
+  const optionRecords = castingRoundOptions(entries, credentials.providers, lane.provider);
   const preselected = preselectCastingRoutes(optionRecords, {
     suggested: input.suggested,
     saved: defaults.routes(settings.settings.casting),

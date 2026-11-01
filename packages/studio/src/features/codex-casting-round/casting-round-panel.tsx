@@ -242,7 +242,6 @@ function ModelCard(input: {
         <span className='text-[11.5px] text-[var(--dd-muted-fg)]'>{provider.providerLabel}</span>
       )}
       <GenerationCostEstimateView estimate={provider.estimates[input.detail]} label={`Per ${input.noun}`} />
-      {option.note ? <span className='text-[11.5px]'>{option.note}</span> : null}
     </div>
   );
 }

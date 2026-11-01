@@ -1,8 +1,8 @@
 # 0100 — Use personal media model libraries
 
-> **Decision 0116 update:** The Skill's Default Model List is published to
-> the Renku state directory with `renku generation default-models sync` and
-> read by Studio Settings and the Route Chooser.
+> **Decision 0130 update:** Renku reads the Skill's Default Model List in
+> place. `renku generation default-models link` records where it is for Studio
+> Settings, and panels that list models are handed its path.
 
 Date: 2026-09-19
 Status: accepted

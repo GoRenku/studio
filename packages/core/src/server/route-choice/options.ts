@@ -1,11 +1,9 @@
-import {
-  HOST_GENERATION_PROVIDER,
-  type DefaultModelListEntry,
-  type GenerationLaneSettings,
-  type ProviderCredentialStatus,
-} from '@gorenku/studio-core/client';
-import type { RouteChoiceProviderOption, RouteChoiceSelection } from './contracts.js';
-import { routeChoiceError } from './diagnostics.js';
+import { StructuredError } from '@gorenku/studio-diagnostics';
+import type { DefaultModelListEntry } from '../../client/default-models.js';
+import { HOST_GENERATION_PROVIDER } from '../../client/generation-lanes.js';
+import type { GenerationLaneSettings } from '../../client/project-settings.js';
+import type { ProviderCredentialStatus } from '../../client/provider-credentials.js';
+import type { RouteChoiceProviderOption, RouteChoiceSelection } from '../../client/route-choice.js';
 
 /**
  * Builds the provider and model options of one lane from the Skill's Default Model List.
@@ -60,11 +58,11 @@ function providerIdentity(provider: string, credentials: ProviderCredentialStatu
   }
   const credential = credentials.find((candidate) => candidate.provider === provider);
   if (!credential) {
-    throw routeChoiceError(
-      'CODEX_ROUTE_CHOICE_INVALID',
-      `The Default Model List names provider ${provider}, which this Renku runtime does not know.`,
-      'Update Renku and its skills together, then sync the Default Model List again.',
-    );
+    throw new StructuredError({
+      code: 'ROUTE_CHOICE002',
+      message: `The Default Model List names provider ${provider}, which this Renku runtime does not know.`,
+      suggestion: 'Update Renku and its skills together, then try again.',
+    });
   }
   return { provider, label: credential.label, available: credential.configured };
 }

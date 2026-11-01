@@ -1,5 +1,10 @@
 # 0116 Publish The Skill Default Model List To The Renku State Directory
 
+> **Replaced by Decision 0130:** Renku no longer copies the list. It records
+> where the Skill's `default-models.json` is and reads that file in place;
+> `renku generation default-models link` replaces `sync`. The Renku state
+> directory decision stands.
+
 Date: 2026-10-12
 
 Status: accepted

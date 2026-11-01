@@ -12,8 +12,6 @@ export interface CastingRoundProviderOption extends CastingProviderEstimate {
 
 /** One model of the Skill's Default Model List image lane, with the providers that can run it. */
 export interface CastingRoundModelOption extends CastingModelEstimate {
-  /** The Skill's one-line strength note for this model, passed by the agent; null when none. */
-  note: string | null;
   /** The image lane's provider first when it offers the model, then the Skill's recommendation, then list order. */
   providers: CastingRoundProviderOption[];
 }
@@ -82,8 +80,8 @@ export interface CastingRoundOpenInput {
   project: string;
   subject: CastingRoundSubjectInput;
   brief: string[];
-  /** One-line strength notes keyed by Default Model List model key. */
-  notes?: Record<string, string>;
+  /** Absolute path of the Skill's default-models.json. */
+  defaultModelList: string;
   /** Identity reference Asset File ids; a costumes subject defaults to the Look's cast candidate. */
   references?: string[];
   suggested?: CastingRoute[];

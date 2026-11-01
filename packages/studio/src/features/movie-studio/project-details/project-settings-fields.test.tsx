@@ -141,7 +141,7 @@ describe('ProjectSettingsFields', () => {
   });
 
   it('disables the model select when no models are available', () => {
-    render(<ProjectSettingsFields settings={settings()} onChange={() => undefined} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={{ state: 'notSynced' }} />);
+    render(<ProjectSettingsFields settings={settings()} onChange={() => undefined} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={{ state: 'notLinked' }} />);
     const model = screen.getAllByRole('combobox', { name: 'Model' })[1]!;
     expect(model).toHaveProperty('disabled', true);
     expect(model.textContent).toContain('No models available');
@@ -198,8 +198,8 @@ describe('ProjectSettingsFields', () => {
 
 function defaultModels(): DefaultModelListResource {
   return {
-    state: 'synced',
-    syncedAt: '2026-10-12T10:00:00.000Z',
+    state: 'linked',
+    file: '/fictional/skills/media-producer/references/default-models.json',
     lanes: {
       image: [],
       imageEdit: [

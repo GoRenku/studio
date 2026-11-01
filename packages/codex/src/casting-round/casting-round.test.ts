@@ -17,7 +17,7 @@ afterAll(async () => {
 
 async function open(input: Record<string, unknown> = {}): Promise<CastingRound> {
   return (await fixture.call<{ round: CastingRound }>('casting.round.open', {
-    project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['A girl of about 16', 'Neutral backdrop'], ...input,
+    project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['A girl of about 16', 'Neutral backdrop'], defaultModelList: fixture.defaultModelList, ...input,
   })).round;
 }
 
@@ -37,8 +37,8 @@ describe('Casting round panel', () => {
     });
   });
 
-  it('offers one option per model with its providers with saved keys, notes and per-image prices', async () => {
-    const round = await open({ notes: { 'acme-portrait': 'Wide range of faces' } });
+  it('offers one option per model with its providers with saved keys and per-image prices', async () => {
+    const round = await open();
     expect(round.castMember.name).toBe('Ana Komnene');
     expect(round.subject).toEqual({ kind: 'look', look: { id: fixture.looks.young.id, name: 'Young' } });
     expect(round.initialDetail).toBe('lowest');
@@ -47,8 +47,7 @@ describe('Casting round panel', () => {
       ['acme-faces', [['fal-ai', 'computed']]],
       ['acme-host-image', [['codex', 'hostPlanUsage']]],
     ]);
-    expect(round.options[0]).toMatchObject({ note: 'Wide range of faces', providers: [{ providerLabel: expect.any(String), estimates: { lowest: { amountUsd: 0.05 }, highest: { amountUsd: 0.05 } } }, {}] });
-    expect(round.options[1]!.note).toBeNull();
+    expect(round.options[0]).toMatchObject({ providers: [{ providerLabel: expect.any(String), estimates: { lowest: { amountUsd: 0.05 }, highest: { amountUsd: 0.05 } } }, {}] });
     expect(estimator.calls).toEqual(expect.arrayContaining([
       expect.objectContaining({ provider: 'fal-ai', model: 'route/acme-portrait', fields: { size: 'small' }, requestSha256: null }),
       expect.objectContaining({ provider: 'fal-ai', model: 'route/acme-portrait', fields: { size: 'large' }, requestSha256: null }),
@@ -82,9 +81,9 @@ describe('Casting round panel', () => {
     expect(suggested.initialTotal).toBe(6);
   });
 
-  it('rejects notes for models the image lane does not list', async () => {
-    const failure = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], notes: { 'acme-unknown': 'Nope' } });
-    expect(failure.error.code).toBe('CODEX_CASTING_ROUND_INVALID');
+  it('fails clearly when the Default Model List file is missing', async () => {
+    const failure = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], defaultModelList: `${fixture.defaultModelList}.missing` });
+    expect(failure.error.code).toBe('DEFAULT_MODELS003');
   });
 
   it('records one generate answer, saves defaults only when asked and is consumed once', async () => {
@@ -197,8 +196,8 @@ describe('Casting round panel', () => {
     });
 
     it('refuses costumes of different Looks and repeated costumes', async () => {
-      expect((await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'costumes', costumeIds: [costumeIds[0], costumeIds[2]] }, brief: ['Brief'] })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
-      expect((await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'costumes', costumeIds: [costumeIds[0], costumeIds[0]] }, brief: ['Brief'] })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
+      expect((await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'costumes', costumeIds: [costumeIds[0], costumeIds[2]] }, brief: ['Brief'], defaultModelList: fixture.defaultModelList })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
+      expect((await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'costumes', costumeIds: [costumeIds[0], costumeIds[0]] }, brief: ['Brief'], defaultModelList: fixture.defaultModelList })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
     });
 
     it('prices every ticked costume, saves only the sheet defaults and consumes one round per costume', async () => {

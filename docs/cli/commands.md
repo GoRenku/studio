@@ -36,7 +36,7 @@ does not mean every command uses it. This table reflects the current handlers.
 | Cast facts and `cast design` | Current authoring project only; `--project` does not retarget these handlers. |
 | `location` (including World), `prop`, `production-design`, `director context` | Current authoring project only. |
 | `generation context`, `validate`, `execute`, `recover`, `preview show` | Supports `--project` for Project context/files. |
-| `generation schema show`, `generation models`, `generation default-models sync`, `generation price` | Global provider/model operations; `--project` is not a target. |
+| `generation schema show`, `generation models`, `generation default-models link`, `generation price` | Global provider/model operations; `--project` is not a target. |
 | `project open`, `select`, `migrate` | Positional project name. `open` changes authoring selection; `select` requests Studio selection. |
 | `project current`, `close` | Reads or clears authoring selection. |
 | `create` | Positional new project name; successful creation establishes authoring selection. |
@@ -187,7 +187,7 @@ without escalating:
 | `studio-runtime.json` | The running Studio's URL, port, pid, heartbeat and notification token |
 | `studio-events.jsonl` | Resource-changed events that refresh open Studio windows |
 | `cache/provider-metadata/` | Engines' cache of provider input schemas, prices and recorded price entries |
-| `default-models.json` | Copy of the Skill's Default Model List |
+| `default-model-list-source.json` | Where the Skill's Default Model List is; Renku reads that file in place |
 | `star-note.json` | When the one-time GitHub star note was shown |
 
 Old state files under the config directory are not read; select the current
@@ -2166,16 +2166,36 @@ quantities are `constant`, request `field` (JSON Pointer with optional default),
 `characters` and `imageMegapixels` (a guessed image size times an optional
 image count field). Engines validates the entry (`ENGINE_PRICE_INVALID`).
 
-Publish the Skill's Default Model List for Studio Settings and the Codex Route
-Chooser:
+Tell Renku where the Skill's Default Model List is, for Studio Settings:
 
 ```bash
-renku generation default-models sync --file <media-producer>/references/default-models.json --json
+renku generation default-models link --file <media-producer>/references/default-models.json --json
 ```
 
-It needs no Project and no running Studio, validates the envelope
-(`DEFAULT_MODELS001`), writes `default-models.json` in the Renku state directory,
-and returns `{ changed, sha256, path }`; unchanged content is a no-op.
+It needs no Project and no running Studio, validates the list
+(`DEFAULT_MODELS001`), records its absolute path in
+`default-model-list-source.json` in the Renku state directory, and returns
+`{ file, changed }`; Renku keeps no copy and reads the file in place. A linked
+file that has gone missing fails with `DEFAULT_MODELS003`.
+
+List the provider and model choices of one lane, for hosts that ask the user
+without a panel (the Claude Code model question):
+
+```bash
+renku generation route options --project <name> --purpose <purpose> \
+  --lane <image|image-edit|video|audio> \
+  --file <media-producer>/references/default-models.json \
+  [--provider <id> --model <key>] --json
+```
+
+It links `--file`, and prints the Route Chooser's data: `lane`, `laneLabel`,
+`purpose`, `providers` (each `{ provider, label, available, models: [{ key,
+name, recommended }] }`, where `available` is false without a saved key),
+`preselected` (the `--provider`/`--model` suggestion when offered, then the
+lane default, then the recommendation; `null` when nothing is available) and
+`chooseRouteBeforeGenerating`. A purpose outside the lane fails with
+`ROUTE_CHOICE001`; a list provider this runtime does not know, with
+`ROUTE_CHOICE002`.
 
 There is no Spec, Run, approval token, freeze, or simulation command.
 

@@ -1,2 +1,1 @@
-export { readDefaultModelList, readImageDetailFields, syncDefaultModelList } from './service.js';
-export { resolveDefaultModelListPath } from './store.js';
+export { linkDefaultModelList, readDefaultModelList, readImageDetailFields } from './service.js';

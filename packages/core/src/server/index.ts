@@ -61,11 +61,11 @@ export {
 export { DEFAULT_PROJECT_SETTINGS } from './project-settings/document.js';
 export { resolveGenerationWorkflowPolicy } from './project-settings/index.js';
 export {
+  linkDefaultModelList,
   readDefaultModelList,
   readImageDetailFields,
-  resolveDefaultModelListPath,
-  syncDefaultModelList,
 } from './default-models/index.js';
+export * from './route-choice/index.js';
 export * from './provider-credentials/index.js';
 export { attachGenerationMedia, type AttachGenerationMediaInput, type GenerationMediaAttachmentReport } from './generation/attachments.js';
 export { attachSceneStoryboardImages } from './generation/scene-storyboard-attachments.js';

@@ -129,7 +129,7 @@ describe('Renku CLI command surfaces', () => {
     const { io, stdout } = createIo();
     await expect(runRenkuCli(['--help'], { io })).resolves.toBe(0);
     const help = stdout.mock.calls.flat().join('\n');
-    expect(help).toContain('generation           Discover models, sync default models, read context/schema, price, estimate, validate, preview, execute, or recover');
+    expect(help).toContain('generation           Discover models, link default models, list route options, read context/schema, price, estimate, validate, preview, execute, or recover');
     expect(help).toContain('--route-index');
     expect(help).toContain('--if-revision');
   });

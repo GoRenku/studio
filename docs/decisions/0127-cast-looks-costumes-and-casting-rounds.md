@@ -73,8 +73,9 @@ and sometimes one Cast Member with the ages only described in text (Sintel).
   sheets per costume.
 - **Shared arcs are removed.** `characterArcReference` and its delete guard
   are gone; the turning point sheet field is `characterSheetAssetFileId`.
-- **Studio stays model-neutral and opaque.** Panels receive model labels and
-  one-line strength notes as Skill data, and display Engines estimates.
+- **Studio stays model-neutral and opaque.** Panels receive model labels as
+  Skill data, and display Engines estimates. (Decision 0130 removed the
+  one-line strength notes.)
   Studio never inspects briefs or candidate images. The candidate layout (a
   face close-up beside a full-length figure in one 4:3 image) is a
   Studio-owned output shape described in the media-producer skill.
