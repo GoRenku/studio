@@ -40,6 +40,11 @@ describe('provider credential service', () => {
           configured: false,
         },
         {
+          provider: 'comfy-router',
+          label: 'Comfy Router',
+          configured: false,
+        },
+        {
           provider: 'replicate',
           label: 'Replicate',
           configured: false,
@@ -86,6 +91,7 @@ describe('provider credential service', () => {
 
     expect(resource.providers.map((provider) => provider.configured)).toEqual([
       true,
+      false,
       false,
       false,
       false,

@@ -40,7 +40,8 @@ export async function downloadProviderOutputs(input: {
   }
 }
 
-async function downloadProviderOutput(input: {
+/** Downloads one output to the given numbered file; a caller downloading several picks distinct indexes. */
+export async function downloadProviderOutput(input: {
   provider: string;
   model: string;
   requestId?: string;
@@ -86,7 +87,38 @@ async function downloadProviderOutput(input: {
     throw downloadError(input, 'Provider output download was empty.');
   }
   const mimeType = normalizeMimeType(response.headers.get('content-type'));
-  const extension = extensionFor(mimeType, input.url);
+  return writeProviderOutput({ ...input, bytes, mimeType, extension: extensionFor(mimeType, input.url) });
+}
+
+/** Saves output bytes a provider returned inline, under the same numbered names as downloads. */
+export async function saveProviderOutputBytes(input: {
+  provider: string;
+  model: string;
+  requestId?: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  index: number;
+  context: ProviderExecutionContext;
+}): Promise<GeneratedMediaArtifact> {
+  if (input.bytes.byteLength === 0) {
+    throw downloadError(input, 'Provider output was empty.');
+  }
+  return writeProviderOutput({ ...input, extension: extensionFor(input.mimeType) });
+}
+
+async function writeProviderOutput(input: {
+  provider: string;
+  model: string;
+  requestId?: string;
+  bytes: Uint8Array;
+  mimeType: string;
+  extension: string;
+  index: number;
+  context: ProviderExecutionContext;
+  providerOutput?: JsonValue;
+}): Promise<GeneratedMediaArtifact> {
+  const { bytes, mimeType, extension } = input;
+  await mkdir(input.context.outputDirectory, { recursive: true });
   const destination = join(
     input.context.outputDirectory,
     `output-${String(input.index + 1).padStart(2, '0')}${extension}`,
@@ -145,19 +177,25 @@ function normalizeMimeType(value: string | null): string {
   return value?.split(';')[0]?.trim() || 'application/octet-stream';
 }
 
-function extensionFor(mimeType: string, url: string): string {
+function extensionFor(mimeType: string, url?: string): string {
   const known: Record<string, string> = {
     'image/jpeg': '.jpg',
     'image/png': '.png',
     'image/webp': '.webp',
+    'image/gif': '.gif',
     'video/mp4': '.mp4',
+    'video/quicktime': '.mov',
     'video/webm': '.webm',
     'audio/mpeg': '.mp3',
     'audio/wav': '.wav',
     'audio/ogg': '.ogg',
+    'audio/flac': '.flac',
   };
   if (known[mimeType]) {
     return known[mimeType];
+  }
+  if (url === undefined) {
+    return '.bin';
   }
   try {
     const extension = extname(basename(new URL(url).pathname));

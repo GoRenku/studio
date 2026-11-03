@@ -33,6 +33,7 @@
     "replicate",
     "fal",
     "pika",
+    "comfy-router",
     "elevenlabs"
   ],
   "dependencies": {

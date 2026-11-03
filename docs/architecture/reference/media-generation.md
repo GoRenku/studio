@@ -130,10 +130,14 @@ optional opaque receipt. Exact local files use
 `{ $file, mimeType?, reviewLabel?, promptMention? }`; substitution replaces the
 whole marker so review annotations never reach provider validation or upload.
 
-Supported production provider ids are `fal-ai`, `pika`, `replicate`,
-`wavespeed-ai`, and `elevenlabs`. Pika accepts any live asynchronous media
-operation with the implemented catalog contract; its Skill separately curates
-the initial image/video choices. World Labs uses the focused location-world API.
+Supported production provider ids are `fal-ai`, `pika`, `comfy-router`,
+`replicate`, `wavespeed-ai`, and `elevenlabs`. Pika accepts any live
+asynchronous media operation with the implemented catalog contract; its Skill
+separately curates the initial image/video choices. Comfy Router accepts any
+model whose live OpenAPI document declares an image, video, or audio output; it
+sends local files inline because Router has no general upload route: bare base64
+where the field schema declares base64 content, otherwise a data URI. World Labs
+uses the focused location-world API.
 `codex` is review and provenance only.
 
 ## Diagnostics

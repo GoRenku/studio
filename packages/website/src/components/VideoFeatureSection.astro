@@ -1,6 +1,7 @@
 ---
 import falWordmark from '../assets/providers/fal-wordmark.svg?url';
 import pikaWordmark from '../assets/providers/pika-wordmark.svg?url';
+import comfyWordmark from '../assets/providers/comfy-wordmark.svg?url';
 import replicateWordmark from '../assets/providers/replicate-wordmark.svg?url';
 import waveSpeedWordmark from '../assets/providers/wavespeed-wordmark.svg?url';
 import elevenLabsWordmark from '../assets/providers/elevenlabs-wordmark.svg?url';
@@ -22,6 +23,7 @@ const { feature } = Astro.props;
 const providers = [
   { name: 'fal.ai', image: falWordmark, width: '4.1rem' },
   { name: 'Pika', image: pikaWordmark, width: '4.4rem' },
+  { name: 'Comfy', image: comfyWordmark, width: '5.4rem' },
   { name: 'Replicate', image: replicateWordmark, width: '7.1rem' },
   { name: 'WaveSpeed', image: waveSpeedWordmark, width: '8.8rem' },
   { name: 'ElevenLabs', image: elevenLabsWordmark, width: '8rem' },
@@ -163,7 +165,7 @@ const providers = [
 
   .provider-network ul {
     display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     align-items: center;
     gap: 1.5rem;
     list-style: none;

@@ -11,6 +11,8 @@ export async function pollProviderJob<T>(input: {
   requestId: string;
   context: ProviderContext;
   intervalMs: number;
+  /** The provider's own wait before the next poll, such as a Retry-After hint; `intervalMs` otherwise. */
+  nextDelayMs?: (value: T) => number | undefined;
   poll: () => Promise<T>;
   pollRetry?: {
     maxAttempts: number;
@@ -66,7 +68,7 @@ export async function pollProviderJob<T>(input: {
           },
         );
       }
-      await (input.context.sleep ?? sleep)(input.intervalMs, input.context.signal);
+      await (input.context.sleep ?? sleep)(input.nextDelayMs?.(result) ?? input.intervalMs, input.context.signal);
     }
   } catch (error) {
     outcome = 'failure';

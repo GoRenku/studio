@@ -31,8 +31,8 @@
 .checkpoint { padding: 1.4rem 1.6rem; background: var(--accent-soft); border-radius: var(--radius-md); margin-top: 1.5rem; }
 .checkpoint .eyebrow { margin-bottom: 0.55rem; }
 .checkpoint p { font-size: 0.95rem; }
-.provider-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; margin-block: 1.5rem; }
-.provider-links a { display: flex; align-items: center; justify-content: center; padding: 1rem; border: 1px solid var(--ink-600); border-radius: var(--radius-md); }
+.provider-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7rem; margin-block: 1.5rem; }
+.provider-links a { flex: 0 0 calc((100% - 1.4rem) / 3); display: flex; align-items: center; justify-content: center; padding: 1rem; border: 1px solid var(--ink-600); border-radius: var(--radius-md); }
 .provider-links a:hover { background: var(--ink-800); border-color: var(--amber-500); }
 .provider-links img { max-height: 20px; max-width: 120px; filter: invert(1); opacity: 0.85; }
 .course-heading { display: flex; justify-content: space-between; align-items: end; gap: 2rem; padding-block: 2rem; border-top: 1px solid var(--ink-700); }
@@ -64,6 +64,7 @@
 @media (max-width: 640px) {
   .reading-layout { grid-template-columns: 1fr; }
   .reading-nav { position: static; max-height: none; }
-  .chapter-grid, .provider-links { grid-template-columns: 1fr; }
+  .chapter-grid { grid-template-columns: 1fr; }
+  .provider-links a { flex-basis: 100%; }
   .next-lesson, .course-heading { align-items: start; flex-direction: column; }
 }

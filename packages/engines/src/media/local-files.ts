@@ -39,7 +39,7 @@ export async function substituteLocalMediaFiles(
 ): Promise<JsonValue> {
   assertValidLocalMediaMarker(value, provider, model);
   if (isLocalMediaFile(value)) {
-    const file = await resolveLocalFile(value, provider, model);
+    const file = await readLocalMediaFile(value, provider, model);
     try {
       return await upload(file);
     } catch (error) {
@@ -132,7 +132,8 @@ function assertValidLocalMediaMarker(
   }
 }
 
-async function resolveLocalFile(
+/** Reads one marker's file for a provider that places the bytes itself. */
+export async function readLocalMediaFile(
   marker: LocalMediaFile,
   provider: string,
   model: string,

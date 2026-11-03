@@ -176,8 +176,8 @@ operational companions that teach agents how to use those contracts.
   `tmp/operations/media-generation/`, opens Preview when policy or the user
   requests it, pauses in the ordinary conversation, and rereads the document
   before generation.
-- Delegates Fal.ai, Pika, Replicate, WaveSpeed, and ElevenLabs request
-  authorship to their provider Skills. World Labs remains owned by
+- Delegates Fal.ai, Pika, Comfy Router, Replicate, WaveSpeed, and ElevenLabs
+  request authorship to their provider Skills. World Labs remains owned by
   `location-world-producer`.
 - Gives every selected local-file marker a meaningful `reviewLabel`. Provider
   Skills preserve that label and add `promptMention` only when an existing
@@ -193,8 +193,9 @@ operational companions that teach agents how to use those contracts.
 
 Provider Skills
 
-- `fal-ai-media-provider`, `pika-media-provider`, `replicate-media-provider`,
-  `wavespeed-media-provider`, and `elevenlabs-media-provider` own supported-model
+- `fal-ai-media-provider`, `pika-media-provider`, `comfy-router-media-provider`,
+  `replicate-media-provider`, `wavespeed-media-provider`, and
+  `elevenlabs-media-provider` own supported-model
   indexes containing identity, human name, and input modes, plus internal links
   to model/operation guides. They read all other current request facts from the
   selected provider operation rather than duplicating request schemas.

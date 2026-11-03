@@ -80,7 +80,7 @@ describe('Renku CLI command surfaces', () => {
       const { io, stdout } = createIo();
       await expect(runRenkuCli(['credentials', 'status', '--json'], { io, homeDir })).resolves.toBe(0);
       const status = JSON.parse(stdout.mock.calls[0]![0]);
-      expect(status.providers).toHaveLength(6);
+      expect(status.providers).toHaveLength(7);
       expect(status.providers.every((provider: { configured: boolean }) => !provider.configured)).toBe(true);
     } finally {
       await fs.rm(homeDir, { recursive: true, force: true });

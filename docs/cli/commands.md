@@ -2130,8 +2130,8 @@ amount is known, never 0 for a missing price), `basis`, `observedAt`,
 `sourceUrl`, `notes` and `requestSha256`. Engines uses the saved price only: a
 recorded price, else the provider's API price, reused for up to 30 days with
 one quick refresh after that. Providers that quote exact settings (Pika,
-WaveSpeed) are asked first and their quote is saved the same way. Codex
-built-in requests return `hostPlanUsage`. A failed estimate returns
+Comfy Router, WaveSpeed) are asked first and their quote is saved the same way.
+Codex built-in requests return `hostPlanUsage`. A failed estimate returns
 `missingPrice` with the reason in `notes`; it never blocks generation.
 
 Show or record the saved price of one route:

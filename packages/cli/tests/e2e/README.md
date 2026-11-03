@@ -25,6 +25,7 @@ Each suite is independently enabled:
 - `RUN_REPLICATE_TEST=1`
 - `RUN_WAVESPEED_TEST=1`
 - `RUN_PIKA_TEST=1`
+- `RUN_COMFY_ROUTER_TEST=1`
 - `RUN_ELEVENLABS_TEST=1`
 - `RUN_ELEVENLABS_VOICE_SAMPLE_TEST=1` (read/download only)
 - `RUN_ELEVENLABS_MEDIA_ENGINE_TEST=1`
@@ -39,6 +40,8 @@ generated image was downloaded to a nonempty temporary file:
 - Replicate: `black-forest-labs/flux-schnell`, one image.
 - WaveSpeed: `wavespeed-ai/z-image/turbo`, one image.
 - Pika: `meta/muse-image-1.0/text-to-image`, one image at low reasoning strength.
+- Comfy Router: `openai/gpt-image-2`, one 1024x1024 image at low quality, then
+  one low-quality edit of the checked-in reference frame.
 
 The Pika suite checks live metadata, validation, submission, polling, and image
 download. It does not verify video generation or local-media upload. As of
@@ -49,4 +52,16 @@ explicit paid-test decision:
 
 ```bash
 RUN_PIKA_TEST=1 pnpm --dir packages/cli test:e2e -- pika
+```
+
+The Comfy Router suite checks the live model schema, the free estimate route,
+queued submission, status polling, result collection, image download, and a
+local reference image sent inline. It makes two paid requests and
+does not verify video or audio generation. It uses the `COMFY_API_KEY` saved in
+Renku Settings, and the Comfy workspace needs a credit balance; an unfunded
+workspace answers `402 insufficient_credits`. Recheck the model price before a
+paid run. The test removes its temporary output afterward:
+
+```bash
+RUN_COMFY_ROUTER_TEST=1 pnpm --dir packages/cli test:e2e -- comfy-router
 ```

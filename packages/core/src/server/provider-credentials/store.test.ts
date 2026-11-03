@@ -32,6 +32,7 @@ describe('provider credential store', () => {
       providers: [
         { provider: 'fal-ai', configured: true },
         { provider: 'pika', configured: false },
+        { provider: 'comfy-router', configured: false },
         { provider: 'replicate', configured: false },
         { provider: 'wavespeed-ai', configured: false },
         { provider: 'elevenlabs', configured: true },

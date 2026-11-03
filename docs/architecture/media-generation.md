@@ -453,18 +453,21 @@ generation remains under the focused `renku location world` command.
 
 ## Providers and Settings
 
-Core owns credentials for Fal.ai, Pika, Replicate, WaveSpeed, ElevenLabs, and
-World Labs. Engines receives only one opaque credential string. The generation
-CLI registers Fal.ai, Pika, Replicate, WaveSpeed, and ElevenLabs. Pika resolves
-exact operation ids through its live catalog and has no Engines allowlist;
-Media Producer's Pika Skill curates the initial operation set. World Labs is
-exposed by its focused location-world Engines API.
+Core owns credentials for Fal.ai, Pika, Comfy Router, Replicate, WaveSpeed,
+ElevenLabs, and World Labs. Engines receives only one opaque credential string.
+The generation CLI registers Fal.ai, Pika, Comfy Router, Replicate, WaveSpeed,
+and ElevenLabs. Pika resolves exact operation ids through its live catalog and
+has no Engines allowlist; Media Producer's Pika Skill curates the initial
+operation set. Comfy Router resolves exact `{provider}/{model}` ids through each
+model's live OpenAPI document, which also declares the output kind Engines
+keeps from Router's model-native result. World Labs is exposed by its focused
+location-world Engines API.
 
 Project Settings version 6 has global Preview and provider prompt-expansion
 preferences plus independent Image, Video, and Audio sections. The sanitized
-credential status resource supplies keyed Fal.ai, Pika, Replicate, and
-WaveSpeed choices to all three menus. Keyed ElevenLabs appears only in Audio;
-World Labs appears in none of these menus because it serves Location World
+credential status resource supplies keyed Fal.ai, Pika, Comfy Router,
+Replicate, and WaveSpeed choices to all three menus. Keyed ElevenLabs appears
+only in Audio; World Labs appears in none of these menus because it serves Location World
 generation. Image also always lists keyless ChatGPT Images 2.5 (Codex) first;
 new Projects default to Codex for Image. These provider roles are the only
 menu exceptions: Studio does not check media routes or models. A saved provider
@@ -541,8 +544,8 @@ Prices are saved provider metadata owned by Engines
 [ADR 0128](../decisions/0128-estimate-generation-cost-from-saved-prices.md)).
 `estimateCost` uses the agent-recorded price, else the provider's API price,
 and evaluates it with a closed unit and quantity vocabulary. Providers that
-quote exact settings (Pika, WaveSpeed) are asked first, and the quote is saved
-per set of settings like a price; Fal.ai token-billed routes use Fal.ai's
+quote exact settings (Pika, Comfy Router, WaveSpeed) are asked first, and the
+quote is saved per set of settings like a price; Fal.ai token-billed routes use Fal.ai's
 typical charge per call. While estimating, provider metadata and quotes are
 reused for up to 30 days, an
 older entry gets one refresh attempt with a 5 second timeout, and a failed

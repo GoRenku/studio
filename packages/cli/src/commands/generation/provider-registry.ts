@@ -1,4 +1,5 @@
 import {
+  createComfyRouterMediaProvider,
   createElevenLabsMediaProvider,
   createFalMediaProvider,
   createMediaEngine,
@@ -12,6 +13,7 @@ export function createRenkuMediaEngine(): MediaEngine {
   return createMediaEngine([
     createFalMediaProvider(),
     createPikaMediaProvider(),
+    createComfyRouterMediaProvider(),
     createReplicateMediaProvider(),
     createWaveSpeedMediaProvider(),
     createElevenLabsMediaProvider(),

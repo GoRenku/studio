@@ -40,10 +40,16 @@ syntax.
 Execution returns normalized downloaded artifact paths and an optional opaque
 provider receipt. The caller decides how those facts are stored or attached.
 
-Production factories currently cover Fal.ai, Pika, Replicate, WaveSpeed, and
-ElevenLabs. Pika uses provider id `pika`, receives one opaque `PIKA_API_KEY`
-value from its caller, and reads the exact selected operation from Pika's live
-catalog. It has no Engines model allowlist or checked-in schema fallback. World
+Production factories currently cover Fal.ai, Pika, Comfy Router, Replicate,
+WaveSpeed, and ElevenLabs. Pika uses provider id `pika`, receives one opaque
+`PIKA_API_KEY` value from its caller, and reads the exact selected operation
+from Pika's live catalog. It has no Engines model allowlist or checked-in schema
+fallback. Comfy Router uses provider id `comfy-router` and one opaque
+`COMFY_API_KEY`. It reads the exact `{provider}/{model}` id's live OpenAPI
+document for the input schema and declared output kind, sends local media inline
+(bare base64 where the field schema declares base64 content, otherwise a data
+URI), runs through Router's queue, and keeps only result media of the
+declared kind, because Router results have no common envelope. World
 Labs is a focused Location World API because a 3D World is not ordinary
 image/video/audio generation. Codex built-in image generation is not an Engines
 provider.
