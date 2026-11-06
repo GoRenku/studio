@@ -361,8 +361,18 @@ require a separately accepted presentation-metadata contract; they must not be
 approximated through heuristics or one-option controls.
 
 `MediaGenerationProvenance` uses the same envelope and may add an opaque safe
-`receipt`. It is stored once on Asset, not AssetFile. Inspection projects the
+`receipt`. It is stored immutably on the retained AssetFile. Inspection projects the
 same view without a document path and with `editable: false`.
+
+Provider completion references belong in that existing opaque receipt. Engines
+captures the safe reference during both execution and recovery; the CLI saves
+the receipt in import-ready provenance, and Core retains it on attachment.
+Skills may read a selected saved file's provenance from the Asset listing in a
+later conversation and prepare a separate completion request. Generation context
+deliberately omits provenance and serves only to resolve the intended file.
+Completed media is imported separately with its own provenance. Retaining a
+preview does not extend provider-side completion eligibility. Core and Studio
+do not interpret provider completion fields or introduce draft lifecycle state.
 
 Core rejects unknown envelope fields, non-JSON values, excessive size/depth,
 absolute or traversing local paths, secret-bearing fields, signed URLs, and

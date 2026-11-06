@@ -93,6 +93,68 @@ describe('Fal.ai media provider', () => {
     expect(result.receipt).toEqual({ requestId: 'fal_job_1' });
   });
 
+  describe.each(['execute', 'recover'] as const)('%s draft receipts', (operation) => {
+    it.each(['draft_opaque_1', null, undefined])('retains the completion reference %s without copying provider URLs', async (draftId) => {
+      const model = 'fixture/video';
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fal-draft-'));
+      const outputUrl = 'https://fal.media/video.mp4?x-amz-signature=signed';
+      fal.submit.mockResolvedValue({ request_id: 'fal_draft_job' });
+      fal.status.mockResolvedValue({ status: 'COMPLETED' });
+      fal.result.mockResolvedValue({ data: {
+        video: { url: outputUrl },
+        ...(draftId === undefined ? {} : { draft_id: draftId }),
+        seed: 42,
+      } });
+      const fetchMock = vi.fn<typeof fetch>(async (url) => {
+        if (String(url).startsWith('https://api.fal.ai/v1/models')) {
+          return Response.json(modelSearchResponse(model));
+        }
+        expect(String(url)).toBe(outputUrl);
+        return new Response('video', { headers: { 'content-type': 'video/mp4' } });
+      });
+      const context = await providerContext(directory, fetchMock);
+      const provider = createFalMediaProvider();
+      const request = { model, input: { prompt: 'A parcel', image_url: 'https://example.com/frame.png' } };
+      const result = operation === 'execute'
+        ? await provider.execute(request, context)
+        : await provider.recover!({ ...request, requestId: 'fal_draft_job' }, context);
+
+      expect(result.receipt).toEqual({
+        requestId: 'fal_draft_job',
+        ...(typeof draftId === 'string' ? { draft_id: draftId } : {}),
+      });
+      expect(result.artifacts).toMatchObject([{ mimeType: 'video/mp4', byteLength: 5 }]);
+      expect(await fs.readFile(result.artifacts[0]!.path, 'utf8')).toBe('video');
+      expect(fal.submit).toHaveBeenCalledTimes(operation === 'execute' ? 1 : 0);
+      expect(fal.result).toHaveBeenCalledWith(model, {
+        requestId: 'fal_draft_job', abortSignal: context.signal,
+      });
+    });
+
+    it.each([42, '', '   '])('rejects malformed completion references (%j) with the recoverable request id', async (draftId) => {
+      const model = 'fixture/video';
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fal-draft-'));
+      fal.submit.mockResolvedValue({ request_id: 'fal_draft_job' });
+      fal.status.mockResolvedValue({ status: 'COMPLETED' });
+      fal.result.mockResolvedValue({ data: {
+        video: { url: 'https://fal.media/video.mp4' }, draft_id: draftId,
+      } });
+      const fetchMock = vi.fn<typeof fetch>(async () => Response.json(modelSearchResponse(model)));
+      const context = await providerContext(directory, fetchMock);
+      const provider = createFalMediaProvider();
+      const request = { model, input: { prompt: 'A parcel', image_url: 'https://example.com/frame.png' } };
+      const result = operation === 'execute'
+        ? provider.execute(request, context)
+        : provider.recover!({ ...request, requestId: 'fal_draft_job' }, context);
+
+      await expect(result).rejects.toMatchObject({
+        code: 'ENGINE_OUTPUT_INVALID', requestId: 'fal_draft_job',
+      });
+      expect(await fs.readdir(directory)).toEqual([]);
+      expect(fal.submit).toHaveBeenCalledTimes(operation === 'execute' ? 1 : 0);
+    });
+  });
+
   it.each(['before-upload', 'after-upload', 'upload-failure', 'cancelled'])('does not submit when %s fails', async (stage) => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fal-validation-'));
     const reference = path.join(directory, 'reference.png');

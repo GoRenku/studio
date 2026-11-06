@@ -20,6 +20,7 @@ import { EngineError } from '../../shared/errors.js';
 import { pollProviderJob } from '../../shared/polling.js';
 import { withProviderRetries } from '../../shared/retry.js';
 import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
+import { isJsonObject } from '../../shared/json-object.js';
 import { loadFalInputSchema } from './metadata.js';
 import { normalizeFalOutput } from './outputs.js';
 import { readFalPrice } from './pricing.js';
@@ -131,6 +132,7 @@ async function recoverFal(
     throw normalizeError(error, request.model, 'ENGINE_RECOVERY_FAILED', requestId);
   }
   const output = toJsonValue(result.data, request.model, requestId);
+  const receipt = readFalReceipt(output, request.model, requestId);
   const urls = normalizeFalOutput(output);
   if (urls.length === 0) {
     throw new EngineError('ENGINE_OUTPUT_INVALID', 'Fal.ai returned no media output.', {
@@ -144,8 +146,21 @@ async function recoverFal(
     artifacts: await downloadProviderOutputs({
       provider: 'fal-ai', model: request.model, requestId, urls, context,
     }),
-    receipt: { requestId },
+    receipt,
   };
+}
+
+function readFalReceipt(output: JsonValue, model: string, requestId: string): JsonValue {
+  const draftId = isJsonObject(output) ? output.draft_id : undefined;
+  if (draftId === undefined || draftId === null) {
+    return { requestId };
+  }
+  if (typeof draftId !== 'string' || draftId.trim().length === 0) {
+    throw new EngineError('ENGINE_OUTPUT_INVALID', 'Fal.ai returned an invalid draft completion id.', {
+      provider: 'fal-ai', model, requestId,
+    });
+  }
+  return { requestId, draft_id: draftId };
 }
 
 async function createClient(context: ProviderContext, model: string): Promise<FalClient> {

@@ -63,6 +63,28 @@ describe('generation CLI provider delegation', () => {
     expect(recover).toHaveBeenCalledOnce();
   });
 
+  it.each(['execute', 'recover'] as const)('persists an opaque completion receipt from %s for media import', async (operation) => {
+    const fixture = await requestFixture();
+    const receipt = { requestId: 'atlas_job_1', completionReference: 'opaque_completion_1' };
+    const completed = vi.fn(async () => ({
+      provider: 'atlas', model: 'atlas/image-v1', requestId: 'atlas_job_1',
+      artifacts: [], receipt,
+    }));
+    const mediaEngine = {
+      providerIds: [], readInputSchema: vi.fn(), validate: vi.fn(),
+      execute: completed, recover: completed,
+    };
+    const input = commandInput(fixture, { mediaEngine }, { requestId: 'atlas_job_1' });
+    const report = operation === 'execute'
+      ? await executeGenerationRequest(input)
+      : await recoverGenerationRequest(input);
+
+    expect(completed).toHaveBeenCalledOnce();
+    expect(JSON.parse(await fs.readFile(report.provenancePath, 'utf8'))).toEqual({
+      ...report.provenance, receipt,
+    });
+  });
+
   it('maps a closed EngineError without exposing provider protocol details', async () => {
     const fixture = await requestFixture();
     await expect(validateGenerationRequest(commandInput(fixture, {

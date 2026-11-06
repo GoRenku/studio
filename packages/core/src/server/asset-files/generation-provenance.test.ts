@@ -59,6 +59,66 @@ describe('Asset generation provenance', () => {
       .toEqual(generationProvenance);
   });
 
+  it('retains an opaque video completion receipt after import and reopening the Project', async () => {
+    const projectData = createProjectDataService();
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    expect(created).not.toBeNull();
+    const screenplay = await projectData.readScreenplayStructure({
+      projectName: 'constantinople', homeDir,
+    });
+    const plan = await projectData.createShotPlan({
+      projectName: 'constantinople', homeDir,
+      sceneId: screenplay.screenplay.scenes[0]!.id,
+      type: 'shot-list', title: 'Draft persistence', coverage: null, shots: [],
+    });
+    const projectFolder = created!.projectPath;
+    await fs.mkdir(path.join(projectFolder, 'tmp'), { recursive: true });
+    await fs.writeFile(path.join(projectFolder, 'tmp', 'preview.mp4'), 'preview video');
+    const generationProvenance = {
+      provider: 'atlas', model: 'atlas/video-preview', mediaKind: 'video' as const,
+      prompt: 'A courier sets down a parcel',
+      request: { prompt: 'A courier sets down a parcel', preview: true },
+      receipt: { requestId: 'atlas_job_1', completionReference: 'opaque_completion_1' },
+    };
+    const attached = await projectData.attachGenerationMedia({
+      projectName: 'constantinople', homeDir,
+      purpose: 'shot-plan.video-generation',
+      target: { kind: 'shotPlan', id: plan.shotPlan.id },
+      sourceProjectRelativePath: 'tmp/preview.mp4', generationProvenance,
+    });
+    expect(attached.generationProvenance).toEqual(generationProvenance);
+
+    const reopened = await openProjectSession({ projectName: 'constantinople', homeDir });
+    reopened.session.close();
+    const retained = await createProjectDataService().listAssetFilePage({
+      projectName: 'constantinople', homeDir, owner: { kind: 'project' },
+    });
+    const saved = retained.items.find((assetFile) => assetFile.id === attached.assetFile.id);
+    expect(saved?.generationProvenance).toEqual(generationProvenance);
+    expect(await fs.readFile(path.join(projectFolder, saved!.projectRelativePath), 'utf8'))
+      .toBe('preview video');
+    await fs.writeFile(path.join(projectFolder, 'tmp', 'completed.mp4'), 'completed video');
+    const completed = await createProjectDataService().attachGenerationMedia({
+      projectName: 'constantinople', homeDir,
+      purpose: 'shot-plan.video-generation',
+      target: { kind: 'shotPlan', id: plan.shotPlan.id },
+      sourceProjectRelativePath: 'tmp/completed.mp4',
+      generationProvenance: {
+        provider: 'atlas', model: 'atlas/video-complete', mediaKind: 'video', prompt: null,
+        request: { completionReference: 'opaque_completion_1' },
+        receipt: { requestId: 'atlas_job_2' },
+      },
+    });
+    expect(completed.assetFile.id).not.toBe(attached.assetFile.id);
+    const afterCompletion = await createProjectDataService().listAssetFilePage({
+      projectName: 'constantinople', homeDir, owner: { kind: 'project' },
+    });
+    expect(afterCompletion.items.find((assetFile) => assetFile.id === attached.assetFile.id)?.generationProvenance)
+      .toEqual(generationProvenance);
+    expect(await fs.readFile(path.join(projectFolder, saved!.projectRelativePath), 'utf8'))
+      .toBe('preview video');
+  });
+
   it('rejects a different second provenance value without replacing the first', async () => {
     const projectData = createProjectDataService();
     const created = await createSampleMovieProject({ projectData, homeDir });
