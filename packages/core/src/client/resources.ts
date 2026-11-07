@@ -363,7 +363,7 @@ export type ScenePanelTab =
   | 'shotPlans'
   | 'generations';
 
-export type ShotPlanDetailTab = 'shots' | 'previs' | 'assetFiles' | 'audio';
+export type ShotPlanDetailTab = 'shots' | 'previs' | 'staging' | 'assetFiles' | 'audio';
 
 export type StudioSelection =
   | { type: 'projectInformation' }

@@ -18,6 +18,7 @@ import {
   writeJson,
 } from './command-io.js';
 import { runCastArcCommand } from './cast-arc-command.js';
+import { runStandInCommand } from './stand-in-command-handlers.js';
 import { runCastCastingCommand } from './cast-casting-command.js';
 import { dispatchCliCommand } from './structured-command.js';
 import {
@@ -40,6 +41,7 @@ export async function runCastCommand(options: {
     costume?: string;
     assetFile?: string;
     status?: string;
+    expectedVersion?: string;
   };
   json: boolean;
   io: RenkuCliIo;
@@ -103,6 +105,16 @@ export async function runCastCommand(options: {
     }
     writeJson(options.io, report);
     return 0;
+  }
+  if (subcommand === 'stand-in') {
+    return runStandInCommand({
+      owner: 'cast',
+      subcommand: nested,
+      flags: options.flags,
+      json: options.json,
+      io: options.io,
+      homeDir: options.homeDir,
+    });
   }
   if (subcommand === 'arc') {
     return runCastArcCommand({
@@ -230,7 +242,7 @@ export async function runCastCommand(options: {
         'CLI101',
         'Unknown cast command.',
         { path: ['cast', subcommand ?? ''] },
-        'Use list, show, context, validate, apply, arc, design, or voice.'
+        'Use list, show, context, validate, apply, arc, stand-in, design, or voice.'
       ),
     ],
     suggestion: 'Use a supported cast command.',

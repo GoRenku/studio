@@ -1,5 +1,11 @@
 # Drizzle Migrations
 
+Migration 0099 adds the `shot_plan_staging` table and the nullable JSON columns
+`location.set_layout`, `cast_member.stand_in` and `prop.stand_in` with Drizzle
+Kit's schema generation (ADR 0131). The only custom addition advances
+`user_version` to 79 because Shot Plan and staging reads now query them. No
+existing data changes.
+
 Migration 0097 gives `casting_round` one subject (a Look or a costume) using
 Drizzle Kit's generated table rebuild with two documented custom edits: the
 generated copy selected the new `cast_costume_id` column from the old table,

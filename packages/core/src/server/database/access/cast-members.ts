@@ -54,8 +54,8 @@ export function readCastMemberRecord(
 }
 
 function toCastMemberRecord(row: typeof castMembers.$inferSelect): CastMemberRecord {
-  // The character arc column is read only through character-arcs/persistence.
-  const { characterArc: _characterArc, ...fields } = row;
+  // The character arc and stand-in columns are read only through their own modules.
+  const { characterArc: _characterArc, standIn: _standIn, ...fields } = row;
   return {
     ...fields,
     description: parseStoredCastMemberDescription(row.description, row.id) ?? null,

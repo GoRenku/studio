@@ -95,6 +95,7 @@
     "globals": "^16.5.0",
     "jsdom": "^27.4.0",
     "lucide-react": "^0.556.0",
+    "mediabunny": "^1.65.0",
     "radix-ui": "^1.4.3",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",

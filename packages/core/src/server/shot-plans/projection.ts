@@ -23,6 +23,7 @@ import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { scenes } from '../schema/index.js';
 import { studioSceneShotPlansResourceKey } from '../studio-coordination/resource-keys.js';
+import { shotPlanHasStaging } from '../shot-plan-staging/plan-rules.js';
 import { resolveShotPlanBeatContext } from './beat-context.js';
 import {
   parseStoredShotBrief,
@@ -77,6 +78,7 @@ export function projectSceneShotPlanListReport(input: {
     shotPlans: projected.map((item) => ({
       shotPlan: item.shotPlan,
       previsRender: item.shotPlan.type === 'previs' ? readLatestPrevisRender(input.session, item.shotPlan.id) : null,
+      hasStaging: item.shotPlan.type === 'previs' && shotPlanHasStaging(input.session, item.shotPlan.id),
       coveredBeats: item.beatContext.coveredBeats,
     })),
     warnings: [

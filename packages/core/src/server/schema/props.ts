@@ -8,6 +8,7 @@ export const props = sqliteTable(
     name: text('name').notNull(),
     description: text('description'),
     visualNotes: text('visual_notes'),
+    standIn: text('stand_in'),
     position: integer('position').notNull(),
   },
   (table) => [

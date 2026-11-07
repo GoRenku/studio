@@ -320,6 +320,17 @@ docs and CLI docs in this repository first, then update the external skill
 references to match the current contract.
 
 
+## Previs staging
+
+`previs-staging` in the sister skills repository is the default for new previs.
+It writes the shared Location set layouts and Cast and Prop stand-ins, creates a
+Previs plan, writes and revises its staging with `renku shot-plan staging write`,
+and records revisions with `renku shot-plan staging record`. The director edits
+the same staging in Studio's Staging tab; both sides write whole documents with
+the version they read. Movie Director routes to `blender-shot-planner` only when
+the user asks for Blender or the plan already has Blender revisions. Media
+Producer hands off a staged revision exactly like a Blender one. See ADR 0131.
+
 ## Blender Previs authoring
 
 `blender-shot-planner` in the sister skills repository authors a Scene Previs plan

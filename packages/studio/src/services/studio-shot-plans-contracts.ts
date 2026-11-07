@@ -36,6 +36,8 @@ export interface StudioShotPlanCoveredBeat
 
 export interface StudioShotPlanListItem {
   previsRender: StudioShotAssetFile | null;
+  /** True when this Previs plan is staged in Studio. */
+  hasStaging: boolean;
   shotPlan: StudioShotPlan;
   coveredBeats: StudioShotPlanCoveredBeat[];
 }

@@ -159,6 +159,8 @@ export interface ShotPlanListReport {
   shotPlans: Array<{
     shotPlan: ShotPlan;
     previsRender: AssetFile | null;
+    /** True when this Previs plan is staged in Studio. */
+    hasStaging: boolean;
     coveredBeats: ShotPlanCoveredBeat[];
   }>;
   warnings: DiagnosticIssue[];

@@ -160,3 +160,7 @@ export function studioAssetFileOwnerSurfaceResourceKeys(owner: AssetFileOwner): 
 export function studioProjectAssetFilesResourceKey(): string {
   return 'surface:project:assets';
 }
+
+export function studioShotPlanStagingResourceKey(shotPlanId: string): string {
+  return `surface:shotPlan:${shotPlanId}:staging`;
+}

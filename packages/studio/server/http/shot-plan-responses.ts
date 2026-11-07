@@ -10,6 +10,7 @@ import {
 
 export interface StudioShotPlanListItemResponse {
   previsRender: StudioAssetFileResponse | null;
+  hasStaging: boolean;
   shotPlan: Omit<
     ShotPlanListReport['shotPlans'][number]['shotPlan'],
     'shots'
@@ -91,6 +92,7 @@ function toStudioShotPlanListItemResponse(
 ): StudioShotPlanListItemResponse {
   return {
     previsRender: item.previsRender ? toStudioAssetFileResponse(projectName, item.previsRender) : null,
+    hasStaging: item.hasStaging,
     shotPlan: {
       id: item.shotPlan.id,
       type: item.shotPlan.type,

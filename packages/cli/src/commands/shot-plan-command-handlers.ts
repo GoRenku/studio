@@ -1,6 +1,7 @@
 import { shotPlanClipCommandHandlers } from './shot-plan-clip-command-handlers.js';
 import { shotPlanReferenceCommandHandlers } from './shot-plan-reference-command.js';
 import { shotPlanPrevisCommandHandlers } from './shot-plan-previs-command-handlers.js';
+import { shotPlanStagingCommandHandlers } from './shot-plan-staging-command-handlers.js';
 import type { CliCommandHandler, CliCommandRuntime } from './structured-command.js';
 import { shotPlanImageCommandHandlers } from './shot-plan-image-command-handlers.js';
 import { shotPlanPlanCommandHandlers } from './shot-plan-plan-command-handlers.js';
@@ -24,6 +25,7 @@ export interface ShotPlanCommandFlags {
   source?: string;
   mediaKind?: string;
   summary?: string;
+  expectedVersion?: string;
 }
 
 export type ShotPlanCommandRuntime = CliCommandRuntime;
@@ -34,6 +36,7 @@ export const shotPlanCommandHandlers: readonly CliCommandHandler<
 >[] = [
   ...shotPlanPlanCommandHandlers,
   ...shotPlanPrevisCommandHandlers,
+  ...shotPlanStagingCommandHandlers,
   ...shotPlanClipCommandHandlers,
   ...shotPlanReferenceCommandHandlers,
   ...shotPlanShotCommandHandlers,

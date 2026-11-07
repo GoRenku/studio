@@ -75,6 +75,7 @@ describe('Shot Plans feature', () => {
         warnings: [],
         shotPlans: [{
           previsRender: null,
+          hasStaging: false,
           shotPlan: {
       type: 'shot-list',
             id: 'plan_one',
@@ -337,6 +338,7 @@ describe('Shot Plans feature', () => {
         warnings: [],
         shotPlans: [{
           previsRender: null,
+          hasStaging: false,
           shotPlan: {
       type: 'shot-list',
             id: 'plan_one',

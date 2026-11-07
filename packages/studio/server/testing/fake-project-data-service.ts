@@ -40,6 +40,12 @@ export function fakeProjectDataService(): NonNullable<
   return {
     async readFdxUpdateStatus() { return { state: 'notApplicable' }; },
     async readShotPlanPrevis() { throw new Error('No Previs fixture.'); },
+    async readShotPlanStaging() { throw new Error('No staging fixture.'); },
+    async writeShotPlanStaging() { throw new Error('No staging fixture.'); },
+    async recordShotPlanStaging() { throw new Error('No staging fixture.'); },
+    async writeLocationSetLayout() { throw new Error('No set layout fixture.'); },
+    async writeCastStandIn() { throw new Error('No stand-in fixture.'); },
+    async writePropStandIn() { throw new Error('No stand-in fixture.'); },
     async readShotPlanClips() { throw new Error('No raw clip fixture.'); },
     async createShotPlanClip() { throw new Error('No raw clip fixture.'); },
     async selectShotPlanClipTake() { throw new Error('No raw clip fixture.'); },

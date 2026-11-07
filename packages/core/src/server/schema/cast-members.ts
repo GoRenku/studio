@@ -15,6 +15,7 @@ export const castMembers = sqliteTable(
     voiceNotes: text('voice_notes'),
     description: text('description'),
     characterArc: text('character_arc'),
+    standIn: text('stand_in'),
     position: integer('position').notNull(),
   },
   (table) => [

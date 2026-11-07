@@ -413,6 +413,7 @@ function readStudioRoute(): StudioRoute {
       shotPlanTabParam
       && shotPlanTabParam !== 'shots'
       && shotPlanTabParam !== 'previs'
+      && shotPlanTabParam !== 'staging'
       && shotPlanTabParam !== 'assetFiles'
       && shotPlanTabParam !== 'audio'
     ) {
@@ -431,7 +432,7 @@ function readStudioRoute(): StudioRoute {
         routeError: 'Shot Plan detail tab requires a Shot Plan.',
       };
     }
-    if ((shotPlanTabParam === 'assetFiles' || shotPlanTabParam === 'audio' || shotPlanTabParam === 'previs') && shotParam) {
+    if ((shotPlanTabParam === 'assetFiles' || shotPlanTabParam === 'audio' || shotPlanTabParam === 'previs' || shotPlanTabParam === 'staging') && shotParam) {
       return {
         screen: 'movieStudio',
         projectName: decodeURIComponent(sceneRoute[1]),
@@ -447,6 +448,7 @@ function readStudioRoute(): StudioRoute {
       ...(shotPlanParam ? { shotPlanId: shotPlanParam } : {}),
       ...(shotPlanTabParam === 'shots'
         || shotPlanTabParam === 'previs'
+        || shotPlanTabParam === 'staging'
         || shotPlanTabParam === 'assetFiles'
         || shotPlanTabParam === 'audio'
         ? { shotPlanTab: shotPlanTabParam }

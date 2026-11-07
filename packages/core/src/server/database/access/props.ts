@@ -13,11 +13,12 @@ import {
 } from '../../profile-descriptions/validator.js';
 import type { DatabaseSession } from '../lifecycle/store.js';
 
-export type PropRecord = Omit<typeof props.$inferSelect, 'description'> & {
+export type PropRecord = Omit<typeof props.$inferSelect, 'description' | 'standIn'> & {
   description: PropDescription | null;
 };
 
-function toPropRecord(row: typeof props.$inferSelect): PropRecord {
+// The stand-in column is read only by the stand-in module.
+function toPropRecord({ standIn: _standIn, ...row }: typeof props.$inferSelect): PropRecord {
   return { ...row, description: parseStoredPropDescription(row.description, row.id) ?? null };
 }
 

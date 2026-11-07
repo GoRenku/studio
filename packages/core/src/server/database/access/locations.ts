@@ -13,11 +13,12 @@ import {
   serializeProfileDescription,
 } from '../../profile-descriptions/validator.js';
 
-export type LocationRecord = Omit<typeof locations.$inferSelect, 'description'> & {
+export type LocationRecord = Omit<typeof locations.$inferSelect, 'description' | 'setLayout'> & {
   description: LocationDescription | null;
 };
 
-function toLocationRecord(row: typeof locations.$inferSelect): LocationRecord {
+// The set layout column is read only by the Location set layout module.
+function toLocationRecord({ setLayout: _setLayout, ...row }: typeof locations.$inferSelect): LocationRecord {
   return { ...row, description: parseStoredLocationDescription(row.description, row.id) ?? null };
 }
 

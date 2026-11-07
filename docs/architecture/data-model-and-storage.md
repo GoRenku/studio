@@ -398,6 +398,14 @@ Creative text remains opaque. Local speakers reference explicit subjects, withou
 Cast, Beat or screenplay-turn foreign keys or parallel SQL timeline entities. AI generation uses
 the existing independent Project video Asset path and safe provider provenance.
 
+A staged Previs plan (decision 0131) has one row in `shot_plan_staging`
+(Shot Plan id, staging JSON, version, update time). The shared documents it
+uses are versioned JSON columns: `location.set_layout` (`{ version, layout }`),
+`cast_member.stand_in` and `prop.stand_in` (`{ version, standIn }`). Core
+validates each on every write and read and is the only reader of these
+columns. A staging starts only on a Previs plan without revisions, and its
+recorded revisions keep `staging.json`, `description.md` and `playback.json`.
+
 See `project-asset-storage-conventions.md` for paths and registration commands.
 
 

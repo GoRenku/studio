@@ -14,6 +14,7 @@ import {
 } from './command-io.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
 import { runLocationWorldCommand } from './location-world-command.js';
+import { runLocationSetLayoutCommand } from './location-set-layout-command.js';
 
 export async function runLocationCommand(options: {
   input: string[];
@@ -21,6 +22,8 @@ export async function runLocationCommand(options: {
     file?: string;
     location?: string;
     dryRun?: boolean;
+    project?: string;
+    expectedVersion?: string;
   };
   json: boolean;
   io: RenkuCliIo;
@@ -28,6 +31,16 @@ export async function runLocationCommand(options: {
 }): Promise<number> {
   const [subcommand, id] = options.input;
   const service = createProjectDataService();
+
+  if (subcommand === 'set-layout') {
+    return runLocationSetLayoutCommand({
+      subcommand: id,
+      flags: options.flags,
+      json: options.json,
+      io: options.io,
+      homeDir: options.homeDir,
+    });
+  }
 
   if (subcommand === 'world') {
     return runLocationWorldCommand({

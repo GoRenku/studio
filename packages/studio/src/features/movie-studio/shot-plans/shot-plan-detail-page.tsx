@@ -3,6 +3,7 @@ import type { ShotPlanDetailTab, StudioSelection } from '@gorenku/studio-core/cl
 import { Button } from '@/ui/button';
 import { ShotListTab } from './shot-list-tab';
 import { PrevisTab } from './previs/previs-tab';
+import { StagingTab } from './staging/staging-tab';
 import { useSceneShotPlans } from './use-scene-shot-plans';
 import { Tabs } from '@/ui/tabs';
 import { LineTabBar } from '@/ui/line-tab-bar';
@@ -32,8 +33,10 @@ export function ShotPlanDetailPage({
     ) ?? null;
   const primaryTab = item?.shotPlan.type === 'previs' ? 'previs' : 'shots';
   const selectedTab = shotPlanTab ?? primaryTab;
+  const hasStaging = Boolean(item?.hasStaging);
   const invalidSelection = Boolean(item && ((selectedTab === 'shots' && primaryTab !== 'shots')
-    || (selectedTab === 'previs' && primaryTab !== 'previs') || (shotId && primaryTab === 'previs')));
+    || (selectedTab === 'previs' && primaryTab !== 'previs') || (selectedTab === 'staging' && !hasStaging)
+    || (shotId && primaryTab === 'previs')));
 
   useEffect(() => {
     if (!item || primaryTab !== 'shots' || selectedTab !== 'shots' || shotId || !item.shotPlan.shots[0]) {
@@ -96,13 +99,27 @@ export function ShotPlanDetailPage({
             })}
             className='flex min-h-0 flex-1 flex-col'
           >
-            <LineTabBar items={[{ value: primaryTab, label: primaryTab === 'previs' ? 'Previs' : 'Shots' }, ...shotPlanDetailTabs]} />
+            <LineTabBar items={[
+              { value: primaryTab, label: primaryTab === 'previs' ? 'Previs' : 'Shots' },
+              ...(hasStaging ? [{ value: 'staging', label: 'Staging' }] : []),
+              ...shotPlanDetailTabs,
+            ]} />
             {invalidSelection ? <p role='alert' className='p-8 text-sm text-destructive'>This selection is not available for this Shot Plan.</p> : null}
             <LineTabsContent value='shots' className='mt-0 flex min-h-0 flex-1 overflow-hidden'>
               {!invalidSelection ? <ShotListTab projectName={projectName} sceneId={sceneId} item={item} shotId={shotId} onSelect={onSelect} reload={reload} /> : null}
             </LineTabsContent>
             <LineTabsContent value='previs' className='mt-0 min-h-0 flex-1 overflow-hidden'>
               {!invalidSelection ? <PrevisTab key={shotPlanId} projectName={projectName} sceneId={sceneId} shotPlanId={shotPlanId} /> : null}
+            </LineTabsContent>
+            <LineTabsContent value='staging' className='mt-0 min-h-0 flex-1 overflow-hidden'>
+              {!invalidSelection && hasStaging ? (
+                <StagingTab
+                  key={shotPlanId}
+                  projectName={projectName}
+                  shotPlanId={shotPlanId}
+                  onShowPrevis={() => onSelect({ type: 'scene', id: sceneId, sceneTab: 'shotPlans', shotPlanId, shotPlanTab: 'previs' })}
+                />
+              ) : null}
             </LineTabsContent>
             <LineTabsContent value='assetFiles' className='mt-0 min-h-0 flex-1 overflow-hidden'>
               <ShotPlanAssetFilesView projectName={projectName} shotPlanId={shotPlanId} />

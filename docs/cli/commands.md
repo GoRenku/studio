@@ -2565,6 +2565,36 @@ ends are exclusive. First segment starts at zero; later starts are cuts.
 See ADR 0096. No additional commands or flags are required. Missing playback is
 valid; malformed supplied timelines report `CORE_PREVIS_PLAYBACK_INVALID`.
 
+### Previs staging
+
+```bash
+renku shot-plan staging schema
+renku shot-plan staging show   --project <name> --shot-plan <id> --json
+renku shot-plan staging write  --project <name> --shot-plan <id> --file <staging.json> --expected-version <new|n> --json
+renku shot-plan staging record --project <name> --shot-plan <id> --json
+renku location set-layout schema | show | write --project <name> --location <id> [--file <layout.json> --expected-version <new|n>] --json
+renku cast stand-in schema | show | write --project <name> --cast <id> [--file <stand-in.json> --expected-version <new|n>] --json
+renku prop stand-in schema | show | write --project <name> --prop <id> [--file <stand-in.json> --expected-version <new|n>] --json
+```
+
+Every `write` replaces the whole document. `--expected-version` is `new` for a
+first write, otherwise the version printed by `show`; a different stored version
+reports `CORE_STAGING_VERSION_CONFLICT`, `CORE_SET_LAYOUT_VERSION_CONFLICT` or
+`CORE_STAND_IN_VERSION_CONFLICT` and writes nothing. `show` returns the resolved
+staging with the set layout and stand-ins it uses, a `resolvedHash` and
+`nextRevisionNumber`.
+
+`record` renders the staging in Google Chrome in the background through Studio's
+recorder page (`/record/staging/<project>/<shot-plan>`), using a running Studio or
+a temporary one on a free port, and prints the new Previs revision.
+`CLI_STAGING_CHROME_MISSING` means Chrome could not start: press Record in the
+Staging tab instead. `CLI_STAGING_RECORDING_TIMEOUT` means the page did not
+finish. Core refuses a recording with `CORE_STAGING_RECORDING_STALE` when the
+staging, set or a stand-in changed during recording, and with
+`CORE_STAGING_RECORDING_INVALID` when the video's frame count, size or frame rate
+differs. A staged plan's revisions come only from its staging:
+`shot-plan previs register` reports `CORE_PREVIS_STAGING_PLAN`. See ADR 0131.
+
 ## Personal media models
 
 These commands are global and work without a Project, credentials, or running Studio:

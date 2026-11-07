@@ -14,6 +14,7 @@ import { createGenerationServiceWiring } from './project-data-service-wiring/gen
 import { createShotPlanServiceWiring } from './project-data-service-wiring/shot-plans.js';
 import { createShotPlanVideoGenerationServiceWiring } from './project-data-service-wiring/shot-plan-video-generations.js';
 import { createLocationWorldServiceWiring } from './project-data-service-wiring/location-worlds.js';
+import { createStagingServiceWiring } from './project-data-service-wiring/staging.js';
 
 export function createProjectDataService() {
   return {
@@ -33,6 +34,7 @@ export function createProjectDataService() {
     ...createShotPlanServiceWiring(),
     ...createShotPlanVideoGenerationServiceWiring(),
     ...createLocationWorldServiceWiring(),
+    ...createStagingServiceWiring(),
   };
 }
 

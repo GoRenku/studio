@@ -13,6 +13,7 @@ import {
   writeJson,
 } from './command-io.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
+import { runStandInCommand } from './stand-in-command-handlers.js';
 
 export async function runPropCommand(options: {
   input: string[];
@@ -20,12 +21,24 @@ export async function runPropCommand(options: {
     file?: string;
     prop?: string;
     dryRun?: boolean;
+    project?: string;
+    expectedVersion?: string;
   };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
 }): Promise<number> {
   const [subcommand, id] = options.input;
+  if (subcommand === 'stand-in') {
+    return runStandInCommand({
+      owner: 'prop',
+      subcommand: id,
+      flags: options.flags,
+      json: options.json,
+      io: options.io,
+      homeDir: options.homeDir,
+    });
+  }
   const service = createProjectDataService();
   if (subcommand === 'list') {
     writeJson(options.io, await service.listProps({ homeDir: options.homeDir }));

@@ -40,7 +40,8 @@
     "@gorenku/studio-core": "workspace:*",
     "@gorenku/studio": "workspace:*",
     "@gorenku/studio-engines": "workspace:*",
-    "meow": "^14.1.0"
+    "meow": "^14.1.0",
+    "playwright-core": "1.61.1"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",

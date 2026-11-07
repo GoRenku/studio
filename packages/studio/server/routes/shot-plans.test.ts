@@ -173,6 +173,7 @@ function shotPlanListReport(): ShotPlanListReport {
     project: report.project,
     shotPlans: [{
       previsRender: null,
+      hasStaging: false,
       shotPlan: report.shotPlan,
       coveredBeats: report.coveredBeats,
     }],

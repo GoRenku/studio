@@ -1,6 +1,7 @@
 import { eq } from 'drizzle-orm';
 import { projects } from '../../schema/index.js';
 import type { DatabaseSession } from '../lifecycle/store.js';
+import { ProjectDataError } from '../../project-data-error.js';
 
 export type ProjectRecord = typeof projects.$inferSelect;
 
@@ -43,6 +44,15 @@ export function insertProjectRecord(
 
 export function readProjectRecord(session: DatabaseSession): ProjectRecord | null {
   return session.db.select().from(projects).get() ?? null;
+}
+
+/** The id and name a report carries so Studio can match the change to the open Project. */
+export function readProjectReference(session: DatabaseSession): { id: string; projectName: string } {
+  const project = readProjectRecord(session);
+  if (!project) {
+    throw new ProjectDataError('PROJECT_DATA021', 'Project database has no Project row.');
+  }
+  return { id: project.id, projectName: project.projectName };
 }
 
 export function readProjectRecordById(

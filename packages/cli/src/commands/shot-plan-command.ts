@@ -50,7 +50,7 @@ export async function runShotPlanCommand(options: {
 }
 
 function isMutationPath(path: readonly string[]): boolean {
-  return !['list', 'show', 'validate', 'previs show', 'clip list', 'clip take resolve'].includes(path.join(' '));
+  return !['list', 'show', 'validate', 'previs show', 'staging schema', 'staging show', 'clip list', 'clip take resolve'].includes(path.join(' '));
 }
 
 function hasResourceReport(
@@ -73,6 +73,18 @@ function hasResourceReport(
 }
 
 function writeHumanResult(io: RenkuCliIo, result: unknown): void {
+  if (
+    typeof result === 'object' &&
+    result !== null &&
+    'revision' in result &&
+    typeof result.revision === 'object' &&
+    result.revision !== null &&
+    'number' in result.revision &&
+    'id' in result.revision
+  ) {
+    io.stdout.log(`Recorded Previs revision ${String(result.revision.number)} (${String(result.revision.id)})`);
+    return;
+  }
   if (
     typeof result === 'object' &&
     result !== null &&

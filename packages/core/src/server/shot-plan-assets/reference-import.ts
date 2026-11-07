@@ -12,6 +12,7 @@ import { validateProjectReferenceFileInput } from '../project-asset-files/refere
 import { ProjectDataError } from '../project-data-error.js';
 import { withProject } from '../project-operation.js';
 import { requirePrevisRevisionForPlan } from '../shot-plan-previs/generation-source.js';
+import { shotPlanHasStaging } from '../shot-plan-staging/plan-rules.js';
 import { studioShotPlanAssetFilesResourceKey } from '../studio-coordination/resource-keys.js';
 
 const referenceFormats: Record<string, { kind: ImportShotPlanReferenceInput['mediaKind']; mimeType: string }> = {
@@ -39,7 +40,8 @@ export async function importShotPlanReference(input: ImportShotPlanReferenceInpu
       || typeof input.sourceProjectRelativePath !== 'string') {
       throw new ProjectDataError('CORE_SHOT_PLAN_REFERENCE_INVALID', 'Reference import requires a title and source path.');
     }
-    if (plan.type === 'previs' && !input.previsRevisionId) {
+    // A staging plan keeps plan images, such as image cards, before its first revision.
+    if (plan.type === 'previs' && !input.previsRevisionId && !shotPlanHasStaging(session, plan.id)) {
       throw new ProjectDataError('CORE_PREVIS_GENERATION_SOURCE_INVALID', 'A Previs reference requires the exact revision.');
     }
     const revisionId = input.previsRevisionId === undefined ? undefined

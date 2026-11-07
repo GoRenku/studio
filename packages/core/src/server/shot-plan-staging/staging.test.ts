@@ -1,0 +1,231 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { ShotPlanStaging } from '../../client/shot-plan-staging/types.js';
+import { createProjectDataService } from '../project-data-service.js';
+import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+
+const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+describe('Previs staging', () => {
+  let service = createProjectDataService();
+  let project: { homeDir: string; projectName: string };
+  let root: string;
+  let ids: { narrator: string; mehmed: string; location: string; prop: string; sceneId: string };
+
+  beforeEach(async () => {
+    const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-staging-'));
+    await writeConfig(homeDir, path.join(homeDir, 'projects'));
+    service = createProjectDataService();
+    const created = await createSampleMovieProject({ projectData: service, homeDir });
+    root = created!.projectPath;
+    await fs.mkdir(path.join(root, 'tmp'), { recursive: true });
+    project = { homeDir, projectName: 'constantinople' };
+    const prop = await service.applyPropOperations({
+      homeDir,
+      document: { kind: 'propOperations', operations: [{ operation: 'prop.add', prop: { key: 'siege-map', handle: 'siege-map', name: 'Siege map' } }] },
+    });
+    const cast = await service.listCastMembers({ homeDir });
+    const screenplay = await service.readScreenplayStructure(project);
+    ids = {
+      narrator: cast.find((member) => member.handle === 'narrator')!.id,
+      mehmed: cast.find((member) => member.handle === 'mehmed-ii')!.id,
+      location: (await service.listLocations({ homeDir }))[0]!.id,
+      prop: prop.generatedIds![0]!.id,
+      sceneId: screenplay.screenplay.scenes[0]!.id,
+    };
+  });
+
+  async function writeSharedDocuments() {
+    await service.writeCastStandIn({ ...project, castMemberId: ids.narrator, expectedVersion: null, standIn: { height: 1.8, color: '#DCA637', details: ['beard'] } });
+    await service.writeCastStandIn({ ...project, castMemberId: ids.mehmed, expectedVersion: null, standIn: { height: 1.75, color: '#8572BA', details: ['crown'] } });
+    await service.writePropStandIn({ ...project, propId: ids.prop, expectedVersion: null, standIn: { blocks: [{ shape: 'box', position: [0, 0.02, 0], size: [1, 0.04, 0.7], color: '#C8B48A' }] } });
+    await service.writeLocationSetLayout({ ...project, locationId: ids.location, expectedVersion: null, layout: { objects: [
+      { key: 'floor', label: 'Floor', blocks: [{ shape: 'box', position: [0, -0.1, 0], size: [8, 0.2, 8], color: '#78786E' }] },
+      { key: 'table', label: 'Map table', blocks: [{ shape: 'box', position: [0, 0.9, 0], size: [2, 0.1, 1], color: '#67503A' }] },
+    ] } });
+  }
+
+  async function createPlan(title = 'Map table staging') {
+    return (await service.createShotPlan({ ...project, type: 'previs', sceneId: ids.sceneId, title, coverage: null, shots: [] })).shotPlan.id;
+  }
+
+  function stagingDocument(): ShotPlanStaging {
+    return {
+      frameRate: { numerator: 24, denominator: 1 },
+      frameCount: 48,
+      output: { width: 640, height: 360 },
+      locationId: ids.location,
+      cast: [
+        { castMemberId: ids.narrator, marks: [
+          { id: 'narrator-start', frame: 0, position: [-1, 0], facing: 90, body: 'stand', lookAt: { kind: 'prop', propId: ids.prop } },
+          { id: 'narrator-points', frame: 12, arms: 'point', blendFrames: 6, cue: 'The narrator points at the map.' },
+          { id: 'narrator-walks', frame: 36, position: [0, 1] },
+        ] },
+        { castMemberId: ids.mehmed, marks: [
+          { id: 'mehmed-start', frame: 0, position: [1, 0], facing: -90, body: 'sit', lookAt: { kind: 'cast', castMemberId: ids.narrator } },
+        ] },
+      ],
+      extras: [
+        { key: 'guard', label: 'Guard', standIn: { height: 1.7, color: '#397DE3', details: ['helmet'] }, marks: [
+          { id: 'guard-start', frame: 0, position: [3, -2], facing: 180 },
+        ] },
+      ],
+      props: [{ propId: ids.prop, marks: [{ id: 'map-on-table', frame: 0, position: [0, 0.95, 0] }] }],
+      dressing: [
+        { key: 'lamp', label: 'Oil lamp', blocks: [{ shape: 'cylinder', position: [0, 0.15, 0], size: [0.2, 0.3, 0.2], color: '#B9994F' }], marks: [
+          { id: 'lamp-place', frame: 0, position: [0.8, 0.95, 0.3] },
+        ] },
+      ],
+      cameras: [
+        { key: 'wide', label: 'Wide', lens: 32, placement: { kind: 'fixed', position: [0, 2, 6], aim: [0, 1, 0] }, marks: [
+          { id: 'wide-push', frame: 24, position: [0, 1.8, 4], cue: 'The wide slowly pushes in.' },
+        ] },
+        { key: 'follow', label: 'Following', lens: 35, placement: {
+          kind: 'follow', subjects: [{ kind: 'cast', castMemberId: ids.narrator }], heading: 0, distance: 5, height: 2, aimHeight: 1, lookAhead: 0.5,
+        }, marks: [] },
+      ],
+      cuts: [{ id: 'open', frame: 0, camera: 'wide' }, { id: 'follow-walk', frame: 30, camera: 'follow', label: 'Follow the walk' }],
+      dialogue: [{ id: 'line-1', speaker: { kind: 'cast', castMemberId: ids.mehmed }, startFrame: 6, endFrame: 30, text: 'Show me the walls.' }],
+      description: '## Blocking\n\nThe narrator points, then walks.\n',
+    };
+  }
+
+  it('versions stand-ins and set layouts and refuses stale writes', async () => {
+    const first = await service.writeCastStandIn({ ...project, castMemberId: ids.narrator, expectedVersion: null, standIn: { height: 1.8, color: '#DCA637', details: [] } });
+    expect(first).toMatchObject({ version: 1, standIn: { height: 1.8 }, resourceKeys: [`surface:castMember:${ids.narrator}`] });
+    await expect(service.writeCastStandIn({ ...project, castMemberId: ids.narrator, expectedVersion: null, standIn: { height: 1.7, color: '#DCA637', details: [] } }))
+      .rejects.toMatchObject({ code: 'CORE_STAND_IN_VERSION_CONFLICT' });
+    expect((await service.writeCastStandIn({ ...project, castMemberId: ids.narrator, expectedVersion: 1, standIn: { height: 1.7, color: '#DCA637', details: [] } })).version).toBe(2);
+    await expect(service.writeCastStandIn({ ...project, castMemberId: ids.narrator, expectedVersion: 2, standIn: { height: 9, color: 'gold', details: [] } as never }))
+      .rejects.toMatchObject({ code: 'CORE_STAND_IN_INVALID', issues: expect.arrayContaining([expect.objectContaining({ location: expect.objectContaining({ path: ['height'] }) })]) });
+    await expect(service.writeLocationSetLayout({ ...project, locationId: ids.location, expectedVersion: null, layout: { objects: [
+      { key: 'wall', label: 'Wall', blocks: [{ shape: 'box', position: [0, 1, 0], size: [1, 2, 1], color: '#999999' }] },
+      { key: 'wall', label: 'Wall again', blocks: [{ shape: 'box', position: [0, 1, 0], size: [1, 2, 1], color: '#999999' }] },
+    ] } })).rejects.toMatchObject({ code: 'CORE_SET_LAYOUT_INVALID' });
+    expect((await service.readLocationSetLayout({ ...project, locationId: ids.location })).version).toBeNull();
+  });
+
+  it('writes a staging, resolves its shared documents and lists the plan as staged', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const empty = await service.readShotPlanStaging({ ...project, shotPlanId });
+    expect(empty).toMatchObject({ staging: null, resolvedHash: null, nextRevisionNumber: 1 });
+    const report = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() });
+    expect(report.staging).toMatchObject({
+      version: 1,
+      location: { locationId: ids.location, layout: { objects: [{ key: 'floor' }, { key: 'table' }] } },
+      castStandIns: [{ castMemberId: ids.narrator, standIn: { color: '#DCA637' } }, { castMemberId: ids.mehmed }],
+      propStandIns: [{ propId: ids.prop, name: 'Siege map' }],
+    });
+    expect(report.resolvedHash).toMatch(/^[0-9a-f]{64}$/);
+    expect(report.resourceKeys).toEqual(expect.arrayContaining([`surface:shotPlan:${shotPlanId}:staging`, `surface:location:${ids.location}`]));
+    await expect(service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_VERSION_CONFLICT' });
+    const plans = await service.listSceneShotPlans({ ...project, sceneId: ids.sceneId });
+    expect(plans.shotPlans.find((entry) => entry.shotPlan.id === shotPlanId)?.hasStaging).toBe(true);
+  });
+
+  it('reports every structural issue at once and writes nothing', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const staging = stagingDocument();
+    staging.cuts = [{ id: 'late', frame: 4, camera: 'missing' }];
+    staging.cast[0]!.marks.push({ id: 'narrator-start', frame: 60 });
+    staging.cast[1]!.marks[0] = { id: 'mehmed-start', frame: 0, lookAt: { kind: 'extra', key: 'nobody' } };
+    staging.cameras[1]!.marks = [{ id: 'follow-mark', frame: 1, lens: 50 }];
+    const error = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'CORE_STAGING_INVALID' });
+    const codes = (error as { issues: Array<{ code: string }> }).issues.map((issue) => issue.code);
+    expect(codes).toEqual(expect.arrayContaining([
+      'CORE_STAGING_KEY_DUPLICATE', 'CORE_STAGING_FRAME_RANGE', 'CORE_STAGING_CUTS_INVALID', 'CORE_STAGING_REFERENCE_MISSING', 'CORE_STAGING_INVALID',
+    ]));
+    expect((await service.readShotPlanStaging({ ...project, shotPlanId })).staging).toBeNull();
+  });
+
+  it('refuses missing stand-ins and image cards that do not belong to the plan', async () => {
+    const shotPlanId = await createPlan();
+    const missing = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() }).catch((caught: unknown) => caught);
+    expect((missing as { issues: Array<{ message: string }> }).issues.map((issue) => issue.message)).toEqual(expect.arrayContaining([
+      expect.stringContaining('has no stand-in yet'),
+      expect.stringContaining('has no set layout yet'),
+    ]));
+    await writeSharedDocuments();
+    const other = await createPlan('Other plan');
+    await service.writeShotPlanStaging({ ...project, shotPlanId: other, expectedVersion: null, staging: stagingDocument() });
+    await fs.writeFile(path.join(root, 'tmp', 'drawing.png'), Buffer.from(PNG_1X1, 'base64'));
+    const image = await service.importShotPlanReference({ ...project, shotPlanId: other, title: 'Drawing', sourceProjectRelativePath: 'tmp/drawing.png', mediaKind: 'image' });
+    const staging = stagingDocument();
+    staging.dressing.push({ key: 'drawing', label: 'Drawing', imageCard: { assetFileId: image.assetFile.id, size: [1, 0.7], unrollFrom: 'south' }, marks: [
+      { id: 'drawing-rolled', frame: 0, position: [0, 0.96, 0], unroll: 0 },
+      { id: 'drawing-open', frame: 12, unroll: 1 },
+    ] });
+    await expect(service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_INVALID', issues: [expect.objectContaining({ code: 'CORE_STAGING_REFERENCE_KIND' })] });
+    expect((await service.writeShotPlanStaging({ ...project, shotPlanId: other, expectedVersion: 1, staging })).staging?.assetFiles)
+      .toEqual([expect.objectContaining({ assetFileId: image.assetFile.id, mediaKind: 'image' })]);
+  });
+
+  it('keeps staging plans and script plans apart', async () => {
+    await writeSharedDocuments();
+    const scripted = await createPlan('Scripted');
+    const sourceDirectory = (await service.readShotPlanPrevis({ ...project, shotPlanId: scripted })).sourceDirectory;
+    await fs.mkdir(path.join(root, sourceDirectory), { recursive: true });
+    await fs.writeFile(path.join(root, sourceDirectory, 'build_previs.py'), '# source');
+    await fs.writeFile(path.join(root, 'tmp', 'render.mp4'), 'video fixture');
+    await service.registerShotPlanPrevis({ ...project, shotPlanId: scripted, sourceDirectory, renderPath: 'tmp/render.mp4' });
+    await expect(service.writeShotPlanStaging({ ...project, shotPlanId: scripted, expectedVersion: null, staging: stagingDocument() }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_PLAN_HAS_SCRIPT_REVISIONS' });
+    const staged = await createPlan('Staged');
+    await service.writeShotPlanStaging({ ...project, shotPlanId: staged, expectedVersion: null, staging: stagingDocument() });
+    await expect(service.registerShotPlanPrevis({ ...project, shotPlanId: staged, sourceDirectory, renderPath: 'tmp/render.mp4' }))
+      .rejects.toMatchObject({ code: 'CORE_PREVIS_STAGING_PLAN' });
+  });
+
+  it('records a matching video as the next Previs revision with its snapshot and timeline', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const written = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() });
+    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: 'stale', video: fakeMp4({ width: 640, height: 360, frames: 48 }) }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_STALE' });
+    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, video: fakeMp4({ width: 640, height: 360, frames: 47 }) }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_INVALID' });
+    const recorded = await service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, video: fakeMp4({ width: 640, height: 360, frames: 48 }) });
+    expect(recorded).toMatchObject({ revision: { number: 1 }, segmentCount: 2, cueCount: 3 });
+    const previs = await service.readShotPlanPrevis({ ...project, shotPlanId });
+    expect(previs.revisions[0]).toMatchObject({
+      number: 1,
+      description: '## Blocking\n\nThe narrator points, then walks.\n',
+      playback: {
+        frameCount: 48,
+        segments: [{ id: 'open', startFrame: 0, label: 'Wide' }, { id: 'follow-walk', startFrame: 30, label: 'Follow the walk' }],
+        subjects: [{ label: 'Narrator', color: '#DCA637' }, { label: 'Mehmed II', color: '#8572BA' }, { key: 'guard', label: 'Guard' }],
+        cues: [
+          { id: 'line-1', kind: 'dialogue', startFrame: 6, endFrame: 30, text: 'Show me the walls.' },
+          { id: 'narrator-points', kind: 'action', startFrame: 12, text: 'The narrator points at the map.' },
+          { id: 'wide-push', kind: 'camera', startFrame: 24, text: 'The wide slowly pushes in.' },
+        ],
+      },
+    });
+    const snapshot = JSON.parse(await fs.readFile(path.join(root, recorded.revision.sourceDirectory, 'staging.json'), 'utf8'));
+    expect(snapshot).toMatchObject({ version: 1, location: { name: "Mehmed's council chamber" } });
+    expect((await fs.readdir(path.join(root, 'tmp', 'staging-recordings'))).length).toBe(0);
+    expect((await service.readShotPlanStaging({ ...project, shotPlanId })).nextRevisionNumber).toBe(2);
+  });
+});
+
+/** A minimal MP4 with one video track: only the boxes the recording check reads. */
+function fakeMp4(input: { width: number; height: number; frames: number }): Uint8Array {
+  const u32 = (value: number) => { const bytes = Buffer.alloc(4); bytes.writeUInt32BE(value); return bytes; };
+  const box = (type: string, ...payloads: Buffer[]) => {
+    const payload = Buffer.concat(payloads);
+    return Buffer.concat([u32(payload.length + 8), Buffer.from(type, 'ascii'), payload]);
+  };
+  const tkhd = box('tkhd', Buffer.alloc(76), u32(input.width * 65536), u32(input.height * 65536));
+  const mdhd = box('mdhd', Buffer.alloc(12), u32(24), u32(input.frames), Buffer.alloc(4));
+  const hdlr = box('hdlr', Buffer.alloc(8), Buffer.from('vide', 'ascii'), Buffer.alloc(13));
+  const stbl = box('stbl', box('stts', Buffer.alloc(4), u32(1), u32(input.frames), u32(1)), box('stsz', Buffer.alloc(8), u32(input.frames)));
+  const moov = box('moov', box('trak', tkhd, box('mdia', mdhd, hdlr, box('minf', stbl))));
+  return new Uint8Array(Buffer.concat([box('ftyp', Buffer.from('isom', 'ascii'), u32(512)), moov]));
+}

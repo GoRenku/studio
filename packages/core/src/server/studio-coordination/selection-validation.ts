@@ -174,12 +174,13 @@ export function parseStudioSelection(
         shotPlanTab
         && shotPlanTab !== 'shots'
         && shotPlanTab !== 'previs'
+        && shotPlanTab !== 'staging'
         && shotPlanTab !== 'assetFiles'
         && shotPlanTab !== 'audio'
       ) {
         issues.push(selectionIssue(
           'STUDIO_COORDINATION005',
-          'Shot Plan detail tab must be shots, previs, assets, or audio.',
+          'Shot Plan detail tab must be shots, previs, staging, assets, or audio.',
           [...path, 'shotPlanTab'],
           context,
         ));
@@ -192,7 +193,7 @@ export function parseStudioSelection(
           context,
         ));
       }
-      if ((shotPlanTab === 'previs' || shotPlanTab === 'assetFiles' || shotPlanTab === 'audio') && shotId) {
+      if ((shotPlanTab === 'previs' || shotPlanTab === 'staging' || shotPlanTab === 'assetFiles' || shotPlanTab === 'audio') && shotId) {
         issues.push(selectionIssue(
           'STUDIO_COORDINATION040',
           'Shot focus is not valid on this Shot Plan detail tab.',
@@ -209,6 +210,7 @@ export function parseStudioSelection(
           ...(shotPlanId ? { shotPlanId } : {}),
           ...(shotPlanTab === 'shots'
             || shotPlanTab === 'previs'
+            || shotPlanTab === 'staging'
             || shotPlanTab === 'assetFiles'
             || shotPlanTab === 'audio'
             ? { shotPlanTab }

@@ -7,6 +7,26 @@ import type {
 } from '../client/face-masked-references.js';
 import type { ShotPlanClipCommands } from '../client/shot-plan-clips.js';
 import type { ReadShotPlanPrevisInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../client/shot-plan-previs.js';
+import type {
+  ReadShotPlanStagingInput,
+  RecordShotPlanStagingInput,
+  ShotPlanStagingRecordingReport,
+  ShotPlanStagingReport,
+  WriteShotPlanStagingInput,
+} from '../client/shot-plan-staging/types.js';
+import type {
+  LocationSetLayoutReport,
+  ReadLocationSetLayoutInput,
+  WriteLocationSetLayoutInput,
+} from '../client/location-set-layouts/types.js';
+import type {
+  CastStandInReport,
+  PropStandInReport,
+  ReadCastStandInInput,
+  ReadPropStandInInput,
+  WriteCastStandInInput,
+  WritePropStandInInput,
+} from '../client/stand-ins/types.js';
 import type { CleanProjectTemporaryFilesInput, ProjectTemporaryFilesCleanupReport } from '../client/project-temporary-files.js';
 import type { FdxUpdateStatus, FdxUpdateReview } from '../client/screenplay/fdx-updates.js';
 import type {
@@ -312,6 +332,15 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   emptyTrash(input: EmptyTrashInput): Promise<GarbageCollectionReport>;
   readShotPlanPrevis(input: ReadShotPlanPrevisInput): Promise<ShotPlanPrevisReport>;
   registerShotPlanPrevis(input: RegisterShotPlanPrevisInput): Promise<ShotPlanPrevisReport>;
+  readShotPlanStaging(input: ReadShotPlanStagingInput): Promise<ShotPlanStagingReport>;
+  writeShotPlanStaging(input: WriteShotPlanStagingInput): Promise<ShotPlanStagingReport>;
+  recordShotPlanStaging(input: RecordShotPlanStagingInput): Promise<ShotPlanStagingRecordingReport>;
+  readLocationSetLayout(input: ReadLocationSetLayoutInput): Promise<LocationSetLayoutReport>;
+  writeLocationSetLayout(input: WriteLocationSetLayoutInput): Promise<LocationSetLayoutReport>;
+  readCastStandIn(input: ReadCastStandInInput): Promise<CastStandInReport>;
+  writeCastStandIn(input: WriteCastStandInInput): Promise<CastStandInReport>;
+  readPropStandIn(input: ReadPropStandInInput): Promise<PropStandInReport>;
+  writePropStandIn(input: WritePropStandInInput): Promise<PropStandInReport>;
   createShotPlan(input: CreateShotPlanInput): Promise<ShotPlanReport>;
   validateShotPlanDocument(input: {
     document: unknown;

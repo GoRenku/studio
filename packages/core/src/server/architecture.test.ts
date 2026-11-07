@@ -80,6 +80,41 @@ describe('Core server architecture boundaries', () => {
     expect(outside).toEqual([]);
   });
 
+  it('reads and writes the stored staging documents only inside their own modules', async () => {
+    const serverFolder = dirname(fileURLToPath(import.meta.url));
+    const owners: Array<{ folder: string; column: RegExp }> = [
+      { folder: join(serverFolder, 'shot-plan-staging'), column: /\bshotPlanStagings\.stagingJson\b|stagingJson:/ },
+      { folder: join(serverFolder, 'location-set-layouts'), column: /\blocations\.setLayout\b/ },
+      { folder: join(serverFolder, 'stand-ins'), column: /\b(?:castMembers|props)\.standIn\b/ },
+    ];
+    const outside: string[] = [];
+    for (const file of await sourceFiles(serverFolder)) {
+      if (file.startsWith(join(serverFolder, 'schema'))) {
+        continue;
+      }
+      const source = await readFile(file, 'utf8');
+      for (const owner of owners) {
+        if (!file.startsWith(owner.folder) && owner.column.test(source)) {
+          outside.push(file);
+        }
+      }
+    }
+    expect(outside).toEqual([]);
+  });
+
+  it('leaves 3D rendering and video encoding to the browser', async () => {
+    const packagesFolder = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+    const importers: string[] = [];
+    for (const packageName of ['core', 'cli']) {
+      for (const file of await packageSourceFiles(join(packagesFolder, packageName))) {
+        if (/from ['"](?:three|mediabunny)(?:\/[^'"]*)?['"]/.test(await readFile(file, 'utf8'))) {
+          importers.push(file);
+        }
+      }
+    }
+    expect(importers).toEqual([]);
+  });
+
   it('keeps Core independent from Engines and provider SDKs', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(

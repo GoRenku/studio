@@ -26,6 +26,8 @@ import { createProductionPathRoute } from './production-path.js';
 import { createProjectSettingsRoute } from './project-settings.js';
 import { createScreenplayRoute } from './screenplay/index.js';
 import { createShotPlansRoute } from './shot-plans.js';
+import { createShotPlanStagingRoute } from './shot-plan-staging.js';
+import { createStagingSharedDocumentsRoute } from './staging-shared-documents.js';
 import { createTrashRoute } from './trash.js';
 import { createVisualLanguageRoute } from './visual-language.js';
 import { createShotPlanVideoGenerationsRoute } from './shot-plan-video-generations.js';
@@ -87,6 +89,12 @@ export type ProjectsRouteProjectData = Pick<
   | 'listSceneShotPlans'
   | 'readShotPlan'
   | 'readShotPlanPrevis'
+  | 'readShotPlanStaging'
+  | 'writeShotPlanStaging'
+  | 'recordShotPlanStaging'
+  | 'writeLocationSetLayout'
+  | 'writeCastStandIn'
+  | 'writePropStandIn'
   | 'readShotPlanClips'
   | 'createShotPlanClip'
   | 'selectShotPlanClipTake'
@@ -207,6 +215,8 @@ export function createProjectsRoute(
     .route('/:projectName', createShotPlanDialogueAudioRoute({ projectData, requireToken }))
     .route('/:projectName', createShotPlanClipsRoute({ projectData, requireToken }))
     .route('/:projectName', createShotPlansRoute({ projectData, requireToken }))
+    .route('/:projectName', createShotPlanStagingRoute({ projectData, requireToken }))
+    .route('/:projectName', createStagingSharedDocumentsRoute({ projectData, requireToken }))
     .route('/:projectName', createSceneStoryboardImagesRoute({ projectData, requireToken }))
     .route(
       '/:projectName',

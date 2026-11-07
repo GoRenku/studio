@@ -40,6 +40,13 @@ Commands
   shot-plan            Author and inspect Shot List and Previs plans
   shot-plan previs show     Read source paths and rendered revisions
   shot-plan previs register Register a completed render and source snapshot
+  shot-plan staging schema  Print the staging contract (cast, extras, props, dressing, cameras, cuts, lines)
+  shot-plan staging show    Read the resolved staging of --shot-plan with its version and next revision number
+  shot-plan staging write   Replace the staging of --shot-plan from --file; --expected-version new|<n>
+  shot-plan staging record  Record the staging in Chrome in the background and save the next Previs revision
+  location set-layout schema|show|write  Read or replace a Location's shared set blocks (--location, --expected-version)
+  cast stand-in schema|show|write        Read or replace a Cast Member's staging stand-in (--cast, --expected-version)
+  prop stand-in schema|show|write        Read or replace a Prop's staging stand-in (--prop, --expected-version)
   shot-plan reference import Register --source image/video/audio with --media-kind, --title and exact --shot-plan; Previs requires --previs-revision
   shot-plan clip list      Read numbered raw clips for --shot-plan and --previs-revision
   shot-plan clip create    Add a raw clip slot to the specified Previs revision
@@ -80,6 +87,7 @@ Options
   --source             Project-relative source file for media import
   --turns              Dialogue turn number or inclusive range for Shot Plan Audio
   --previs-revision    Exact registered Previs revision for a Shot Plan video
+  --expected-version   Version a staging document write is based on, or new
   --resource           Studio resource key for notify-refresh
   --source-sheet       Source Location Sheet asset id for Location Hero import
   --type               Asset type
@@ -242,6 +250,9 @@ function createCliFlags() {
     takeTitle: { type: 'string' },
     castingModel: { type: 'string' },
     previsRevision: {
+      type: 'string',
+    },
+    expectedVersion: {
       type: 'string',
     },
     resource: {

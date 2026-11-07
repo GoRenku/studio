@@ -9,6 +9,7 @@ export const locations = sqliteTable(
     timePeriod: text('time_period'),
     description: text('description'),
     visualNotes: text('visual_notes'),
+    setLayout: text('set_layout'),
     position: integer('position').notNull(),
   },
   (table) => [

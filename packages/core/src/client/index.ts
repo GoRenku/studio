@@ -144,6 +144,10 @@ export type {
 export * from './screenplay-analysis/index.js';
 export * from './profile-descriptions/index.js';
 export * from './character-arcs/index.js';
+export * from './set-blocks/index.js';
+export * from './location-set-layouts/index.js';
+export * from './stand-ins/index.js';
+export * from './shot-plan-staging/index.js';
 export * from './casting/index.js';
 export {
   CAMERA_ANGLE_LABELS,
