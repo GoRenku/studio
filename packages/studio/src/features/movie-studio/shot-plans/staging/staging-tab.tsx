@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Redo2, Undo2, Video } from 'lucide-react';
 import type { LocationSetLayout } from '@gorenku/studio-core/client';
 import * as THREE from 'three';
@@ -204,10 +204,28 @@ function StageArea({ live, children }: {
   live: StudioResolvedStaging;
   children(world: StageWorld, bounds: { center: THREE.Vector3; size: number }): React.ReactNode;
 }) {
-  const [world] = useState(() => new StageWorld(live, { editor: true }));
+  const initial = useRef(live);
+  const [world, setWorld] = useState<StageWorld | null>(null);
   const [bounds] = useState(() => stageBounds(live));
-  useEffect(() => () => world.dispose(), [world]);
-  return <div className='col-span-2 min-h-0'>{children(world, bounds)}</div>;
+  const [imageError, setImageError] = useState<string | null>(null);
+  useEffect(() => {
+    const mountedWorld = new StageWorld(initial.current, { editor: true });
+    setWorld(mountedWorld);
+    let active = true;
+    void mountedWorld.ready().catch((caught: unknown) => {
+      if (active) setImageError(caught instanceof Error ? caught.message : 'An image card could not be loaded.');
+    });
+    return () => {
+      active = false;
+      mountedWorld.dispose();
+    };
+  }, []);
+  return (
+    <div className='relative col-span-2 min-h-0'>
+      {world ? children(world, bounds) : null}
+      {imageError ? <p role='alert' className='absolute bottom-2 left-3 rounded bg-background px-2 py-1 text-xs text-destructive'>{imageError}</p> : null}
+    </div>
+  );
 }
 
 function stageBounds(live: StudioResolvedStaging): { center: THREE.Vector3; size: number } {

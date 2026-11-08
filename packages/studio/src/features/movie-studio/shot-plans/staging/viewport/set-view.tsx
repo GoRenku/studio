@@ -117,7 +117,9 @@ export function SetView(props: SetViewProps) {
     engine.current = { renderer, orbitCamera, topCamera, orbit: initialOrbitView(center, size), top: initialTopView(center, size) };
     const observer = new ResizeObserver(() => draw());
     observer.observe(canvas);
+    const unsubscribe = latest.current.world.onRedraw(() => draw());
     return () => {
+      unsubscribe();
       observer.disconnect();
       renderer.dispose();
       engine.current = null;
@@ -152,8 +154,9 @@ export function SetView(props: SetViewProps) {
     if (!engine.current) return;
     (event.target as HTMLElement).setPointerCapture(event.pointerId);
     const { world, state, setLocked } = latest.current;
+    const pan = event.button === 2 || event.shiftKey;
     const hit = raycast(event).intersectObjects(world.pickables, false)[0];
-    const pick = world.pickOf(hit?.object ?? null);
+    const pick = pan ? null : world.pickOf(hit?.object ?? null);
     const floor = floorPoint(event);
     const origin = pick ? floorPosition(pick, state) : null;
     const movable = pick && (pick.kind !== 'setPiece' || !setLocked);
@@ -162,7 +165,7 @@ export function SetView(props: SetViewProps) {
       startY: event.clientY,
       lastX: event.clientX,
       lastY: event.clientY,
-      pan: event.button === 2 || event.shiftKey,
+      pan,
       turn: event.altKey && pick !== null && pick.kind !== 'setPiece',
       moved: false,
       pick,
@@ -219,7 +222,7 @@ export function SetView(props: SetViewProps) {
       latest.current.onSetPieceMoved(offset.key, { x: offset.delta.x, z: offset.delta.z });
       return;
     }
-    if (!current.moved && !current.pick) latest.current.onSelect(null);
+    if (!current.moved && !current.pick && !current.pan) latest.current.onSelect(null);
   };
 
   const onWheel = (event: React.WheelEvent) => {

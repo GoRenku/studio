@@ -44,7 +44,9 @@ export function CameraMonitor(props: CameraMonitorProps) {
     engine.current = { renderer, camera: new THREE.PerspectiveCamera(30, 16 / 9, 0.03, 400) };
     const observer = new ResizeObserver(() => draw());
     observer.observe(canvas);
+    const unsubscribe = latest.current.world.onRedraw(() => draw());
     return () => {
+      unsubscribe();
       observer.disconnect();
       renderer.dispose();
       engine.current = null;

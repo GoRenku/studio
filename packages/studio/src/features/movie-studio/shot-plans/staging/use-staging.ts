@@ -57,6 +57,7 @@ export function useStaging(projectName: string, shotPlanId: string): StagingStat
     version.current = next.staging?.version ?? null;
     serverDraft.current = next.staging?.staging ?? null;
     setDraft(next.staging?.staging ?? null);
+    setHistory({ undo: [], redo: [] });
   }, []);
 
   useEffect(() => {
@@ -84,7 +85,11 @@ export function useStaging(projectName: string, shotPlanId: string): StagingStat
 
   const save = useCallback(async (next: ShotPlanStaging) => {
     try {
-      return await writeStudioShotPlanStaging({ projectName, shotPlanId, expectedVersion: version.current, staging: next });
+      const saved = await writeStudioShotPlanStaging({ projectName, shotPlanId, expectedVersion: version.current, staging: next });
+      // Queued edits need every successful version, even when onSaved is skipped.
+      version.current = saved.staging?.version ?? null;
+      serverDraft.current = next;
+      return saved;
     } catch (caught) {
       if (caught instanceof StudioApiError && caught.code && CONFLICT_CODES.has(caught.code)) {
         setNotice('The staging changed elsewhere, probably by your agent. Showing the latest version.');
@@ -94,17 +99,16 @@ export function useStaging(projectName: string, shotPlanId: string): StagingStat
     }
   }, [projectName, reload, shotPlanId]);
 
-  const onSaved = useCallback((saved: StudioShotPlanStaging, value: ShotPlanStaging) => {
-    version.current = saved.staging?.version ?? null;
-    serverDraft.current = value;
+  const onSaved = useCallback((saved: StudioShotPlanStaging) => {
     setReport(saved);
   }, []);
 
   const autosave = useDebouncedAutosave<ShotPlanStaging | null, StudioShotPlanStaging>({
     value: draft,
     delayMs: 600,
+    flushOnUnmount: true,
     save: save as (value: ShotPlanStaging | null) => Promise<StudioShotPlanStaging>,
-    onSaved: onSaved as (result: StudioShotPlanStaging, value: ShotPlanStaging | null) => void,
+    onSaved,
     isReady: (value) => value !== null && value !== serverDraft.current,
     failureMessage: 'The staging could not be saved.',
   });

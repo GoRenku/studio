@@ -41,6 +41,18 @@ describe('staging edits', () => {
     expect(faced.extras[0]!.marks[0]).not.toHaveProperty('turnTo');
   });
 
+  it('replaces facing when a turn-to becomes the start, and replaces turn-to with facing', () => {
+    const target = { kind: 'cast' as const, castMemberId: 'cast_ferryman' };
+    const turned = setFigureMarkFields(fictionalStaging(), 'extra:lantern-keeper', 72, { turnTo: target });
+    const started = makeFigureMarkTheStart(turned, 'extra:lantern-keeper', 'lantern-keeper-72');
+    expect(started.extras[0]!.marks[0]).toMatchObject({ turnTo: target });
+    expect(started.extras[0]!.marks[0]).not.toHaveProperty('facing');
+    const faced = setFigureMarkFields(started, 'extra:lantern-keeper', 96, { facing: 45 });
+    const restarted = makeFigureMarkTheStart(faced, 'extra:lantern-keeper', 'lantern-keeper-96');
+    expect(restarted.extras[0]!.marks[0]).toMatchObject({ facing: 45 });
+    expect(restarted.extras[0]!.marks[0]).not.toHaveProperty('turnTo');
+  });
+
   it('moves a still camera itself and a moving camera through its marks', () => {
     const still = setCameraFields(fictionalStaging(), 'follow', 10, { lens: 40 });
     expect(still.cameras[1]).toMatchObject({ lens: 40, marks: [] });

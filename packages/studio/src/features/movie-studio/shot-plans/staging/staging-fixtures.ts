@@ -1,4 +1,5 @@
-import type { ResolvedStaging, ShotPlanStaging } from '@gorenku/studio-core/client';
+import type { ShotPlanStaging } from '@gorenku/studio-core/client';
+import type { StudioResolvedStaging } from '@/services/shot-plan-staging/contracts';
 
 /** A small fictional staging: two figures, a fixed camera that moves, a following camera and an image card. */
 export function fictionalStaging(): ShotPlanStaging {
@@ -35,13 +36,13 @@ export function fictionalStaging(): ShotPlanStaging {
   };
 }
 
-export function fictionalResolved(staging = fictionalStaging()): ResolvedStaging {
+export function fictionalResolved(staging = fictionalStaging()): StudioResolvedStaging {
   return {
     version: 1,
     staging,
     location: null,
     castStandIns: [{ castMemberId: 'cast_ferryman', name: 'Ferryman', version: 1, standIn: { height: 1.8, color: '#DCA637', details: [] } }],
     propStandIns: [],
-    assetFiles: [{ assetFileId: 'asset_file_chart', mediaKind: 'image', projectRelativePath: 'chart.png', mimeType: 'image/png' }],
+    assetFiles: [{ assetFileId: 'asset_file_chart', mediaKind: 'image', projectRelativePath: 'chart.png', mimeType: 'image/png', url: '/chart.png' }],
   };
 }

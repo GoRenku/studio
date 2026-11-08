@@ -14,7 +14,7 @@ export interface StagingTransport {
 
 /**
  * The playhead. Plays at the staging's frame rate and plays a line's recorded
- * audio while the playhead is inside the line.
+ * audio for every line containing the playhead, including overlapping lines.
  */
 export function useStagingTransport(input: {
   frameCount: number;
@@ -26,12 +26,12 @@ export function useStagingTransport(input: {
   const [frame, setFrame] = useState(0);
   const [playing, setPlaying] = useState(false);
   const clock = useRef<{ startedAt: number; startFrame: number }>({ startedAt: 0, startFrame: 0 });
-  const audio = useRef<{ lineId: string; element: HTMLAudioElement } | null>(null);
+  const audio = useRef(new Map<string, { url: string; offset: number; element: HTMLAudioElement }>());
   const last = Math.max(0, frameCount - 1);
 
   const stopAudio = useCallback(() => {
-    audio.current?.element.pause();
-    audio.current = null;
+    for (const { element } of audio.current.values()) element.pause();
+    audio.current.clear();
   }, []);
 
   useEffect(() => {
@@ -56,19 +56,30 @@ export function useStagingTransport(input: {
       stopAudio();
       return;
     }
-    const line = dialogue.find((entry) => entry.audio && frame >= entry.startFrame && frame < entry.endFrame);
-    if (!line) {
-      stopAudio();
-      return;
+    const active = new Set<string>();
+    for (const line of dialogue) {
+      if (!line.audio || frame < line.startFrame || frame >= line.endFrame) continue;
+      const url = audioUrls.get(line.audio.assetFileId);
+      if (!url) continue;
+      active.add(line.id);
+      const offset = line.audio.offsetSeconds ?? 0;
+      const current = audio.current.get(line.id);
+      const time = framesToSeconds(frame - line.startFrame, rate) + offset;
+      if (current?.url === url && current.offset === offset) {
+        if (Math.abs(current.element.currentTime - time) > 0.15) current.element.currentTime = time;
+        continue;
+      }
+      current?.element.pause();
+      const element = new Audio(url);
+      element.currentTime = time;
+      audio.current.set(line.id, { url, offset, element });
+      void element.play().catch(() => undefined);
     }
-    if (audio.current?.lineId === line.id) return;
-    stopAudio();
-    const url = audioUrls.get(line.audio!.assetFileId);
-    if (!url) return;
-    const element = new Audio(url);
-    element.currentTime = framesToSeconds(frame - line.startFrame, rate) + (line.audio!.offsetSeconds ?? 0);
-    audio.current = { lineId: line.id, element };
-    void element.play().catch(() => undefined);
+    for (const [lineId, { element }] of audio.current) {
+      if (active.has(lineId)) continue;
+      element.pause();
+      audio.current.delete(lineId);
+    }
   }, [audioUrls, dialogue, frame, playing, rate, stopAudio]);
 
   useEffect(() => stopAudio, [stopAudio]);

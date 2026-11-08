@@ -41,7 +41,11 @@ export class StageWorld {
   private readonly rigs = new Map<string, StandInRig>();
   private readonly objects = new Map<string, ObjectModel>();
   private readonly textures: THREE.Texture[] = [];
+  private readonly imageMaterials: THREE.Material[] = [];
   private readonly loading: Promise<unknown>[] = [];
+  private readonly redrawListeners = new Set<() => void>();
+  private loadingError: Error | null = null;
+  private disposed = false;
   private readonly gizmos: CameraGizmos | null = null;
   private overlays: EditorOverlays | null = null;
   private readonly editorRoot: THREE.Group | null = null;
@@ -89,9 +93,17 @@ export class StageWorld {
     this.editorRoot.traverse((object) => object.layers.set(EDITOR_LAYER));
   }
 
-  /** Resolves once every image card texture has loaded. */
+  /** Resolves once every image card texture has loaded, or rejects if a card failed. */
   ready(): Promise<void> {
-    return Promise.all(this.loading).then(() => undefined);
+    return Promise.all(this.loading).then(() => {
+      if (this.loadingError) throw this.loadingError;
+    });
+  }
+
+  /** Image cards may finish loading while the editor is paused. */
+  onRedraw(listener: () => void): () => void {
+    this.redrawListeners.add(listener);
+    return () => { this.redrawListeners.delete(listener); };
   }
 
   apply(state: StagingFrameState, editor?: { selectedKey: string | null; selectedCamera: string | null }): void {
@@ -126,12 +138,15 @@ export class StageWorld {
   }
 
   dispose(): void {
+    this.disposed = true;
+    this.redrawListeners.clear();
     this.gizmos?.dispose();
     this.overlays?.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) object.geometry.dispose();
     });
     for (const texture of this.textures) texture.dispose();
+    for (const material of this.imageMaterials) material.dispose();
     this.materials.dispose();
   }
 
@@ -163,6 +178,7 @@ export class StageWorld {
     const paper = new THREE.Mesh(new THREE.BoxGeometry(width, 0.012, depth).translate(0, 0, -depth / 2), this.materials.surface('#DBCA9E'));
     paper.receiveShadow = true;
     const imageMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    this.imageMaterials.push(imageMaterial);
     const image = new THREE.Mesh(new THREE.PlaneGeometry(width * 0.985, depth * 0.98).rotateX(-Math.PI / 2).translate(0, 0.0075, -depth / 2), imageMaterial);
     image.receiveShadow = true;
     sheet.add(paper, image);
@@ -172,11 +188,19 @@ export class StageWorld {
     pivot.add(roll);
     for (const mesh of [paper, image, roll]) this.register(mesh, { kind: 'object', key });
     this.loading.push(new THREE.TextureLoader().loadAsync(url).then((texture) => {
+      if (this.disposed) {
+        texture.dispose();
+        return;
+      }
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.anisotropy = 4;
       imageMaterial.map = texture;
       imageMaterial.needsUpdate = true;
       this.textures.push(texture);
+    }).catch((caught: unknown) => {
+      this.loadingError = new Error('An image card could not be loaded.', { cause: caught });
+    }).finally(() => {
+      if (!this.disposed) for (const listener of this.redrawListeners) listener();
     }));
     return { group, card: { pivot, sheet, roll, depth, edgeAngle: CARD_EDGE_ANGLES[unrollFrom] } };
   }

@@ -40,6 +40,33 @@ describe('staging evaluation', () => {
     expect(keeper(120).facing).toBeCloseTo(0, 3);
   });
 
+  it('holds omitted pose defaults until the first later blend starts', () => {
+    const staging = setFigureMarkFields(fictionalResolved().staging, 'extra:lantern-keeper', 72, { body: 'sit', torso: 'lean', arms: 'point', blendFrames: 24 });
+    const changed = createStagingEvaluator(fictionalResolved(staging));
+    const keeper = (frame: number) => changed.evaluate(frame).figures.get('extra:lantern-keeper')!;
+    for (const frame of [0, 36, 48]) {
+      expect(keeper(frame)).toEqual(evaluator.evaluate(frame).figures.get('extra:lantern-keeper'));
+    }
+    expect(keeper(60).pelvisY).not.toBeCloseTo(keeper(48).pelvisY);
+    expect(keeper(72)).toMatchObject({ body: 'sit', torsoPose: 'lean', arms: 'point' });
+    expect(keeper(120)).toMatchObject({ body: 'sit', torsoPose: 'lean', arms: 'point' });
+  });
+
+  it('holds default gaze until a later look-at blend and allows clearing it', () => {
+    const initial = setFigureMarkFields(fictionalResolved().staging, 'extra:lantern-keeper', 0, { lookAt: undefined });
+    const staging = setFigureMarkFields(initial, 'extra:lantern-keeper', 72, { lookAt: { kind: 'cast', castMemberId: 'cast_ferryman' }, blendFrames: 24 });
+    const baseline = createStagingEvaluator(fictionalResolved(initial));
+    const changed = createStagingEvaluator(fictionalResolved(staging));
+    const head = (frame: number) => changed.evaluate(frame).figures.get('extra:lantern-keeper')!.head;
+    expect(head(0)).toEqual(baseline.evaluate(0).figures.get('extra:lantern-keeper')!.head);
+    expect(head(36)).toEqual(head(0));
+    expect(head(48)).toEqual(head(0));
+    expect(head(60)).not.toEqual(head(0));
+    expect(head(72)).not.toEqual(head(60));
+    const cleared = setFigureMarkFields(staging, 'extra:lantern-keeper', 120, { lookAt: null, blendFrames: 24 });
+    expect(createStagingEvaluator(fictionalResolved(cleared)).evaluate(120).figures.get('extra:lantern-keeper')!.head).toEqual(head(0));
+  });
+
   it('turns the head toward what a figure looks at', () => {
     const keeper = evaluator.evaluate(48).figures.get('extra:lantern-keeper')!;
     // The keeper faces west (90°); the ferryman stands to the west, so the head looks almost straight ahead.

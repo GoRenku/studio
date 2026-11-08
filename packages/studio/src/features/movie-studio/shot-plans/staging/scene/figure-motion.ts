@@ -116,7 +116,7 @@ export function createFigureMotion(figure: StageFigure, rate: FrameRate): Figure
 
   /**
    * A field as arrivals: each mark's value is reached at its frame, blending
-   * in over the mark's blend time. Before the first mark the first value holds.
+   * in over the mark's blend time. Omitted initial fields hold their defaults.
    */
   function arrivalLayer<T>(frame: number, sets: (mark: StagingFigureMark) => boolean, value: (mark: StagingFigureMark) => T, fallback: T): Layer<T> {
     let previous: StagingFigureMark | undefined;
@@ -131,11 +131,12 @@ export function createFigureMotion(figure: StageFigure, rate: FrameRate): Figure
       break;
     }
     const hold = (held: T): Layer<T> => ({ from: held, to: held, amount: 1 });
-    if (!previous) return hold(next ? value(next) : fallback);
-    if (!next) return hold(value(previous));
-    const start = Math.max(previous.frame, next.frame - blendOf(next));
-    if (frame < start) return hold(value(previous));
-    return { from: value(previous), to: value(next), amount: smooth((frame - start) / Math.max(1, next.frame - start)) };
+    if (!previous && next === figure.marks[0]) return hold(value(next));
+    const held = previous ? value(previous) : fallback;
+    if (!next) return hold(held);
+    const start = Math.max(previous?.frame ?? figure.marks[0]!.frame, next.frame - blendOf(next));
+    if (frame <= start) return hold(held);
+    return { from: held, to: value(next), amount: smooth((frame - start) / Math.max(1, next.frame - start)) };
   }
 
   function layer<K extends 'body' | 'torso' | 'arms'>(field: K, frame: number, fallback: NonNullable<StagingFigureMark[K]>): Layer<NonNullable<StagingFigureMark[K]>> {

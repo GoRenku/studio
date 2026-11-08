@@ -21,17 +21,21 @@ type Marked<M> = { marks: M[] };
  * `undefined` clears a field. Facing and turn-to replace each other.
  */
 export function setFigureMarkFields(staging: ShotPlanStaging, figureKey: string, frame: number, fields: FigureMarkFields): ShotPlanStaging {
-  const exclusive: FigureMarkFields = 'facing' in fields && fields.facing !== undefined ? { ...fields, turnTo: undefined }
-    : 'turnTo' in fields && fields.turnTo !== undefined ? { ...fields, facing: undefined } : fields;
   return updateFigure(staging, figureKey, (owner, label) => ({
     ...owner,
-    marks: upsertMark(staging, owner.marks, editFrame(owner.marks, frame), exclusive, label),
+    marks: upsertMark(staging, owner.marks, editFrame(owner.marks, frame), exclusiveFigureFields(fields), label),
   }));
 }
 
 /** Moves a later change into the figure's start, so it holds from the beginning. A cue note stays where it was. */
 export function makeFigureMarkTheStart(staging: ShotPlanStaging, figureKey: string, markId: string): ShotPlanStaging {
-  return updateFigure(staging, figureKey, (owner) => ({ ...owner, marks: moveIntoStart(owner.marks, markId) }));
+  return updateFigure(staging, figureKey, (owner) => ({ ...owner, marks: moveIntoStart(owner.marks, markId, exclusiveFigureFields) }));
+}
+
+function exclusiveFigureFields(fields: FigureMarkFields): FigureMarkFields {
+  if (fields.facing !== undefined) return { ...fields, turnTo: undefined };
+  if (fields.turnTo !== undefined) return { ...fields, facing: undefined };
+  return fields;
 }
 
 export function removeFigureMark(staging: ShotPlanStaging, figureKey: string, markId: string): ShotPlanStaging {
@@ -148,12 +152,16 @@ export function editFrame(marks: ReadonlyArray<{ frame: number }>, frame: number
   return first && frame <= first.frame ? first.frame : frame;
 }
 
-function moveIntoStart<M extends { id: string; frame: number; cue?: string }>(marks: M[], markId: string): M[] {
+function moveIntoStart<M extends { id: string; frame: number; cue?: string }>(marks: M[], markId: string, prepareFields?: (fields: Partial<Omit<M, 'id' | 'frame'>>) => Partial<Omit<M, 'id' | 'frame'>>): M[] {
   const index = marks.findIndex((mark) => mark.id === markId);
   if (index <= 0) return marks;
   const { id, frame, cue, ...fields } = marks[index]! as M & { blendFrames?: number };
   delete (fields as { blendFrames?: number }).blendFrames;
-  const start = { ...marks[0]!, ...fields } as M;
+  const changes = prepareFields ? prepareFields(fields as Partial<Omit<M, 'id' | 'frame'>>) : fields;
+  const start = { ...marks[0]!, ...changes } as M;
+  for (const [field, value] of Object.entries(changes)) {
+    if (value === undefined) delete (start as Record<string, unknown>)[field];
+  }
   const between = marks.filter((_, at) => at !== 0 && at !== index);
   const kept = cue ? [{ id, frame, cue } as M] : [];
   return [start, ...between, ...kept].sort((first, second) => first.frame - second.frame);
