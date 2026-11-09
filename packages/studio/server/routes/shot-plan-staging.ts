@@ -37,9 +37,9 @@ export function createShotPlanStagingRoute(input: {
     })
     .post('/screenplay/shot-plans/:shotPlanId/staging/recordings', requireToken, async (c) => {
       try {
-        const request = readStagingRecordingRequest({
+        const request = await readStagingRecordingRequest({
           resolvedHash: c.req.header('X-Renku-Staging-Hash'),
-          video: await c.req.arrayBuffer(),
+          form: await c.req.formData().catch(() => null),
         });
         return c.json(await projectData.recordShotPlanStaging({
           projectName: c.req.param('projectName') as string,

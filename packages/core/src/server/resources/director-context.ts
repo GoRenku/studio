@@ -156,6 +156,7 @@ function readDirectorSelection(input: {
   }
   const result = readStudioSelectionContextProjection(input.session, {
     selection,
+    projectFolder: input.currentProject.projectFolder,
   });
   if (!result.valid) {
     input.diagnostics.push(...result.diagnostics);

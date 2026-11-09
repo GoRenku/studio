@@ -30,7 +30,7 @@ export function projectShotPlanClips(session: DatabaseSession, shotPlanId: strin
   });
   return {
     project: { projectName: readProjectRecord(session)!.projectName }, shotPlanId, previsRevisionId,
-    clips: clips.map((clip) => ({ id: clip.id, previsRevisionId: clip.previsRevisionId, number: clip.number, selectedTakeId: clip.selectedTakeId, takes: takes.filter((take) => take.clipId === clip.id) })),
+    clips: clips.map((clip) => ({ id: clip.id, previsRevisionId: clip.previsRevisionId, coverageVideoId: clip.coverageVideoId, number: clip.number, selectedTakeId: clip.selectedTakeId, takes: takes.filter((take) => take.clipId === clip.id) })),
     assetFiles: videos.filter((assetFile) => assigned.has(assetFile.id)), unassignedAssetFiles: videos.filter((assetFile) => !assignedFiles.has(assetFile.id)),
     sources, resourceKeys: [...resourceKeys],
   };

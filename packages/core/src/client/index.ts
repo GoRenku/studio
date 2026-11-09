@@ -139,6 +139,7 @@ export type {
   StoryArcResource,
   StudioSelection,
   StudioSelectionContext,
+  StudioSelectionPrevisVideo,
   StudioSelectionContextResult,
 } from './resources.js';
 export * from './screenplay-analysis/index.js';
@@ -269,6 +270,7 @@ export type { ProjectSupportingFile, ProjectSupportingFilePage, ProjectSupportin
 
 export * from './project-temporary-files.js';
 export * from './shot-plan-previs.js';
+export * from './previs-video-name.js';
 export * from './shot-plan-clips.js';
 export type { RenkuUpdateStatus } from './renku-update.js';
 export type { SampleFilm, SampleFilmInstallation, SampleFilmInstallationReport } from './sample-film.js';

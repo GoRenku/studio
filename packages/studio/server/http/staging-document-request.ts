@@ -36,19 +36,95 @@ export function readVersionedDocumentRequest(input: unknown, field: 'staging' | 
   return { expectedVersion: version as number | null, document: record[field] };
 }
 
-/** Reads a recording upload: the MP4 body and the fingerprint it was rendered from. */
-export function readStagingRecordingRequest(input: { resolvedHash: string | undefined; video: ArrayBuffer }): { resolvedHash: string; video: Uint8Array } {
+/** One recorded video of one camera, as Core receives it. */
+export interface StagingRecordingCoverageVideo {
+  camera: string;
+  startFrame: number;
+  endFrame: number;
+  video: Uint8Array;
+}
+
+/**
+ * Reads a recording upload: the fingerprint it was rendered from, the cut
+ * video, and the coverage videos listed in the `manifest` part. Only the
+ * envelope is checked here; Core matches the videos to the staging.
+ */
+export async function readStagingRecordingRequest(input: { resolvedHash: string | undefined; form: FormData | null }): Promise<{
+  resolvedHash: string;
+  cutVideo: Uint8Array;
+  coverageVideos: StagingRecordingCoverageVideo[];
+}> {
   const issues: DiagnosticIssue[] = [];
   if (!input.resolvedHash || !/^[0-9a-f]{64}$/.test(input.resolvedHash)) {
     issues.push(createDiagnosticError('STUDIO_SERVER371', 'X-Renku-Staging-Hash must carry the staging fingerprint.', { path: ['headers', 'X-Renku-Staging-Hash'], context: CONTEXT }));
   }
-  if (input.video.byteLength === 0) {
-    issues.push(createDiagnosticError('STUDIO_SERVER371', 'The recording body is empty.', { path: ['body'], context: CONTEXT }));
+  if (!input.form) {
+    issues.push(createDiagnosticError('STUDIO_SERVER373', 'Send the recording as multipart form data.', { path: ['body'], context: CONTEXT }));
+    throwRequestError(issues);
   }
+  const manifest = readRecordingManifest(input.form.get('manifest'), issues);
+  const cut = readVideoPart(input.form, 'cut', issues);
+  const coverage = manifest.map((entry, index) => ({ entry, file: readVideoPart(input.form!, entry.part, issues, ['manifest', 'coverage', String(index), 'part']) }));
   if (issues.length > 0) {
     throwRequestError(issues);
   }
-  return { resolvedHash: input.resolvedHash as string, video: new Uint8Array(input.video) };
+  return {
+    resolvedHash: input.resolvedHash as string,
+    cutVideo: new Uint8Array(await cut!.arrayBuffer()),
+    coverageVideos: await Promise.all(coverage.map(async ({ entry, file }) => ({
+      camera: entry.camera,
+      startFrame: entry.startFrame,
+      endFrame: entry.endFrame,
+      video: new Uint8Array(await file!.arrayBuffer()),
+    }))),
+  };
+}
+
+interface RecordingManifestEntry {
+  camera: string;
+  startFrame: number;
+  endFrame: number;
+  part: string;
+}
+
+function readRecordingManifest(value: ReturnType<FormData['get']>, issues: DiagnosticIssue[]): RecordingManifestEntry[] {
+  const invalid = (message: string, path: string[] = []) => {
+    issues.push(createDiagnosticError('STUDIO_SERVER373', message, { path: ['manifest', ...path], context: CONTEXT }));
+    return [];
+  };
+  if (typeof value !== 'string') {
+    return invalid('The manifest part is required.');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return invalid('The manifest must be JSON.');
+  }
+  const coverage = (parsed as { coverage?: unknown } | null)?.coverage;
+  if (!Array.isArray(coverage)) {
+    return invalid('The manifest must list coverage videos.', ['coverage']);
+  }
+  const frame = (field: unknown) => typeof field === 'number' && Number.isSafeInteger(field) && field >= 0;
+  const entries = coverage.filter((entry, index): entry is RecordingManifestEntry => {
+    const record = entry as Partial<RecordingManifestEntry> | null;
+    const valid = typeof record?.camera === 'string' && typeof record.part === 'string' && record.part !== 'cut' && record.part !== 'manifest'
+      && frame(record.startFrame) && frame(record.endFrame);
+    if (!valid) {
+      invalid('Each coverage video needs camera, startFrame, endFrame and part.', ['coverage', String(index)]);
+    }
+    return valid;
+  });
+  return entries.length === coverage.length ? entries : [];
+}
+
+function readVideoPart(form: FormData, name: string, issues: DiagnosticIssue[], path: string[] = [name]): Blob | null {
+  const part = form.get(name);
+  if (!(part instanceof Blob) || part.type !== 'video/mp4' || part.size === 0) {
+    issues.push(createDiagnosticError('STUDIO_SERVER374', `Part ${name} must be a non-empty video/mp4 file.`, { path, context: CONTEXT }));
+    return null;
+  }
+  return part;
 }
 
 function throwRequestError(issues: DiagnosticIssue[]): never {

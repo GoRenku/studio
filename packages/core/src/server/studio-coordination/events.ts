@@ -4,6 +4,7 @@ import type {
   ProjectLanguage,
   ScenePanelTab,
   StudioSelection,
+  StudioSelectionPrevisVideo,
 } from '../../client/index.js';
 
 export const STUDIO_COORDINATION_EVENT_VERSION = '0.1.0' as const;
@@ -213,6 +214,8 @@ export type StudioCurrentContext =
       productionNumber?: string;
       parentSections: { id: string; type: 'act' | 'sequence'; title: string }[];
       sceneTab: StudioCurrentSceneTab;
+      /** The previs video shown on the Previs tab, with its shared name. */
+      previsVideo?: StudioSelectionPrevisVideo;
     }
   | {
       kind: 'screenplay';

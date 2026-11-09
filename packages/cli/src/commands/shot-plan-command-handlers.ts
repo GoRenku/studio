@@ -16,6 +16,7 @@ export interface ShotPlanCommandFlags {
   position?: number;
   placement?: string;
   previsRevision?: string;
+  coverageVideo?: string;
   clip?: string;
   take?: string;
   assetFile?: string;

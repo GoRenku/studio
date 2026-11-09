@@ -187,12 +187,12 @@ describe('Previs staging', () => {
     await writeSharedDocuments();
     const shotPlanId = await createPlan();
     const written = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() });
-    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: 'stale', video: fakeMp4({ width: 640, height: 360, frames: 48 }) }))
+    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: 'stale', cutVideo: fakeMp4({ width: 640, height: 360, frames: 48 }), coverageVideos: [] }))
       .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_STALE' });
-    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, video: fakeMp4({ width: 640, height: 360, frames: 47 }) }))
+    await expect(service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, cutVideo: fakeMp4({ width: 640, height: 360, frames: 47 }), coverageVideos: [] }))
       .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_INVALID' });
-    const recorded = await service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, video: fakeMp4({ width: 640, height: 360, frames: 48 }) });
-    expect(recorded).toMatchObject({ revision: { number: 1 }, segmentCount: 2, cueCount: 3 });
+    const recorded = await service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, cutVideo: fakeMp4({ width: 640, height: 360, frames: 48 }), coverageVideos: [] });
+    expect(recorded).toMatchObject({ revision: { number: 1, coverageVideos: [] }, segmentCount: 2, cueCount: 3 });
     const previs = await service.readShotPlanPrevis({ ...project, shotPlanId });
     expect(previs.revisions[0]).toMatchObject({
       number: 1,
@@ -212,6 +212,73 @@ describe('Previs staging', () => {
     expect(snapshot).toMatchObject({ version: 1, location: { name: "Mehmed's council chamber" } });
     expect((await fs.readdir(path.join(root, 'tmp', 'staging-recordings'))).length).toBe(0);
     expect((await service.readShotPlanStaging({ ...project, shotPlanId })).nextRevisionNumber).toBe(2);
+  });
+
+  it('reports every coverage issue at once and writes nothing', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const staging = { ...stagingDocument(), coverage: [
+      { id: 'wide-tail', camera: 'wide', startFrame: 30, endFrame: 48 },
+      { id: 'wide-overlap', camera: 'wide', startFrame: 40, endFrame: 44 },
+      { id: 'ghost', camera: 'crane', startFrame: 0, endFrame: 10 },
+      { id: 'too-long', camera: 'follow', startFrame: 10, endFrame: 60 },
+      { id: 'wide-tail', camera: 'follow', startFrame: 0, endFrame: 4 },
+    ] };
+    const error = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging }).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ code: 'CORE_STAGING_INVALID' });
+    const codes = (error as { issues: Array<{ code: string; location?: { path: string[] } }> }).issues.map((issue) => [issue.code, issue.location?.path.join('.')]);
+    expect(codes).toEqual(expect.arrayContaining([
+      ['CORE_STAGING_COVERAGE_INVALID', 'coverage.1'],
+      ['CORE_STAGING_COVERAGE_INVALID', 'coverage.2.camera'],
+      ['CORE_STAGING_FRAME_RANGE', 'coverage.3.endFrame'],
+      ['CORE_STAGING_KEY_DUPLICATE', 'coverage.4.id'],
+    ]));
+    expect((await service.readShotPlanStaging({ ...project, shotPlanId })).staging).toBeNull();
+  });
+
+  it('records the cut and one video per run with extra coverage in one revision', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const staging = { ...stagingDocument(), coverage: [
+      { id: 'wide-tail', camera: 'wide', startFrame: 30, endFrame: 48 },
+      { id: 'follow-early', camera: 'follow', startFrame: 10, endFrame: 20 },
+    ] };
+    const written = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging });
+    const record = (coverageVideos: Array<{ camera: string; startFrame: number; endFrame: number; frames: number }>) => service.recordShotPlanStaging({
+      ...project, shotPlanId, resolvedHash: written.resolvedHash!, cutVideo: fakeMp4({ width: 640, height: 360, frames: 48 }),
+      coverageVideos: coverageVideos.map(({ frames, ...span }) => ({ ...span, video: fakeMp4({ width: 640, height: 360, frames }) })),
+    });
+    const missing = await record([{ camera: 'wide', startFrame: 0, endFrame: 48, frames: 48 }, { camera: 'follow', startFrame: 30, endFrame: 48, frames: 18 }]).catch((caught: unknown) => caught);
+    expect(missing).toMatchObject({ code: 'CORE_STAGING_RECORDING_COVERAGE_MISMATCH' });
+    expect((missing as { issues: unknown[] }).issues).toHaveLength(2);
+    await expect(record([{ camera: 'wide', startFrame: 0, endFrame: 48, frames: 48 }, { camera: 'follow', startFrame: 10, endFrame: 20, frames: 9 }]))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_INVALID', issues: [{ location: { path: ['coverageVideos', '1', 'frameCount'] } }] });
+    expect((await service.readShotPlanPrevis({ ...project, shotPlanId })).revisions).toHaveLength(0);
+
+    const recorded = await record([{ camera: 'wide', startFrame: 0, endFrame: 48, frames: 48 }, { camera: 'follow', startFrame: 10, endFrame: 20, frames: 10 }]);
+    expect(recorded.revision.coverageVideos).toMatchObject([
+      { cameraKey: 'wide', cameraLabel: 'Wide', startFrame: 0, endFrame: 48 },
+      { cameraKey: 'follow', cameraLabel: 'Following', startFrame: 10, endFrame: 20 },
+    ]);
+    const [revision] = (await service.readShotPlanPrevis({ ...project, shotPlanId })).revisions;
+    expect(revision!.coverageVideos.map((coverage) => [coverage.cameraLabel, coverage.video?.title])).toEqual([
+      ['Wide', 'Previs revision 1 · Wide 0.0–2.0 s'],
+      ['Following', 'Previs revision 1 · Following 0.4–0.8 s'],
+    ]);
+
+    const following = revision!.coverageVideos[1]!.id;
+    const clips = await service.createShotPlanClip({ ...project, shotPlanId, previsRevisionId: revision!.id, coverageVideoId: following });
+    expect(clips.clips).toMatchObject([{ number: 1, coverageVideoId: following }]);
+    await expect(service.createShotPlanClip({ ...project, shotPlanId, previsRevisionId: revision!.id, coverageVideoId: 'previs_coverage_missing' }))
+      .rejects.toMatchObject({ code: 'CORE_SHOT_PLAN_CLIP_COVERAGE_VIDEO_INVALID' });
+
+    const selection = { type: 'scene' as const, id: ids.sceneId, sceneTab: 'shotPlans' as const, shotPlanId, shotPlanTab: 'previs' as const, previsRevisionId: revision!.id };
+    await expect(service.readStudioSelectionContext({ ...project, selection: { ...selection, previsCoverageVideoId: following } }))
+      .resolves.toMatchObject({ valid: true, context: { previsVideo: { revisionNumber: 1, coverageVideoId: following, name: 'Revision 1 · Following 0.4–0.8 s' } } });
+    await expect(service.readStudioSelectionContext({ ...project, selection }))
+      .resolves.toMatchObject({ valid: true, context: { previsVideo: { coverageVideoId: null, name: 'Revision 1 · Edit' } } });
+    await expect(service.readStudioSelectionContext({ ...project, selection: { ...selection, previsCoverageVideoId: 'previs_coverage_missing' } }))
+      .resolves.toMatchObject({ valid: false, reason: 'selectionNotFound' });
   });
 });
 

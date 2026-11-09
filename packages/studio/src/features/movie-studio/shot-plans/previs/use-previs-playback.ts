@@ -4,7 +4,11 @@ import type { StudioPrevisDialogue, StudioPrevisPlayback } from '@/services/shot
 
 type Transport = { dialogue: StudioPrevisDialogue | null; playing: boolean };
 
-export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppressed = false) {
+/**
+ * Plays one Previs video. Time and duration are the video's own; clockStart
+ * is the scene second of its first frame, so cues land at their scene time.
+ */
+export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppressed = false, clockStart = 0) {
   const previs = useRef<VideoPlayerHandle>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
   const current = useRef<Transport>({ dialogue: null, playing: false });
@@ -18,6 +22,7 @@ export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppre
   const previousTimeline = useRef(timeline);
   const attachPrevis = useCallback((player: VideoPlayerHandle | null) => { previs.current = player; }, []);
   const seconds = useCallback((frame: number) => timeline ? frame * timeline.frameRate.denominator / timeline.frameRate.numerator : 0, [timeline]);
+  const videoSeconds = useCallback((frame: number) => seconds(frame) - clockStart, [seconds, clockStart]);
   const update = useCallback((next: Transport) => { current.current = next; setTransport(next); }, []);
 
   const applyMute = useCallback(() => {
@@ -76,14 +81,14 @@ export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppre
   }, [duration, update, applyMute, pause]);
 
   const playDialogue = useCallback((cue: StudioPrevisDialogue) => {
-    if (!timeline || cue.endFrame === undefined || duration <= 0 || seconds(cue.startFrame) >= duration) return;
+    if (!timeline || cue.endFrame === undefined || duration <= 0 || videoSeconds(cue.startFrame) < 0 || videoSeconds(cue.startFrame) >= duration) return;
     if (current.current.dialogue?.id === cue.id) {
       if (current.current.playing) { pause(); return; }
-      if ((previs.current?.getCurrentTime() ?? 0) < Math.min(seconds(cue.endFrame), duration)) { play(); return; }
+      if ((previs.current?.getCurrentTime() ?? 0) < Math.min(videoSeconds(cue.endFrame), duration)) { play(); return; }
     }
     pause();
     stopAudition();
-    position(seconds(cue.startFrame));
+    position(videoSeconds(cue.startFrame));
     setSelection(`cue:${cue.id}`);
     update({ dialogue: cue, playing: false });
     if (cue.audio) {
@@ -100,14 +105,14 @@ export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppre
       };
     }
     play();
-  }, [timeline, duration, seconds, pause, play, stopAudition, position, update, applyMute]);
+  }, [timeline, duration, videoSeconds, pause, play, stopAudition, position, update, applyMute]);
 
   const finish = useCallback(() => {
     const cue = current.current.dialogue;
-    const end = cue?.endFrame === undefined ? duration : Math.min(seconds(cue.endFrame), duration);
+    const end = cue?.endFrame === undefined ? duration : Math.min(videoSeconds(cue.endFrame), duration);
     pause();
     position(end);
-  }, [duration, seconds, pause, position]);
+  }, [duration, videoSeconds, pause, position]);
 
   useEffect(() => { applyMute(); }, [applyMute, transport]);
   useEffect(() => {
@@ -135,14 +140,14 @@ export function usePrevisPlayback(timeline?: StudioPrevisPlayback | null, suppre
         const value = previs.current?.getCurrentTime() ?? 0;
         setTime(value);
         const cue = current.current.dialogue;
-        const end = cue?.endFrame === undefined ? duration : Math.min(seconds(cue.endFrame), duration);
+        const end = cue?.endFrame === undefined ? duration : Math.min(videoSeconds(cue.endFrame), duration);
         if (value >= end) finish();
       }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [duration, seconds, finish]);
+  }, [duration, videoSeconds, finish]);
   useEffect(() => () => { playAttempt.current++; audio.current?.pause(); }, []);
 
   return {

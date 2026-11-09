@@ -9,8 +9,14 @@ export interface TimelineLane {
   color?: string;
   muted?: boolean;
   selected?: boolean;
+  /** A group heading row, or the thin strip a folded group leaves; lanes by default. */
+  size?: 'lane' | 'group';
+  /** Replaces the label cell, such as a group's fold button. */
+  header?: ReactNode;
   content: ReactNode;
 }
+
+const ROW_HEIGHT = { lane: 'h-7', group: 'h-6 border-t border-border' } as const;
 
 /** Labels on the left; lanes on the right share one scrub surface and one playhead line. */
 export function TimelineLanes({ lanes, playhead, onScrub }: { lanes: TimelineLane[]; playhead: string; onScrub(fraction: number): void }) {
@@ -34,15 +40,19 @@ export function TimelineLanes({ lanes, playhead, onScrub }: { lanes: TimelineLan
     <div className='flex'>
       <div className='w-[150px] shrink-0 border-r border-border'>
         {lanes.map((lane) => (
-          <div key={lane.key} className={cn('flex h-7 items-center gap-1.5 border-b border-border/60 px-3 text-[11px]', lane.muted ? 'text-muted-foreground' : 'text-foreground', lane.selected && 'bg-primary/10')}>
-            {lane.color ? <span className='size-2 shrink-0 rounded-sm' style={{ backgroundColor: lane.color }} /> : null}
-            <span className='truncate'>{lane.label}</span>
+          <div key={lane.key} className={cn('flex items-center gap-1.5 border-b border-border/60 px-3 text-[11px]', ROW_HEIGHT[lane.size ?? 'lane'], lane.muted ? 'text-muted-foreground' : 'text-foreground', lane.selected && 'bg-primary/10')}>
+            {lane.header ?? (
+              <>
+                {lane.color ? <span className='size-2 shrink-0 rounded-sm' style={{ backgroundColor: lane.color }} /> : null}
+                <span className='truncate'>{lane.label}</span>
+              </>
+            )}
           </div>
         ))}
       </div>
       <div className='relative min-w-0 flex-1 cursor-text select-none' onPointerDown={scrub}>
         {lanes.map((lane) => (
-          <div key={lane.key} className={cn('relative h-7 border-b border-border/60', lane.selected && 'bg-primary/5')}>{lane.content}</div>
+          <div key={lane.key} className={cn('relative border-b border-border/60', ROW_HEIGHT[lane.size ?? 'lane'], lane.selected && 'bg-primary/5')}>{lane.content}</div>
         ))}
         <div className='pointer-events-none absolute inset-y-0 z-10 w-px bg-primary' style={{ left: playhead }} />
       </div>

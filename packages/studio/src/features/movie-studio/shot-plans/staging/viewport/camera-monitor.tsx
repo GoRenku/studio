@@ -12,6 +12,8 @@ export interface CameraMonitorProps {
   state: StagingFrameState;
   cameraKey: string;
   cameraLabel: string;
+  /** The window shows the edit, following the cuts, rather than one chosen camera. */
+  showsEdit: boolean;
   aspect: number;
 }
 
@@ -64,6 +66,7 @@ export function CameraMonitor(props: CameraMonitorProps) {
     <figure className='relative w-full overflow-hidden rounded-md border border-border bg-black' style={{ aspectRatio: String(props.aspect) }}>
       <canvas ref={canvasRef} className='block size-full' aria-label='Camera window' />
       <figcaption className='pointer-events-none absolute inset-x-0 top-0 flex items-center gap-2 px-2 py-1.5 text-[11px] font-medium text-white'>
+        {props.showsEdit ? <span className='rounded bg-primary px-1.5 py-0.5 text-primary-foreground'>Edit</span> : null}
         <span className='rounded bg-black/55 px-1.5 py-0.5'>{props.cameraLabel}</span>
         {pose ? <span className='rounded bg-black/55 px-1.5 py-0.5 tabular-nums'>{Math.round(pose.lens)} mm</span> : null}
         {onAir ? <span className='ml-auto rounded bg-red-600 px-1.5 py-0.5 tracking-wide'>ON AIR</span> : null}

@@ -36,6 +36,7 @@ import {
 } from './use-movie-studio-navigation';
 import { sceneDisplayLabel } from './screenplay/scene-label';
 import { useStudioSelectionResolution } from './use-movie-studio-selection-resolution';
+import type { StudioSelectionHistory } from './movie-studio-selection';
 import { InspirationFolderCreateDialog } from './visual-language/inspiration-folder-create-dialog';
 import { VisualLanguagePanel } from './visual-language/visual-language-panel';
 import {
@@ -49,7 +50,8 @@ interface MovieStudioScreenProps {
   onHome: () => void;
   onProjectChange: (project: ProjectShellWithHttp) => void;
   onNavigateSelection: (
-    selection: StudioSelection
+    selection: StudioSelection,
+    navigation?: { history?: StudioSelectionHistory }
   ) => Promise<{ routeChanged: boolean }>;
   selection: StudioSelection | null;
 }
@@ -114,8 +116,8 @@ export function MovieStudioScreen({
     onRefresh: handleInspirationFoldersChange,
   });
   const selectMovieStudioSurface = useCallback(
-    (nextSelection: StudioSelection) => {
-      void onNavigateSelection(nextSelection);
+    (nextSelection: StudioSelection, history?: StudioSelectionHistory) => {
+      void onNavigateSelection(nextSelection, { history });
     },
     [onNavigateSelection]
   );
@@ -377,6 +379,8 @@ export function MovieStudioScreen({
                   shotPlanId={selection.shotPlanId}
                   shotPlanTab={selection.shotPlanTab}
                   shotId={selection.shotId}
+                  previsRevisionId={selection.previsRevisionId}
+                  previsCoverageVideoId={selection.previsCoverageVideoId}
                   onSelect={selectMovieStudioSurface}
                   onHeaderActionChange={handleActiveSceneHeaderActionChange}
                   onHeaderTitleChange={handleActiveSceneHeaderTitleChange}

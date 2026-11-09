@@ -9,6 +9,11 @@ export function verticalFieldOfView(lens: number, aspect: number): number {
   return 2 * Math.atan(Math.tan(horizontal / 2) / aspect) * 180 / Math.PI;
 }
 
+/** The focal length on a 36 mm wide sensor that gives a vertical field of view, in degrees, at an aspect ratio. */
+export function lensForVerticalFieldOfView(fieldOfView: number, aspect: number): number {
+  return SENSOR_WIDTH_MM / (2 * Math.tan((fieldOfView * Math.PI / 180) / 2) * aspect);
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 const orientation = new THREE.Matrix4();
 

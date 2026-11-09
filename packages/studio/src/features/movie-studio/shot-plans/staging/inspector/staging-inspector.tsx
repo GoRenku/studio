@@ -1,9 +1,10 @@
 import type { ComponentType } from 'react';
 import type { CastStandIn } from '@gorenku/studio-core/client';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/tabs';
-import type { StagePick } from '../scene/stage-world';
+import type { StagingSelection } from '../staging-selection';
 import { CameraInspector } from './camera-inspector';
 import { DescriptionEditor } from './description-editor';
+import { EditInspector } from './edit-inspector';
 import { FigureInspector } from './figure-inspector';
 import type { InspectorContext } from './inspector-parts';
 import { ObjectInspector } from './object-inspector';
@@ -18,7 +19,8 @@ interface SelectionInspectorProps {
 }
 
 /** One inspector per kind of selection. */
-const SELECTION_INSPECTORS: Record<StagePick['kind'], ComponentType<SelectionInspectorProps>> = {
+const SELECTION_INSPECTORS: Record<StagingSelection['kind'], ComponentType<SelectionInspectorProps>> = {
+  edit: ({ context }) => <EditInspector context={context} />,
   figure: ({ context, pickKey, writeCastStandIn }) => <FigureInspector context={context} figureKey={pickKey} writeCastStandIn={writeCastStandIn} />,
   camera: ({ context, pickKey }) => <CameraInspector context={context} cameraKey={pickKey} />,
   object: ({ context, pickKey }) => <ObjectInspector context={context} objectKey={pickKey} />,
@@ -29,7 +31,7 @@ const SELECTION_INSPECTORS: Record<StagePick['kind'], ComponentType<SelectionIns
 
 export function StagingInspector(props: {
   context: InspectorContext;
-  selection: StagePick | null;
+  selection: StagingSelection | null;
   setLocked: boolean;
   onToggleSetLock(): void;
   writeCastStandIn(castMemberId: string, standIn: CastStandIn): Promise<void>;
@@ -51,7 +53,7 @@ export function StagingInspector(props: {
             writeCastStandIn={props.writeCastStandIn}
           />
         ) : (
-          <p className='pt-6 text-center text-xs text-muted-foreground'>Select a figure, camera, prop or set piece.</p>
+          <p className='pt-6 text-center text-xs text-muted-foreground'>Select the edit, a camera, a figure, a prop or a set piece.</p>
         )}
       </TabsContent>
       <TabsContent value='description' className='min-h-0 flex-1'>

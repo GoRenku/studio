@@ -14,6 +14,8 @@ export interface ShotPlanClipTake {
 export interface ShotPlanClip {
   id: string;
   previsRevisionId: string;
+  /** The revision's coverage video the clip was made from; `null` for the cut. */
+  coverageVideoId: string | null;
   number: number;
   selectedTakeId: string | null;
   takes: ShotPlanClipTake[];
@@ -33,6 +35,10 @@ export interface ShotPlanClips {
 export interface ReadShotPlanClipsInput extends ShotPlanProjectInput {
   shotPlanId: string;
   previsRevisionId: string;
+}
+export interface CreateShotPlanClipInput extends ReadShotPlanClipsInput {
+  /** A coverage video of the same revision; omitted or `null` for the cut. */
+  coverageVideoId?: string | null;
 }
 export interface RegisterShotPlanClipTakeInput extends ShotPlanProjectInput {
   clipId: string;
@@ -55,7 +61,7 @@ export interface ResolveShotPlanClipTakeInput extends ReadShotPlanClipsInput {
 
 export interface ShotPlanClipCommands {
   readShotPlanClips(input: ReadShotPlanClipsInput): Promise<ShotPlanClips>;
-  createShotPlanClip(input: ReadShotPlanClipsInput): Promise<ShotPlanClips>;
+  createShotPlanClip(input: CreateShotPlanClipInput): Promise<ShotPlanClips>;
   registerShotPlanClipTake(input: RegisterShotPlanClipTakeInput): Promise<ShotPlanClips>;
   selectShotPlanClipTake(input: SelectShotPlanClipTakeInput): Promise<ShotPlanClips>;
   updateShotPlanClipTake(input: UpdateShotPlanClipTakeInput): Promise<ShotPlanClips>;

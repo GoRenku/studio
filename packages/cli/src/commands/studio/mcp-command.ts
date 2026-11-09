@@ -28,6 +28,7 @@ function resolveCodexAppAssetFiles() {
       dialogueDirectionHtml: require.resolve('@gorenku/studio/codex-apps/dialogue-direction.html'),
       imageEditHtml: require.resolve('@gorenku/studio/codex-apps/image-edit.html'),
       imageEditTargetChooserHtml: require.resolve('@gorenku/studio/codex-apps/image-edit-target-chooser.html'),
+      previsVideoChooserHtml: require.resolve('@gorenku/studio/codex-apps/previs-video-chooser.html'),
       routeChooserHtml: require.resolve('@gorenku/studio/codex-apps/route-chooser.html'),
       castingRoundHtml: require.resolve('@gorenku/studio/codex-apps/casting-round.html'),
       castingBoardHtml: require.resolve('@gorenku/studio/codex-apps/casting-board.html'),

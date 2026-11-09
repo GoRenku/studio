@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { createDiagnosticError } from '@gorenku/studio-diagnostics';
+import { formatPrevisVideoLabel } from '../../client/previs-video-name.js';
 import type {
   RecordShotPlanStagingInput,
-  ShotPlanStaging,
+  ResolvedStaging,
   ShotPlanStagingRecordingReport,
 } from '../../client/shot-plan-staging/types.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
@@ -17,18 +17,19 @@ import { inspectPrevisSource } from '../project-asset-files/previs-sources.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { withProject } from '../project-operation.js';
 import { shotPlanPrevisRevisions } from '../schema/index.js';
-import { writePrevisRevision, type WrittenPrevisRevision } from '../shot-plan-previs/revision-writer.js';
+import { writtenPrevisCoverageVideos } from '../shot-plan-previs/coverage-videos.js';
+import { writePrevisRevision, type PrevisCoverageVideoSource, type WrittenPrevisRevision } from '../shot-plan-previs/revision-writer.js';
 import { studioSceneShotPlansResourceKey, studioShotPlanStagingResourceKey } from '../studio-coordination/resource-keys.js';
-import { readMp4VideoFacts } from './mp4-video-facts.js';
 import { readShotPlanStagingRecord } from './persistence.js';
 import { requireStagingPrevisPlan } from './plan-rules.js';
 import { deriveStagingPlayback } from './playback-derivation.js';
+import { assertRecordedVideos } from './recording-videos.js';
 import { resolvedStagingHash, resolveShotPlanStaging } from './resolution.js';
 
 /**
  * Saves a rendered staging as the plan's next Previs revision. The revision
- * keeps the resolved staging, its description and the derived direction
- * timeline next to the video.
+ * keeps the cut video, one video per coverage span, and the resolved staging,
+ * its description and the derived direction timeline.
  */
 export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): Promise<ShotPlanStagingRecordingReport> {
   return withProject(input, ({ session, projectFolder }) => {
@@ -45,7 +46,7 @@ export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): 
         suggestion: 'Reload the staging and record again.',
       });
     }
-    assertRecordedVideo(input.video, resolved.staging);
+    assertRecordedVideos(input, resolved.staging);
     const playback = deriveStagingPlayback(resolved);
     const workDirectory = joinProjectRelativePath('tmp', 'staging-recordings', randomUUID());
     const sourceDirectory = joinProjectRelativePath(workDirectory, 'source');
@@ -57,11 +58,12 @@ export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): 
       fs.writeFileSync(path.join(absoluteSource, 'staging.json'), `${JSON.stringify(resolved, null, 2)}\n`);
       fs.writeFileSync(path.join(absoluteSource, 'description.md'), resolved.staging.description);
       fs.writeFileSync(path.join(absoluteSource, 'playback.json'), `${JSON.stringify(playback, null, 2)}\n`);
-      fs.writeFileSync(resolveProjectRelativePath(projectFolder, renderPath), input.video);
+      fs.writeFileSync(resolveProjectRelativePath(projectFolder, renderPath), input.cutVideo);
+      const coverageVideos = writeCoverageVideos(projectFolder, workDirectory, input, resolved);
       const source = inspectPrevisSource(projectFolder, sourceDirectory);
       const renderHash = hashFileSync(resolveProjectRelativePath(projectFolder, renderPath));
       const revision = existingRevision(session, input.shotPlanId, source.hash, renderHash)
-        ?? writePrevisRevision({ session, projectFolder, shotPlanId: input.shotPlanId, source, renderPath, renderHash });
+        ?? writePrevisRevision({ session, projectFolder, shotPlanId: input.shotPlanId, source, renderPath, renderHash, coverageVideos });
       const render = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId: revision.assetFileId });
       return {
         project: readProjectReference(session),
@@ -88,32 +90,32 @@ function existingRevision(
     eq(shotPlanPrevisRevisions.sourceHash, sourceHash),
     eq(shotPlanPrevisRevisions.renderHash, renderHash),
   )).get();
-  return row ? { id: row.id, number: row.number, assetFileId: row.assetFileId, sourceDirectory: row.sourceDirectory } : null;
+  return row
+    ? { id: row.id, number: row.number, assetFileId: row.assetFileId, sourceDirectory: row.sourceDirectory, coverageVideos: writtenPrevisCoverageVideos(session, row.id) }
+    : null;
 }
 
-/** The video must be an MP4 with exactly the staging's frames, size and frame rate. */
-function assertRecordedVideo(video: Uint8Array, staging: ShotPlanStaging): void {
-  const facts = readMp4VideoFacts(video);
-  const issue = (message: string, path: string[]) => createDiagnosticError('CORE_STAGING_RECORDING_INVALID', message, { path });
-  if (!facts) {
-    throw new ProjectDataError('CORE_STAGING_RECORDING_INVALID', 'The recording is not an MP4 video.', {
-      issues: [issue('Expected an MP4 file with a video track.', ['video'])],
-      suggestion: 'Record again from Studio or with `renku shot-plan staging record`.',
-    });
-  }
-  const { frameRate, frameCount, output } = staging;
-  const issues = [
-    ...(facts.frameCount === frameCount ? [] : [issue(`Expected ${frameCount} frames; the video has ${facts.frameCount}.`, ['video', 'frameCount'])]),
-    ...(facts.width === output.width && facts.height === output.height ? [] : [issue(
-      `Expected ${output.width}×${output.height}; the video is ${facts.width}×${facts.height}.`, ['video', 'size'])]),
-    ...(facts.frameDurations.every((duration) => duration * frameRate.numerator === facts.timescale * frameRate.denominator)
-      ? []
-      : [issue('Every frame must last exactly one staging frame.', ['video', 'frameRate'])]),
-  ];
-  if (issues.length > 0) {
-    throw new ProjectDataError('CORE_STAGING_RECORDING_INVALID', 'The recording does not match the staging.', {
-      issues,
-      suggestion: 'Record again from Studio or with `renku shot-plan staging record`.',
-    });
-  }
+/** Writes each coverage video into the work directory and describes it for the revision writer. */
+function writeCoverageVideos(
+  projectFolder: string,
+  workDirectory: string,
+  input: Pick<RecordShotPlanStagingInput, 'coverageVideos'>,
+  resolved: ResolvedStaging,
+): PrevisCoverageVideoSource[] {
+  const labels = new Map(resolved.staging.cameras.map((camera) => [camera.key, camera.label]));
+  return input.coverageVideos.map((coverage, index) => {
+    const renderPath = joinProjectRelativePath(workDirectory, `coverage-${index + 1}.mp4`);
+    const absolute = resolveProjectRelativePath(projectFolder, renderPath);
+    fs.writeFileSync(absolute, coverage.video);
+    const cameraLabel = labels.get(coverage.camera)!;
+    return {
+      cameraKey: coverage.camera,
+      cameraLabel,
+      startFrame: coverage.startFrame,
+      endFrame: coverage.endFrame,
+      renderPath,
+      renderHash: hashFileSync(absolute),
+      title: formatPrevisVideoLabel({ kind: 'coverage', cameraLabel, ...coverage, frameRate: resolved.staging.frameRate }),
+    };
+  });
 }

@@ -104,7 +104,7 @@ export function parseStudioSelection(
     case 'scene': {
       validateFields(
         record,
-        ['type', 'id', 'sceneTab', 'beatId', 'shotPlanId', 'shotPlanTab', 'shotId'],
+        ['type', 'id', 'sceneTab', 'beatId', 'shotPlanId', 'shotPlanTab', 'shotId', 'previsRevisionId', 'previsCoverageVideoId'],
         path,
         context,
         issues,
@@ -201,6 +201,24 @@ export function parseStudioSelection(
           context,
         ));
       }
+      const previsRevisionId = readOptionalString(record, 'previsRevisionId', path, context, issues);
+      const previsCoverageVideoId = readOptionalString(record, 'previsCoverageVideoId', path, context, issues);
+      if (previsRevisionId && shotPlanTab !== 'previs') {
+        issues.push(selectionIssue(
+          'STUDIO_COORDINATION041',
+          'A Previs revision focus requires the Previs Shot Plan detail tab.',
+          [...path, 'shotPlanTab'],
+          context,
+        ));
+      }
+      if (previsCoverageVideoId && !previsRevisionId) {
+        issues.push(selectionIssue(
+          'STUDIO_COORDINATION041',
+          'A coverage video focus requires a Previs revision.',
+          [...path, 'previsRevisionId'],
+          context,
+        ));
+      }
       if (id !== null) {
         selection = {
           type,
@@ -216,6 +234,8 @@ export function parseStudioSelection(
             ? { shotPlanTab }
             : {}),
           ...(shotId ? { shotId } : {}),
+          ...(previsRevisionId ? { previsRevisionId } : {}),
+          ...(previsCoverageVideoId ? { previsCoverageVideoId } : {}),
         };
       }
       break;

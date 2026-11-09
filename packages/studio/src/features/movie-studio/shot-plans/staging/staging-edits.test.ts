@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fictionalStaging } from './staging-fixtures';
-import { cutToCamera, makeFigureMarkTheStart, removeCut, setCameraFields, setFigureMarkFields, startCameraMove } from './staging-edits';
+import { makeFigureMarkTheStart, setCameraFields, setFigureMarkFields } from './staging-edits';
+import { startCameraMove } from './edits/camera-move-edits';
 
 describe('staging edits', () => {
   it('adds a mark at the playhead in frame order with a unique id', () => {
@@ -59,15 +60,7 @@ describe('staging edits', () => {
     const unmoved = { ...fictionalStaging(), cameras: [{ ...fictionalStaging().cameras[0]!, marks: [] }] };
     const placed = setCameraFields(unmoved, 'wide', 50, { position: [1, 2, 5] });
     expect(placed.cameras[0]).toMatchObject({ placement: { position: [1, 2, 5] }, marks: [] });
-    const moving = startCameraMove(unmoved, 'wide', 50, { position: [0, 2, 6], aim: [0, 1, 0], lens: 30 });
-    expect(moving.cameras[0]!.marks).toEqual([{ id: 'wide-50', frame: 50, position: [0, 2, 6], aim: [0, 1, 0], lens: 30 }]);
-  });
-
-  it('cuts to a camera at the playhead and never removes the first cut', () => {
-    const cut = cutToCamera(fictionalStaging(), 'follow', 150);
-    expect(cut.cuts.map((entry) => [entry.frame, entry.camera])).toEqual([[0, 'wide'], [24, 'follow'], [120, 'wide'], [150, 'follow']]);
-    const replaced = cutToCamera(cut, 'wide', 24);
-    expect(replaced.cuts[1]).toEqual({ id: 'walk', frame: 24, camera: 'wide' });
-    expect(removeCut(replaced, 'open').cuts[0]!.id).toBe('open');
+    const moving = setCameraFields(startCameraMove(unmoved, 'wide', 50), 'wide', 80, { lens: 45 });
+    expect(moving.cameras[0]!.marks.map((mark) => mark.frame)).toEqual([50, 80]);
   });
 });

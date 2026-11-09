@@ -62,12 +62,7 @@ export function createStagingEvaluator(resolved: EvaluatedStaging): StagingEvalu
   function cameraPose(cameraKey: string, frame: number): CameraPose {
     const camera = cameras.get(cameraKey)!;
     if (camera.placement.kind === 'fixed') {
-      const tracks = fixedTracks.get(cameraKey)!;
-      return {
-        position: sampleArrivals(tracks.position, frame) as StagePoint3,
-        aim: sampleArrivals(tracks.aim, frame) as StagePoint3,
-        lens: sampleArrivals(tracks.lens, frame)[0]!,
-      };
+      return sampleFixedCamera(fixedTracks.get(cameraKey)!, frame);
     }
     const { subjects, heading, distance, height, aimHeight, lookAhead } = camera.placement;
     let x = 0;
@@ -157,8 +152,23 @@ function sampleObject(tracks: ObjectTracks, frame: number): ObjectPose {
   };
 }
 
+/** Where a fixed camera stands, aims and how long its lens is at a frame. */
+export function fixedCameraPose(camera: StagingCamera, frame: number): CameraPose {
+  return sampleFixedCamera(buildFixedCameraTracks(camera), frame);
+}
+
+type FixedCameraTracks = Record<'position' | 'aim' | 'lens', ArrivalKey<number[]>[]>;
+
+function sampleFixedCamera(tracks: FixedCameraTracks, frame: number): CameraPose {
+  return {
+    position: sampleArrivals(tracks.position, frame) as StagePoint3,
+    aim: sampleArrivals(tracks.aim, frame) as StagePoint3,
+    lens: sampleArrivals(tracks.lens, frame)[0]!,
+  };
+}
+
 /** A fixed camera starts at its placement; camera marks are arrivals per field. */
-function buildFixedCameraTracks(camera: StagingCamera): Record<'position' | 'aim' | 'lens', ArrivalKey<number[]>[]> {
+function buildFixedCameraTracks(camera: StagingCamera): FixedCameraTracks {
   if (camera.placement.kind !== 'fixed') throw new TypeError('Only fixed cameras have camera marks.');
   const track = (start: number[], field: 'position' | 'aim' | 'lens'): ArrivalKey<number[]>[] => {
     const keys = camera.marks.flatMap((mark): ArrivalKey<number[]>[] => {

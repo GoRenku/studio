@@ -38,6 +38,10 @@
       "types": "./dist/native-request-controls/contracts.d.ts",
       "import": "./dist/native-request-controls/contracts.js"
     },
+    "./previs-video": {
+      "types": "./dist/previs-video/contracts.d.ts",
+      "import": "./dist/previs-video/contracts.js"
+    },
     "./route-choice": {
       "types": "./dist/route-choice/contracts.d.ts",
       "import": "./dist/route-choice/contracts.js"

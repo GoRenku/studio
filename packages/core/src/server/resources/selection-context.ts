@@ -28,15 +28,16 @@ import {
   studioVisualLanguageLookbooksResourceKey,
 } from '../studio-coordination/resource-keys.js';
 import { parseStudioSelection } from '../studio-coordination/selection-validation.js';
+import { readSelectionPrevisVideo } from './selection-previs-video.js';
 
 export async function readStudioSelectionContext(input: {
   projectName: string;
   selection: StudioSelection;
   homeDir?: string;
 }): Promise<StudioSelectionContextResult> {
-  const { session } = await openProjectSession(input);
+  const { session, projectFolder } = await openProjectSession(input);
   try {
-    return readStudioSelectionContextProjection(session, { selection: input.selection });
+    return readStudioSelectionContextProjection(session, { selection: input.selection, projectFolder });
   } finally {
     session.close();
   }
@@ -44,7 +45,7 @@ export async function readStudioSelectionContext(input: {
 
 export function readStudioSelectionContextProjection(
   session: DatabaseSession,
-  input: { selection: StudioSelection },
+  input: { selection: StudioSelection; projectFolder: string },
 ): StudioSelectionContextResult {
   const parsed = parseStudioSelection(input.selection, {
     path: ['selection'],
@@ -109,7 +110,11 @@ export function readStudioSelectionContextProjection(
       if (selection.shotPlanId && !sceneShotPlanFocusExists(session, selection)) {
         return selectionNotFound(selection);
       }
-      return found(selection, { surface: 'scene', scene }, [
+      const previsVideo = readSelectionPrevisVideo(session, input.projectFolder, selection);
+      if (previsVideo === null) {
+        return selectionNotFound(selection);
+      }
+      return found(selection, { surface: 'scene', scene, ...(previsVideo ? { previsVideo } : {}) }, [
         studioSceneNarrativeResourceKey(selection.id),
         ...(selection.sceneTab === 'shotPlans' ? [studioSceneShotPlansResourceKey(selection.id)] : []),
       ]);

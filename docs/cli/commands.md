@@ -422,11 +422,24 @@ Request Studio to select a project.
 ```bash
 renku project select <project-name>
 renku project select <project-name> --json
+renku project select <project-name> --selection '<studio-selection-json>' --json
 ```
 
 Behavior:
 
-- Appends a Studio focus request for the project.
+- Appends a Studio focus request for the project. Without `--selection` it
+  focuses Story Arc.
+- `--selection` opens that Studio selection instead, for example one Previs
+  video:
+  `{"type":"scene","id":"<scene-id>","sceneTab":"shotPlans","shotPlanId":"<plan-id>","shotPlanTab":"previs","previsRevisionId":"<revision-id>","previsCoverageVideoId":"<coverage-video-id>"}`.
+  Omit `previsCoverageVideoId` for the revision's edit (the video filmed through
+  the cuts).
+- The selection is checked before anything is appended: JSON that does not parse
+  reports `CLI030`; an invalid selection reports `CLI031` with its Core issues
+  (for example `STUDIO_COORDINATION041` when a coverage video has no revision);
+  a selection that names nothing in the project, such as a revision of another
+  plan or a coverage video of another revision, reports `CLI177` with Core's
+  diagnostics.
 - This affects Studio coordination state, not the current authoring project used
   by screenplay commands.
 
@@ -2453,6 +2466,13 @@ Behavior:
 - Reads the latest active Studio coordination state.
 - Reports "No active Studio selection is available" when Studio has no active
   project selection.
+- When Studio is showing a Previs revision, text output adds its shared name,
+  for example `Previs video: Revision 2 · Loukas close 24.0–30.0 s` or
+  `Previs video: Revision 2 · Edit`. JSON output carries the ids in
+  `selection.previsRevisionId` and `selection.previsCoverageVideoId`, and
+  `context.previsVideo: { shotPlanId, revisionId, revisionNumber,
+  coverageVideoId, name }`. A revision or video Studio reports that is not in
+  the project gives the warning `STUDIO_COORDINATION042` instead.
 
 ## `renku studio server status`
 
@@ -2565,6 +2585,28 @@ ends are exclusive. First segment starts at zero; later starts are cuts.
 See ADR 0096. No additional commands or flags are required. Missing playback is
 valid; malformed supplied timelines report `CORE_PREVIS_PLAYBACK_INVALID`.
 
+Each revision also lists `coverageVideos: [{id, cameraKey, cameraLabel,
+startFrame, endFrame, video}]`, where `endFrame` is exclusive and `video` is the
+AssetFile (or `null` when unavailable). `render` stays the edit: the video filmed through the cuts. Revisions
+registered from Blender have `coverageVideos: []`. Each clip in
+`revisions[].clips.clips` carries `coverageVideoId`: the coverage video it was
+made from, or `null` for the cut. Clip numbers stay unique per revision across
+all its videos. See ADR 0132.
+
+### Previs raw clips
+
+```bash
+renku shot-plan clip list   --project <name> --shot-plan <id> --previs-revision <id> --json
+renku shot-plan clip create --project <name> --shot-plan <id> --previs-revision <id> [--coverage-video <id>] --json
+```
+
+`clip create` adds the revision's next numbered clip. Without
+`--coverage-video` the clip is made from the cut; with it, from that coverage
+video of the same revision (copy the id from `shot-plan previs show`). A
+coverage video of another revision reports
+`CORE_SHOT_PLAN_CLIP_COVERAGE_VIDEO_INVALID`. Attach takes with
+`renku media import --clip`.
+
 ### Previs staging
 
 ```bash
@@ -2586,7 +2628,12 @@ staging with the set layout and stand-ins it uses, a `resolvedHash` and
 
 `record` renders the staging in Google Chrome in the background through Studio's
 recorder page (`/record/staging/<project>/<shot-plan>`), using a running Studio or
-a temporary one on a free port, and prints the new Previs revision.
+a temporary one on a free port, and prints the new Previs revision. One revision
+holds the cut plus one coverage video for each camera run with extra coverage;
+runs fully inside the cut get none. JSON output lists them in
+`revision.coverageVideos: [{id, cameraKey, cameraLabel, startFrame, endFrame,
+assetFileId}]`; text output states the count, for example
+`Recorded Previs revision 2 (<id>): edit and 1 coverage video`.
 `CLI_STAGING_CHROME_MISSING` means Chrome could not start: press Record in the
 Staging tab instead. `CLI_STAGING_RECORDING_TIMEOUT` means the page did not
 finish. Core refuses a recording with `CORE_STAGING_RECORDING_STALE` when the

@@ -1,4 +1,4 @@
-import type { PrevisCue, PrevisPlayback, PrevisRevision, ShotPlanClips } from '@gorenku/studio-core/client';
+import type { PrevisCoverageVideo, PrevisCue, PrevisPlayback, PrevisRevision, ShotPlanClips } from '@gorenku/studio-core/client';
 import type { StudioShotAssetFile } from '../studio-shot-plans-contracts';
 
 export type StudioPrevisDialogue = Omit<Extract<PrevisCue, { kind: 'dialogue' }>, 'audio'> & {
@@ -7,8 +7,13 @@ export type StudioPrevisDialogue = Omit<Extract<PrevisCue, { kind: 'dialogue' }>
 export type StudioPrevisCue = Exclude<PrevisCue, { kind: 'dialogue' }> | StudioPrevisDialogue;
 export type StudioPrevisPlayback = Omit<PrevisPlayback, 'cues'> & { cues: StudioPrevisCue[] };
 
-export interface StudioPrevisRevision extends Omit<PrevisRevision, 'sourceDirectory' | 'render' | 'clips' | 'playback'> {
+export interface StudioPrevisCoverageVideo extends Omit<PrevisCoverageVideo, 'video'> {
+  video: StudioShotAssetFile | null;
+}
+
+export interface StudioPrevisRevision extends Omit<PrevisRevision, 'sourceDirectory' | 'render' | 'coverageVideos' | 'clips' | 'playback'> {
   render: StudioShotAssetFile | null;
+  coverageVideos: StudioPrevisCoverageVideo[];
   clips: StudioShotPlanClips;
   playback: StudioPrevisPlayback | null;
 }

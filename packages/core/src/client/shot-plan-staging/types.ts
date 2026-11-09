@@ -129,6 +129,45 @@ export interface StagingCut {
   label?: string;
 }
 
+/**
+ * Extra coverage: the camera also films from `startFrame` up to, not including,
+ * `endFrame`, whether or not the cuts show it there.
+ */
+export interface StagingCoverage {
+  id: string;
+  camera: string;
+  startFrame: number;
+  endFrame: number;
+}
+
+/** Frames from `startFrame` up to, not including, `endFrame`. */
+export interface FrameSpan {
+  startFrame: number;
+  endFrame: number;
+}
+
+/** The stretch one cut keeps its camera on air. */
+export interface StagingOnAirSpan extends FrameSpan {
+  cutId: string;
+  camera: string;
+}
+
+/**
+ * A stretch one camera films without stopping: its on-air spans and its
+ * coverage, merged where they overlap or touch. `extra` is the part the cuts
+ * do not show.
+ */
+export interface StagingCameraRun extends FrameSpan {
+  camera: string;
+  onAir: FrameSpan[];
+  extra: FrameSpan[];
+}
+
+/** One coverage video a recording films: a whole camera run with extra coverage. */
+export interface StagingCoverageSpan extends FrameSpan {
+  camera: string;
+}
+
 export interface StagingDialogueAudio {
   assetFileId: string;
   offsetSeconds?: number;
@@ -156,6 +195,8 @@ export interface ShotPlanStaging {
   dressing: StagingDressing[];
   cameras: StagingCamera[];
   cuts: StagingCut[];
+  /** Extra coverage per camera. Omitted means none. */
+  coverage?: StagingCoverage[];
   dialogue: StagingDialogueLine[];
   /** Markdown saved with each recorded revision. Never interpreted. */
   description: string;
@@ -201,7 +242,13 @@ export interface RecordShotPlanStagingInput extends ReadShotPlanStagingInput {
    * is refused when the staging or any shared set or stand-in changed since.
    */
   resolvedHash: string;
-  /** The rendered MP4. */
+  /** The MP4 filmed through the cuts. */
+  cutVideo: Uint8Array;
+  /** One MP4 for each span of `stagingCoverageSpans`, filmed through that camera only. */
+  coverageVideos: RecordedCoverageVideo[];
+}
+
+export interface RecordedCoverageVideo extends StagingCoverageSpan {
   video: Uint8Array;
 }
 
@@ -221,7 +268,14 @@ export interface ShotPlanStagingReport {
 export interface ShotPlanStagingRecordingReport {
   project: { id: string; projectName: string };
   shotPlanId: string;
-  revision: { id: string; number: number; assetFileId: string; renderPath: string; sourceDirectory: string };
+  revision: {
+    id: string;
+    number: number;
+    assetFileId: string;
+    renderPath: string;
+    sourceDirectory: string;
+    coverageVideos: Array<{ id: string; cameraKey: string; cameraLabel: string; startFrame: number; endFrame: number; assetFileId: string }>;
+  };
   segmentCount: number;
   cueCount: number;
   resourceKeys: string[];

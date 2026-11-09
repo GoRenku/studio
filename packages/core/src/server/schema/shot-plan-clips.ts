@@ -1,10 +1,12 @@
 import { integer, sqliteTable, text, uniqueIndex, type AnySQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { assetFiles } from './asset-files.js';
-import { shotPlanPrevisRevisions } from './shot-plan-previs.js';
+import { shotPlanPrevisCoverageVideos, shotPlanPrevisRevisions } from './shot-plan-previs.js';
 
 export const shotPlanClips = sqliteTable('shot_plan_clip', {
   id: text('id').primaryKey(),
   previsRevisionId: text('previs_revision_id').notNull().references(() => shotPlanPrevisRevisions.id),
+  /** The revision's coverage video this clip was made from; null for the cut. */
+  coverageVideoId: text('coverage_video_id').references(() => shotPlanPrevisCoverageVideos.id),
   number: integer('number').notNull(),
   selectedTakeId: text('selected_take_id').references((): AnySQLiteColumn => shotPlanClipTakes.id),
   createdAt: text('created_at').notNull(),

@@ -347,6 +347,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
     return runProjectSelectionCommand({
       input,
       storageRoot: flags.storageRoot,
+      selection: flags.selection,
       json: flags.json,
       io,
       homeDir: homeDir,
@@ -382,6 +383,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         summary: flags.summary,
         project: flags.project,
         previsRevision: flags.previsRevision,
+        coverageVideo: flags.coverageVideo,
         clip: flags.clip,
         take: flags.take,
         sourceTake: flags.sourceTake,

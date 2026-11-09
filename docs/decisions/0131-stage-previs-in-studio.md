@@ -8,7 +8,8 @@ Applies [JSON Storage Validation](../architecture/json-storage-validation.md),
 [ADR 0041](0041-keep-ai-artifacts-and-prompts-opaque.md) and
 [ADR 0096](0096-use-typed-previs-direction-timelines.md). Implemented by plan
 0251. Blender previs ([ADR 0094](0094-use-previs-shot-plans-and-retained-render-revisions.md))
-stays available.
+stays available. Extra coverage, multi-video revisions and choosing a previs
+video are in [ADR 0132](0132-record-extra-camera-coverage-in-staging.md).
 
 ## Context
 
@@ -59,7 +60,12 @@ poses, cameras, camera moves, cuts and dialogue timing.
   playhead: at or before its first mark it changes how it starts, on a later
   mark it edits that mark, and anywhere else it adds a mark. A later change can
   be made the start in one step. Option-drag turns a figure or object toward the
-  pointer and aims a fixed camera there.
+  pointer. A fixed camera is aimed with Pan (left and right) and Tilt (up and
+  down); Option-drag changes only its pan, and moving or raising it keeps it
+  pointing the same way. The camera window shows the selected camera, or the
+  cut when no camera is selected. Camera moves are started and removed from a
+  camera row's right-click menu and drawn as a line between their marks; once
+  a camera has marks, a change at the playhead adds or edits its mark there.
 - **Separate plans.** A staging can start only on a Previs plan without
   revisions, and Blender registration refuses a staged plan. A staged plan may
   import plan images without a revision, for image cards.

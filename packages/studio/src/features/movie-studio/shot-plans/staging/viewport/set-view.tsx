@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import { EDITOR_LAYER, type StagePick, type StageWorld } from '../scene/stage-world';
@@ -31,9 +31,18 @@ export interface SetViewProps {
   onDragStart(pick: StagePick): void;
   /** A figure, object or camera dragged to a floor point, relative to where the drag began. */
   onDrag(pick: StagePick, floor: { x: number; z: number }): void;
-  /** Option-drag: turn a figure or object, or aim a camera, toward the floor point under the pointer. */
+  /** Option-drag: turn a figure, object or fixed camera toward the floor point under the pointer, left or right only. */
   onTurn(pick: StagePick, floor: { x: number; z: number }): void;
   onSetPieceMoved(key: string, delta: { x: number; z: number }): void;
+  /** Lets the tab read the 3D view's eye, for "New camera from this view". */
+  viewHandle?: React.Ref<SetViewHandle>;
+  /** Keeps the orbit view when the stage is rebuilt, such as after adding a camera. */
+  orbitMemory?: React.MutableRefObject<OrbitView | null>;
+}
+
+export interface SetViewHandle {
+  /** Where the orbit view's eye is, where it looks, and its vertical field of view in degrees. */
+  orbitEye(): { position: [number, number, number]; aim: [number, number, number]; fieldOfView: number } | null;
 }
 
 interface PointerGesture {
@@ -114,11 +123,13 @@ export function SetView(props: SetViewProps) {
     const topCamera = new THREE.OrthographicCamera(-10, 10, 6, -6, 0.1, 400);
     topCamera.layers.enable(EDITOR_LAYER);
     const { center, size } = latest.current.bounds;
-    engine.current = { renderer, orbitCamera, topCamera, orbit: initialOrbitView(center, size), top: initialTopView(center, size) };
+    const orbit = latest.current.orbitMemory?.current ?? initialOrbitView(center, size);
+    engine.current = { renderer, orbitCamera, topCamera, orbit, top: initialTopView(center, size) };
     const observer = new ResizeObserver(() => draw());
     observer.observe(canvas);
     const unsubscribe = latest.current.world.onRedraw(() => draw());
     return () => {
+      if (latest.current.orbitMemory && engine.current) latest.current.orbitMemory.current = engine.current.orbit;
       unsubscribe();
       observer.disconnect();
       renderer.dispose();
@@ -132,6 +143,16 @@ export function SetView(props: SetViewProps) {
     modeRef.current = mode;
     draw();
   });
+
+  useImperativeHandle(props.viewHandle, () => ({
+    orbitEye: () => {
+      const current = engine.current;
+      if (!current) return null;
+      const { target } = current.orbit;
+      const { position, fov } = current.orbitCamera;
+      return { position: [position.x, position.y, position.z], aim: [target.x, target.y, target.z], fieldOfView: fov };
+    },
+  }), []);
 
   const activeCamera = () => modeRef.current === 'top' ? engine.current!.topCamera : engine.current!.orbitCamera;
 

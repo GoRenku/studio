@@ -12,13 +12,13 @@ function player() {
   return { play: vi.fn(async () => {}), pause: vi.fn(), seek: vi.fn((value: number) => { time = value; }), setMuted: vi.fn(), getCurrentTime: () => time };
 }
 const revision: StudioPrevisRevision = {
-  id: 'revision', number: 1, createdAt: '', description: null, render: null, warnings: [], clips: rawClipFixture([3, 5]),
+  id: 'revision', number: 1, createdAt: '', description: null, render: null, coverageVideos: [], warnings: [], clips: rawClipFixture([3, 5]),
   playback: { frameRate: { numerator: 24, denominator: 1 }, frameCount: 288, cues: [], segments: [], subjects: [] },
 };
 
 it('starts independent, links to the last manipulated elapsed time and preserves positions when unlinked', async () => {
   const left = player(); const right = player();
-  const { result } = renderHook(() => useMonitorPlayback(revision));
+  const { result } = renderHook(() => useMonitorPlayback(revision.playback, revision.clips));
   act(() => { result.current.previs.attachPrevis(left); result.current.previs.onPrevisDuration(12); result.current.generation.attach(right); result.current.generation.onDuration(); });
   act(() => result.current.seek('generation', 2));
   expect(result.current.previs.time).toBe(0);
@@ -47,7 +47,7 @@ it('starts independent, links to the last manipulated elapsed time and preserves
 
 it('pauses Generation for a recorded cue and realigns on the next linked seek', async () => {
   const left = player(); const right = player();
-  const { result } = renderHook(() => useMonitorPlayback(revision));
+  const { result } = renderHook(() => useMonitorPlayback(revision.playback, revision.clips));
   act(() => { result.current.previs.attachPrevis(left); result.current.previs.onPrevisDuration(12); result.current.generation.attach(right); result.current.generation.onDuration(); });
   act(() => result.current.toggleLink());
   await act(async () => result.current.toggle('previs'));
@@ -62,7 +62,7 @@ it('pauses Generation for a recorded cue and realigns on the next linked seek', 
 
 it.each([3, 9])('starts a %s-second candidate at zero after linked playback was paused at six seconds', async (duration) => {
   const left = player(); const right = player();
-  const { result } = renderHook(() => useMonitorPlayback({ ...revision, clips: rawClipFixture([duration, 5]) }));
+  const { result } = renderHook(() => useMonitorPlayback(revision.playback, rawClipFixture([duration, 5])));
   act(() => { result.current.previs.attachPrevis(left); result.current.previs.onPrevisDuration(12); result.current.generation.attach(right); result.current.generation.onDuration(); });
   act(() => result.current.toggleLink());
   act(() => result.current.seek('previs', 6));
@@ -79,7 +79,7 @@ it.each([3, 9])('starts a %s-second candidate at zero after linked playback was 
 
 it('resumes the selected clip chain at the returned clip boundary while linked', async () => {
   const left = player(); const right = player();
-  const { result } = renderHook(() => useMonitorPlayback(revision));
+  const { result } = renderHook(() => useMonitorPlayback(revision.playback, revision.clips));
   act(() => { result.current.previs.attachPrevis(left); result.current.previs.onPrevisDuration(12); result.current.generation.attach(right); result.current.generation.onDuration(); });
   act(() => result.current.toggleLink());
   act(() => result.current.audition('take-1'));

@@ -1,5 +1,6 @@
 import { asc, desc, eq } from 'drizzle-orm';
 import { readPrevisDisplay } from './playback.js';
+import { projectPrevisCoverageVideos } from './coverage-videos.js';
 import { projectShotPlanClips } from '../shot-plan-clips/projection.js';
 import type { ShotPlanPrevisReport } from '../../client/shot-plan-previs.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
@@ -31,6 +32,7 @@ export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: s
     }
     return {
       id: row.id, number: row.number, sourceDirectory: row.sourceDirectory, createdAt: row.createdAt, render,
+      coverageVideos: projectPrevisCoverageVideos(session, row.id),
       ...readPrevisDisplay(session, projectFolder, row.sourceDirectory),
       clips,
     };

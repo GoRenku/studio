@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { readStudioShotPlanStaging, recordStudioShotPlanStaging } from '@/services/shot-plan-staging/api';
 import type { StudioStagingRecording } from '@/services/shot-plan-staging/contracts';
 import { StudioApiError } from '@/services/studio-api-errors';
-import { recordStagingVideo, StagingRecordingError } from './frame-recorder';
+import { stagingRecordingFrameCount } from '@gorenku/studio-core/client';
+import { recordStagingVideos, StagingRecordingError } from './frame-recorder';
 
 export type StagingRecordingStatus =
   | { state: 'idle' }
@@ -13,7 +14,8 @@ export type StagingRecordingStatus =
 
 /**
  * Records the saved staging: waits for pending edits to save, reads the
- * exact saved staging, renders it and uploads the video as the next revision.
+ * exact saved staging, renders the cut and every coverage video, and uploads
+ * them together as the next revision.
  */
 export function useStagingRecording(input: { projectName: string; shotPlanId: string; flushPending(): Promise<boolean> }) {
   const [status, setStatus] = useState<StagingRecordingStatus>({ state: 'idle' });
@@ -56,8 +58,8 @@ export async function recordSavedStaging(input: {
     if (!report.staging || !report.resolvedHash) {
       return { state: 'failed', code: 'STUDIO_STAGING_EMPTY', message: 'This plan has no staging to record.' };
     }
-    input.onStatus({ state: 'recording', frame: 0, frameCount: report.staging.staging.frameCount });
-    const video = await recordStagingVideo({
+    input.onStatus({ state: 'recording', frame: 0, frameCount: stagingRecordingFrameCount(report.staging.staging) });
+    const videos = await recordStagingVideos({
       resolved: report.staging,
       signal: input.signal,
       onProgress: (frame, frameCount) => {
@@ -69,7 +71,7 @@ export async function recordSavedStaging(input: {
       projectName: input.projectName,
       shotPlanId: input.shotPlanId,
       resolvedHash: report.resolvedHash,
-      video,
+      ...videos,
     });
     return { state: 'done', report: saved };
   } catch (caught) {

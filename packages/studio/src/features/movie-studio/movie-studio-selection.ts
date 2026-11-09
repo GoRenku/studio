@@ -18,6 +18,9 @@ export const SCENE_PANEL_TABS: ScenePanelTab[] = [
   'generations',
 ];
 
+/** Whether a selection change adds a browser history entry or takes the current entry's place. */
+export type StudioSelectionHistory = 'push' | 'replace';
+
 export interface MovieStudioLookup {
   cast: Map<string, CastNavigationRow>;
   locations: Map<string, LocationNavigationRow>;

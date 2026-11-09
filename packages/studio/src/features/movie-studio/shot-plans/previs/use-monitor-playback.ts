@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import type { StudioPrevisDialogue, StudioPrevisRevision } from '@/services/shot-plan-previs/contracts';
+import type { StudioPrevisDialogue, StudioPrevisPlayback, StudioShotPlanClips } from '@/services/shot-plan-previs/contracts';
 import { usePrevisPlayback } from './use-previs-playback';
 import { useClipPlayback } from './use-clip-playback';
 
 type Side = 'previs' | 'generation';
 
-export function useMonitorPlayback(revision: StudioPrevisRevision | null) {
+/** Links the Previs video with the clips made from it; both start at the video's first frame. */
+export function useMonitorPlayback(timeline: StudioPrevisPlayback | null | undefined, clips: StudioShotPlanClips | undefined, clockStart = 0) {
   const [linked, setLinked] = useState(false);
   const [audible, setAudible] = useState<Side>('generation');
   const [auditioning, setAuditioning] = useState(false);
   const leader = useRef<Side>('previs');
   const sharedTime = useRef(0);
-  const previs = usePrevisPlayback(revision?.playback, linked && !auditioning && audible !== 'previs');
-  const generation = useClipPlayback(revision?.clips, linked && !auditioning && audible !== 'generation');
-  const selectionKey = JSON.stringify(revision?.clips.clips.map((clip) => clip.selectedTakeId));
+  const previs = usePrevisPlayback(timeline, linked && !auditioning && audible !== 'previs', clockStart);
+  const generation = useClipPlayback(clips, linked && !auditioning && audible !== 'generation');
+  const selectionKey = JSON.stringify(clips?.clips.map((clip) => clip.selectedTakeId));
   const previousSelection = useRef(selectionKey);
   const { seek: seekPrevis, duration: previsDuration } = previs;
   useEffect(() => {

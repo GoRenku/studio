@@ -42,3 +42,13 @@ it('cycles three section colors after the third clip', () => {
   expect(new Set(sections.slice(0, 3).map((section) => section.className)).size).toBe(3);
   expect(sections[3]!.className).toBe(sections[0]!.className);
 });
+
+it('colours the stretch a coverage video covers on a whole-scene track', () => {
+  const { container } = render(<MonitorTransport label='Previs' time={25.8} duration={6} timelineDuration={30}
+    stretch={{ start: 24, duration: 6 }} playing={false} muted={false} toggle={vi.fn()} seek={vi.fn()} toggleMute={vi.fn()} />);
+  const stretch = container.querySelector('[data-previs-stretch]') as HTMLElement;
+  expect(stretch.style.left).toBe('80%');
+  expect(stretch.style.width).toBe('20%');
+  expect(screen.getByText('25.80 / 30.00')).toBeTruthy();
+  expect(screen.getByRole('slider', { name: 'Previs timeline' }).getAttribute('aria-valuemax')).toBe('30');
+});

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SetBlock, StagingCardEdge, StagingDressing } from '@gorenku/studio-core/client';
 import type { StudioResolvedStaging } from '@/services/shot-plan-staging/contracts';
 import { CameraGizmos } from './camera-gizmos';
+import { CameraSightLine } from './camera-sight-line';
 import { EditorOverlays } from './editor-overlays';
 import { addBlockMesh, StageMaterials } from './set-blocks';
 import { applyFigurePose, buildStandInRig, type StandInRig } from './stand-in-rig';
@@ -47,6 +48,7 @@ export class StageWorld {
   private loadingError: Error | null = null;
   private disposed = false;
   private readonly gizmos: CameraGizmos | null = null;
+  private readonly sightLine: CameraSightLine | null = null;
   private overlays: EditorOverlays | null = null;
   private readonly editorRoot: THREE.Group | null = null;
 
@@ -81,6 +83,7 @@ export class StageWorld {
       this.editorRoot = new THREE.Group();
       this.scene.add(this.editorRoot);
       this.gizmos = new CameraGizmos(this.editorRoot, staging.cameras.map((camera) => camera.key), aspect, (mesh, pick) => this.register(mesh, pick));
+      this.sightLine = new CameraSightLine(this.editorRoot, this.scene);
       this.setFigurePaths(stageFigures(resolved));
     }
   }
@@ -125,6 +128,7 @@ export class StageWorld {
       }
     }
     this.gizmos?.update(state, editor?.selectedCamera ?? null);
+    this.sightLine?.update(state, editor?.selectedCamera ?? null);
     this.overlays?.update(state, editor?.selectedKey ?? null);
   }
 
@@ -141,6 +145,7 @@ export class StageWorld {
     this.disposed = true;
     this.redrawListeners.clear();
     this.gizmos?.dispose();
+    this.sightLine?.dispose();
     this.overlays?.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh || object instanceof THREE.LineSegments) object.geometry.dispose();

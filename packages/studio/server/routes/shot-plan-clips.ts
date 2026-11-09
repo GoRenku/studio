@@ -2,6 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import type { ProjectsRouteProjectData } from './projects.js';
 import { projectErrorResponse } from '../errors.js';
 import { toStudioClipResponse } from '../http/shot-plan-clip-responses.js';
+import { readShotPlanClipCreateRequest } from '../http/shot-plan-clip-request.js';
 
 export function createShotPlanClipsRoute({ projectData, requireToken }: {
   projectData: ProjectsRouteProjectData;
@@ -19,8 +20,9 @@ export function createShotPlanClipsRoute({ projectData, requireToken }: {
     .post('/screenplay/shot-plans/:shotPlanId/previs/:revisionId/clips', requireToken, async (c) => {
       try {
         const projectName = c.req.param('projectName') as string;
+        const request = readShotPlanClipCreateRequest(await c.req.text());
         return c.json(toStudioClipResponse(projectName, await projectData.createShotPlanClip({
-          projectName, shotPlanId: c.req.param('shotPlanId'), previsRevisionId: c.req.param('revisionId'),
+          projectName, shotPlanId: c.req.param('shotPlanId'), previsRevisionId: c.req.param('revisionId'), coverageVideoId: request.coverageVideoId,
         })));
       } catch (error) { return projectErrorResponse(c, error); }
     })

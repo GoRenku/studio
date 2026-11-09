@@ -328,7 +328,7 @@ async function enrichMovieStudioFocus(
   };
 }
 
-function enrichSceneBeatFocusContext(input: {
+async function enrichSceneBeatFocusContext(input: {
   projectData: ReturnType<typeof createProjectDataService>;
   projectName: string;
   selection: StudioSelection;
@@ -339,15 +339,29 @@ function enrichSceneBeatFocusContext(input: {
   warnings: DiagnosticIssue[];
 }> {
   if (input.selection.type !== 'scene') {
-    return Promise.resolve({ context: input.context, warnings: [] });
+    return { context: input.context, warnings: [] };
   }
-  return Promise.resolve({
-    context: {
-      ...input.context,
-      sceneTab: sceneTabLabel(input.selection.sceneTab ?? 'narrative'),
-    },
-    warnings: [],
+  const context = { ...input.context, sceneTab: sceneTabLabel(input.selection.sceneTab ?? 'narrative') };
+  if (!input.selection.previsRevisionId) {
+    return { context, warnings: [] };
+  }
+  const previs = await input.projectData.readStudioSelectionContext({
+    projectName: input.projectName,
+    selection: input.selection,
+    homeDir: input.options.homeDir,
   });
+  const previsVideo = previs.valid && previs.context.surface === 'scene' ? previs.context.previsVideo : undefined;
+  return previsVideo
+    ? { context: { ...context, previsVideo }, warnings: [] }
+    : {
+      context,
+      warnings: [studioCoordinationWarning(
+        'STUDIO_COORDINATION042',
+        'The Previs revision or video Studio reports is not in this project.',
+        ['selection', 'previsRevisionId'],
+        'Reload the Previs tab in Studio, or choose the video again.',
+      )],
+    };
 }
 
 function sceneTabLabel(tab: ScenePanelTab) {

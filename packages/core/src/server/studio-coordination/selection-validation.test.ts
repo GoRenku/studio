@@ -108,6 +108,16 @@ describe('Studio selection validation', () => {
     });
   });
 
+  it('accepts a Previs revision and coverage video only on the Previs tab', () => {
+    const previs = { type: 'scene', id: 'scene_opening', sceneTab: 'shotPlans', shotPlanId: 'plan_staged', shotPlanTab: 'previs' };
+    expect(parseStudioSelection({ ...previs, previsRevisionId: 'previs_revision_2', previsCoverageVideoId: 'previs_coverage_whisper' }))
+      .toMatchObject({ valid: true, selection: { previsRevisionId: 'previs_revision_2', previsCoverageVideoId: 'previs_coverage_whisper' } });
+    expect(parseStudioSelection({ ...previs, shotPlanTab: 'staging', previsRevisionId: 'previs_revision_2' }))
+      .toMatchObject({ valid: false, issues: [{ code: 'STUDIO_COORDINATION041', location: { path: ['shotPlanTab'] } }] });
+    expect(parseStudioSelection({ ...previs, previsCoverageVideoId: 'previs_coverage_whisper' }))
+      .toMatchObject({ valid: false, issues: [{ code: 'STUDIO_COORDINATION041', location: { path: ['previsRevisionId'] } }] });
+  });
+
   it('accepts the exact Shot Plan Assets and Audio selections and rejects unknown detail tabs', () => {
     expect(parseStudioSelection({
       type: 'scene',

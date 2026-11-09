@@ -3,18 +3,18 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/ui/tooltip';
 import { useState } from 'react';
 import { Button } from '@/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
-import type { StudioPrevisRevision } from '@/services/shot-plan-previs/contracts';
+import type { StudioPrevisRevision, StudioShotPlanClips } from '@/services/shot-plan-previs/contracts';
 import { selectStudioClipTake } from '@/services/shot-plan-previs/api';
 import type { useMonitorPlayback } from './use-monitor-playback';
 import { clipTakeLabel } from './clip-playback-sequence';
 
-export function ClipReview({ revision, projectName, playback, reload }: {
-  revision: StudioPrevisRevision; projectName: string; playback: ReturnType<typeof useMonitorPlayback>; reload: () => void;
+/** Reviews the takes of the clips in `report`: the clips made from the video on the Previs monitor. */
+export function ClipReview({ revision, report, projectName, playback, reload }: {
+  revision: StudioPrevisRevision; report: StudioShotPlanClips; projectName: string; playback: ReturnType<typeof useMonitorPlayback>; reload: () => void;
 }) {
   const generation = playback.generation;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const report = revision.clips;
   const auditionTake = report.clips.flatMap((clip) => clip.takes).find((take) => take.id === generation.auditionId);
   const clip = report.clips.find((entry) => entry.id === auditionTake?.clipId)
     ?? generation.segment?.clip ?? report.clips[0];

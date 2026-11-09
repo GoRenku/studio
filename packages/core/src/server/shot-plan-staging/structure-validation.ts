@@ -2,6 +2,7 @@ import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { STAGING_LIMITS } from '../../client/shot-plan-staging/staging-json-schema.js';
 import type { ShotPlanStaging, StagingTargetRef } from '../../client/shot-plan-staging/types.js';
 import { stagingJsonIssue, stagingJsonShapeIssues, type StagingJsonIssueContext } from '../staging-json/validator.js';
+import { coverageIssues } from './coverage-validation.js';
 
 export const STAGING_SUGGESTION =
   'Print the contract with `renku shot-plan staging schema`, fix the reported issues and write the staging again.';
@@ -57,6 +58,7 @@ const DOCUMENT_CHECKS: DocumentCheck[] = [
   checkSizes,
   checkMarkContents,
   checkCuts,
+  (staging, index, context) => coverageIssues(staging, index.cameras, context),
   checkTargets,
 ];
 

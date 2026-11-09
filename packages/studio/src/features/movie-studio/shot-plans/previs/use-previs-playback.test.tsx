@@ -214,3 +214,16 @@ it('resumes a paused turn, stays silent after its recording ends, and cancels ch
   expect(result.current.selection).toBeNull();
   expect(recording.pause).toHaveBeenCalled();
 });
+
+it('places a coverage video on the scene clock so a cue plays at its scene time', async () => {
+  const player = { play: vi.fn(async () => {}), pause: vi.fn(), seek: vi.fn(), setMuted: vi.fn(), getCurrentTime: () => 0 };
+  const scene: StudioPrevisPlayback = { ...timeline, frameCount: 720 };
+  const { result } = renderHook(() => usePrevisPlayback(scene, false, 24));
+  act(() => { result.current.attachPrevis(player); result.current.onPrevisDuration(6); });
+  await act(async () => result.current.playDialogue(dialogue('early', 20, 23)));
+  expect(player.play).not.toHaveBeenCalled();
+  await act(async () => result.current.playDialogue(dialogue('whisper', 25, 28)));
+  expect(player.seek).toHaveBeenLastCalledWith(1);
+  expect(result.current.time).toBe(1);
+  expect(result.current.activeCue).toBe('whisper');
+});

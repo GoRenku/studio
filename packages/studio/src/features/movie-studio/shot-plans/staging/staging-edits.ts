@@ -7,6 +7,7 @@ import type {
   StagingObjectMark,
 } from '@gorenku/studio-core/client';
 import type { CameraPose } from './scene/staging-evaluation';
+import { uniqueId } from './edits/staging-ids';
 
 export type FigureMarkFields = Partial<Omit<StagingFigureMark, 'id' | 'frame'>>;
 export type ObjectMarkFields = Partial<Omit<StagingObjectMark, 'id' | 'frame'>>;
@@ -78,36 +79,10 @@ export function setCameraFields(staging: ShotPlanStaging, cameraKey: string, fra
   });
 }
 
-/** Starts a camera move: holds the current view at `frame`, so later changes travel from here. */
-export function startCameraMove(staging: ShotPlanStaging, cameraKey: string, frame: number, pose: CameraPose): ShotPlanStaging {
-  return updateCamera(staging, cameraKey, (camera) => ({
-    ...camera,
-    marks: upsertMark(staging, camera.marks, frame, { position: [...pose.position], aim: [...pose.aim], lens: pose.lens }, camera.key),
-  }));
-}
-
-export function removeCameraMark(staging: ShotPlanStaging, cameraKey: string, markId: string): ShotPlanStaging {
-  return updateCamera(staging, cameraKey, (camera) => ({ ...camera, marks: camera.marks.filter((mark) => mark.id !== markId) }));
-}
-
 export function setFollowFields(staging: ShotPlanStaging, cameraKey: string, fields: FollowFields): ShotPlanStaging {
   return updateCamera(staging, cameraKey, (camera) => camera.placement.kind === 'follow'
     ? { ...camera, placement: { ...camera.placement, ...fields } }
     : camera);
-}
-
-/** Cuts to `cameraKey` at `frame`, replacing the camera of a cut already there. */
-export function cutToCamera(staging: ShotPlanStaging, cameraKey: string, frame: number): ShotPlanStaging {
-  const existing = staging.cuts.find((cut) => cut.frame === frame);
-  if (existing) {
-    return { ...staging, cuts: staging.cuts.map((cut) => cut === existing ? { id: cut.id, frame: cut.frame, camera: cameraKey } : cut) };
-  }
-  const cut = { id: uniqueId(staging, `cut-${cameraKey}-${frame}`), frame, camera: cameraKey };
-  return { ...staging, cuts: [...staging.cuts, cut].sort((first, second) => first.frame - second.frame) };
-}
-
-export function removeCut(staging: ShotPlanStaging, cutId: string): ShotPlanStaging {
-  return { ...staging, cuts: staging.cuts.filter((cut, index) => index === 0 || cut.id !== cutId) };
 }
 
 export function setExtraStandIn(staging: ShotPlanStaging, extraKey: string, standIn: CastStandIn): ShotPlanStaging {
@@ -173,7 +148,8 @@ function splitKey(key: string): [string, string] {
 }
 
 /** Updates the mark at `frame` or inserts one in frame order; `undefined` fields are removed. */
-function upsertMark<M extends { id: string; frame: number }>(
+/** Edits the mark at `frame`, or adds one there in frame order; `undefined` clears a field. */
+export function upsertMark<M extends { id: string; frame: number }>(
   staging: ShotPlanStaging,
   marks: M[],
   frame: number,
@@ -193,21 +169,4 @@ function upsertMark<M extends { id: string; frame: number }>(
   }
   const created = merge({ id: uniqueId(staging, `${idBase}-${frame}`), frame } as M);
   return [...marks, created].sort((first, second) => first.frame - second.frame);
-}
-
-/** Mark, line and cut ids are unique in a staging; adds a suffix when needed. */
-function uniqueId(staging: ShotPlanStaging, base: string): string {
-  const used = new Set([
-    ...staging.cast.flatMap((entry) => entry.marks.map((mark) => mark.id)),
-    ...staging.extras.flatMap((entry) => entry.marks.map((mark) => mark.id)),
-    ...staging.props.flatMap((entry) => entry.marks.map((mark) => mark.id)),
-    ...staging.dressing.flatMap((entry) => entry.marks.map((mark) => mark.id)),
-    ...staging.cameras.flatMap((entry) => entry.marks.map((mark) => mark.id)),
-    ...staging.dialogue.map((line) => line.id),
-    ...staging.cuts.map((cut) => cut.id),
-  ]);
-  const clean = base.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^[^A-Za-z0-9]+/, '').slice(0, 56) || 'mark';
-  let id = clean;
-  for (let suffix = 2; used.has(id); suffix += 1) id = `${clean}-${suffix}`;
-  return id;
 }

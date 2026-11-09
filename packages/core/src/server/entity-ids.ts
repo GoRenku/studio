@@ -38,6 +38,7 @@ export type EntityIdPrefix =
   | 'scene_beats_revision'
   | 'beat'
   | 'previs_revision'
+  | 'previs_coverage'
   | 'shot_plan'
   | 'clip'
   | 'clip_take'

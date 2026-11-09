@@ -5,7 +5,7 @@ import { Button } from '@/ui/button';
 import { Slider } from '@/ui/slider';
 import { Textarea } from '@/ui/textarea';
 import type { StudioResolvedStaging } from '@/services/shot-plan-staging/contracts';
-import type { StagePick } from '../scene/stage-world';
+import type { StagingSelection } from '../staging-selection';
 import type { StagingFrameState } from '../scene/staging-evaluation';
 import { formatTime } from '../staging-time';
 
@@ -17,7 +17,7 @@ export interface InspectorContext {
   edit(next: ShotPlanStaging, options?: { record?: boolean }): void;
   checkpoint(): void;
   seek(frame: number): void;
-  select(pick: StagePick | null): void;
+  select(selection: StagingSelection | null): void;
 }
 
 export function InspectorHeader({ title, note, children }: { title: string; note?: string; children?: ReactNode }) {
@@ -166,14 +166,5 @@ export function EditMoment({ marks, frame, rate, onMakeStart }: {
         Make this the start
       </Button>
     </div>
-  );
-}
-
-/** Says whether a change at the playhead edits a camera mark or adds one. */
-export function PlayheadNote({ editing, frame, rate }: { editing: boolean; frame: number; rate: { numerator: number; denominator: number } }) {
-  return (
-    <p className='rounded-md bg-muted/60 px-2 py-1.5 text-[11px] text-muted-foreground'>
-      {editing ? `Changes edit the mark at ${formatTime(frame, rate)}.` : `Changes add a mark at ${formatTime(frame, rate)}.`}
-    </p>
   );
 }

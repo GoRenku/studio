@@ -43,7 +43,7 @@ describe('background staging recording', () => {
   it('opens the recorder page and returns the saved revision', async () => {
     const visited: string[] = [];
     const chrome = fakeChrome({ state: 'done', report: recordingReport }, visited);
-    const report = await recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48 } }), shotPlanId: 'plan-1', dependencies: chrome });
+    const report = await recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48, cameras: [], cuts: [] } }), shotPlanId: 'plan-1', dependencies: chrome });
     expect(report.revision.number).toBe(3);
     expect(visited).toEqual(['http://127.0.0.1:5555/record/staging/harbor-film/plan-1']);
     expect(chrome.closed()).toBe(true);
@@ -52,7 +52,7 @@ describe('background staging recording', () => {
 
   it('reports the recorder page failure with its own code', async () => {
     const chrome = fakeChrome({ state: 'failed', error: { code: 'CORE_STAGING_RECORDING_STALE', message: 'Changed while recording.' } }, []);
-    await expect(recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48 } }), shotPlanId: 'plan-1', dependencies: chrome }))
+    await expect(recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48, cameras: [], cuts: [] } }), shotPlanId: 'plan-1', dependencies: chrome }))
       .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_STALE' });
     expect(chrome.stopped()).toBe(true);
   });
@@ -60,7 +60,7 @@ describe('background staging recording', () => {
   it('asks for the Studio Record button when Chrome cannot start', async () => {
     const chrome = fakeChrome(null, []);
     chrome.launchChrome = async () => { throw new Error('Chromium distribution "chrome" is not found'); };
-    await expect(recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48 } }), shotPlanId: 'plan-1', dependencies: chrome }))
+    await expect(recordStagingInChrome({ runtime: runtime({ staging: { frameCount: 48, cameras: [], cuts: [] } }), shotPlanId: 'plan-1', dependencies: chrome }))
       .rejects.toMatchObject({ code: 'CLI_STAGING_CHROME_MISSING', suggestion: expect.stringContaining('press Record') });
     expect(chrome.stopped()).toBe(true);
   });

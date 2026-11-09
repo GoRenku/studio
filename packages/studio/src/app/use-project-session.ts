@@ -13,7 +13,10 @@ import type {
   ProjectLibraryWithHttp,
   ProjectShellWithHttp,
 } from '@/services/studio-project-contracts';
-import { SCENE_PANEL_TABS } from '@/features/movie-studio/movie-studio-selection';
+import {
+  SCENE_PANEL_TABS,
+  type StudioSelectionHistory,
+} from '@/features/movie-studio/movie-studio-selection';
 
 type StudioRoute =
   | { screen: 'projectLibrary' }
@@ -37,7 +40,7 @@ export interface ProjectSession {
   navigateToProject: (projectName: string) => Promise<ProjectShellWithHttp | null>;
   navigateToStudioSelectionRoute: (
     selection: StudioSelection,
-    projectName?: string
+    navigation?: { projectName?: string; history?: StudioSelectionHistory }
   ) => Promise<{ routeChanged: boolean }>;
   updateCurrentProject: (project: ProjectShellWithHttp) => void;
   returnToProjectLibrary: () => void;
@@ -201,9 +204,12 @@ export function useProjectSession(): ProjectSession {
   }, []);
 
   const navigateToStudioSelectionRoute = useCallback(
-    async (selection: StudioSelection, requestedProjectName?: string) => {
+    async (
+      selection: StudioSelection,
+      navigation: { projectName?: string; history?: StudioSelectionHistory } = {}
+    ) => {
       const projectName =
-        requestedProjectName ??
+        navigation.projectName ??
         project?.project.projectName ??
         (route.screen === 'movieStudio' ? route.projectName : null);
       if (!projectName) {
@@ -218,7 +224,11 @@ export function useProjectSession(): ProjectSession {
       ) {
         return { routeChanged: false };
       }
-      pushRoutePath(path);
+      if (navigation.history === 'replace') {
+        replaceRoutePath(path);
+      } else {
+        pushRoutePath(path);
+      }
       setRoute({
         screen: 'movieStudio',
         projectName,
@@ -376,6 +386,8 @@ function readStudioRoute(): StudioRoute {
     const shotPlanParam = search.get('shotPlan');
     const shotPlanTabParam = search.get('shotPlanTab');
     const shotParam = search.get('shot');
+    const previsRevisionParam = search.get('previsRevision');
+    const previsVideoParam = search.get('previsVideo');
     const sceneTab = sceneTabParam ? readScenePanelTab(sceneTabParam) : undefined;
     if (sceneTabParam && !sceneTab) {
       return {
@@ -440,6 +452,22 @@ function readStudioRoute(): StudioRoute {
         routeError: 'Shot focus is not valid on this Shot Plan detail tab.',
       };
     }
+    if (previsRevisionParam && shotPlanTabParam !== 'previs') {
+      return {
+        screen: 'movieStudio',
+        projectName: decodeURIComponent(sceneRoute[1]),
+        selection: { type: 'scene', id: decodeURIComponent(sceneRoute[2]) },
+        routeError: 'Previs revision route state requires shotPlanTab=previs.',
+      };
+    }
+    if (previsVideoParam && !previsRevisionParam) {
+      return {
+        screen: 'movieStudio',
+        projectName: decodeURIComponent(sceneRoute[1]),
+        selection: { type: 'scene', id: decodeURIComponent(sceneRoute[2]) },
+        routeError: 'Previs video route state requires a Previs revision.',
+      };
+    }
     const selection: StudioSelection = {
       type: 'scene',
       id: decodeURIComponent(sceneRoute[2]),
@@ -454,6 +482,8 @@ function readStudioRoute(): StudioRoute {
         ? { shotPlanTab: shotPlanTabParam }
         : {}),
       ...(shotParam ? { shotId: shotParam } : {}),
+      ...(previsRevisionParam ? { previsRevisionId: previsRevisionParam } : {}),
+      ...(previsVideoParam ? { previsCoverageVideoId: previsVideoParam } : {}),
     };
     return {
       screen: 'movieStudio',
@@ -712,6 +742,12 @@ function studioSelectionRoutePath(
     if (selection.shotId) {
       params.set('shot', selection.shotId);
     }
+    if (selection.previsRevisionId) {
+      params.set('previsRevision', selection.previsRevisionId);
+    }
+    if (selection.previsCoverageVideoId) {
+      params.set('previsVideo', selection.previsCoverageVideoId);
+    }
     const query = params.toString();
     return query ? `${base}?${query}` : base;
   }
@@ -727,6 +763,13 @@ function pushRoutePath(path: string): void {
     return;
   }
   window.history.pushState({}, '', path);
+}
+
+function replaceRoutePath(path: string): void {
+  if (currentRoutePath() === path) {
+    return;
+  }
+  window.history.replaceState({}, '', path);
 }
 
 function currentRoutePath(): string {

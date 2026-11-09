@@ -10,6 +10,7 @@ import { LineTabBar } from '@/ui/line-tab-bar';
 import { LineTabsContent } from '@/ui/line-tabs';
 import { ShotPlanAssetFilesView } from './shot-plan-assets';
 import { ShotPlanDialogueAudio } from './shot-plan-dialogue-audio';
+import type { StudioSelectionHistory } from '../movie-studio-selection';
 
 export function ShotPlanDetailPage({
   projectName,
@@ -17,6 +18,8 @@ export function ShotPlanDetailPage({
   shotPlanId,
   shotPlanTab,
   shotId,
+  previsRevisionId,
+  previsCoverageVideoId,
   onSelect,
 }: {
   projectName: string;
@@ -24,7 +27,9 @@ export function ShotPlanDetailPage({
   shotPlanId: string;
   shotPlanTab?: ShotPlanDetailTab;
   shotId?: string;
-  onSelect: (selection: StudioSelection) => void;
+  previsRevisionId?: string;
+  previsCoverageVideoId?: string;
+  onSelect: (selection: StudioSelection, history?: StudioSelectionHistory) => void;
 }) {
   const { resource, error, reload } = useSceneShotPlans(projectName, sceneId);
   const item =
@@ -109,7 +114,9 @@ export function ShotPlanDetailPage({
               {!invalidSelection ? <ShotListTab projectName={projectName} sceneId={sceneId} item={item} shotId={shotId} onSelect={onSelect} reload={reload} /> : null}
             </LineTabsContent>
             <LineTabsContent value='previs' className='mt-0 min-h-0 flex-1 overflow-hidden'>
-              {!invalidSelection ? <PrevisTab key={shotPlanId} projectName={projectName} sceneId={sceneId} shotPlanId={shotPlanId} /> : null}
+              {!invalidSelection ? <PrevisTab key={shotPlanId} projectName={projectName} sceneId={sceneId} shotPlanId={shotPlanId}
+                previsRevisionId={previsRevisionId} previsCoverageVideoId={previsCoverageVideoId}
+                onPrevisVideo={(video, history) => onSelect({ type: 'scene', id: sceneId, sceneTab: 'shotPlans', shotPlanId, shotPlanTab: 'previs', ...video }, history)} /> : null}
             </LineTabsContent>
             <LineTabsContent value='staging' className='mt-0 min-h-0 flex-1 overflow-hidden'>
               {!invalidSelection && hasStaging ? (

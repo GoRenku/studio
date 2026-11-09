@@ -1,13 +1,15 @@
 import { Camera, Circle, MessageSquare } from 'lucide-react';
 import { Button } from '@/ui/button';
 import type { StudioPrevisCue, StudioPrevisPlayback } from '@/services/shot-plan-previs/contracts';
+import { isOutsideClock, type PrevisCoverageClock } from './use-previs-video';
 
-export function PrevisTimeline({ timeline, time, disabled, selection, seek }: {
+export function PrevisTimeline({ timeline, time, disabled, selection, seek, clock = null }: {
   timeline: StudioPrevisPlayback;
   time: number;
   disabled: boolean;
   selection: string | null;
   seek: (seconds: number, selection: string) => void;
+  clock?: PrevisCoverageClock | null;
 }) {
   const seconds = (frame: number) => frame * timeline.frameRate.denominator / timeline.frameRate.numerator;
   const subjectKey = (cue: StudioPrevisCue) => cue.kind === 'dialogue' ? cue.speaker : cue.kind === 'action' ? cue.subject : undefined;
@@ -39,10 +41,11 @@ export function PrevisTimeline({ timeline, time, disabled, selection, seek }: {
           <div className='relative mr-3 flex-1' style={{ height: Math.max(1, rowEnds.length) * 22 }}>
             {markers.map(({ cue, row }) => {
               const Icon = cue.kind === 'dialogue' ? MessageSquare : cue.kind === 'camera' ? Camera : Circle;
-              return <Button key={cue.id} variant='ghost' size='sm' disabled={disabled}
+              const outside = isOutsideClock(clock, cue.startFrame);
+              return <Button key={cue.id} variant='ghost' size='sm' disabled={disabled || outside} data-outside={outside || undefined}
                 aria-label={`Seek ${cue.kind}: ${cue.text}`} title={`${cue.text} · frame ${cue.startFrame}`}
                 onClick={() => seek(seconds(cue.startFrame), `cue:${cue.id}`)}
-                className={`absolute h-5 min-w-4 justify-start rounded-sm p-0 ${selection === `cue:${cue.id}` ? 'outline outline-1 outline-foreground/50' : ''}`}
+                className={`absolute h-5 min-w-4 justify-start rounded-sm p-0 ${outside ? 'opacity-40 ' : ''}${selection === `cue:${cue.id}` ? 'outline outline-1 outline-foreground/50' : ''}`}
                 style={{ top: row * 22, left: `${cue.startFrame / timeline.frameCount * 100}%`, color: lane.color,
                   width: cue.kind === 'dialogue' && cue.endFrame !== undefined ? `${(cue.endFrame - cue.startFrame) / timeline.frameCount * 100}%` : 16,
                   backgroundColor: cue.kind === 'dialogue' && lane.color ? `${lane.color}18` : undefined }}>

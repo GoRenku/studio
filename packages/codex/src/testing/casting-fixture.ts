@@ -77,7 +77,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
   await fs.mkdir(path.join(projectFolder, 'tmp'), { recursive: true });
   const server = createCodexServer({
-    version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, routeChooserHtml: html,
+    version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html,
     castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: options.estimator ?? createFakeCostEstimator(), homeDir,
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } } as never });

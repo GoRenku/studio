@@ -34,7 +34,7 @@ Commands
   project current      Show the current authoring project
   project open         Set the current authoring project
   project close        Clear the current authoring project
-  project select       Request Studio to select a project
+  project select       Request Studio to select a project; optional --selection <Studio selection JSON>
   project migrate      Apply pending project database migrations
   screenplay           Inspect, import, create, and revise screenplay content
   shot-plan            Author and inspect Shot List and Previs plans
@@ -49,7 +49,7 @@ Commands
   prop stand-in schema|show|write        Read or replace a Prop's staging stand-in (--prop, --expected-version)
   shot-plan reference import Register --source image/video/audio with --media-kind, --title and exact --shot-plan; Previs requires --previs-revision
   shot-plan clip list      Read numbered raw clips for --shot-plan and --previs-revision
-  shot-plan clip create    Add a raw clip slot to the specified Previs revision
+  shot-plan clip create    Add a raw clip slot to the specified Previs revision; optional --coverage-video
   shot-plan clip take add  Assign --asset-file to --clip; optional --title/--source-take
   shot-plan clip take resolve Resolve --number 1.1 in the specified plan/revision
   shot-plan clip take select Select --take for --clip
@@ -87,6 +87,7 @@ Options
   --source             Project-relative source file for media import
   --turns              Dialogue turn number or inclusive range for Shot Plan Audio
   --previs-revision    Exact registered Previs revision for a Shot Plan video
+  --coverage-video     Coverage video of that Previs revision a raw clip is made from
   --expected-version   Version a staging document write is based on, or new
   --resource           Studio resource key for notify-refresh
   --source-sheet       Source Location Sheet asset id for Location Hero import
@@ -133,6 +134,7 @@ Options
   --kind               Lookbook role
   --selection          Media import selection: select or take
                        Director context selection: Studio selection JSON
+                       Project select: Studio selection JSON to open in Studio
   --replace-selected   Replace the currently selected prepared input in the same slot
   --replace            Replace an existing face-masked reference copy
   --select             Select an imported canonical Asset
@@ -250,6 +252,9 @@ function createCliFlags() {
     takeTitle: { type: 'string' },
     castingModel: { type: 'string' },
     previsRevision: {
+      type: 'string',
+    },
+    coverageVideo: {
       type: 'string',
     },
     expectedVersion: {

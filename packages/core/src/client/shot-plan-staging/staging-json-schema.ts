@@ -17,6 +17,7 @@ export const STAGING_LIMITS = {
   marks: 2000,
   cameras: 64,
   cuts: 256,
+  coverage: 256,
   dialogue: 500,
   seconds: 3600,
 } as const;
@@ -255,6 +256,16 @@ export const shotPlanStagingSchema = {
         type: 'object',
         required: ['id', 'frame', 'camera'],
         properties: { id, frame, camera: stagingKeyDefinition, label: stagingLabelDefinition },
+        additionalProperties: false,
+      },
+    },
+    coverage: {
+      type: 'array',
+      maxItems: STAGING_LIMITS.coverage,
+      items: {
+        type: 'object',
+        required: ['id', 'camera', 'startFrame', 'endFrame'],
+        properties: { id, camera: stagingKeyDefinition, startFrame: frame, endFrame: frame },
         additionalProperties: false,
       },
     },

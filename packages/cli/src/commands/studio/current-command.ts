@@ -19,6 +19,9 @@ export async function runStudioCurrentCommand(
     options.io.stdout.log(JSON.stringify(current, null, 2));
   } else {
     writeCurrentStudioSummary(options.io, current);
+    if (current.context?.kind === 'scene' && current.context.previsVideo) {
+      options.io.stdout.log(`Previs video: ${current.context.previsVideo.name}`);
+    }
   }
   return 0;
 }

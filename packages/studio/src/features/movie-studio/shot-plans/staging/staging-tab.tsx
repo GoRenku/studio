@@ -14,11 +14,16 @@ import { framesToSeconds, stageFigures } from './scene/staging-entities';
 import { createStagingEvaluator } from './scene/staging-evaluation';
 import { DEGREES, headingToward } from './scene/motion-math';
 import { setCameraFields, setFigureMarkFields, setObjectMarkFields } from './staging-edits';
+import { addFixedCamera } from './edits/camera-edits';
+import { eyeHeightView, movedTo, panToward } from './edits/camera-aim';
+import { lensForVerticalFieldOfView } from './scene/camera-view';
 import { useStaging, type StagingState } from './use-staging';
-import { StagingTimeline, type MonitorSource } from './timeline/staging-timeline';
+import { stagePickOf, type StagingSelection } from './staging-selection';
+import { StagingTimeline } from './timeline/staging-timeline';
 import { useStagingTransport } from './timeline/use-staging-transport';
 import { CameraMonitor } from './viewport/camera-monitor';
-import { SetView } from './viewport/set-view';
+import { SetView, type SetViewHandle } from './viewport/set-view';
+import type { OrbitView } from './viewport/orbit-control';
 
 export function StagingTab({ projectName, shotPlanId, onShowPrevis }: { projectName: string; shotPlanId: string; onShowPrevis(): void }) {
   const staging = useStaging(projectName, shotPlanId);
@@ -51,13 +56,15 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
   const frame = Math.min(transport.frame, document.frameCount - 1);
   const state = useMemo(() => evaluator.evaluate(frame), [evaluator, frame]);
   const figures = useMemo(() => stageFigures(live), [live]);
-  const [selection, setSelection] = useState<StagePick | null>(() => figures[0] ? { kind: 'figure', key: figures[0].key } : null);
+  const [selection, setSelection] = useState<StagingSelection | null>(() => figures[0] ? { kind: 'figure', key: figures[0].key } : null);
   const [setLocked, setSetLocked] = useState(true);
-  const [monitorSource, setMonitorSource] = useState<MonitorSource>('cuts');
   const [recordOpen, setRecordOpen] = useState(false);
+  const setView = useRef<SetViewHandle>(null);
+  const orbitMemory = useRef<OrbitView | null>(null);
   const recording = useStagingRecording({ projectName, shotPlanId, flushPending: staging.flushPending });
   const structureKey = useMemo(() => stageStructureKey(live), [live]);
-  const monitorCamera = monitorSource === 'selected' && selection?.kind === 'camera' ? selection.key : state.cutCamera;
+  // The camera window shows and plays the selected camera; with anything else selected it shows the edit.
+  const monitorCamera = selection?.kind === 'camera' ? selection.key : state.cutCamera;
   const cameraLabel = document.cameras.find((camera) => camera.key === monitorCamera)?.label ?? '';
 
   useStagingShortcuts({ toggle: transport.toggle, step: transport.step, undo: staging.undo, redo: staging.redo });
@@ -71,8 +78,7 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
       const y = state.objects.get(pick.key)!.position[1];
       staging.edit(setObjectMarkFields(document, pick.key, frame, { position: [x, y, z] }), { record: false });
     } else if (pick.kind === 'camera' && document.cameras.find((camera) => camera.key === pick.key)?.placement.kind === 'fixed') {
-      const y = state.cameras.get(pick.key)!.position[1];
-      staging.edit(setCameraFields(document, pick.key, frame, { position: [x, y, z] }), { record: false });
+      staging.edit(setCameraFields(document, pick.key, frame, movedTo(state.cameras.get(pick.key)!, { x, z })), { record: false });
     }
   };
 
@@ -86,8 +92,7 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
       const yaw = Math.round(headingToward(object.position[0], object.position[2], floor.x, floor.z) / DEGREES);
       staging.edit(setObjectMarkFields(document, pick.key, frame, { yaw }), { record: false });
     } else if (pick.kind === 'camera' && document.cameras.find((camera) => camera.key === pick.key)?.placement.kind === 'fixed') {
-      const aimHeight = state.cameras.get(pick.key)!.aim[1];
-      staging.edit(setCameraFields(document, pick.key, frame, { aim: [round(floor.x), aimHeight, round(floor.z)] }), { record: false });
+      staging.edit(setCameraFields(document, pick.key, frame, panToward(state.cameras.get(pick.key)!, floor)), { record: false });
     }
   };
 
@@ -103,6 +108,15 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
       }),
     };
     void staging.writeSetLayout(layout);
+  };
+
+  const newCameraFromView = () => {
+    const eye = setView.current?.orbitEye();
+    if (!eye) return;
+    const lens = lensForVerticalFieldOfView(eye.fieldOfView, document.output.width / document.output.height);
+    const added = addFixedCamera(document, { ...eyeHeightView(eye), lens });
+    staging.edit(added.staging);
+    setSelection({ kind: 'camera', key: added.cameraKey });
   };
 
   const context = { live, state, frame, edit: staging.edit, checkpoint: staging.checkpoint, seek: transport.seek, select: setSelection };
@@ -136,17 +150,19 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
         <ResizablePanel defaultSize={66} minSize={35}>
           <div className='grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)_340px]'>
             <div className='min-h-0 border-r border-border'>
-              <StagingOutline live={live} state={state} selection={selection} setLocked={setLocked} onSelect={setSelection} onToggleSetLock={() => setSetLocked((locked) => !locked)} />
+              <StagingOutline live={live} state={state} selection={selection} setLocked={setLocked} onSelect={setSelection} onToggleSetLock={() => setSetLocked((locked) => !locked)} onNewCameraFromView={newCameraFromView} />
             </div>
             <StageArea key={structureKey} live={live}>
               {(world, bounds) => (
                 <div className='grid h-full min-h-0 grid-cols-[minmax(0,1fr)_340px]'>
                   <SetView
+                    viewHandle={setView}
+                    orbitMemory={orbitMemory}
                     world={world}
                     state={state}
                     bounds={bounds}
                     figures={figures}
-                    selection={selection}
+                    selection={stagePickOf(selection)}
                     setLocked={setLocked}
                     onSelect={setSelection}
                     onDragStart={staging.checkpoint}
@@ -155,7 +171,7 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
                     onSetPieceMoved={onSetPieceMoved}
                   />
                   <aside className='flex min-h-0 flex-col gap-3 border-l border-border p-3'>
-                    <CameraMonitor world={world} state={state} cameraKey={monitorCamera} cameraLabel={cameraLabel} aspect={document.output.width / document.output.height} />
+                    <CameraMonitor world={world} state={state} cameraKey={monitorCamera} cameraLabel={cameraLabel} showsEdit={selection?.kind !== 'camera'} aspect={document.output.width / document.output.height} />
                     <StagingInspector
                       context={context}
                       selection={selection}
@@ -176,9 +192,9 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
             state={state}
             transport={transport}
             selection={selection}
-            monitorSource={monitorSource}
-            onMonitorSource={setMonitorSource}
             onSelect={setSelection}
+            edit={staging.edit}
+            checkpoint={staging.checkpoint}
           />
         </ResizablePanel>
       </ResizablePanelGroup>

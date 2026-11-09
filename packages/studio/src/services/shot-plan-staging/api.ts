@@ -1,4 +1,4 @@
-import type { CastStandIn, LocationSetLayout, ShotPlanStaging } from '@gorenku/studio-core/client';
+import type { CastStandIn, LocationSetLayout, ShotPlanStaging, StagingCoverageSpan } from '@gorenku/studio-core/client';
 import { readStudioApiToken, studioApiFetch } from '../studio-api-fetch';
 import { readStudioApiError } from '../studio-api-errors';
 import type {
@@ -31,16 +31,23 @@ export async function recordStudioShotPlanStaging(input: {
   projectName: string;
   shotPlanId: string;
   resolvedHash: string;
-  video: Uint8Array;
+  cutVideo: Uint8Array;
+  coverageVideos: Array<StagingCoverageSpan & { video: Uint8Array }>;
 }): Promise<StudioStagingRecording> {
+  const body = new FormData();
+  const mp4 = (bytes: Uint8Array) => new Blob([new Uint8Array(bytes)], { type: 'video/mp4' });
+  body.set('manifest', JSON.stringify({
+    coverage: input.coverageVideos.map(({ camera, startFrame, endFrame }, index) => ({ camera, startFrame, endFrame, part: `coverage-${index + 1}` })),
+  }));
+  body.set('cut', mp4(input.cutVideo), 'cut.mp4');
+  input.coverageVideos.forEach((coverage, index) => body.set(`coverage-${index + 1}`, mp4(coverage.video), `coverage-${index + 1}.mp4`));
   const response = await studioApiFetch(`${stagingPath(input.projectName, input.shotPlanId)}/recordings`, {
     method: 'POST',
     headers: {
-      'Content-Type': 'video/mp4',
       'X-Renku-Staging-Hash': input.resolvedHash,
       'X-Renku-Studio-Token': readStudioApiToken(),
     },
-    body: new Blob([new Uint8Array(input.video)], { type: 'video/mp4' }),
+    body,
   });
   if (!response.ok) throw await readStudioApiError(response);
   return response.json();

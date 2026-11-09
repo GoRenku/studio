@@ -1,22 +1,24 @@
 import type { ReactNode } from 'react';
-import { Box, Camera, Image as ImageIcon, Lock, LockOpen, Package, User, Users } from 'lucide-react';
+import { Box, Camera, Image as ImageIcon, Lock, LockOpen, Package, Plus, User, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 import type { StudioResolvedStaging } from '@/services/shot-plan-staging/contracts';
 import type { StagePick } from '../scene/stage-world';
+import type { StagingSelection } from '../staging-selection';
 import type { StagingFrameState } from '../scene/staging-evaluation';
 
 export interface StagingOutlineProps {
   live: StudioResolvedStaging;
   state: StagingFrameState;
-  selection: StagePick | null;
+  selection: StagingSelection | null;
   setLocked: boolean;
   onSelect(pick: StagePick): void;
   onToggleSetLock(): void;
+  onNewCameraFromView(): void;
 }
 
 /** Everything in the staging, grouped the way the set view shows it. */
-export function StagingOutline({ live, state, selection, setLocked, onSelect, onToggleSetLock }: StagingOutlineProps) {
+export function StagingOutline({ live, state, selection, setLocked, onSelect, onToggleSetLock, onNewCameraFromView }: StagingOutlineProps) {
   const { staging } = live;
   const isSelected = (pick: StagePick) => selection?.kind === pick.kind && selection.key === pick.key;
   const item = (pick: StagePick, icon: ReactNode, label: string, trailing?: ReactNode) => (
@@ -46,6 +48,10 @@ export function StagingOutline({ live, state, selection, setLocked, onSelect, on
             {state.cutCamera === camera.key ? <span aria-label='On air' className='size-2 rounded-full bg-red-500' /> : null}
           </span>,
         ))}
+        <Button variant='ghost' size='sm' className='h-7 w-full justify-start gap-2 px-2 font-normal text-muted-foreground' onClick={onNewCameraFromView}>
+          <Plus className='size-3.5 shrink-0' />
+          New camera from this view
+        </Button>
       </OutlineSection>
       <OutlineSection title='Cast'>
         {live.castStandIns.map((entry) => item(

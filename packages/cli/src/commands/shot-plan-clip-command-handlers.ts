@@ -10,7 +10,9 @@ const scope = (flags: ShotPlanCommandFlags, runtime: ShotPlanCommandRuntime) => 
 
 export const shotPlanClipCommandHandlers: readonly CliCommandHandler<ShotPlanCommandFlags, ShotPlanCommandRuntime>[] = [
   { path: ['clip', 'list'], run: ({ flags, runtime }) => runtime.projectDataService.readShotPlanClips(scope(flags, runtime)) },
-  { path: ['clip', 'create'], run: ({ flags, runtime }) => runtime.projectDataService.createShotPlanClip(scope(flags, runtime)) },
+  { path: ['clip', 'create'], run: ({ flags, runtime }) => runtime.projectDataService.createShotPlanClip({
+    ...scope(flags, runtime), coverageVideoId: flags.coverageVideo ?? null,
+  }) },
   { path: ['clip', 'take', 'add'], run: ({ flags, runtime }) => runtime.projectDataService.registerShotPlanClipTake({
     ...project(runtime), clipId: requiredFlag(flags.clip, '--clip'),
     assetFileId: requiredFlag(flags.assetFile, '--asset-file'), title: flags.title, sourceTakeId: flags.sourceTake,

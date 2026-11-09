@@ -13,6 +13,10 @@ export function toStudioPrevisResponse(projectName: string, report: ShotPlanPrev
       description: revision.description,
       warnings: revision.warnings,
       render: revision.render ? toStudioAssetFileResponse(projectName, revision.render) : null,
+      coverageVideos: revision.coverageVideos.map((coverageVideo) => ({
+        ...coverageVideo,
+        video: coverageVideo.video ? toStudioAssetFileResponse(projectName, coverageVideo.video) : null,
+      })),
       clips: toStudioClipResponse(projectName, revision.clips),
       playback: revision.playback ? {
         ...revision.playback,

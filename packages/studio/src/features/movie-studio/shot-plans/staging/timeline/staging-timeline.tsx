@@ -1,42 +1,76 @@
-import { AudioLines, Pause, Play, SkipBack, StepBack, StepForward } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { AudioLines, ChevronDown, ChevronRight, Pause, Play, SkipBack, StepBack, StepForward } from 'lucide-react';
+import { stagingCameraRuns, stagingOnAirSpans, type ShotPlanStaging } from '@gorenku/studio-core/client';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
-import { ToggleGroup, ToggleGroupItem } from '@/ui/toggle-group';
 import type { StudioResolvedStaging } from '@/services/shot-plan-staging/contracts';
 import { figureKey, framesToSeconds, stageFigures, stageObjects } from '../scene/staging-entities';
 import type { StagePick } from '../scene/stage-world';
+import { EDIT_SELECTION, type StagingSelection } from '../staging-selection';
 import type { StagingFrameState } from '../scene/staging-evaluation';
 import { formatTime } from '../staging-time';
+import { removeCoverage } from '../edits/coverage-edits';
+import { deleteCut } from '../edits/cut-edits';
+import { CameraRunLane } from './camera-run-lane';
+import { CutsLane } from './cuts-lane';
+import { laneScale } from './lane-pointer';
 import { LaneBlock, LaneMark, TimelineLanes, type TimelineLane } from './timeline-lanes';
+import { CameraStrip, DialogueStrip, MarkStrip } from './timeline-strips';
+import { useTimelineGroups, type TimelineGroupKey } from './use-timeline-groups';
 import type { StagingTransport } from './use-staging-transport';
-
-export type MonitorSource = 'cuts' | 'selected';
 
 export interface StagingTimelineProps {
   live: StudioResolvedStaging;
   state: StagingFrameState;
   transport: StagingTransport;
-  selection: StagePick | null;
-  monitorSource: MonitorSource;
-  onMonitorSource(source: MonitorSource): void;
-  onSelect(pick: StagePick): void;
+  selection: StagingSelection | null;
+  onSelect(selection: StagingSelection): void;
+  edit(next: ShotPlanStaging, options?: { record?: boolean }): void;
+  checkpoint(): void;
 }
 
-/** Transport and one shared timeline of cuts, camera moves, lines, figures and moving objects. */
+/**
+ * Transport and one shared timeline: the Cameras group, led by the Edit row
+ * that stays when the group folds, then Dialogue, and Cast and dressing. Each
+ * group folds to a strip.
+ */
 export function StagingTimeline(props: StagingTimelineProps) {
   const { live, state, transport, selection } = props;
   const { staging } = live;
   const rate = staging.frameRate;
   const last = Math.max(1, staging.frameCount - 1);
-  const at = (frame: number) => `${(frame / last) * 100}%`;
-  const span = (from: number, to: number) => `${((to - from) / last) * 100}%`;
+  const scale = laneScale(staging.frameCount);
+  const { at, span } = scale;
+  const groups = useTimelineGroups(selection);
+  const [chosenCoverage, setChosenCoverage] = useState<string | null>(null);
+  const markedCoverage = coverageForSelection(chosenCoverage, staging, selection);
+  const editSelected = selection?.kind === 'edit';
+  const cutIndex = cutIndexAt(staging, state.frame);
+  const runs = useMemo(() => stagingCameraRuns(staging), [staging]);
   const figures = stageFigures(live);
   const colors = new Map(figures.map((figure) => [figure.key, figure.standIn.color]));
-  const cameraLabels = new Map(staging.cameras.map((camera) => [camera.key, camera.label]));
-  const isSelected = (pick: StagePick) => selection?.kind === pick.kind && selection.key === pick.key;
+  const isSelected = (pick: StagingSelection) => selection?.kind === pick.kind && selection.key === pick.key;
   const choose = (pick: StagePick, frame: number) => {
     props.onSelect(pick);
     transport.seek(frame);
+  };
+  const objects = stageObjects(live).filter((object) => object.marks.length > 1);
+  const group = (key: TimelineGroupKey, label: string, strip: React.ReactNode, rows: TimelineLane[], pinned: TimelineLane[] = []): TimelineLane[] => {
+    const open = groups.open[key];
+    const header: TimelineLane = {
+      key: `group:${key}`,
+      label,
+      size: 'group',
+      header: (
+        <Button variant='ghost' size='sm' aria-expanded={open} onClick={() => groups.toggle(key)}
+          className='-ml-1.5 h-5 gap-1 px-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground'>
+          {open ? <ChevronDown className='size-3' /> : <ChevronRight className='size-3' />}
+          {label}
+        </Button>
+      ),
+      content: open ? null : strip,
+    };
+    return open ? [header, ...pinned, ...rows] : [header, ...pinned];
   };
   const mark = (id: string, pick: StagePick, frame: number, cue: string | undefined, label: string) => (
     <LaneMark key={id} at={at(frame)} filled={Boolean(cue)} highlighted={isSelected(pick) && frame === transport.frame}
@@ -53,36 +87,43 @@ export function StagingTimeline(props: StagingTimelineProps) {
         </span>
       )),
     },
-    {
-      key: 'cuts',
-      label: 'Cuts',
-      content: staging.cuts.map((cut, index) => {
-        const end = staging.cuts[index + 1]?.frame ?? staging.frameCount;
-        const onAir = state.frame >= cut.frame && state.frame < end;
-        return (
-          <LaneBlock key={cut.id} from={at(cut.frame)} width={span(cut.frame, end)} onClick={() => choose({ kind: 'camera', key: cut.camera }, cut.frame)}
-            className={onAir ? 'border border-red-500/80 bg-red-500/25' : 'border border-border bg-muted/70'}>
-            <span className='truncate'>{cut.label ?? cameraLabels.get(cut.camera)}</span>
-          </LaneBlock>
-        );
-      }),
-    },
-    ...staging.cameras.filter((camera) => camera.marks.length > 0).map((camera): TimelineLane => ({
+    ...group('cameras', 'Cameras', <CameraStrip runs={runs} scale={scale} />, staging.cameras.map((camera): TimelineLane => ({
       key: `camera:${camera.key}`,
       label: camera.label,
-      muted: true,
       selected: isSelected({ kind: 'camera', key: camera.key }),
-      content: [
-        ...camera.marks.slice(0, -1).map((cameraMark, index) => (
-          <span key={`move-${cameraMark.id}`} className='absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-sky-400/60'
-            style={{ left: at(cameraMark.frame), width: span(cameraMark.frame, camera.marks[index + 1]!.frame) }} />
-        )),
-        ...camera.marks.map((cameraMark) => mark(cameraMark.id, { kind: 'camera', key: camera.key }, cameraMark.frame, cameraMark.cue, camera.label)),
-      ],
-    })),
-    {
+      header: (
+        <Button variant='ghost' size='sm' className='-mx-1.5 h-6 min-w-0 flex-1 justify-start px-1.5 text-[11px] font-normal'
+          onClick={() => props.onSelect({ kind: 'camera', key: camera.key })}>
+          <span className='truncate'>{camera.label}</span>
+        </Button>
+      ),
+      content: (
+        <CameraRunLane staging={staging} cameraKey={camera.key} runs={runs.filter((run) => run.camera === camera.key)} scale={scale}
+          selectedCoverageId={markedCoverage}
+          onSelectCamera={() => props.onSelect({ kind: 'camera', key: camera.key })}
+          onSelectCoverage={setChosenCoverage}
+          onSeek={transport.seek} edit={props.edit} checkpoint={props.checkpoint}
+          marks={camera.marks.map((cameraMark) => mark(cameraMark.id, { kind: 'camera', key: camera.key }, cameraMark.frame, cameraMark.cue, camera.label))} />
+      ),
+    })), [{
+      key: 'edit',
+      label: 'Edit',
+      selected: editSelected,
+      header: (
+        <Button variant='ghost' size='sm' className='-mx-1.5 h-6 min-w-0 flex-1 justify-start px-1.5 text-[11px] font-semibold'
+          onClick={() => props.onSelect(EDIT_SELECTION)}>
+          <span className='truncate'>Edit</span>
+        </Button>
+      ),
+      content: (
+        <CutsLane staging={staging} scale={scale} playhead={state.frame} selectedCutId={editSelected ? staging.cuts[cutIndex]!.id : null}
+          onSelectCut={() => props.onSelect(EDIT_SELECTION)}
+          onSeek={transport.seek} edit={props.edit} checkpoint={props.checkpoint} />
+      ),
+    }]),
+    ...group('dialogue', 'Dialogue', <DialogueStrip lines={staging.dialogue} colors={colors} scale={scale} />, [{
       key: 'dialogue',
-      label: 'Dialogue',
+      label: 'Lines',
       content: staging.dialogue.map((line) => {
         const speaker = figureKey(line.speaker);
         return (
@@ -94,7 +135,8 @@ export function StagingTimeline(props: StagingTimelineProps) {
           </LaneBlock>
         );
       }),
-    },
+    }]),
+    ...group('cast', 'Cast and dressing', <MarkStrip owners={[...figures.map((figure) => ({ key: figure.key, color: figure.standIn.color, marks: figure.marks })), ...objects]} scale={scale} />, [
     ...figures.map((figure): TimelineLane => {
       const positions = figure.marks.filter((figureMark) => figureMark.position);
       return {
@@ -115,17 +157,32 @@ export function StagingTimeline(props: StagingTimelineProps) {
         ],
       };
     }),
-    ...stageObjects(live).filter((object) => object.marks.length > 1).map((object): TimelineLane => ({
+    ...objects.map((object): TimelineLane => ({
       key: object.key,
       label: object.label,
       muted: true,
       selected: isSelected({ kind: 'object', key: object.key }),
       content: object.marks.map((objectMark) => mark(objectMark.id, { kind: 'object', key: object.key }, objectMark.frame, objectMark.cue, object.label)),
     })),
+    ]),
   ];
 
+  // Delete removes the cut under the playhead when the edit is selected, or the chosen coverage.
+  const removeMarked = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+    if ((event.target as HTMLElement).closest('input, textarea, [role="menu"]')) return;
+    if (editSelected && cutIndex > 0) {
+      event.preventDefault();
+      props.edit(deleteCut(staging, staging.cuts[cutIndex]!.id));
+    } else if (markedCoverage) {
+      event.preventDefault();
+      props.edit(removeCoverage(staging, markedCoverage));
+      setChosenCoverage(null);
+    }
+  };
+
   return (
-    <section aria-label='Timeline' className='flex h-full min-h-0 flex-col bg-background'>
+    <section aria-label='Timeline' className='flex h-full min-h-0 flex-col bg-background' onKeyDown={removeMarked}>
       <div className='flex items-center gap-1 border-b border-border px-3 py-1.5'>
         <Button variant='ghost' size='icon' className='size-8' aria-label='Go to start' onClick={() => transport.seek(0)}><SkipBack className='size-4' /></Button>
         <Button variant='ghost' size='icon' className='size-8' aria-label='Back one frame' onClick={() => transport.step(-1)}><StepBack className='size-4' /></Button>
@@ -135,19 +192,23 @@ export function StagingTimeline(props: StagingTimelineProps) {
         <Button variant='ghost' size='icon' className='size-8' aria-label='Forward one frame' onClick={() => transport.step(1)}><StepForward className='size-4' /></Button>
         <span className='ml-2 text-xs tabular-nums'>{formatTime(transport.frame, rate)}</span>
         <span className='text-xs tabular-nums text-muted-foreground'>· frame {transport.frame} of {staging.frameCount}</span>
-        <div className='ml-auto flex items-center gap-2 text-[11px] text-muted-foreground'>
-          Camera window follows
-          <ToggleGroup type='single' value={props.monitorSource} onValueChange={(value) => value && props.onMonitorSource(value as MonitorSource)}>
-            <ToggleGroupItem value='cuts' className='h-7'>Cuts</ToggleGroupItem>
-            <ToggleGroupItem value='selected' className='h-7'>Selected camera</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
       </div>
       <div className='min-h-0 flex-1 overflow-y-auto'>
         <TimelineLanes lanes={lanes} playhead={at(transport.frame)} onScrub={(fraction) => transport.seek(fraction * last)} />
       </div>
     </section>
   );
+}
+
+/** A chosen coverage stretch stays chosen only while its camera is the selection. */
+function coverageForSelection(coverageId: string | null, staging: ShotPlanStaging, selection: StagingSelection | null): string | null {
+  if (!coverageId || selection?.kind !== 'camera') return null;
+  return staging.coverage?.find((entry) => entry.id === coverageId)?.camera === selection.key ? coverageId : null;
+}
+
+/** The index of the cut on air at a frame. */
+function cutIndexAt(staging: ShotPlanStaging, frame: number): number {
+  return Math.max(0, stagingOnAirSpans(staging).findIndex((span) => frame >= span.startFrame && frame < span.endFrame));
 }
 
 function rulerTicks(frameCount: number, rate: { numerator: number; denominator: number }) {

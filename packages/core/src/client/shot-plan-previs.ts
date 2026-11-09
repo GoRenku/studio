@@ -30,12 +30,25 @@ export interface PrevisPlayback {
   cues: PrevisCue[];
 }
 
+/** A video of one camera, recorded with a staging revision for a run with extra coverage. */
+export interface PrevisCoverageVideo {
+  id: string;
+  cameraKey: string;
+  cameraLabel: string;
+  startFrame: number;
+  /** Exclusive. */
+  endFrame: number;
+  video: AssetFile | null;
+}
+
 export interface PrevisRevision {
   id: string;
   number: number;
   sourceDirectory: string;
   createdAt: string;
+  /** The video filmed through the cuts. */
   render: AssetFile | null;
+  coverageVideos: PrevisCoverageVideo[];
   description: string | null;
   playback: PrevisPlayback | null;
   clips: ShotPlanClips;

@@ -18,6 +18,7 @@ import { registerCastingRound } from './casting-round/index.js';
 import { registerCastingWardrobe } from './casting-wardrobe/index.js';
 import { registerDialogueDirection } from './dialogue-direction/index.js';
 import { registerImageEdit } from './image-edit/index.js';
+import { registerPrevisVideo } from './previs-video/index.js';
 import { registerRouteChoice } from './route-choice/index.js';
 
 export interface CodexServerOptions {
@@ -26,6 +27,7 @@ export interface CodexServerOptions {
   dialogueDirectionHtml: string;
   imageEditHtml: string;
   imageEditTargetChooserHtml: string;
+  previsVideoChooserHtml: string;
   routeChooserHtml: string;
   castingRoundHtml: string;
   castingBoardHtml: string;
@@ -47,6 +49,7 @@ export function createCodexServer(options: CodexServerOptions): McpServer {
   server.server.onclose = () => state.expire();
   registerDialogueDirection(server, { html: options.dialogueDirectionHtml, homeDir: options.homeDir });
   registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, homeDir: options.homeDir });
+  registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, homeDir: options.homeDir });
   registerRouteChoice(server, { html: options.routeChooserHtml, homeDir: options.homeDir });
   registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, homeDir: options.homeDir });
   registerCastingBoard(server, { html: options.castingBoardHtml, homeDir: options.homeDir });

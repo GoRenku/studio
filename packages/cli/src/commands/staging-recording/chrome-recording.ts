@@ -3,6 +3,7 @@ import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnost
 import {
   STAGING_RECORDER_STATUS_GLOBAL,
   stagingRecorderPath,
+  stagingRecordingFrameCount,
   type ShotPlanStagingRecordingReport,
   type StagingRecorderStatus,
 } from '@gorenku/studio-core/client';
@@ -51,7 +52,7 @@ export async function recordStagingInChrome(input: {
   if (!report.staging) {
     throw recordingError('CLI_STAGING_NOT_FOUND', 'This Previs plan has no staging to record.', 'Write a staging with `renku shot-plan staging write` first.');
   }
-  const timeoutMs = Math.max(MINIMUM_RECORDING_TIMEOUT_MS, report.staging.staging.frameCount * RECORDING_MS_PER_FRAME);
+  const timeoutMs = Math.max(MINIMUM_RECORDING_TIMEOUT_MS, stagingRecordingFrameCount(report.staging.staging) * RECORDING_MS_PER_FRAME);
   const server = await dependencies.ensureStudioServer(homeDir);
   let browser: Browser | undefined;
   try {

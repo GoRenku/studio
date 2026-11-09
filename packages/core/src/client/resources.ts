@@ -386,6 +386,10 @@ export type StudioSelection =
       shotPlanId?: string;
       shotPlanTab?: ShotPlanDetailTab;
       shotId?: string;
+      /** The Previs revision shown on the Previs tab. */
+      previsRevisionId?: string;
+      /** The coverage video chosen in that revision; omitted for the cut. */
+      previsCoverageVideoId?: string;
     };
 
 export type StudioSelectionContext =
@@ -404,4 +408,15 @@ export type StudioSelectionContext =
   | {
       surface: 'scene';
       scene: import('./screenplay/index.js').ScreenplaySceneResource;
+      /** The previs video shown on the Previs tab, when the selection names a revision. */
+      previsVideo?: StudioSelectionPrevisVideo;
     };
+
+export interface StudioSelectionPrevisVideo {
+  shotPlanId: string;
+  revisionId: string;
+  revisionNumber: number;
+  coverageVideoId: string | null;
+  /** "Revision 2 · Loukas close 24.0–30.0 s" */
+  name: string;
+}

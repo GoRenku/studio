@@ -80,9 +80,11 @@ function writeHumanResult(io: RenkuCliIo, result: unknown): void {
     typeof result.revision === 'object' &&
     result.revision !== null &&
     'number' in result.revision &&
-    'id' in result.revision
+    'id' in result.revision &&
+    'coverageVideos' in result.revision &&
+    Array.isArray(result.revision.coverageVideos)
   ) {
-    io.stdout.log(`Recorded Previs revision ${String(result.revision.number)} (${String(result.revision.id)})`);
+    io.stdout.log(`Recorded Previs revision ${String(result.revision.number)} (${String(result.revision.id)}): ${recordedVideosText(result.revision.coverageVideos.length)}`);
     return;
   }
   if (
@@ -123,4 +125,11 @@ function writeHumanResult(io: RenkuCliIo, result: unknown): void {
     return;
   }
   io.stdout.log('Shot Plan command completed.');
+}
+
+function recordedVideosText(coverageVideoCount: number): string {
+  if (coverageVideoCount === 0) {
+    return 'cut only';
+  }
+  return `edit and ${coverageVideoCount} coverage ${coverageVideoCount === 1 ? 'video' : 'videos'}`;
 }

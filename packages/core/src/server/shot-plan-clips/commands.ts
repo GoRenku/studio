@@ -1,5 +1,5 @@
 import { and, eq, max } from 'drizzle-orm';
-import type { ReadShotPlanClipsInput, RegisterShotPlanClipTakeInput, SelectShotPlanClipTakeInput, UpdateShotPlanClipTakeInput, ResolveShotPlanClipTakeInput } from '../../client/shot-plan-clips.js';
+import type { CreateShotPlanClipInput, ReadShotPlanClipsInput, RegisterShotPlanClipTakeInput, SelectShotPlanClipTakeInput, UpdateShotPlanClipTakeInput, ResolveShotPlanClipTakeInput } from '../../client/shot-plan-clips.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { withProject } from '../project-operation.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
@@ -7,18 +7,19 @@ import { shotPlanClips, shotPlanClipTakes } from '../schema/shot-plan-clips.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { requireClip, requireClipRevision, requireTake } from './records.js';
 import { projectShotPlanClips } from './projection.js';
-import { validateTakeRegistration, validateTakeTitle, requireActiveTakeFile } from './validation.js';
+import { validateTakeRegistration, validateTakeTitle, requireActiveTakeFile, requireClipCoverageVideo } from './validation.js';
 
 export async function readShotPlanClips(input: ReadShotPlanClipsInput) {
   return withProject(input, ({ session }) => projectShotPlanClips(session, input.shotPlanId, input.previsRevisionId));
 }
 
-export async function createShotPlanClip(input: ReadShotPlanClipsInput) {
+export async function createShotPlanClip(input: CreateShotPlanClipInput) {
   return withProject(input, ({ session }) => {
     session.db.transaction(() => {
       requireClipRevision(session, input.previsRevisionId, input.shotPlanId);
+      const coverageVideoId = input.coverageVideoId ? requireClipCoverageVideo(session, input.previsRevisionId, input.coverageVideoId) : null;
       const number = (session.db.select({ value: max(shotPlanClips.number) }).from(shotPlanClips).where(eq(shotPlanClips.previsRevisionId, input.previsRevisionId)).get()?.value ?? 0) + 1;
-      session.db.insert(shotPlanClips).values({ id: createRandomIdGenerator().next('clip'), previsRevisionId: input.previsRevisionId, number, createdAt: new Date().toISOString() }).run();
+      session.db.insert(shotPlanClips).values({ id: createRandomIdGenerator().next('clip'), previsRevisionId: input.previsRevisionId, coverageVideoId, number, createdAt: new Date().toISOString() }).run();
     });
     return projectShotPlanClips(session, input.shotPlanId, input.previsRevisionId);
   });

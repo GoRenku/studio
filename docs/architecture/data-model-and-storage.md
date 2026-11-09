@@ -406,13 +406,24 @@ validates each on every write and read and is the only reader of these
 columns. A staging starts only on a Previs plan without revisions, and its
 recorded revisions keep `staging.json`, `description.md` and `playback.json`.
 
+A staging may list extra coverage (decision 0132): stretches a camera also
+films beside the cuts. A recording saves the revision's own video (the cut)
+plus one `shot_plan_previs_coverage_video` row per camera run with extra
+coverage: id, revision id, camera key and label at recording time, start and
+end frames on the scene's clock (end exclusive) and its AssetFile
+(`shot_plan_previs`, origin `rendered`). Blender revisions have no coverage
+videos.
+
 See `project-asset-storage-conventions.md` for paths and registration commands.
 
 
 ### Raw Clips and Takes
 
-`shot_plan_clip` stores a stable number within one Previs revision and a nullable
-selected Take pointer. `shot_plan_clip_take` stores a stable number within its Clip,
+`shot_plan_clip` stores a stable number within one Previs revision, a nullable
+coverage video id (null when the clip was made from the revision's edit, the
+video filmed through the cuts;
+otherwise one of the same revision's coverage videos) and a nullable selected
+Take pointer. `shot_plan_clip_take` stores a stable number within its Clip,
 optional opaque title, exact AssetFile identity and optional source-Take
 attribution. Assets remain Project-owned. Existing files are assigned explicitly;
 there is no title-based inference or media move. Core commands allocate numbers,

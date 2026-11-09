@@ -143,7 +143,7 @@ describe('staging viewports', () => {
     const props = setProps();
     const { unmount } = render(<>
       <SetView {...props} />
-      <CameraMonitor world={world} state={props.state} cameraKey='wide' cameraLabel='Wide' aspect={16 / 9} />
+      <CameraMonitor world={world} state={props.state} cameraKey='wide' cameraLabel='Wide' showsEdit={false} aspect={16 / 9} />
     </>);
     const counts = renderers.map((renderer) => renderer.render.mock.calls.length);
     await act(async () => { finish(new THREE.Texture()); await world.ready(); });

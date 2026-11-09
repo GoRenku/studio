@@ -4,6 +4,7 @@ import { assetFiles } from '../schema/asset-files.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { requireClip, requireClipRevision, requireTake, requireIdentity } from './records.js';
 import type { RegisterShotPlanClipTakeInput } from '../../client/shot-plan-clips.js';
+import { readRevisionCoverageVideoRecord } from '../shot-plan-previs/coverage-videos.js';
 
 export function validateTakeTitle(title: unknown) {
   if (title !== undefined && title !== null && typeof title !== 'string') {
@@ -33,4 +34,14 @@ export function validateTakeRegistration(session: DatabaseSession, input: Regist
     requireTake(session, input.sourceTakeId);
   }
   return { clip, revision };
+}
+
+/** A clip made from a coverage video must name one of its own revision's coverage videos. */
+export function requireClipCoverageVideo(session: DatabaseSession, previsRevisionId: string, coverageVideoId: string): string {
+  if (typeof coverageVideoId !== 'string' || !readRevisionCoverageVideoRecord(session, previsRevisionId, coverageVideoId)) {
+    throw new ProjectDataError('CORE_SHOT_PLAN_CLIP_COVERAGE_VIDEO_INVALID', 'Choose a coverage video of this Previs revision.', {
+      suggestion: 'List the revision\'s coverage videos with `renku shot-plan previs show`.',
+    });
+  }
+  return coverageVideoId;
 }

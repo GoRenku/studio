@@ -1,10 +1,13 @@
 import { readCurrentProject, openCurrentProject, closeCurrentProject } from '@gorenku/studio-core/server/project-selection';
-import type { StudioProjectRef } from '@gorenku/studio-core/server';
+import type { ProjectDataService, StudioProjectRef, StudioSelection } from '@gorenku/studio-core/server';
+import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type { RenkuCliIo } from '../cli.js';
 
 export async function runProjectSelectionCommand(options: {
   input: string[];
   storageRoot?: string;
+  /** Studio selection JSON for `select`; Story Arc when absent. */
+  selection?: string;
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
@@ -82,10 +85,14 @@ export async function runProjectSelectionCommand(options: {
 
   if (subcommand === 'select' && projectName) {
     const { createProjectDataService, createStudioCoordinationService, createStudioOperationId, resolveRenkuStorageRoot } = await import('@gorenku/studio-core/server');
-    const project = await createProjectDataService().readProject({
+    const projectData = createProjectDataService();
+    const project = await projectData.readProject({
       projectName,
       homeDir: options.homeDir,
     });
+    const selection = options.selection === undefined
+      ? { type: 'storyArc' as const }
+      : await readFocusSelection(projectData, { projectName: project.projectName, value: options.selection, homeDir: options.homeDir });
     const projectRef: StudioProjectRef = {
       name: project.projectName,
       id: project.id,
@@ -96,7 +103,7 @@ export async function runProjectSelectionCommand(options: {
       projectRef,
       focus: {
         screen: 'movieStudio',
-        selection: { type: 'storyArc' },
+        selection,
       },
       refresh: { project: true, library: true },
       source: { kind: 'cli', command: 'renku project select' },
@@ -112,7 +119,42 @@ export async function runProjectSelectionCommand(options: {
   }
 
   options.io.stderr.error(
-    'Usage: renku project current|open <project-name>|close|select <project-name>|migrate <project-name>'
+    'Usage: renku project current|open <project-name>|close|select <project-name> [--selection <json>]|migrate <project-name>'
   );
   return 1;
+}
+
+/** Parses `--selection` and checks that it names something in the project before Studio is asked to show it. */
+async function readFocusSelection(projectData: ProjectDataService, input: { projectName: string; value: string; homeDir?: string }): Promise<StudioSelection> {
+  const { parseStudioSelection } = await import('@gorenku/studio-core/server');
+  const location = { path: ['--selection'], context: 'renku CLI arguments' };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(input.value);
+  } catch {
+    throw new StructuredError({
+      code: 'CLI030',
+      message: 'Studio selection must be valid JSON.',
+      issues: [createDiagnosticError('CLI030', 'Could not parse --selection as JSON.', location,
+        'Pass a Studio selection object such as {"type":"scene","id":"scene_..."}')],
+    });
+  }
+  const selection = parseStudioSelection(parsed, location);
+  if (!selection.valid) {
+    throw new StructuredError({
+      code: 'CLI031',
+      message: 'Studio selection must be a Studio selection object.',
+      issues: selection.issues,
+    });
+  }
+  const context = await projectData.readStudioSelectionContext({ projectName: input.projectName, selection: selection.selection, homeDir: input.homeDir });
+  if (!context.valid) {
+    throw new StructuredError({
+      code: 'CLI177',
+      message: `Studio selection was not found in project ${input.projectName}.`,
+      issues: context.diagnostics,
+      suggestion: 'Use ids from the project, such as a revision and coverage video from renku shot-plan previs show.',
+    });
+  }
+  return selection.selection;
 }

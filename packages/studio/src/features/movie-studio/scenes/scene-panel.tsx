@@ -21,6 +21,7 @@ import { SceneBeatsTab } from './scene-beats-tab';
 import { SceneShotPlansTab } from '../shot-plans/scene-shot-plans-tab';
 import { ShotPlanDetailPage } from '../shot-plans/shot-plan-detail-page';
 import { SceneShotPlanVideoGenerationsTab } from '../shot-plan-video-generations/scene-shot-plan-video-generations-tab';
+import type { StudioSelectionHistory } from '../movie-studio-selection';
 
 interface SceneNeighbor {
   id: string;
@@ -35,7 +36,9 @@ interface ScenePanelProps {
   shotPlanId?: string;
   shotPlanTab?: import('@gorenku/studio-core/client').ShotPlanDetailTab;
   shotId?: string;
-  onSelect: (selection: StudioSelection) => void;
+  previsRevisionId?: string;
+  previsCoverageVideoId?: string;
+  onSelect: (selection: StudioSelection, history?: StudioSelectionHistory) => void;
   onHeaderActionChange?: (action: ReactNode | null) => void;
   onHeaderTitleChange?: (title: string | null) => void;
   onSaveNotificationChange?: (status: SaveNotificationStatus) => void;
@@ -53,6 +56,8 @@ export function ScenePanel({
   shotPlanId,
   shotPlanTab,
   shotId,
+  previsRevisionId,
+  previsCoverageVideoId,
   onSelect,
   onHeaderActionChange,
   onHeaderTitleChange,
@@ -258,6 +263,8 @@ export function ScenePanel({
               shotPlanId={shotPlanId}
               shotPlanTab={shotPlanTab}
               shotId={shotId}
+              previsRevisionId={previsRevisionId}
+              previsCoverageVideoId={previsCoverageVideoId}
               onSelect={onSelect}
             />
           ) : (

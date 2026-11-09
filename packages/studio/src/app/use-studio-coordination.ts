@@ -461,7 +461,7 @@ async function applyFocusRequest(input: {
     input.appliedFocusRequestIdsRef.current.add(input.event.id);
     await input.projectSessionRef.current.navigateToStudioSelectionRoute(
       input.event.focus.selection,
-      project.project.projectName
+      { projectName: project.project.projectName }
     );
   } catch {
     await reportStudioFocusRequestFailed({
