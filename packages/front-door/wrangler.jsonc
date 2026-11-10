@@ -34,6 +34,8 @@
     // Pause switch: "true" stops new sandboxes from starting.
     "CLOUD_PAUSED": "false"
   },
+  // Retention runs hourly.
+  "triggers": { "crons": ["17 * * * *"] },
   // Spend limit: CPU time per Worker request.
   "limits": { "cpu_ms": 30000 }
 }

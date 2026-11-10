@@ -1,11 +1,14 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { asStructuredError, errorResponse } from './http/error-response.js';
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
+import { restoreFromHistory, serveHistory } from './routes/history.js';
+import { routeOperatorRequest } from './routes/operator.js';
 import { serveDownloadLink, serveMediaLink, serveUploadLink } from './routes/links.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
 import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
 import { routeBrowserRequest } from './routes/studio-proxy.js';
+import { applyRetention, listAccountIds } from './storage/retention.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
 export { LinksApi } from './links/links-api.js';
@@ -23,6 +26,8 @@ const ROUTES: Readonly<Record<string, Route>> = {
   '/cloud/sign-out': signOut,
   '/cloud/waking': serveWaking,
   '/cloud/status': serveCloudStatus,
+  '/cloud/history': serveHistory,
+  '/cloud/history/restore': restoreFromHistory,
 };
 
 const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
@@ -37,6 +42,7 @@ const PREFIX_ROUTES: ReadonlyArray<readonly [string, Route]> = [
   ['/cloud/links/media/', serveMediaLink],
   ['/cloud/links/download/', serveDownloadLink],
   ['/cloud/links/upload/', serveUploadLink],
+  ['/operator/', routeOperatorRequest],
 ];
 
 function findRoute(pathname: string): Route {
@@ -53,6 +59,14 @@ export default {
       const failure = asStructuredError(error)
         ?? new StructuredError({ code: 'FRONT_DOOR_INTERNAL', message: 'The Renku Cloud front door could not handle this request.', suggestion: 'Try again in a moment.' });
       return errorResponse(STATUS_FOR_CODE[failure.code] ?? 502, failure);
+    }
+  },
+
+  /** Hourly: prune saves, unreferenced stored files, and expired temporary files and uploads. */
+  async scheduled(_controller, env) {
+    for (const accountId of await listAccountIds(env)) {
+      const report = await applyRetention(env, { accountId });
+      console.log(`Retention for ${accountId}`, JSON.stringify(report));
     }
   },
 } satisfies ExportedHandler<Env>;

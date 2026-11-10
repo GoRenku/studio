@@ -28,7 +28,8 @@ export type SavePiece = 'database' | 'file-list';
 
 /** The Saver's only network code: a client for the front door's internal storage API. */
 export class StorageClient {
-  constructor(private readonly origin: string = STORAGE_API_ORIGIN) {}
+  /** The operator import script points this at the front door's operator route, with its token. */
+  constructor(private readonly origin: string = STORAGE_API_ORIGIN, private readonly headers: Readonly<Record<string, string>> = {}) {}
 
   async listProjects(): Promise<StoredProject[]> {
     return ((await this.json('GET', '/projects')) as { projects: StoredProject[] }).projects;
@@ -104,7 +105,7 @@ export class StorageClient {
   private async send(method: string, path: string, options: { body?: Buffer | string; headers?: Record<string, string>; allowNotFound?: boolean } = {}): Promise<Response> {
     let response: Response;
     try {
-      response = await fetch(`${this.origin}${path}`, { method, body: options.body, headers: options.headers });
+      response = await fetch(`${this.origin}${path}`, { method, body: options.body, headers: { ...this.headers, ...options.headers } });
     } catch (error) {
       throw new StructuredError({
         code: 'SANDBOX_STORAGE_UNREACHABLE',
