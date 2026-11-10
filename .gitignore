@@ -7,6 +7,9 @@ codex-apps-dist
 .env.*
 !.env.example
 !.env.*.example
+.dev.vars
+.dev.vars.*
+.wrangler/
 .DS_Store
 *.tsbuildinfo
 coverage

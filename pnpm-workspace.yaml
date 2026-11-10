@@ -5,6 +5,7 @@ packages:
   - 'packages/cli'
   - 'packages/engines'
   - 'packages/studio'
+  - 'packages/front-door'
   - 'packages/website'
 
 blockExoticSubdeps: true
