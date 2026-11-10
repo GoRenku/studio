@@ -279,3 +279,33 @@ Forbidden capabilities:
   `packages/core/src/server/character-arcs/`;
 - route-, CLI- or React-local rules about who has an arc, reference
   resolution, scene presence or arc validity.
+
+### Cloud Packages Stay At The Edge
+
+Owner docs:
+
+- `docs/decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md`
+- `docs/architecture/cloud-edition.md`
+
+Static tests:
+
+- `packages/sandbox/src/architecture.test.ts`
+- `packages/codex/src/architecture.test.ts` (panel media link contract stays type-only)
+
+Runtime tests:
+
+- `packages/sandbox/src/agent-tools/command-tool.test.ts`
+- `packages/front-door/src/storage/storage-api.test.ts`
+- `packages/front-door/src/links/links.test.ts`
+
+Forbidden capabilities:
+
+- starting a child process through a shell anywhere in `packages/sandbox`;
+- network clients in `packages/sandbox` other than its storage and links
+  clients;
+- Cloudflare runtime modules, `jose` or `aws4fetch` outside
+  `packages/front-door`, or knowledge of the internal cloud hosts in Core,
+  Studio, CLI, Codex or Engines;
+- any package depending on `@gorenku/studio-sandbox` or
+  `@gorenku/studio-front-door`;
+- a storage request reaching another account's prefix.

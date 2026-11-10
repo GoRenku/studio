@@ -292,6 +292,15 @@ External Studio Skills are operational guides over these CLI boundaries. They
 may inspect project files, but they must not write `.renku/project.sqlite`
 directly.
 
+## Cloud Edition Packages
+
+`packages/sandbox` (`@gorenku/studio-sandbox`) runs inside the per-person cloud
+container: restore, the Studio and MCP servers, the Saver and the five cloud
+agent tools. `packages/front-door` (`@gorenku/studio-front-door`) is the
+Cloudflare Worker and Durable Object in front of it. They compose the existing
+packages through explicit options only; no other package imports them. See
+[Renku Cloud edition](cloud-edition.md).
+
 ## Distribution Notes
 
 Packaging and distribution details can evolve, but all distributions should use

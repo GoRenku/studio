@@ -1,6 +1,6 @@
 # 0256 Cloud Sandbox First Version
 
-Status: proposed
+Status: built and checked locally (2026-11-11); not deployed
 Date: 2026-11-10
 
 ## Review Attention
@@ -87,6 +87,53 @@ Date: 2026-11-10
 - **Still waiting on the user before building:** approval of the new
   WorkOS settings, Cloudflare setup (Workers paid plan,
   Containers, the R2 bucket, `app.gorenku.com`), and the invite list.
+
+## Build Notes (2026-11-11)
+
+Slices 1–9 are built on branch `experimental-cloud-version` (studio-skills:
+branch `experimental-cloud`) and checked locally with `wrangler dev`, Docker
+and test doubles for AuthKit. Nothing is deployed or pushed. Where the build
+differs from the plan below, and why:
+
+- **Image:** one production Linux deploy of `@gorenku/studio-sandbox` (it
+  carries the CLI) plus the official Linux Node executable, not a separate
+  product tree; `CONTAINER_IMAGE_TARGET` stays out of `RELEASE_TARGETS`.
+- **`renku_command` runs in the project's folder** (the `--project` or current
+  project), not the storage root, because skills pass `tmp/...` paths that the
+  CLI reads relative to its working folder.
+- **Panel state** lives in one folder chosen by the composition root (Renku's
+  state folder, `panel-sessions/`), with synchronous file access so the 100
+  existing store call sites stay unchanged. The Saver keeps it, with the
+  settings folder and the current-project pointer, in one account archive
+  (`settings/account-folders.json.gz`). Core exports its existing
+  `resolveCurrentProjectPath` for this.
+- **Links** use a second internal host, `links.renku.internal`: media links
+  stream from the sandbox; download links serve stored files; upload links go
+  through the Worker up to 95 MB and to R2 with a presigned PUT above that.
+  `fromUrl` is fetched at the edge, since the container has no Internet. The
+  sandbox's network clients are `saver/storage-client.ts` and
+  `links/links-client.ts`.
+- **Refusals** also cover `update` and `sample-film install` (machine setup;
+  no Internet). They are matched with the CLI's own argument parser, exposed
+  as `readRenkuInvocation` from the CLI's `./runtime-composition` entry.
+- **`renku_upload`** takes ChatGPT file inputs as a `file` field declared in
+  `openai/fileParams`; **`renku_guide`** also reads `"<skill>/<path>"`.
+- **Import** is `packages/sandbox/scripts/import-local-project.mjs`, which
+  reuses the Saver, through an operator route guarded by `OPERATOR_TOKEN`.
+- **Tests** use Node with an in-memory R2 stand-in instead of the Workers test
+  pool, which would have been a new dependency.
+- **New settings:** secrets `SESSION_SIGNING_KEY`, `INVITED_EMAILS`,
+  `OPERATOR_TOKEN`; vars `PUBLIC_ORIGIN`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`.
+- **Cloud plugin:** `scripts/build-cloud-plugin.mjs` in studio-skills assembles
+  the installable `renku-cloud` plugin and marketplace files in `dist/`; it
+  passes `claude plugin validate`.
+
+Measured locally: image 963 MB; empty cold start 2 s; 275 MB idle, 470 MB with
+a command, 620 MB with Urban Basilica restored; Urban Basilica import 78 s and
+restore 44 s.
+
+Still needs the user: the first deploy, a real AuthKit sign-in, Codex with the
+Renku Cloud plugin, and fal.ai's MCP server for the slice 10 milestone.
 
 ## Summary
 
@@ -595,58 +642,62 @@ Record the results in the ADR.
 ### Review Area
 
 - [x] Decisions 1–6 approved by the user (2026-11-10).
-- [ ] New dependencies approved before installation, and installed with
+- [x] New dependencies approved before installation, and installed with
       `sfw pnpm add` only in `packages/front-door`.
-- [ ] The final module shape matches the Architecture Shape Gate. No god file,
-      cloud utils module or broad dispatcher was added.
-- [ ] Plan 0255 updated for storage through the front door, in the same change.
+- [x] The final module shape matches the Architecture Shape Gate, with the
+      additions listed in Build Notes. No god file, cloud utils module or broad
+      dispatcher was added.
+- [x] Plan 0255 updated for storage through the front door, in the same change.
 
 ### Architecture And Contracts
 
-- [ ] The five MCP tools match the contract exactly. No extra input fields.
-- [ ] `renku_command` runs without a shell and refuses the listed families with
+- [x] The five MCP tools match the contract, with the `file` and
+      `"<skill>/<path>"` additions in Build Notes.
+- [x] `renku_command` runs without a shell and refuses the listed families with
       structured errors.
-- [ ] No storage, provider or sign-in secret reaches the container.
-- [ ] Studio's `edition` option and background header added. No Cloudflare
+- [x] No storage, provider or sign-in secret reaches the container.
+- [x] Studio's `edition` option and background header added. No Cloudflare
       knowledge in Studio.
-- [ ] Codex's `panelStateFolder` and `PanelMediaDelivery` added. Local behavior
+- [x] Codex's `panelStateFolder` and `PanelMediaDelivery` added. Local behavior
       is the same except for the documented panel state persistence.
-- [ ] `SANDBOX_*` and `FRONT_DOOR_*` diagnostics are structured, with
+- [x] `SANDBOX_*` and `FRONT_DOOR_*` diagnostics are structured, with
       suggestions.
 
 ### Implementation Slices
 
-- [ ] 1. Linux build and a booting sandbox. Measurements recorded and instance
+- [x] 1. Linux build and a booting sandbox. Measurements recorded and instance
       type chosen.
-- [ ] 2. AuthKit sign-in for browser and agents, plus the invite list.
-- [ ] 3. Storage API with prefix isolation, multipart and compare-and-swap.
-- [ ] 4. Saver: cycle, restore, settings archive, idle final save.
-- [ ] 5. Activity accounting, waking page, status, `CloudStatusBanner`, and the
+- [x] 2. AuthKit sign-in for browser and agents, plus the invite list
+      (checked with a local AuthKit test double; real sign-in pending).
+- [x] 3. Storage API with prefix isolation, multipart and compare-and-swap.
+- [x] 4. Saver: cycle, restore, settings archive, idle final save.
+- [x] 5. Activity accounting, waking page, status, `CloudStatusBanner`, and the
       spend limits (max instances, daily awake hours, storage quota, CPU limit,
-      pause switch).
-- [ ] 6. Codex panel state persistence, media links, gate check over the web.
-- [ ] 7. The five agent tools with refusals, run ids and limits.
-- [ ] 8. History page and restore, retention cron, import script.
-- [ ] 9. Renku Cloud plugin, cloud notes, fal.ai cloud section, skills bundled
+      pause switch). `max_instances` is enforced only in production.
+- [x] 6. Codex panel state persistence, media links, gate check over the web.
+- [x] 7. The five agent tools with refusals, run ids and limits.
+- [x] 8. History page and restore, retention cron, import script.
+- [x] 9. Renku Cloud plugin, cloud notes, fal.ai cloud section, skills bundled
       into the image.
-- [ ] 10. End-to-end milestone recorded.
+- [ ] 10. End-to-end milestone recorded. Local part done (see Build Notes);
+      the deployed milestone needs the user.
 
 ### Tests And Guardrails
 
 - [ ] Behavior tests listed above pass.
-- [ ] Import-boundary tests and the package-wide no-shell scan added. No test
+- [x] Import-boundary tests and the package-wide no-shell scan added. No test
       lists internal function names.
 
 ### Documentation
 
-- [ ] ADR 0134, `cloud-edition.md` and `cloud-deploy.md` written.
-- [ ] Release, layers and test-registry docs updated.
-- [ ] studio-skills README and release notes updated.
+- [x] ADR 0134, `cloud-edition.md` and `cloud-deploy.md` written.
+- [x] Release, layers and test-registry docs updated.
+- [x] studio-skills README updated (release notes come with its next release).
 
 ### Final Verification
 
 - [ ] Root checks and package tests pass.
-- [ ] Staging milestone passes.
+- [ ] Staging milestone passes (needs the first deploy).
 - [ ] Local edition walk-through done.
 - [ ] Diffs reviewed in both repositories. Large files inspected. No checklist
       item satisfied by accepting unreviewable code.

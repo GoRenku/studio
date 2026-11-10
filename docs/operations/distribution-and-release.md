@@ -560,6 +560,14 @@ published `beta` ref in both supported hosts. That gate must record the exact
 installed version before and after a second released test version. Do not
 publish the first beta based only on the local marketplace baseline.
 
+## Cloud Sandbox Image Target
+
+`scripts/release/release-targets.mjs` also defines `CONTAINER_IMAGE_TARGET`
+(`linux-x64`, glibc). It is not in `RELEASE_TARGETS`: no download is published
+for it. `download-node-runtime.mjs` accepts it, and
+`packages/sandbox/scripts/assemble-image-context.mjs` uses it to build the Renku
+Cloud container image folder. See [cloud deploy](cloud-deploy.md).
+
 ## Existing Cloudflare Contract
 
 Routine releases use the existing `renku-downloads` bucket and
