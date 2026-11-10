@@ -150,3 +150,22 @@ describe('restore', () => {
     await expect(unpackAccountFolders(copy, gzipSync(JSON.stringify({ version: 1, files: [{ entry: 'settings', path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
   });
 });
+
+describe('restore transfers', () => {
+  it('retries a cut-short transfer instead of calling the save damaged', async () => {
+    const storage = new MemoryStorage();
+    const folder = path.join(root, 'film');
+    await createProject(folder);
+    await saveProject({ client: storage.client(), hashCache: new FileHashCache(), projectFolder: folder, folderName: 'film', state: emptyProjectSaveState('project_test') });
+    const client = storage.client();
+    const open = client.openStoredFile.bind(client);
+    let calls = 0;
+    client.openStoredFile = async (projectId: string, hash: string) => {
+      calls += 1;
+      return calls === 1 ? new Response('Ada, a cart').body! : await open(projectId, hash);
+    };
+    await restoreProjects(client, path.join(root, 'restored'), new FileHashCache());
+    expect(await fs.readFile(path.join(root, 'restored', 'film', 'cast', 'ada.md'), 'utf8')).toBe('Ada, a cartographer');
+    expect(calls).toBe(2);
+  });
+});

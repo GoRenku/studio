@@ -16,6 +16,8 @@ import { unpackAccountFolders, type AccountFolders } from './settings-archive.js
 
 const gunzipAsync = promisify(gunzip);
 const DOWNLOADS_IN_FLIGHT = 8;
+/** A transfer can be cut short; a file counts as damaged only after this many tries. */
+const DOWNLOAD_ATTEMPTS = 3;
 
 /** Puts the saved settings and panel state folders back; false when this account has never saved them. */
 export async function restoreAccountFolders(client: StorageClient, folders: AccountFolders): Promise<boolean> {
@@ -44,7 +46,7 @@ export async function restoreProjects(client: StorageClient, storageRoot: string
     const fileList = JSON.parse(fileListJson) as SavedFileList;
     await runTransfers(fileList.files, DOWNLOADS_IN_FLIGHT, async (entry) => {
       const target = path.join(folder, entry.path);
-      await download(await client.openStoredFile(project.projectId, entry.hash), target, entry.hash, saveId);
+      await downloadChecked(() => client.openStoredFile(project.projectId, entry.hash), target, entry.hash, saveId);
       await fs.utimes(target, new Date(entry.modifiedMs), new Date(entry.modifiedMs));
       hashCache.remember({ path: entry.path, size: entry.size, modifiedMs: entry.modifiedMs }, entry.hash);
     });
@@ -65,7 +67,8 @@ async function restoreTemporaryFiles(client: StorageClient, projectId: string, f
   const entries = await client.listTemporaryFiles(projectId);
   await runTransfers(entries, DOWNLOADS_IN_FLIGHT, async (entry) => {
     const target = path.join(folder, TEMPORARY_FOLDER, entry.path);
-    await download(await client.openTemporaryFile(projectId, entry.path), target);
+    await withRetries(async () => download(await client.openTemporaryFile(projectId, entry.path), target));
+    await fs.rename(`${target}.restoring`, target);
     const modified = new Date(entry.modifiedAt);
     await fs.utimes(target, modified, modified);
     mirrored.set(entry.path, temporaryFileSignature(entry.size, modified.getTime()));
@@ -73,7 +76,38 @@ async function restoreTemporaryFiles(client: StorageClient, projectId: string, f
   return mirrored;
 }
 
-async function download(body: ReadableStream<Uint8Array>, target: string, expectedHash?: string, saveId?: string): Promise<void> {
+/** Downloads a stored file and checks its SHA-256, retrying cut-short or failed transfers. */
+async function downloadChecked(open: () => Promise<ReadableStream<Uint8Array>>, target: string, expectedHash: string, saveId: string): Promise<void> {
+  let actual = '';
+  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
+    actual = await withRetries(async () => download(await open(), target));
+    if (actual === expectedHash) {
+      await fs.rename(`${target}.restoring`, target);
+      return;
+    }
+    await fs.rm(`${target}.restoring`, { force: true });
+  }
+  throw new StructuredError({
+    code: 'SANDBOX_RESTORE_HASH_MISMATCH',
+    message: `The stored file for ${path.basename(target)} in save ${saveId} does not match its fingerprint after ${DOWNLOAD_ATTEMPTS} tries.`,
+    suggestion: 'Open Renku Cloud history and go back to an earlier save.',
+  });
+}
+
+async function withRetries<T>(operation: () => Promise<T>): Promise<T> {
+  let failure: unknown;
+  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      failure = error;
+    }
+  }
+  throw failure;
+}
+
+/** Writes a download to `<target>.restoring` and returns its SHA-256; the caller moves it into place. */
+async function download(body: ReadableStream<Uint8Array>, target: string): Promise<string> {
   await fs.mkdir(path.dirname(target), { recursive: true });
   const staging = `${target}.restoring`;
   const hash = createHash('sha256');
@@ -82,14 +116,5 @@ async function download(body: ReadableStream<Uint8Array>, target: string, expect
     new Transform({ transform(chunk: Buffer, _encoding, done) { hash.update(chunk); done(null, chunk); } }),
     createWriteStream(staging)
   );
-  const actual = hash.digest('hex');
-  if (expectedHash && actual !== expectedHash) {
-    await fs.rm(staging, { force: true });
-    throw new StructuredError({
-      code: 'SANDBOX_RESTORE_HASH_MISMATCH',
-      message: `A stored file for ${path.basename(target)} in save ${saveId} does not match its fingerprint.`,
-      suggestion: 'Open Renku Cloud history and go back to an earlier save.',
-    });
-  }
-  await fs.rename(staging, target);
+  return hash.digest('hex');
 }
