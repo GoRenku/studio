@@ -1,13 +1,17 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { errorResponse } from '../http/error-response.js';
-import type { RenkuSandbox } from '../sandbox-object/renku-sandbox.js';
+import { requireBrowserAccount } from './sign-in.js';
 
 /**
- * Browser traffic to Studio. The front door enforces same-origin here, then
- * drops the Origin header: inside the sandbox Studio sees an internal address,
- * so its own origin check could never match the public one.
+ * Signed-in browser traffic to Studio. The front door enforces same-origin
+ * here, then drops the Origin header: inside the sandbox Studio sees an
+ * internal address, so its own origin check could never match the public one.
  */
-export async function proxyStudio(request: Request, sandbox: DurableObjectStub<RenkuSandbox>): Promise<Response> {
+export async function routeBrowserRequest(request: Request, env: Env): Promise<Response> {
+  const account = await requireBrowserAccount(request, env);
+  if (account instanceof Response) {
+    return account;
+  }
   const origin = request.headers.get('Origin');
   if (origin && origin !== new URL(request.url).origin) {
     return errorResponse(403, new StructuredError({
@@ -17,5 +21,6 @@ export async function proxyStudio(request: Request, sandbox: DurableObjectStub<R
   }
   const forwarded = new Request(request);
   forwarded.headers.delete('Origin');
-  return await sandbox.forward('studio', forwarded);
+  forwarded.headers.delete('Cookie');
+  return await env.RENKU_SANDBOX.getByName(account.accountId).forward('studio', forwarded);
 }

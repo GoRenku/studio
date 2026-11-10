@@ -1,17 +1,35 @@
-import { proxyMcp } from './routes/mcp-proxy.js';
-import { proxyStudio } from './routes/studio-proxy.js';
+import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
+import { errorResponse } from './http/error-response.js';
+import { routeAgentRequest } from './routes/mcp-proxy.js';
+import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
+import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
+import { routeBrowserRequest } from './routes/studio-proxy.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
 
-// Slice 1 runs only under `wrangler dev`, with one local account. Sign-in replaces this in slice 2.
-const LOCAL_ACCOUNT_ID = 'local-operator';
+type Route = (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
+
+/** Exact paths the front door answers itself; everything else is signed-in Studio traffic. */
+const ROUTES: Readonly<Record<string, Route>> = {
+  '/.well-known/oauth-protected-resource': serveProtectedResourceMetadata,
+  '/.well-known/oauth-protected-resource/mcp': serveProtectedResourceMetadata,
+  '/mcp': routeAgentRequest,
+  '/cloud/sign-in': startSignIn,
+  '/cloud/sign-in/callback': finishSignIn,
+  '/cloud/sign-out': signOut,
+};
 
 export default {
-  async fetch(request, env) {
-    const sandbox = env.RENKU_SANDBOX.getByName(LOCAL_ACCOUNT_ID);
-    if (new URL(request.url).pathname === '/mcp') {
-      return await proxyMcp(request, sandbox);
+  async fetch(request, env, ctx) {
+    const route = ROUTES[new URL(request.url).pathname] ?? routeBrowserRequest;
+    try {
+      return await route(request, env, ctx);
+    } catch (error) {
+      console.error('Front door request failed', error);
+      const failure = isStructuredError(error)
+        ? error
+        : new StructuredError({ code: 'FRONT_DOOR_INTERNAL', message: 'The Renku Cloud front door could not handle this request.', suggestion: 'Try again in a moment.' });
+      return errorResponse(502, failure);
     }
-    return await proxyStudio(request, sandbox);
   },
 } satisfies ExportedHandler<Env>;
