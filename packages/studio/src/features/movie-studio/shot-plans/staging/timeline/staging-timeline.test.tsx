@@ -26,7 +26,7 @@ describe('StagingTimeline', () => {
   beforeEach(() => {
     window.localStorage.clear();
     // One pixel per frame across the 240-frame lanes.
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 239, top: 0, height: 28, right: 239, bottom: 28, x: 0, y: 0, toJSON: () => ({}) });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, width: 240, top: 0, height: 28, right: 240, bottom: 28, x: 0, y: 0, toJSON: () => ({}) });
   });
   afterEach(() => {
     cleanup();

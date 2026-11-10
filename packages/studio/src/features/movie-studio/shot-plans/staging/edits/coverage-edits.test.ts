@@ -2,6 +2,7 @@ import { stagingCameraRuns } from '@gorenku/studio-core/client';
 import { describe, expect, it } from 'vitest';
 import { fictionalStaging } from '../staging-fixtures';
 import { addCoverage, addCoverageFrom, coverageAt, filmsAt, removeCoverage, setRunEdge, slideCoverage } from './coverage-edits';
+import { setCutCamera } from './cut-edits';
 
 const runsOf = (staging: ReturnType<typeof fictionalStaging>, camera: string) =>
   stagingCameraRuns(staging).filter((run) => run.camera === camera).map((run) => [run.startFrame, run.endFrame, run.extra.length > 0]);
@@ -30,6 +31,31 @@ describe('coverage edits', () => {
   it('drops a stretch the cuts already show', () => {
     const staging = addCoverage(fictionalStaging(), 'follow', { startFrame: 40, endFrame: 100 });
     expect(staging.coverage).toBeUndefined();
+  });
+
+  it('preserves saved coverage temporarily covered by cuts when editing another stretch', () => {
+    const saved = addCoverage(fictionalStaging(), 'wide', { startFrame: 40, endFrame: 100 });
+    const covered = setCutCamera(saved, 'walk', 'wide');
+    // The entire scene now uses Wide, hiding the saved coverage.
+    const added = addCoverage(covered, 'wide', { startFrame: 180, endFrame: 220 });
+    expect(added.coverage).toEqual(saved.coverage);
+    const separate = addCoverage(covered, 'follow', { startFrame: 180, endFrame: 220 });
+    // Sliding that separate stretch onto its on-air interval keeps the saved intent too.
+    const onAir = setCutCamera(separate, 'back', 'follow');
+    const moved = slideCoverage(onAir, 'coverage-follow-180', 10);
+    expect(moved.coverage).toContainEqual(saved.coverage![0]);
+    expect(moved.coverage).toContainEqual({ id: 'coverage-follow-180', camera: 'follow', startFrame: 190, endFrame: 230 });
+    const restored = setCutCamera(moved, 'walk', 'follow');
+    expect(runsOf(restored, 'wide')).toContainEqual([40, 100, true]);
+  });
+
+  it('preserves a hidden stretch of the same camera when adding and resizing separate coverage', () => {
+    const saved = addCoverage(fictionalStaging(), 'wide', { startFrame: 40, endFrame: 100 });
+    const covered = setCutCamera(setCutCamera(saved, 'walk', 'wide'), 'back', 'follow');
+    const added = addCoverage(covered, 'wide', { startFrame: 180, endFrame: 220 });
+    const resized = setRunEdge(added, 'wide', { startFrame: 180, endFrame: 220 }, 'end', 230);
+    expect(resized.coverage).toContainEqual(saved.coverage![0]);
+    expect(resized.coverage).toContainEqual({ id: 'coverage-wide-180', camera: 'wide', startFrame: 180, endFrame: 230 });
   });
 
   it('stretches a run past its cut and stops shrinking at the part the cuts show', () => {

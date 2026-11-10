@@ -45,20 +45,22 @@ export function EditInspector({ context }: { context: InspectorContext }) {
 }
 
 function CutName({ name, placeholder, onRename }: { name: string; placeholder: string; onRename(label: string): void }) {
-  const [value, setValue] = useState(name);
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? name;
   const commit = () => {
     if (value.trim() !== name) onRename(value);
+    setDraft(null);
   };
   return (
     <Input
       aria-label='Cut name'
       value={value}
       placeholder={placeholder}
-      onChange={(event) => setValue(event.target.value)}
+      onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur();
-        if (event.key === 'Escape') setValue(name);
+        if (event.key === 'Escape') setDraft(null);
       }}
       className='h-8 text-sm'
     />

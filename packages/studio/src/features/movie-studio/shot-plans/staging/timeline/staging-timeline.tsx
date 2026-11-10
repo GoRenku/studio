@@ -38,7 +38,7 @@ export function StagingTimeline(props: StagingTimelineProps) {
   const { live, state, transport, selection } = props;
   const { staging } = live;
   const rate = staging.frameRate;
-  const last = Math.max(1, staging.frameCount - 1);
+  const last = Math.max(0, staging.frameCount - 1);
   const scale = laneScale(staging.frameCount);
   const { at, span } = scale;
   const groups = useTimelineGroups(selection);
@@ -194,7 +194,7 @@ export function StagingTimeline(props: StagingTimelineProps) {
         <span className='text-xs tabular-nums text-muted-foreground'>· frame {transport.frame} of {staging.frameCount}</span>
       </div>
       <div className='min-h-0 flex-1 overflow-y-auto'>
-        <TimelineLanes lanes={lanes} playhead={at(transport.frame)} onScrub={(fraction) => transport.seek(fraction * last)} />
+        <TimelineLanes lanes={lanes} playhead={at(transport.frame)} onScrub={(fraction) => transport.seek(Math.min(last, Math.round(fraction * staging.frameCount)))} />
       </div>
     </section>
   );

@@ -17,6 +17,7 @@ export function addCoverage(staging: ShotPlanStaging, cameraKey: string, span: F
   const startFrame = Math.max(0, Math.round(Math.min(span.startFrame, span.endFrame)));
   const endFrame = Math.min(staging.frameCount, Math.round(Math.max(span.startFrame, span.endFrame)));
   if (endFrame <= startFrame) return staging;
+  if (subtractSpans({ startFrame, endFrame }, cameraOnAir(staging, cameraKey)).length === 0) return staging;
   const added = { id: uniqueId(staging, `coverage-${cameraKey}-${startFrame}`), camera: cameraKey, startFrame, endFrame };
   return normalizeCameraCoverage({ ...staging, coverage: [...(staging.coverage ?? []), added] }, cameraKey);
 }
@@ -49,7 +50,8 @@ export function setRunEdge(staging: ShotPlanStaging, cameraKey: string, run: Fra
   const inRun = (entry: StagingCoverage) => entry.camera === cameraKey && entry.startFrame < run.endFrame && run.startFrame < entry.endFrame;
   const kept = coverage.filter((entry) => !inRun(entry));
   const id = coverage.find(inRun)?.id ?? uniqueId(staging, `coverage-${cameraKey}-${next.startFrame}`);
-  return normalizeCameraCoverage({ ...staging, coverage: [...kept, { id, camera: cameraKey, ...next }] }, cameraKey);
+  const extra = subtractSpans(next, onAir).length > 0 ? [{ id, camera: cameraKey, ...next }] : [];
+  return normalizeCameraCoverage({ ...staging, coverage: [...kept, ...extra] }, cameraKey);
 }
 
 /**
@@ -75,7 +77,7 @@ export function coverageAt(staging: ShotPlanStaging, cameraKey: string, frame: n
   return (staging.coverage ?? []).find((entry) => entry.camera === cameraKey && entry.startFrame <= frame && frame < entry.endFrame) ?? null;
 }
 
-/** Joins a camera's overlapping or touching stretches and drops those the cuts already show. */
+/** Joins a camera's overlapping or touching stretches, independently of the cuts. */
 function normalizeCameraCoverage(staging: ShotPlanStaging, cameraKey: string): ShotPlanStaging {
   const coverage = staging.coverage ?? [];
   const own = coverage.filter((entry) => entry.camera === cameraKey).sort((a, b) => a.startFrame - b.startFrame);
@@ -88,9 +90,7 @@ function normalizeCameraCoverage(staging: ShotPlanStaging, cameraKey: string): S
       merged.push({ ...entry });
     }
   }
-  const onAir = cameraOnAir(staging, cameraKey);
-  const filming = merged.filter((entry) => subtractSpans(entry, onAir.filter((span) => span.endFrame > entry.startFrame && span.startFrame < entry.endFrame)).length > 0);
-  return withCoverage(staging, [...coverage.filter((entry) => entry.camera !== cameraKey), ...filming]);
+  return withCoverage(staging, [...coverage.filter((entry) => entry.camera !== cameraKey), ...merged]);
 }
 
 function cameraOnAir(staging: ShotPlanStaging, cameraKey: string): FrameSpan[] {

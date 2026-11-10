@@ -6,11 +6,11 @@ export interface LaneScale {
 }
 
 export function laneScale(frameCount: number): LaneScale {
-  const last = Math.max(1, frameCount - 1);
+  const end = Math.max(1, frameCount);
   return {
     frameCount,
-    at: (frame) => `${(Math.min(frame, last) / last) * 100}%`,
-    span: (from, to) => `${((Math.min(to, last) - from) / last) * 100}%`,
+    at: (frame) => `${(Math.min(frame, end) / end) * 100}%`,
+    span: (from, to) => `${((Math.min(to, end) - from) / end) * 100}%`,
   };
 }
 
@@ -18,7 +18,7 @@ export function laneScale(frameCount: number): LaneScale {
 export function frameAtPointer(lane: HTMLElement, clientX: number, frameCount: number): number {
   const rect = lane.getBoundingClientRect();
   const fraction = rect.width > 0 ? Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) : 0;
-  return Math.round(fraction * Math.max(1, frameCount - 1));
+  return Math.min(Math.max(0, frameCount - 1), Math.round(fraction * frameCount));
 }
 
 const DRAG_THRESHOLD_PX = 3;

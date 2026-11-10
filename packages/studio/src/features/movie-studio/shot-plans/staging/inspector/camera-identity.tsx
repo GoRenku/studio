@@ -31,20 +31,21 @@ export function CameraIdentity({ context, camera }: { context: InspectorContext;
 }
 
 function CameraName({ label, onRename }: { label: string; onRename(label: string): void }) {
-  const [value, setValue] = useState(label);
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? label;
   const commit = () => {
     if (value.trim() && value.trim() !== label) onRename(value);
-    else setValue(label);
+    setDraft(null);
   };
   return (
     <Input
       aria-label='Camera name'
       value={value}
-      onChange={(event) => setValue(event.target.value)}
+      onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur();
-        if (event.key === 'Escape') setValue(label);
+        if (event.key === 'Escape') setDraft(null);
       }}
       className='h-8 text-sm'
     />
