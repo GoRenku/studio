@@ -13,6 +13,7 @@ import { createStarNoteRoute } from './routes/star-note.js';
 import { createStudioEventsRoute } from './routes/studio-events.js';
 import { createStudioShutdownRoute } from './routes/studio-shutdown.js';
 import { createStudioUpdateRoute } from './routes/studio-update.js';
+import type { StudioEdition } from './studio-edition.js';
 import { createStudioRuntimeToken, type StudioRuntimeToken } from './studio-runtime-token.js';
 
 export interface CreateStudioServerAppOptions {
@@ -21,6 +22,8 @@ export interface CreateStudioServerAppOptions {
   serverInstanceId?: string;
   homeDir?: string;
   requestShutdown?: () => void;
+  /** The product server always passes this; the Vite dev middleware and tests run the local edition. */
+  edition?: StudioEdition;
 }
 
 export function createStudioServerApp(options: CreateStudioServerAppOptions = {}) {
@@ -34,7 +37,7 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions = {}
         requestShutdown: options.requestShutdown,
       })
     )
-    .route('/studio-api/bootstrap', createStudioBootstrapRoute(token))
+    .route('/studio-api/bootstrap', createStudioBootstrapRoute(token, options.edition ?? 'local'))
     .route('/studio-api/studio/update', createStudioUpdateRoute({ token }))
     .route(
       '/studio-api/setup',

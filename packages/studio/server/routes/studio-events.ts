@@ -18,6 +18,7 @@ import {
 } from '@gorenku/studio-diagnostics';
 import { Hono } from 'hono';
 import { projectErrorResponse } from '../errors.js';
+import { markBackgroundActivity } from '../http/studio-activity.js';
 import { toStudioCurrentResponse, toStudioEventReadResponse } from '../http/studio-event-responses.js';
 import {
   createStudioApiTokenMiddleware,
@@ -55,6 +56,7 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
 
   return new Hono()
     .get('/', async (c) => {
+      markBackgroundActivity(c);
       try {
         const result = await coordination.readStudioEvents({
           after: c.req.query('after'),
@@ -205,6 +207,9 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
           projectRef?: unknown;
           focus?: unknown;
         };
+        if (body.activityKind === 'heartbeat') {
+          markBackgroundActivity(c);
+        }
         const event = await coordination.appendStudioEvent({
           type: 'studio.browserSessionActive',
           browserSessionId: body.browserSessionId ?? '',

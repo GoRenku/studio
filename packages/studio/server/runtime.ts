@@ -17,6 +17,7 @@ import {
   releaseStudioRuntimeDescriptor,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
+import type { StudioEdition } from './studio-edition.js';
 import {
   createStudioBootstrapScript,
   createStudioRuntimeToken,
@@ -24,6 +25,7 @@ import {
 
 export interface MovieStudioServerOptions {
   distPath: string;
+  edition: StudioEdition;
   host?: string;
   port?: number;
   log?: (message: string) => void;
@@ -58,6 +60,7 @@ export async function startMovieStudioServer(
       token,
       cliNotificationToken,
       requestShutdown: options.requestShutdown,
+      edition: options.edition,
     }).fetch
   );
 
@@ -73,7 +76,7 @@ export async function startMovieStudioServer(
       return;
     }
 
-    await serveStaticAssetFile(req, res, distDir, token);
+    await serveStaticAssetFile(req, res, distDir, token, options.edition);
   });
 
   return await new Promise<MovieStudioServerInstance>((resolve, reject) => {
@@ -141,7 +144,8 @@ async function serveStaticAssetFile(
   req: IncomingMessage,
   res: ServerResponse,
   distDir: string,
-  token: ReturnType<typeof createStudioRuntimeToken>
+  token: ReturnType<typeof createStudioRuntimeToken>,
+  edition: StudioEdition
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://studio.local');
   const method = req.method ?? 'GET';
@@ -184,7 +188,7 @@ async function serveStaticAssetFile(
 
   if (path.extname(targetPath).toLowerCase() === '.html') {
     const html = await fs.readFile(targetPath, 'utf8');
-    res.end(injectStudioBootstrap(html, token));
+    res.end(injectStudioBootstrap(html, token, edition));
     return;
   }
 
@@ -193,9 +197,10 @@ async function serveStaticAssetFile(
 
 function injectStudioBootstrap(
   html: string,
-  token: ReturnType<typeof createStudioRuntimeToken>
+  token: ReturnType<typeof createStudioRuntimeToken>,
+  edition: StudioEdition
 ): string {
-  const script = createStudioBootstrapScript(token);
+  const script = createStudioBootstrapScript(token, edition);
   return html.includes('</head>')
     ? html.replace('</head>', `${script}</head>`)
     : `${script}${html}`;

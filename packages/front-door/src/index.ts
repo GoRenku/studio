@@ -1,5 +1,6 @@
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import { errorResponse } from './http/error-response.js';
+import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
 import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
@@ -18,6 +19,15 @@ const ROUTES: Readonly<Record<string, Route>> = {
   '/cloud/sign-in': startSignIn,
   '/cloud/sign-in/callback': finishSignIn,
   '/cloud/sign-out': signOut,
+  '/cloud/waking': serveWaking,
+  '/cloud/status': serveCloudStatus,
+};
+
+const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
+  FRONT_DOOR_CLOUD_PAUSED: 503,
+  FRONT_DOOR_DAILY_HOURS_REACHED: 503,
+  FRONT_DOOR_SANDBOX_START_FAILED: 503,
+  FRONT_DOOR_SANDBOX_START_TIMEOUT: 504,
 };
 
 export default {
@@ -30,7 +40,7 @@ export default {
       const failure = isStructuredError(error)
         ? error
         : new StructuredError({ code: 'FRONT_DOOR_INTERNAL', message: 'The Renku Cloud front door could not handle this request.', suggestion: 'Try again in a moment.' });
-      return errorResponse(502, failure);
+      return errorResponse(STATUS_FOR_CODE[failure.code] ?? 502, failure);
     }
   },
 } satisfies ExportedHandler<Env>;

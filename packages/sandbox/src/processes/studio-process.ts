@@ -8,6 +8,7 @@ export const STUDIO_PORT = 5173;
 export async function startStudioProcess(options: { log: (message: string) => void }): Promise<MovieStudioServerInstance> {
   return await startMovieStudioServer({
     distPath: resolveStudioProductLayout().webAssetFiles,
+    edition: 'cloud',
     host: '0.0.0.0',
     port: STUDIO_PORT,
     log: options.log,

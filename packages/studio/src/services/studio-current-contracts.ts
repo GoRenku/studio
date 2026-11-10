@@ -105,6 +105,7 @@ declare global {
   interface Window {
     __RENKU_STUDIO_BOOTSTRAP__?: {
       studioApiToken?: string;
+      edition?: 'local' | 'cloud';
     };
   }
 }

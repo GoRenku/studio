@@ -60,7 +60,7 @@ export function temporaryFileKey(scope: AccountScope, projectId: string, relativ
 }
 
 export function settingsArchiveKey(scope: AccountScope): string {
-  return `${accountPrefix(scope)}settings/renku-settings.tar.gz`;
+  return `${accountPrefix(scope)}settings/renku-settings.json.gz`;
 }
 
 export function isSavePiece(value: string): value is SavePiece {

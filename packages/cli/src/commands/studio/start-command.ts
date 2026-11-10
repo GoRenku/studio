@@ -48,6 +48,7 @@ export async function runStudioStartCommand(
   try {
     server = await startMovieStudioServer({
       distPath: layout.webAssetFiles,
+      edition: 'local',
       host: STUDIO_DEV_SERVER_HOST,
       port: STUDIO_DEV_SERVER_PORT,
       log: (message) => options.io.stdout.log(message),

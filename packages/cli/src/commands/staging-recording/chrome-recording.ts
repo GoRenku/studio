@@ -99,6 +99,7 @@ async function ensureStudioServer(homeDir: string | undefined): Promise<StudioSe
   const { startMovieStudioServer } = await import('@gorenku/studio/server');
   const server = await startMovieStudioServer({
     distPath: resolveStudioProductLayout().webAssetFiles,
+    edition: 'local',
     host: STUDIO_DEV_SERVER_HOST,
     port: 0,
     log: () => undefined,

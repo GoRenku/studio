@@ -194,7 +194,7 @@ export default defineConfig(({ mode }) => {
           );
         },
         transformIndexHtml(html) {
-          const script = createStudioBootstrapScript(studioRuntimeToken);
+          const script = createStudioBootstrapScript(studioRuntimeToken, 'local');
           return html.includes('</head>')
             ? html.replace('</head>', `${script}</head>`)
             : `${script}${html}`;

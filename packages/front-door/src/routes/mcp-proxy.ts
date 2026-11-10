@@ -16,5 +16,5 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
     }
     return error.code === 'FRONT_DOOR_NOT_INVITED' ? errorResponse(403, error) : agentSignInChallenge(request, error);
   }
-  return await env.RENKU_SANDBOX.getByName(accountId).forward('mcp', request);
+  return await env.RENKU_SANDBOX.getByName(accountId).forward('mcp', request, 'wake');
 }

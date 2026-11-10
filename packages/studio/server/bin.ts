@@ -44,6 +44,7 @@ async function main() {
     });
     const server = await startMovieStudioServer({
       distPath: options.dist,
+      edition: 'local',
       host: options.host,
       port: options.port,
       log: (message) => {
