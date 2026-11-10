@@ -44,6 +44,7 @@ const RESTORE_TIMEOUT_MS = 30 * 60_000;
 const READY_POLL_MS = 500;
 const TICK_MS = 60_000;
 const FINAL_SAVE_TIMEOUT_MS = 10 * 60_000;
+const CONTROL_STATUS_TIMEOUT_MS = 5_000;
 const LAST_SAVER_REPORT = 'lastSaverReport';
 
 /**
@@ -227,7 +228,7 @@ export class RenkuSandbox extends DurableObject<Env> {
 
   private async readControlStatus(): Promise<{ busy: boolean; saver: SaverReport } | null> {
     try {
-      const response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS.control).fetch('http://sandbox/status');
+      const response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS.control).fetch('http://sandbox/status', { signal: AbortSignal.timeout(CONTROL_STATUS_TIMEOUT_MS) });
       return response.ok ? ((await response.json()) as { busy: boolean; saver: SaverReport }) : null;
     } catch {
       return null;

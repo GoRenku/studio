@@ -130,7 +130,19 @@ differs from the plan below, and why:
 
 Measured locally: image 963 MB; empty cold start 2 s; 275 MB idle, 470 MB with
 a command, 620 MB with Urban Basilica restored; Urban Basilica import 78 s and
-restore 44 s.
+restore 44–51 s.
+
+Local end-to-end (2026-11-11), with Studio in a browser and an MCP client
+through `/mcp`: Urban Basilica restored and opened; `renku studio current`
+followed clicks; the five tools worked (refusals, `;` and `$(...)` as text,
+URL and `curl -T` uploads, previews and frames, download links); a panel's
+state and the current project survived restarts; an open, idle Studio tab let
+the sandbox sleep with a final save; the "Studio is asleep" banner appeared and
+its button woke Studio; going back to an earlier save and forward again
+restored the matching state. Two problems found and fixed on the way: a
+cut-short restore transfer under load was reported as a damaged save (restore
+now retries each file), and one slow status answer could stop the banner's
+polling (both sides now time out).
 
 Still needs the user: the first deploy, a real AuthKit sign-in, Codex with the
 Renku Cloud plugin, and fal.ai's MCP server for the slice 10 milestone.
@@ -684,7 +696,7 @@ Record the results in the ADR.
 
 ### Tests And Guardrails
 
-- [ ] Behavior tests listed above pass.
+- [x] Behavior tests listed above pass.
 - [x] Import-boundary tests and the package-wide no-shell scan added. No test
       lists internal function names.
 
@@ -696,8 +708,9 @@ Record the results in the ADR.
 
 ### Final Verification
 
-- [ ] Root checks and package tests pass.
+- [x] Root checks and package tests pass (`pnpm check`, `pnpm test`).
 - [ ] Staging milestone passes (needs the first deploy).
-- [ ] Local edition walk-through done.
-- [ ] Diffs reviewed in both repositories. Large files inspected. No checklist
+- [ ] Local edition walk-through done. Covered by the Codex, CLI and Studio
+      test suites; a hands-on Codex walk-through is still the user's.
+- [x] Diffs reviewed in both repositories. Large files inspected. No checklist
       item satisfied by accepting unreviewable code.
