@@ -41,6 +41,24 @@ describe('Shot Plans prerequisite loading', () => {
     vi.mocked(readSceneBeatsResource).mockResolvedValue({ activeRevision } as Awaited<ReturnType<typeof readSceneBeatsResource>>);
     render(<SceneShotPlansEmptyState {...props} />);
     expect(await screen.findByRole('heading', { name: 'Shot plans start from beats' })).toBeTruthy();
+    expect(startRequests()).toEqual([
+      'Design the beats for “EXT. HARBOR - DUSK”, then plan its shots.',
+      'Design the beats for “EXT. HARBOR - DUSK”, then stage a previs.',
+      'Design the beats for “EXT. HARBOR - DUSK”, then block it as a Blender previs.',
+    ]);
+  });
+
+  it('offers a Shot list, a Studio previs and a Blender previs when the Scene has Beats', async () => {
+    vi.mocked(readSceneBeatsResource).mockResolvedValue({ activeRevision: { beats: [{ id: 'beat_one' }] } } as Awaited<ReturnType<typeof readSceneBeatsResource>>);
+    render(<SceneShotPlansEmptyState {...props} />);
+    expect(await screen.findByRole('heading', { name: 'No shot plans yet' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
+      .toEqual(['Shot list', 'Previs in Studio', 'Previs in Blender']);
+    expect(startRequests()).toEqual([
+      'Plan the shots for “EXT. HARBOR - DUSK”.',
+      'Stage a previs for “EXT. HARBOR - DUSK”.',
+      'Block “EXT. HARBOR - DUSK” as a Blender previs.',
+    ]);
   });
 
   it('waits for the new Scene instead of using the previous Scene’s Beats', async () => {
@@ -55,3 +73,8 @@ describe('Shot Plans prerequisite loading', () => {
     expect(await screen.findByRole('heading', { name: 'Shot plans start from beats' })).toBeTruthy();
   });
 });
+
+function startRequests() {
+  return screen.getAllByRole('button', { name: /^Copy request: / })
+    .map((button) => button.getAttribute('aria-label')?.replace('Copy request: ', ''));
+}

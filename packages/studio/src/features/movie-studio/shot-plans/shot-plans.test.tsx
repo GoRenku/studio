@@ -137,6 +137,18 @@ describe('Shot Plans feature', () => {
     expect(screen.getByText('01 · Council coverage')).not.toBeNull();
     expect(screen.getByText('Beat 4')).not.toBeNull();
 
+    const newShotPlanTile = screen.getByRole('button', { name: 'New shot plan' });
+    newShotPlanTile.focus();
+    fireEvent.click(newShotPlanTile);
+    const newShotPlanDialog = await screen.findByRole('dialog', { name: 'New shot plan' });
+    expect(within(newShotPlanDialog).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent))
+      .toEqual(['Shot list', 'Previs in Studio', 'Previs in Blender']);
+    expect(within(newShotPlanDialog).getByRole('button', {
+      name: 'Copy request: Design the beats for “INT. COUNCIL ROOM - DAY”, then stage a previs.',
+    })).not.toBeNull();
+    fireEvent.click(within(newShotPlanDialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(document.activeElement).toBe(newShotPlanTile));
+
     fireEvent.click(
       screen.getByRole('button', { name: 'Open Shot Plan Council coverage' })
     );

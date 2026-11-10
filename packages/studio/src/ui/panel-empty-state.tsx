@@ -1,20 +1,28 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
-import { AgentRequest, AgentRequestLine } from '@/ui/agent-request';
+import {
+  AgentRequest,
+  AgentRequestChoices,
+  AgentRequestLine,
+  type AgentRequestChoice,
+} from '@/ui/agent-request';
 
-interface PanelEmptyStateProps {
+type PanelEmptyStateRequests =
+  | { request?: string; moreRequests?: string[]; requestChoices?: never }
+  /** Equal ways to start the work, shown side by side in place of one request. */
+  | { requestChoices: AgentRequestChoice[]; request?: never; moreRequests?: never };
+
+type PanelEmptyStateProps = PanelEmptyStateRequests & {
   title: string;
   description: string;
   icon?: LucideIcon;
   /** Shown above the title in place of the icon, e.g. a StepChain of missing work. */
   prerequisite?: ReactNode;
-  request?: string;
-  moreRequests?: string[];
   /** A faint, decorative outline of the filled page drawn behind the content. */
   preview?: ReactNode;
   className?: string;
-}
+};
 
 /** The page-level empty state: what will appear here and the request that makes it. */
 export function PanelEmptyState({
@@ -24,6 +32,7 @@ export function PanelEmptyState({
   prerequisite,
   request,
   moreRequests = [],
+  requestChoices,
   preview,
   className,
 }: PanelEmptyStateProps) {
@@ -41,7 +50,12 @@ export function PanelEmptyState({
         </>
       ) : null}
       <div className='relative flex flex-1 items-center justify-center px-6 py-12'>
-        <div className='flex w-full max-w-[540px] flex-col items-center text-center'>
+        <div
+          className={cn(
+            'flex w-full flex-col items-center text-center',
+            requestChoices ? 'max-w-[820px]' : 'max-w-[540px]'
+          )}
+        >
           {prerequisite ? (
             <div className='mb-8 w-full'>{prerequisite}</div>
           ) : Icon ? (
@@ -52,6 +66,9 @@ export function PanelEmptyState({
           <h2 className='text-lg font-bold text-foreground text-balance'>{title}</h2>
           <p className='mt-2 text-[13px] leading-relaxed text-muted-foreground'>{description}</p>
           {request ? <AgentRequest request={request} className='mt-7' /> : null}
+          {requestChoices ? (
+            <AgentRequestChoices choices={requestChoices} className='mt-7' />
+          ) : null}
           {moreRequests.length > 0 ? (
             <div className='mt-2.5 flex w-full flex-col gap-0.5'>
               {moreRequests.map((moreRequest) => (
@@ -59,7 +76,7 @@ export function PanelEmptyState({
               ))}
             </div>
           ) : null}
-          {request ? (
+          {request || requestChoices ? (
             <p className='mt-6 text-[11px] text-muted-foreground'>
               Paste into Claude or Codex. Studio updates while your agent works.
             </p>

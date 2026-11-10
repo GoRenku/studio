@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/ui/button';
 
@@ -80,6 +80,67 @@ export function AgentRequestHint({ request, className }: { request: string; clas
         Ask your agent
       </span>
       <AgentRequestLine request={request} className='min-w-0 flex-1' />
+    </div>
+  );
+}
+
+/** One way to start a piece of work: what it is, and the request that starts it. */
+export interface AgentRequestChoice {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  request: string;
+}
+
+/** Equal ways to start the same work, side by side, each with its own request to copy. */
+export function AgentRequestChoices({
+  choices,
+  className,
+}: {
+  choices: AgentRequestChoice[];
+  className?: string;
+}) {
+  return (
+    <div className={cn('grid w-full gap-3 text-left sm:grid-cols-3', className)}>
+      {choices.map((choice) => (
+        <AgentRequestChoiceCard key={choice.request} choice={choice} />
+      ))}
+    </div>
+  );
+}
+
+function AgentRequestChoiceCard({ choice }: { choice: AgentRequestChoice }) {
+  const { copied, copyError, copy } = useCopiedRequest(choice.request);
+  const Icon = choice.icon;
+  return (
+    <div className='flex min-w-0 flex-col gap-2.5 rounded-xl border border-border/60 bg-card/40 p-4'>
+      <span className='flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-primary'>
+        <Icon aria-hidden='true' className='h-4 w-4' />
+      </span>
+      <h3 className='text-[13px] font-bold text-foreground'>{choice.title}</h3>
+      <p className='text-xs leading-relaxed text-muted-foreground'>{choice.description}</p>
+      <div className='mt-auto flex flex-col items-start gap-2 border-t border-border/60 pt-3'>
+        <p className='text-[10px] font-bold uppercase tracking-[0.14em] text-primary'>
+          Ask your agent
+        </p>
+        <p className='select-text text-[13px] font-medium leading-snug text-foreground'>
+          <RequestText request={choice.request} />
+        </p>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          className='gap-2'
+          aria-label={copied ? `Copied: ${choice.request}` : `Copy request: ${choice.request}`}
+          onClick={() => void copy()}
+        >
+          {copied ? <Check className='h-3.5 w-3.5' /> : <Copy className='h-3.5 w-3.5' />}
+          {copied ? 'Copied' : 'Copy'}
+        </Button>
+        {copyError ? (
+          <p role='alert' className='text-xs text-destructive'>{copyError}</p>
+        ) : null}
+      </div>
     </div>
   );
 }

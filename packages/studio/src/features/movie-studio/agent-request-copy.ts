@@ -28,7 +28,6 @@ export const designAllSceneBeatsWithStoryboardsRequest =
   'Design beats for every scene and draw a storyboard frame for each.';
 export const planAllShotsRequest = 'Plan the shots for every scene that has beats.';
 export const generateAllVideoTakesRequest = 'Generate video takes for the planned shots.';
-export const blenderPrevisRequest = 'Block this scene as a Blender previs.';
 export const projectCoverRequest = 'Make a cover image for this project.';
 export const projectInformationRequest =
   'Write a logline, synopsis and premise from my screenplay.';
@@ -52,6 +51,22 @@ export function sceneBeatsThenShotsRequest(sceneHeading: string): string {
 
 export function sceneShotsRequest(sceneHeading: string): string {
   return `Plan the shots for “${sceneHeading}”.`;
+}
+
+export function sceneBeatsThenStagedPrevisRequest(sceneHeading: string): string {
+  return `Design the beats for “${sceneHeading}”, then stage a previs.`;
+}
+
+export function sceneStagedPrevisRequest(sceneHeading: string): string {
+  return `Stage a previs for “${sceneHeading}”.`;
+}
+
+export function sceneBeatsThenBlenderPrevisRequest(sceneHeading: string): string {
+  return `Design the beats for “${sceneHeading}”, then block it as a Blender previs.`;
+}
+
+export function sceneBlenderPrevisRequest(sceneHeading: string): string {
+  return `Block “${sceneHeading}” as a Blender previs.`;
 }
 
 export function sceneShotsThenVideoRequest(sceneHeading: string): string {

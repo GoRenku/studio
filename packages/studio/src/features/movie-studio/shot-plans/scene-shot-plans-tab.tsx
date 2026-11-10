@@ -8,6 +8,7 @@ import type {
   StudioShot,
   StudioShotPlanListItem,
 } from '@/services/studio-shot-plans-contracts';
+import { NewShotPlanDialog } from './new-shot-plan-dialog';
 import { SceneShotPlansEmptyState } from './scene-shot-plans-empty-state';
 import { useSceneShotPlans } from './use-scene-shot-plans';
 import { formatProductionNumberForDisplay } from '@gorenku/studio-core/client';
@@ -133,6 +134,11 @@ export function SceneShotPlansTab({
             </div>
           );
         })}
+        <NewShotPlanDialog
+          projectName={projectName}
+          sceneId={sceneId}
+          sceneHeading={sceneHeading}
+        />
       </MediaCardGrid>
     </div>
   );

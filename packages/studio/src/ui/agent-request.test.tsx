@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Box, ListVideo } from 'lucide-react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AgentRequest, AgentRequestLine } from './agent-request';
+import { AgentRequest, AgentRequestChoices, AgentRequestLine } from './agent-request';
 
 const REQUEST = 'Create a new Renku project and write a one-page scene about [your idea].';
 
@@ -57,5 +58,32 @@ describe('AgentRequestLine', () => {
 
     expect(writeText).toHaveBeenCalledWith('Add [character name] to the cast.');
     expect(screen.getByRole('button', { name: 'Copied: Add [character name] to the cast.' })).toBeTruthy();
+  });
+});
+
+describe('AgentRequestChoices', () => {
+  afterEach(cleanup);
+
+  it('shows each way to start and copies only that choice’s request', async () => {
+    const writeText = vi.fn(async () => {});
+    mockClipboard(writeText);
+    render(
+      <AgentRequestChoices
+        choices={[
+          { icon: ListVideo, title: 'Shot list', description: 'Write the shots.', request: 'Plan the shots.' },
+          { icon: Box, title: 'Previs', description: 'Stage the scene.', request: 'Stage a previs.' },
+        ]}
+      />
+    );
+
+    expect(screen.getByRole('heading', { name: 'Shot list' })).toBeTruthy();
+    expect(screen.getByText('Stage the scene.')).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy request: Stage a previs.' }));
+    });
+
+    expect(writeText).toHaveBeenCalledWith('Stage a previs.');
+    expect(screen.getByRole('button', { name: 'Copied: Stage a previs.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Copy request: Plan the shots.' })).toBeTruthy();
   });
 });
