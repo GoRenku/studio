@@ -1,5 +1,6 @@
 import type { StudioProjectRef } from '@gorenku/studio-core/server';
 import type { PanelMediaRegistry } from '../../panel-sessions/media-registry.js';
+import { PanelStateFiles } from '../../panel-sessions/panel-state-files.js';
 import type { PrevisVideoCandidate, PrevisVideoChoice, PrevisVideoChooser } from '../contracts.js';
 import { previsVideoError } from '../diagnostics.js';
 
@@ -16,19 +17,23 @@ export interface PrevisVideoChooserRecord {
   media: PanelMediaRegistry;
 }
 
-/** Connection-local choosers: the user answers once and the agent consumes that answer once. */
+/** Choosers kept as files that expire after a day without use: the user answers once and the agent consumes that answer once. */
 export class PrevisVideoChooserState {
-  private readonly choosers = new Map<string, PrevisVideoChooserRecord>();
+  private readonly choosers: PanelStateFiles<PrevisVideoChooserRecord>;
+
+  constructor(stateFolder: string) {
+    this.choosers = new PanelStateFiles(stateFolder, 'previs-video-chooser');
+  }
 
   create(record: Omit<PrevisVideoChooserRecord, 'revision' | 'answer' | 'consumed'>): PrevisVideoChooser {
-    this.choosers.set(record.chooserId, { ...record, revision: 1, answer: null, consumed: false });
+    this.choosers.write(record.chooserId, { ...record, revision: 1, answer: null, consumed: false });
     return this.chooser(record.chooserId);
   }
 
   record(chooserId: string): PrevisVideoChooserRecord {
-    const chooser = this.choosers.get(chooserId);
+    const chooser = this.choosers.read(chooserId);
     if (!chooser) {
-      throw previsVideoError('CODEX_PREVIS_VIDEO_NOT_FOUND', 'This previs video chooser does not exist in this connection.', 'Ask the agent to show the previs videos again.');
+      throw previsVideoError('CODEX_PREVIS_VIDEO_NOT_FOUND', 'This previs video chooser does not exist or has expired.', 'Ask the agent to show the previs videos again.');
     }
     return chooser;
   }
@@ -46,6 +51,7 @@ export class PrevisVideoChooserState {
     }
     chooser.answer = structuredClone(choice);
     chooser.revision += 1;
+    this.choosers.write(chooserId, chooser);
     return this.chooser(chooserId);
   }
 
@@ -56,11 +62,8 @@ export class PrevisVideoChooserState {
     if (!chooser.answer) throw previsVideoError('CODEX_PREVIS_VIDEO_INVALID', 'The user has not chosen a previs video yet.', 'End the turn and wait for the chooser message.');
     chooser.consumed = true;
     chooser.revision += 1;
+    this.choosers.write(chooserId, chooser);
     return structuredClone(chooser.answer);
-  }
-
-  expire(): void {
-    this.choosers.clear();
   }
 }
 

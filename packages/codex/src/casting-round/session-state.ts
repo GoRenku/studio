@@ -16,11 +16,11 @@ export interface CastingRoundContext {
 export type CastingRoundRecord = PanelAnswerRecord<CastingRoundView, CastingRoundAnswer, CastingRoundContext>;
 
 export class CastingRoundState extends PanelAnswerStore<CastingRoundView, CastingRoundAnswer, CastingRoundContext> {
-  constructor() {
+  constructor(stateFolder: string) {
     super({
-      notFound: () => castingRoundError('CODEX_CASTING_ROUND_NOT_FOUND', 'This Casting round panel does not exist in this connection.', 'Ask the agent to open the Casting round panel again.'),
+      notFound: () => castingRoundError('CODEX_CASTING_ROUND_NOT_FOUND', 'This Casting round panel does not exist or has expired.', 'Ask the agent to open the Casting round panel again.'),
       alreadyAnswered: () => castingRoundError('CODEX_CASTING_ROUND_INVALID', 'This Casting round panel was already answered.'),
       notAnswered: () => castingRoundError('CODEX_CASTING_ROUND_INVALID', 'The user has not answered the Casting round panel yet.', 'End the turn and wait for the Casting round message.'),
-    });
+    }, stateFolder, 'casting-round');
   }
 }

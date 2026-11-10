@@ -4,7 +4,7 @@ import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { ImageEditOpenInput, ImageEditSession } from './contracts.js';
 import { assertNoImageEditIssues, imageEditError, imageEditToolResult } from './diagnostics.js';
 import { imageEditRouteIssues } from './route-validation.js';
@@ -48,7 +48,7 @@ export async function openImageEditSession(state: ImageEditState, input: ImageEd
     selectable: source!.selectable,
     versionSourceAssetFileIds: [source!.assetFile.id],
     initialWholeImageInstruction: input.initialWholeImageInstruction,
-    media: new PanelMediaRegistry(IMAGE_EDIT_MEDIA_SCHEME, sessionId),
+    media: createPanelMediaRegistry(IMAGE_EDIT_MEDIA_SCHEME, sessionId),
   });
   return projectImageEditSession(record, homeDir);
 }

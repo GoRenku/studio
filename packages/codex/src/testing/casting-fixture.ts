@@ -10,6 +10,7 @@ import { openCurrentProject } from '@gorenku/studio-core/server/project-selectio
 import { createCodexServer } from '../server.js';
 import type { GenerationCostEstimator } from '../generation-review-estimate.js';
 import { createFakeCostEstimator } from './fake-cost-estimator.js';
+import { testPanelRuntime } from './panel-runtime.js';
 
 /** Fictional image-lane models: the casting panels list whatever the Skill's Default Model List names. */
 export const CASTING_DEFAULT_MODELS = {
@@ -79,6 +80,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
   const server = createCodexServer({
     version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html,
     castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: options.estimator ?? createFakeCostEstimator(), homeDir,
+    ...testPanelRuntime(homeDir),
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } } as never });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

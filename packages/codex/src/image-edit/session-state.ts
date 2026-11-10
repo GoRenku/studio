@@ -25,12 +25,12 @@ type ImageEditCompletion = { actionId: string; assetFileId: string };
 export type ImageEditSessionRecord = PanelSessionRecord<ImageEditSessionParts, ImageEditActionDetails, ImageEditCompletion>;
 
 export class ImageEditState extends PanelSessionStore<ImageEditSessionParts, ImageEditDraft, ImageEditActionDetails, ImageEditCompletion> {
-  constructor() {
+  constructor(stateFolder: string) {
     super({
       busy: () => imageEditError('CODEX_IMAGE_EDIT_BUSY', 'A Generate action is already outstanding for this panel.', 'Wait for the agent to report the current edit before generating again.'),
-      sessionNotFound: () => imageEditError('CODEX_IMAGE_EDIT_NOT_FOUND', 'This image edit session does not exist in this connection.', 'Open a fresh image edit panel.'),
+      sessionNotFound: () => imageEditError('CODEX_IMAGE_EDIT_NOT_FOUND', 'This image edit session does not exist or has expired.', 'Open a fresh image edit panel.'),
       actionNotFound: () => imageEditError('CODEX_IMAGE_EDIT_NOT_FOUND', 'This image edit action does not exist in this session.'),
       invalid: (message) => imageEditError('CODEX_IMAGE_EDIT_INVALID', message),
-    });
+    }, stateFolder, 'image-edit');
   }
 }

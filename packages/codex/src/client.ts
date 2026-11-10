@@ -79,3 +79,8 @@ export interface GenerationReviewAction extends GenerationReviewReceipt {
   selectedRoute?: GenerationReviewResponse['selectedRoute'];
   requests: Array<{ requestId: string; reviewFile: string; requestSha256: string; route: GenerationReviewRoute }>;
 }
+
+/** A panel media resource carries a link instead of bytes when its contents use this MIME type. */
+export type PanelMediaLinkMimeType = 'text/uri-list';
+/** The `_meta` key that holds the linked media's own MIME type. */
+export type PanelMediaLinkTypeMeta = 'renku/mediaMimeType';

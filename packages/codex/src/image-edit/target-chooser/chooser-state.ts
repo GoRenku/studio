@@ -1,5 +1,6 @@
 import type { StudioProjectRef } from '@gorenku/studio-core/server';
 import type { PanelMediaRegistry } from '../../panel-sessions/media-registry.js';
+import { PanelStateFiles } from '../../panel-sessions/panel-state-files.js';
 import type { ImageEditTargetCandidate, ImageEditTargetChoice, ImageEditTargetChooser } from '../contracts.js';
 import { imageEditError } from '../diagnostics.js';
 
@@ -16,19 +17,23 @@ export interface ImageEditTargetChooserRecord {
   media: PanelMediaRegistry;
 }
 
-/** Connection-local choosers: the user answers once and the agent consumes that answer once. */
+/** Choosers kept as files that expire after a day without use: the user answers once and the agent consumes that answer once. */
 export class ImageEditTargetChooserState {
-  private readonly choosers = new Map<string, ImageEditTargetChooserRecord>();
+  private readonly choosers: PanelStateFiles<ImageEditTargetChooserRecord>;
+
+  constructor(stateFolder: string) {
+    this.choosers = new PanelStateFiles(stateFolder, 'image-edit-target-chooser');
+  }
 
   create(record: Omit<ImageEditTargetChooserRecord, 'revision' | 'choice' | 'consumed'>): ImageEditTargetChooser {
-    this.choosers.set(record.chooserId, { ...record, revision: 1, choice: null, consumed: false });
+    this.choosers.write(record.chooserId, { ...record, revision: 1, choice: null, consumed: false });
     return this.chooser(record.chooserId);
   }
 
   record(chooserId: string): ImageEditTargetChooserRecord {
-    const chooser = this.choosers.get(chooserId);
+    const chooser = this.choosers.read(chooserId);
     if (!chooser) {
-      throw imageEditError('CODEX_IMAGE_EDIT_NOT_FOUND', 'This image chooser does not exist in this connection.', 'Ask the agent to show the images again.');
+      throw imageEditError('CODEX_IMAGE_EDIT_NOT_FOUND', 'This image chooser does not exist or has expired.', 'Ask the agent to show the images again.');
     }
     return chooser;
   }
@@ -46,6 +51,7 @@ export class ImageEditTargetChooserState {
     }
     chooser.choice = structuredClone(choice);
     chooser.revision += 1;
+    this.choosers.write(chooserId, chooser);
     return this.chooser(chooserId);
   }
 
@@ -56,10 +62,7 @@ export class ImageEditTargetChooserState {
     if (!chooser.choice) throw imageEditError('CODEX_IMAGE_EDIT_INVALID', 'The user has not chosen an image yet.', 'End the turn and wait for the chooser message.');
     chooser.consumed = true;
     chooser.revision += 1;
+    this.choosers.write(chooserId, chooser);
     return structuredClone(chooser.choice);
-  }
-
-  expire(): void {
-    this.choosers.clear();
   }
 }

@@ -1,13 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { resolveCodexPanelStateFolder } from '@gorenku/studio-cli/runtime-composition';
 import { createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot } from '@gorenku/studio-core/server';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import type { BusyState } from '../activity/busy-state.js';
 import { FileHashCache } from './file-scan.js';
 import { emptyProjectSaveState, type ProjectSaveState } from './project-save-state.js';
-import { restoreProjects, restoreSettings } from './restore.js';
+import { restoreAccountFolders, restoreProjects } from './restore.js';
 import { mirrorTemporaryFiles, saveProject } from './save-cycle.js';
-import { packSettings } from './settings-archive.js';
+import { packAccountFolders, type AccountFolders } from './settings-archive.js';
 import type { StorageClient } from './storage-client.js';
 
 export const SAVE_INTERVAL_MS = 2 * 60_000;
@@ -43,9 +44,9 @@ export class Saver {
   constructor(private readonly client: StorageClient, private readonly busy: BusyState) {}
 
   async restore(): Promise<void> {
-    const configDir = resolveRenkuConfigDir();
-    if (await restoreSettings(this.client, configDir)) {
-      this.settingsDigest = (await packSettings(configDir)).digest;
+    const folders = accountFolders();
+    if (await restoreAccountFolders(this.client, folders)) {
+      this.settingsDigest = (await packAccountFolders(folders)).digest;
     } else {
       await initializeRenkuSetup();
     }
@@ -116,7 +117,7 @@ export class Saver {
   }
 
   private async saveSettings(): Promise<void> {
-    const { archive, digest } = await packSettings(resolveRenkuConfigDir());
+    const { archive, digest } = await packAccountFolders(accountFolders());
     if (digest !== this.settingsDigest) {
       await this.client.putSettings(archive);
       this.settingsDigest = digest;
@@ -138,6 +139,10 @@ export class Saver {
     this.projects.set(folderName, state);
     return state;
   }
+}
+
+function accountFolders(): AccountFolders {
+  return { settings: resolveRenkuConfigDir(), panelState: resolveCodexPanelStateFolder() };
 }
 
 async function listProjectFolders(storageRoot: string): Promise<string[]> {

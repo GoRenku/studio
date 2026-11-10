@@ -8,6 +8,7 @@ import { estimateReviewDraft } from './generation-review-estimate.js';
 import { respondToGenerationReview } from './generation-review-responses.js';
 import { GenerationReviewState } from './generation-review-state.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
+import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 // Fictional routes: estimates depend only on the injected estimator.
 const charged = { provider: 'acme-video', providerLabel: 'Acme Video', model: 'acme/clip', label: 'Acme Clip', mediaKind: 'video' as const };
@@ -39,7 +40,7 @@ beforeEach(async () => {
 });
 
 async function open(estimator = createFakeCostEstimator()) {
-  const state = new GenerationReviewState();
+  const state = new GenerationReviewState(temporaryPanelStateFolder());
   const review = await openGenerationReview(state, {
     project: 'movie', lane: 'video',
     requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
@@ -57,7 +58,7 @@ describe('generation review estimates', () => {
 
   it('leaves the billing decision to the estimator for every route', async () => {
     const estimator = createFakeCostEstimator();
-    await openGenerationReview(new GenerationReviewState(), {
+    await openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
       project: 'movie', lane: 'image',
       requests: [{ reviewFile: 'tmp/operations/media-generation/image.json', routes: [hosted], controls: { groups: [] } }],
     }, estimator, homeDir);
@@ -74,7 +75,7 @@ describe('generation review estimates', () => {
   });
 
   it('a new review requires the lane', async () => {
-    await expect(openGenerationReview(new GenerationReviewState(), {
+    await expect(openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
       project: 'movie',
       requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
     }, createFakeCostEstimator(), homeDir)).rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
@@ -95,7 +96,7 @@ describe('generation review estimates', () => {
       provider: charged.provider, model: charged.model, mediaKind: 'video', prompt: 'Rain',
       request: { prompt: 'Rain', duration: 5, options: { 'count/~': 4, seed: 42 } },
     }));
-    const state = new GenerationReviewState();
+    const state = new GenerationReviewState(temporaryPanelStateFolder());
     const estimator = createFakeCostEstimator();
     const review = await openGenerationReview(state, {
       project: 'movie', lane: 'video', requests: [{ reviewFile, routes: [charged], controls: {

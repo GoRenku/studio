@@ -1,7 +1,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiDisplayMode, type McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import type { GenerationReviewReceipt } from '@gorenku/studio-codex/client';
+import type { GenerationReviewReceipt, PanelMediaLinkMimeType } from '@gorenku/studio-codex/client';
 import type { CodexGenerationReviewDisplayMode } from '@gorenku/studio-core/client';
 
 export function createCodexApp(name: string, availableDisplayModes: McpUiDisplayMode[]) {
@@ -27,7 +27,24 @@ export async function connectCodexApp(bridge: CodexApp, requireMessaging: boolea
   return context.displayMode;
 }
 
+/** Panel media arrives as bytes, or as a link the panel loads directly when the server delivers media by link. */
+export type CodexAppMedia = { kind: 'bytes'; blob: Blob } | { kind: 'link'; url: string };
+
+const PANEL_MEDIA_LINK_MIME_TYPE: PanelMediaLinkMimeType = 'text/uri-list';
+
+export async function readCodexAppMedia(bridge: CodexApp, uri: string): Promise<CodexAppMedia> {
+  const content = await readCodexAppResourceContent(bridge, uri);
+  if (content.mimeType === PANEL_MEDIA_LINK_MIME_TYPE && 'text' in content && /^https?:\/\//.test(content.text)) {
+    return { kind: 'link', url: content.text };
+  }
+  return { kind: 'bytes', blob: blobOf(content) };
+}
+
 export async function readCodexAppMediaBlob(bridge: CodexApp, uri: string): Promise<Blob> {
+  return blobOf(await readCodexAppResourceContent(bridge, uri));
+}
+
+async function readCodexAppResourceContent(bridge: CodexApp, uri: string) {
   let result;
   try {
     result = await bridge.app.readServerResource({ uri });
@@ -36,7 +53,12 @@ export async function readCodexAppMediaBlob(bridge: CodexApp, uri: string): Prom
     throw new StructuredError({ code: 'CODEX_REFERENCE_READ_FAILED', message: `The host could not read this reference${code === undefined ? '.' : ` (MCP ${code}).`}` });
   }
   const content = result.contents.find((content) => content.uri === uri);
-  if (!content || !('blob' in content) || !content.mimeType) throw new StructuredError({ code: 'CODEX_REFERENCE_BYTES_MISSING', message: 'The host returned a reference without its media bytes.' });
+  if (!content) throw new StructuredError({ code: 'CODEX_REFERENCE_BYTES_MISSING', message: 'The host returned a reference without its media bytes.' });
+  return content;
+}
+
+function blobOf(content: Awaited<ReturnType<typeof readCodexAppResourceContent>>): Blob {
+  if (!('blob' in content) || !content.mimeType) throw new StructuredError({ code: 'CODEX_REFERENCE_BYTES_MISSING', message: 'The host returned a reference without its media bytes.' });
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = Uint8Array.from(atob(content.blob), (character) => character.charCodeAt(0));

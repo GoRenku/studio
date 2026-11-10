@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { StructuredError } from '@gorenku/studio-diagnostics';
+import { LINKS_API_HOST } from '../links/links-api.js';
 import { STORAGE_API_HOST } from '../storage/storage-api.js';
 import { ActivityLog, IDLE_BEFORE_SLEEP_MS, isBackgroundResponse } from './activity.js';
 import { DAILY_AWAKE_HOURS_PER_ACCOUNT, DailyAwakeTime, StoredBytesCounter, cloudPausedError, dailyHoursReachedError, isCloudPaused } from './spend-limits.js';
@@ -174,8 +175,11 @@ export class RenkuSandbox extends DurableObject<Env> {
       }
       this.ready = false;
       // Intercepts last until the container stops, so they are set on every start.
-      await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props: { accountId: this.accountId() } }));
-      container.start({ enableInternet: false });
+      const props = { accountId: this.accountId() };
+      await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
+      await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
+      // Not a secret: the public address panels load media links from.
+      container.start({ enableInternet: false, env: { RENKU_PUBLIC_ORIGIN: this.env.PUBLIC_ORIGIN } });
       const now = Date.now();
       this.awake.begin(now);
       this.activity.record(now);

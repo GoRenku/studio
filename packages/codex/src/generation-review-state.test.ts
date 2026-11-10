@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { GenerationReviewState, type GenerationReviewSource } from './generation-review-state.js';
+import { agePanelRecords, temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const route = { provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'image-route', label: 'Image model', mediaKind: 'image' as const };
 const alternative = { ...route, model: 'other-image-route', label: 'Other image model' };
 
 function fixture(project = 'movie', reviewId = 'review', requestId = 'request') {
-  const state = new GenerationReviewState();
+  const folder = temporaryPanelStateFolder();
+  const state = new GenerationReviewState(folder);
   const request: GenerationReviewRequest = {
     requestId, requestSha256: 'a'.repeat(64), routes: [route, alternative],
     controls: { groups: [{ label: 'Image', fields: [{ key: '/resolution', label: 'Resolution', kind: 'enum', initialValue: '2K', required: true, options: [{ label: '2K', value: '2K' }, { label: '4K', value: '4K', description: 'Larger output' }] }] }] },
@@ -15,7 +17,7 @@ function fixture(project = 'movie', reviewId = 'review', requestId = 'request') 
   const source: GenerationReviewSource = { requestId, reviewFile: 'tmp/operations/media-generation/review.json', requestSha256: request.requestSha256, references: new Map() };
   const review = state.create(reviewId, project, `${project}-id`, 'image', [request], [source]);
   const response: GenerationReviewResponse = { reviewId, expectedRevision: 1, responseId: 'response', action: 'submit', drafts: review.drafts };
-  return { state, review, request, source, response };
+  return { state, review, request, source, response, folder };
 }
 
 describe('connection-scoped generation review', () => {
@@ -122,17 +124,23 @@ describe('connection-scoped generation review', () => {
     expect(state.read('review').phase).toBe('ready');
   });
 
-  it('keeps separate reviews and Projects isolated and expires them with the connection', () => {
-    const { state, request, source } = fixture();
+  it('keeps separate reviews and Projects isolated, survives a new server and expires after a day unused', () => {
+    const { state, request, source, response, folder } = fixture();
     state.create('other-review', 'other-movie', 'other-id', 'image', [{ ...request, requestId: 'other-request' }], [{ ...source, requestId: 'other-request' }]);
     expect(state.binding('review').project).toBe('movie');
     expect(state.binding('other-review').project).toBe('other-movie');
     const exposed = state.read('review');
     exposed.drafts[0]!.prompt = 'External mutation';
     expect(state.read('review').drafts[0]!.prompt).toBe(request.preview.prompt);
-    state.expire();
-    expect(() => state.read('review')).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_EXPIRED' }));
-    expect(() => state.read('other-review')).toThrow();
+
+    state.respond(response);
+    const restarted = new GenerationReviewState(folder);
+    expect(restarted.read('review').phase).toBe('submitted');
+    expect(restarted.consume('review', 'response', 2)).toMatchObject({ action: 'submit' });
+
+    agePanelRecords(folder, 25 * 60 * 60_000);
+    expect(() => restarted.read('review')).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_EXPIRED' }));
+    expect(() => restarted.read('other-review')).toThrow();
   });
 
   it('cannot replace another request or Project during preparation', () => {

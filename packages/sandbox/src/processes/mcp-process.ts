@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { createCodexServer } from '@gorenku/studio-codex';
+import { createCodexServer, type PanelMediaDelivery } from '@gorenku/studio-codex';
 import { createCodexServerOptions } from '@gorenku/studio-cli/runtime-composition';
 import { listen, writeJsonError } from './http-listener.js';
 
@@ -14,17 +14,17 @@ const SESSION_HEADER = 'mcp-session-id';
  * Today's Renku MCP server over Streamable HTTP. Each agent connection gets its
  * own server so the client identity read at initialize stays per connection.
  */
-export async function startMcpProcess(): Promise<Server> {
+export async function startMcpProcess(options: { panelMediaDelivery: PanelMediaDelivery }): Promise<Server> {
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const server = createServer((request, response) => {
-    void handleMcpRequest(sessions, request, response).catch((error: unknown) => {
+    void handleMcpRequest(sessions, options.panelMediaDelivery, request, response).catch((error: unknown) => {
       writeJsonError(response, 500, 'SANDBOX_MCP_REQUEST_FAILED', error instanceof Error ? error.message : String(error));
     });
   });
   return await listen(server, MCP_PORT);
 }
 
-async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransport>, request: IncomingMessage, response: ServerResponse): Promise<void> {
+async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransport>, panelMediaDelivery: PanelMediaDelivery, request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (new URL(request.url ?? '/', 'http://sandbox.local').pathname !== MCP_PATH) {
     writeJsonError(response, 404, 'SANDBOX_MCP_NOT_FOUND', `The MCP connection is served at ${MCP_PATH}.`);
     return;
@@ -40,10 +40,10 @@ async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransp
     await transport.handleRequest(request, response);
     return;
   }
-  await openSession(sessions).handleRequest(request, response);
+  await openSession(sessions, panelMediaDelivery).handleRequest(request, response);
 }
 
-function openSession(sessions: Map<string, StreamableHTTPServerTransport>): StreamableHTTPServerTransport {
+function openSession(sessions: Map<string, StreamableHTTPServerTransport>, panelMediaDelivery: PanelMediaDelivery): StreamableHTTPServerTransport {
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
     onsessioninitialized: (id) => {
@@ -58,6 +58,6 @@ function openSession(sessions: Map<string, StreamableHTTPServerTransport>): Stre
       sessions.delete(transport.sessionId);
     }
   };
-  void createCodexServer(createCodexServerOptions()).connect(transport);
+  void createCodexServer(createCodexServerOptions({ panelMediaDelivery })).connect(transport);
   return transport;
 }

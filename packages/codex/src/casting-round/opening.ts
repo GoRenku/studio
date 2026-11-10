@@ -9,7 +9,7 @@ import {
 } from '@gorenku/studio-core/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
 import type { GenerationCostEstimator } from '../generation-review-estimate.js';
-import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry, panelMediaUri, type PanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { CastingRound, CastingRoundOpenInput, CastingRoundReference } from './contracts.js';
 import { assertNoCastingRoundIssues, castingRoundIssue, castingRoundToolResult } from './diagnostics.js';
 import { estimateCastingRoundOptions } from './estimates.js';
@@ -54,7 +54,7 @@ export async function openCastingRound(
   const entries = models.lanes.image;
   const defaults = ROUND_SUBJECT_DEFAULTS[resolved.subject.kind];
   const panelId = randomUUID();
-  const media = new PanelMediaRegistry(CASTING_ROUND_SCHEME, panelId);
+  const media = createPanelMediaRegistry(CASTING_ROUND_SCHEME, panelId);
   const lane = settings.settings.generation.image;
   const optionRecords = castingRoundOptions(entries, credentials.providers, lane.provider);
   const preselected = preselectCastingRoutes(optionRecords, {
@@ -90,6 +90,6 @@ async function readCastingRoundReferences(projectRef: StudioProjectRef, assetFil
   const projectData = createProjectDataService();
   return Promise.all(assetFileIds.map(async (assetFileId) => {
     const { assetFile } = await projectData.resolveProjectAssetFileById({ projectName: projectRef.name, homeDir, assetFileId });
-    return { assetFileId, imageUri: media.uri(assetFile.projectRelativePath) };
+    return { assetFileId, imageUri: panelMediaUri(media, assetFile.projectRelativePath) };
   }));
 }

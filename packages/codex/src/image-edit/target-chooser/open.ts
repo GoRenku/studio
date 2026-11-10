@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { z } from 'zod';
 import { assertGenerationReviewCapability } from '../../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry, panelMediaUri } from '../../panel-sessions/media-registry.js';
 import type { ImageEditTargetChooseInput, ImageEditTargetChooser } from '../contracts.js';
 import { assertNoImageEditIssues, imageEditIssue, imageEditToolResult } from '../diagnostics.js';
 import { resolveImageEditProject } from '../opening.js';
@@ -45,7 +45,7 @@ export async function openImageEditTargetChooser(state: ImageEditTargetChooserSt
   const projectRef = await resolveImageEditProject(input.project, homeDir);
   const targets = await readImageEditTargetsFor(projectRef, input.assetFileIds, homeDir);
   const chooserId = randomUUID();
-  const media = new PanelMediaRegistry(IMAGE_EDIT_TARGET_MEDIA_SCHEME, chooserId);
+  const media = createPanelMediaRegistry(IMAGE_EDIT_TARGET_MEDIA_SCHEME, chooserId);
   return state.create({
     chooserId,
     projectRef,
@@ -58,7 +58,7 @@ export async function openImageEditTargetChooser(state: ImageEditTargetChooserSt
       takeNumber: target.takeNumber,
       selected: target.selected,
       createdAt: target.assetFile.createdAt,
-      imageUri: media.uri(target.assetFile.projectRelativePath),
+      imageUri: panelMediaUri(media, target.assetFile.projectRelativePath),
     })),
   });
 }

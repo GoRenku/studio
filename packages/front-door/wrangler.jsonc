@@ -26,6 +26,8 @@
   "vars": {
     "WORKOS_CLIENT_ID": "client_01M73KM4C6N1SZ6YG7TNM50XB6",
     "AUTHKIT_DOMAIN": "https://succinct-image-68-staging.authkit.app",
+    // The public address of this front door, for signed links.
+    "PUBLIC_ORIGIN": "https://app.gorenku.com",
     // Pause switch: "true" stops new sandboxes from starting.
     "CLOUD_PAUSED": "false"
   },

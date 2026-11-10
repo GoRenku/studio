@@ -9,6 +9,7 @@ import { openGenerationReview } from './generation-review.js';
 import { consumeGenerationReview, respondToGenerationReview } from './generation-review-responses.js';
 import { GenerationReviewState } from './generation-review-state.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
+import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const route = { provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'model-a', label: 'Model A', mediaKind: 'image' as const };
 const alternative = { ...route, model: 'model-b', label: 'Model B' };
@@ -42,7 +43,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await fs.writeFile(path.join(projectFolder, reviewFile), originalBytes);
-  state = new GenerationReviewState();
+  state = new GenerationReviewState(temporaryPanelStateFolder());
   const review = await openGenerationReview(state, { project: 'movie', lane: 'image', requests: [request] }, estimator, homeDir);
   reviewId = review.reviewId;
 });

@@ -3,7 +3,7 @@ import type { MediaGenerationContextReport, ShotPlanDialogueAudioTake } from '@g
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { DialogueDirectionLine, DialogueDirectionSession, DialogueDirectionTake, DialogueDirectionVoice, DialogueLineRange } from './contracts.js';
 import { directionIssue } from './diagnostics.js';
-import type { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { panelMediaUri, type PanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { DialogueDirectionBinding, DialogueDirectionSessionRecord, DialogueDirectionState } from './session-state.js';
 import { takeDirectionScripts, takeMatchesRoute } from './take-directions.js';
 
@@ -66,7 +66,7 @@ export function turnsInRange(turns: DirectionTurn[], range: DialogueLineRange): 
 }
 
 export function projectDirectionLines(turns: DirectionTurn[], media: PanelMediaRegistry): DialogueDirectionLine[] {
-  return turns.map(({ profilePath, ...turn }) => ({ ...turn, profileUri: profilePath ? media.uri(profilePath) : null }));
+  return turns.map(({ profilePath, ...turn }) => ({ ...turn, profileUri: profilePath ? panelMediaUri(media, profilePath) : null }));
 }
 
 /** Projects only the Cast Voices the opening Skill allowed, in its order. */
@@ -79,7 +79,7 @@ export function projectDirectionVoices(
     const voices = context.castVoicesByCastMemberId[speaker.castMemberId] ?? [];
     return [speaker.castMemberId, speaker.castVoiceIds.flatMap((castVoiceId) => {
       const voice = voices.find((candidate) => candidate.castVoiceId === castVoiceId);
-      return voice ? [{ castVoiceId, name: voice.name, sampleUri: media.uri(voice.samplePath) }] : [];
+      return voice ? [{ castVoiceId, name: voice.name, sampleUri: panelMediaUri(media, voice.samplePath) }] : [];
     })];
   }));
 }
@@ -117,7 +117,7 @@ function projectTake(take: ShotPlanDialogueAudioTake, record: DialogueDirectionS
     turnRange: take.turnRange,
     selected: take.selected,
     durationSeconds: take.assetFile.durationSeconds,
-    audioUri: record.media.uri(take.assetFile.projectRelativePath),
+    audioUri: panelMediaUri(record.media, take.assetFile.projectRelativePath),
     createdAt: take.createdAt,
     matchesRoute: routeTake,
     scripts: routeTake ? takeDirectionScripts(take, record.route) : null,

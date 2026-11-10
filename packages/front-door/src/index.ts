@@ -1,12 +1,14 @@
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import { errorResponse } from './http/error-response.js';
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
+import { serveMediaLink } from './routes/links.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
 import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
 import { routeBrowserRequest } from './routes/studio-proxy.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
+export { LinksApi } from './links/links-api.js';
 export { StorageApi } from './storage/storage-api.js';
 
 type Route = (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
@@ -30,9 +32,18 @@ const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
   FRONT_DOOR_SANDBOX_START_TIMEOUT: 504,
 };
 
+/** Path prefixes the front door answers itself; the rest of the path is a signed token. */
+const PREFIX_ROUTES: ReadonlyArray<readonly [string, Route]> = [
+  ['/cloud/links/media/', serveMediaLink],
+];
+
+function findRoute(pathname: string): Route {
+  return ROUTES[pathname] ?? PREFIX_ROUTES.find(([prefix]) => pathname.startsWith(prefix))?.[1] ?? routeBrowserRequest;
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const route = ROUTES[new URL(request.url).pathname] ?? routeBrowserRequest;
+    const route = findRoute(new URL(request.url).pathname);
     try {
       return await route(request, env, ctx);
     } catch (error) {

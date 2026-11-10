@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { readCodexAppMediaBlob, type CodexApp } from '@/services/codex-app';
+import { readCodexAppMedia, type CodexApp } from '@/services/codex-app';
 
 export interface PanelMediaLibrary {
   load: (uri: string) => Promise<string>;
 }
 
-/** Reads panel media blobs once per URI and revokes their object URLs on unmount. */
+/** Reads panel media once per URI: bytes become object URLs (revoked on unmount); links are used as they are. */
 export function usePanelMediaLibrary(bridge: CodexApp | undefined): PanelMediaLibrary {
   const urls = useRef(new Map<string, Promise<string>>());
   const created = useRef<string[]>([]);
@@ -27,8 +27,9 @@ export function usePanelMediaLibrary(bridge: CodexApp | undefined): PanelMediaLi
     if (!bridge) return Promise.reject(new Error('The host connection is not ready.'));
     const existing = urls.current.get(uri);
     if (existing) return existing;
-    const request = readCodexAppMediaBlob(bridge, uri).then((blob) => {
-      const url = URL.createObjectURL(blob);
+    const request = readCodexAppMedia(bridge, uri).then((media) => {
+      if (media.kind === 'link') return media.url;
+      const url = URL.createObjectURL(media.blob);
       if (disposed.current) {
         URL.revokeObjectURL(url);
         throw new Error('The panel closed.');

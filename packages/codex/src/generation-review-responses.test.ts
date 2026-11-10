@@ -3,6 +3,7 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { GenerationReviewState } from './generation-review-state.js';
 import { consumeGenerationReview, respondToGenerationReview } from './generation-review-responses.js';
+import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const read = vi.hoisted(() => vi.fn());
 vi.mock('@gorenku/studio-core/server', async (importOriginal) => ({
@@ -16,7 +17,7 @@ beforeEach(() => {
 });
 
 function fixture() {
-  const state = new GenerationReviewState();
+  const state = new GenerationReviewState(temporaryPanelStateFolder());
   const route = { provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'image-model', label: 'Image model', mediaKind: 'image' as const };
   const request: GenerationReviewRequest = {
     requestId: 'request', requestSha256: 'a'.repeat(64), routes: [route], controls: { groups: [] },

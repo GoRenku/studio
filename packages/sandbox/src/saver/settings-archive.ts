@@ -8,34 +8,54 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
 
-interface SettingsArchive {
-  version: 1;
-  files: { path: string; content: string }[];
+/**
+ * The account-level folders kept with every account: Renku's settings folder,
+ * and the folder where open Codex panels keep their state between connections.
+ */
+export interface AccountFolders {
+  settings: string;
+  panelState: string;
 }
 
-/** The Renku settings folder as one small gzipped archive, plus a digest of its contents. */
-export async function packSettings(configDir: string): Promise<{ archive: Buffer; digest: string }> {
-  const files: SettingsArchive['files'] = [];
-  for (const relativePath of await listFiles(configDir, '')) {
-    files.push({ path: relativePath, content: (await fs.readFile(path.join(configDir, relativePath))).toString('base64') });
+type AccountFolderName = keyof AccountFolders;
+
+interface AccountArchive {
+  version: 1;
+  files: { folder: AccountFolderName; path: string; content: string }[];
+}
+
+const FOLDER_NAMES: readonly AccountFolderName[] = ['settings', 'panelState'];
+
+/** Both folders as one small gzipped archive, plus a digest of their contents. */
+export async function packAccountFolders(folders: AccountFolders): Promise<{ archive: Buffer; digest: string }> {
+  const files: AccountArchive['files'] = [];
+  for (const folder of FOLDER_NAMES) {
+    for (const relativePath of await listFiles(folders[folder], '')) {
+      files.push({ folder, path: relativePath, content: (await fs.readFile(path.join(folders[folder], relativePath))).toString('base64') });
+    }
   }
-  const json = JSON.stringify({ version: 1, files } satisfies SettingsArchive);
+  const json = JSON.stringify({ version: 1, files } satisfies AccountArchive);
   return { archive: await gzipAsync(json), digest: createHash('sha256').update(json).digest('hex') };
 }
 
-export async function unpackSettings(configDir: string, archive: Buffer): Promise<void> {
-  const parsed = JSON.parse((await gunzipAsync(archive)).toString('utf8')) as SettingsArchive;
+export async function unpackAccountFolders(folders: AccountFolders, archive: Buffer): Promise<void> {
+  const parsed = JSON.parse((await gunzipAsync(archive)).toString('utf8')) as AccountArchive;
   if (parsed.version !== 1 || !Array.isArray(parsed.files)) {
-    throw new StructuredError({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID', message: 'The saved Renku settings archive is not readable.' });
+    throw invalidArchive('The saved account archive is not readable.');
   }
   for (const file of parsed.files) {
-    const target = path.resolve(configDir, file.path);
-    if (!target.startsWith(`${path.resolve(configDir)}${path.sep}`)) {
-      throw new StructuredError({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID', message: `The settings archive names a file outside the settings folder: ${file.path}.` });
+    const root = FOLDER_NAMES.includes(file.folder) ? path.resolve(folders[file.folder]) : undefined;
+    const target = root ? path.resolve(root, file.path) : undefined;
+    if (!root || !target?.startsWith(`${root}${path.sep}`)) {
+      throw invalidArchive(`The account archive names a file outside its folders: ${file.path}.`);
     }
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, Buffer.from(file.content, 'base64'));
   }
+}
+
+function invalidArchive(message: string): StructuredError {
+  return new StructuredError({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID', message });
 }
 
 async function listFiles(root: string, relative: string): Promise<string[]> {
@@ -53,7 +73,7 @@ async function listFiles(root: string, relative: string): Promise<string[]> {
     const childPath = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
       files.push(...(await listFiles(root, childPath)));
-    } else if (entry.isFile()) {
+    } else if (entry.isFile() && !entry.name.endsWith('.writing')) {
       files.push(childPath);
     }
   }

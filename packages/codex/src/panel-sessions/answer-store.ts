@@ -1,4 +1,5 @@
 import type { StructuredError } from '@gorenku/studio-diagnostics';
+import { PanelStateFiles } from './panel-state-files.js';
 
 export interface PanelAnswerErrors {
   notFound: () => StructuredError;
@@ -14,7 +15,7 @@ export type AnsweredPanel<TPanel extends { panelId: string }, TAnswer> = TPanel 
 
 export interface PanelAnswerRecord<TPanel extends { panelId: string }, TAnswer, TContext> {
   panel: TPanel;
-  /** Connection-local data the panel never sees, such as the project reference and media registry. */
+  /** Server-side data the panel never sees, such as the project reference and media registry. */
   context: TContext;
   revision: number;
   answer: TAnswer | null;
@@ -22,21 +23,25 @@ export interface PanelAnswerRecord<TPanel extends { panelId: string }, TAnswer, 
 }
 
 /**
- * Connection-local one-answer panels: the user answers once and the agent consumes that answer once.
- * Every change bumps the revision.
+ * One-answer panels kept as files that expire after a day without use: the
+ * user answers once and the agent consumes that answer once. Every change
+ * bumps the revision.
  */
 export class PanelAnswerStore<TPanel extends { panelId: string }, TAnswer, TContext> {
-  private readonly records = new Map<string, PanelAnswerRecord<TPanel, TAnswer, TContext>>();
+  private readonly records: PanelStateFiles<PanelAnswerRecord<TPanel, TAnswer, TContext>>;
 
-  constructor(private readonly errors: PanelAnswerErrors) {}
+  constructor(private readonly errors: PanelAnswerErrors, stateFolder: string, kind: string) {
+    this.records = new PanelStateFiles(stateFolder, kind);
+  }
 
   create(panel: TPanel, context: TContext): AnsweredPanel<TPanel, TAnswer> {
-    this.records.set(panel.panelId, { panel, context, revision: 1, answer: null, consumed: false });
+    this.records.write(panel.panelId, { panel, context, revision: 1, answer: null, consumed: false });
     return this.read(panel.panelId);
   }
 
+  /** A read-only copy; change records only through this store's methods. */
   record(panelId: string): PanelAnswerRecord<TPanel, TAnswer, TContext> {
-    const record = this.records.get(panelId);
+    const record = this.records.read(panelId);
     if (!record) throw this.errors.notFound();
     return record;
   }
@@ -51,6 +56,7 @@ export class PanelAnswerStore<TPanel extends { panelId: string }, TAnswer, TCont
     if (record.answer) throw this.errors.alreadyAnswered();
     record.answer = structuredClone(answer);
     record.revision += 1;
+    this.records.write(panelId, record);
     return this.read(panelId);
   }
 
@@ -61,10 +67,7 @@ export class PanelAnswerStore<TPanel extends { panelId: string }, TAnswer, TCont
     if (!record.answer) throw this.errors.notAnswered();
     record.consumed = true;
     record.revision += 1;
+    this.records.write(panelId, record);
     return structuredClone(record.answer);
-  }
-
-  expire(): void {
-    this.records.clear();
   }
 }

@@ -12,18 +12,18 @@ import { FileHashCache, TEMPORARY_FOLDER } from './file-scan.js';
 import { runTransfers } from './parallel-transfers.js';
 import { temporaryFileSignature, type ProjectSaveState, type SavedFileList } from './project-save-state.js';
 import type { StorageClient } from './storage-client.js';
-import { unpackSettings } from './settings-archive.js';
+import { unpackAccountFolders, type AccountFolders } from './settings-archive.js';
 
 const gunzipAsync = promisify(gunzip);
 const DOWNLOADS_IN_FLIGHT = 8;
 
-/** Puts the saved Renku settings folder back; false when this account has never saved settings. */
-export async function restoreSettings(client: StorageClient, configDir: string): Promise<boolean> {
+/** Puts the saved settings and panel state folders back; false when this account has never saved them. */
+export async function restoreAccountFolders(client: StorageClient, folders: AccountFolders): Promise<boolean> {
   const archive = await client.getSettings();
   if (!archive) {
     return false;
   }
-  await unpackSettings(configDir, archive);
+  await unpackAccountFolders(folders, archive);
   return true;
 }
 

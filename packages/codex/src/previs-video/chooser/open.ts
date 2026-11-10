@@ -5,7 +5,7 @@ import { formatPrevisVideoName, type AssetFile, type PrevisRevision, type ShotPl
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import { readGenerationReviewCapabilities } from '../../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry, panelMediaUri } from '../../panel-sessions/media-registry.js';
 import type { PrevisVideoChooseInput, PrevisVideoChooser } from '../contracts.js';
 import { previsVideoError, previsVideoToolResult } from '../diagnostics.js';
 import { previsVideoChooseSchema } from '../schemas.js';
@@ -45,7 +45,7 @@ export async function openPrevisVideoChooser(state: PrevisVideoChooserState, inp
   const report = await createProjectDataService().readShotPlanPrevis({ projectName: projectRef.name, shotPlanId: input.shotPlanId, homeDir });
   const videos = choosablePrevisVideos(report, input.previsRevisionId);
   const chooserId = randomUUID();
-  const media = new PanelMediaRegistry(PREVIS_VIDEO_MEDIA_SCHEME, chooserId);
+  const media = createPanelMediaRegistry(PREVIS_VIDEO_MEDIA_SCHEME, chooserId);
   return state.create({
     chooserId,
     projectRef,
@@ -55,7 +55,7 @@ export async function openPrevisVideoChooser(state: PrevisVideoChooserState, inp
       previsRevisionId: video.previsRevisionId,
       coverageVideoId: video.coverageVideoId,
       name: video.name,
-      videoUri: media.uri(video.video.projectRelativePath),
+      videoUri: panelMediaUri(media, video.video.projectRelativePath),
     })),
   });
 }

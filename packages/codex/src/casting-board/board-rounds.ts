@@ -1,4 +1,5 @@
 import type { CastCastingResource, CastingRoundView } from '@gorenku/studio-core/client';
+import { panelMediaUri } from '../panel-sessions/media-registry.js';
 import type { CastingBoardRound } from './contracts.js';
 import type { CastingBoardSessionRecord } from './session-state.js';
 
@@ -15,7 +16,7 @@ export function projectBoardRound(record: CastingBoardSessionRecord, round: Cast
       assetFileId: candidate.assetFileId,
       status: candidate.status,
       model: candidate.model,
-      imageUri: record.media.uri(candidate.assetFile.projectRelativePath),
+      imageUri: panelMediaUri(record.media, candidate.assetFile.projectRelativePath),
     })),
   };
 }

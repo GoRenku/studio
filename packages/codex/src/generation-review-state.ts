@@ -3,6 +3,7 @@ import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { GenerationReview, GenerationReviewAction, GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { initialReviewDraft, validateReviewDraftIdentities, validateReviewDrafts } from './generation-review-contracts.js';
 import { reviewError } from './diagnostics.js';
+import { PanelStateFiles } from './panel-sessions/panel-state-files.js';
 
 export interface GenerationReviewSource {
   requestId: string;
@@ -20,15 +21,20 @@ interface ReviewSession {
   pendingResponseId?: string;
 }
 
+/** Generation reviews kept as files that expire after a day without use. */
 export class GenerationReviewState {
-  private readonly sessions = new Map<string, ReviewSession>();
+  private readonly sessions: PanelStateFiles<ReviewSession>;
+
+  constructor(stateFolder: string) {
+    this.sessions = new PanelStateFiles(stateFolder, 'generation-review');
+  }
 
   create(reviewId: string, project: string, projectId: string, lane: GenerationLane, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {
     const review: GenerationReview = {
       reviewId, revision: 1, lane, phase: 'ready', requests,
       drafts: requests.map(initialReviewDraft), diagnostics: [],
     };
-    this.sessions.set(review.reviewId, { project, projectId, review, sources, responses: new Map() });
+    this.sessions.write(review.reviewId, { project, projectId, review, sources, responses: new Map() });
     return structuredClone(review);
   }
 
@@ -64,6 +70,7 @@ export class GenerationReviewState {
     session.review.diagnostics = [];
     delete session.review.pendingRoute;
     delete session.pendingResponseId;
+    this.save(reviewId, session);
     return structuredClone(session.review);
   }
 
@@ -75,6 +82,7 @@ export class GenerationReviewState {
     session.review.phase = 'preparationFailed';
     session.review.diagnostics = structuredClone(diagnostics);
     session.review.revision += 1;
+    this.save(reviewId, session);
     return structuredClone(session.review);
   }
 
@@ -108,12 +116,13 @@ export class GenerationReviewState {
     };
     session.responses.set(response.responseId, { action, fingerprint: fingerprint(response), consumed: false });
     if (response.action === 'reconfigure') session.pendingResponseId = response.responseId;
+    this.save(response.reviewId, session);
     return structuredClone(action);
   }
 
   response(reviewId: string, responseId: string): { action: GenerationReviewAction; consumed: boolean } {
     const response = this.session(reviewId).responses.get(responseId);
-    if (!response) throw reviewError('CODEX_REVIEW_EXPIRED', 'The review action does not exist in this connection.');
+    if (!response) throw reviewError('CODEX_REVIEW_EXPIRED', 'The review action does not exist or has expired.');
     return { action: structuredClone(response.action), consumed: response.consumed };
   }
 
@@ -125,15 +134,16 @@ export class GenerationReviewState {
     this.assertRevision(reviewId, expectedRevision);
     if (response.action.revision !== expectedRevision) throw reviewError('CODEX_REVIEW_STALE', 'This action was superseded by another panel response.');
     response.consumed = true;
+    this.save(reviewId, session);
     return structuredClone(response.action);
   }
 
-  expire(): void {
-    this.sessions.clear();
+  private save(reviewId: string, session: ReviewSession): void {
+    this.sessions.write(reviewId, session);
   }
 
   private session(reviewId: string): ReviewSession {
-    const session = this.sessions.get(reviewId);
+    const session = this.sessions.read(reviewId);
     if (!session) throw reviewError('CODEX_REVIEW_EXPIRED', 'This review has expired. Open a fresh review before generation.');
     return session;
   }

@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { PanelMediaDelivery } from '../panel-sessions/media-delivery.js';
 import { registerPanelAppResource } from '../panel-sessions/panel-resources.js';
 import { RouteChooserState } from './choice-state.js';
 import { routeChoiceResourceResult } from './diagnostics.js';
@@ -8,18 +9,15 @@ import { registerRouteChoiceTools } from './tools.js';
 
 export interface RouteChoiceOptions {
   html: string;
+  panelStateFolder: string;
+  mediaDelivery: PanelMediaDelivery;
   homeDir?: string;
 }
 
 export function registerRouteChoice(server: McpServer, options: RouteChoiceOptions): void {
-  const state = new RouteChooserState();
-  registerPanelAppResource(server, { uri: ROUTE_CHOOSER_URI, title: 'Choose provider and model', file: options.html, displayMode: 'inline' }, routeChoiceResourceResult);
+  const state = new RouteChooserState(options.panelStateFolder);
+  registerPanelAppResource(server, { uri: ROUTE_CHOOSER_URI, title: 'Choose provider and model', file: options.html, displayMode: 'inline', resourceDomains: options.mediaDelivery.resourceDomains }, routeChoiceResourceResult);
   registerRouteChooserOpening(server, state, options.homeDir);
   registerRouteChoiceTools(server, state, options.homeDir);
   registerRouteChooserResources(server, state);
-  const previousClose = server.server.onclose;
-  server.server.onclose = () => {
-    previousClose?.();
-    state.expire();
-  };
 }

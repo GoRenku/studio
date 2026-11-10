@@ -12,6 +12,7 @@ import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
 import { createCodexServer } from '../server.js';
 import { choosablePrevisVideos } from './chooser/open.js';
 import type { PrevisVideoChooser, PrevisVideoConsumeResult } from './contracts.js';
+import { testPanelRuntime } from '../testing/panel-runtime.js';
 
 const service = createProjectDataService();
 
@@ -41,7 +42,7 @@ beforeAll(async () => {
 
   html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
-  server = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir });
+  server = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
   client = await connectedClient(server, 'codex-mcp-client', { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } });
 });
 
@@ -162,7 +163,7 @@ describe('Previs video chooser', () => {
   });
 
   it('refuses hosts that cannot show the chooser', async () => {
-    const isolated = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir });
+    const isolated = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
     const isolatedClient = await connectedClient(isolated, 'claude-code', {});
     try {
       const result = await isolatedClient.callTool({ name: 'previs.video.choose', arguments: { project: 'movie', shotPlanId } });

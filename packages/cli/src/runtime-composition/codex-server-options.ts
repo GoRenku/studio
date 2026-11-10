@@ -1,17 +1,26 @@
 import { createRequire } from 'node:module';
-import type { CodexServerOptions } from '@gorenku/studio-codex';
+import path from 'node:path';
+import type { CodexServerOptions, PanelMediaDelivery } from '@gorenku/studio-codex';
+import { resolveRenkuStateDir } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { createGenerationCostEstimator } from '../commands/generation/cost-estimator.js';
 
 const require = createRequire(import.meta.url);
 
-/** The Codex MCP server options every Renku runtime composes: packaged panel pages plus the shared cost estimator. */
-export function createCodexServerOptions(options: { homeDir?: string } = {}): CodexServerOptions {
+/** Panel and review records live with Renku's other mutable state. */
+export function resolveCodexPanelStateFolder(options: { homeDir?: string } = {}): string {
+  return path.join(resolveRenkuStateDir({ homeDir: options.homeDir }), 'panel-sessions');
+}
+
+/** The Codex MCP server options every Renku runtime composes: packaged panel pages, the shared cost estimator and panel state. */
+export function createCodexServerOptions(options: { homeDir?: string; panelMediaDelivery: PanelMediaDelivery }): CodexServerOptions {
   const manifest = require('../../package.json') as { version: string };
   return {
     version: manifest.version,
     ...resolveCodexAppAssetFiles(),
     costEstimator: createGenerationCostEstimator(),
+    panelStateFolder: resolveCodexPanelStateFolder({ homeDir: options.homeDir }),
+    panelMediaDelivery: options.panelMediaDelivery,
     homeDir: options.homeDir,
   };
 }

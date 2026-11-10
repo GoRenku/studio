@@ -19,6 +19,7 @@ import { registerCastingWardrobe } from './casting-wardrobe/index.js';
 import { registerDialogueDirection } from './dialogue-direction/index.js';
 import { registerImageEdit } from './image-edit/index.js';
 import { registerPrevisVideo } from './previs-video/index.js';
+import type { PanelMediaDelivery } from './panel-sessions/media-delivery.js';
 import { registerRouteChoice } from './route-choice/index.js';
 
 export interface CodexServerOptions {
@@ -34,6 +35,10 @@ export interface CodexServerOptions {
   castingWardrobeHtml: string;
   /** Injected by the CLI composition root; Codex never imports Engines. */
   costEstimator: GenerationCostEstimator;
+  /** Where panel and review records live as files; they expire after a day without use. */
+  panelStateFolder: string;
+  /** How panel media reaches panels: bytes locally, links where the runtime provides them. */
+  panelMediaDelivery: PanelMediaDelivery;
   homeDir?: string;
 }
 
@@ -42,18 +47,18 @@ const REVIEW_URI = 'ui://renku/generation-review';
 export function createCodexServer(options: CodexServerOptions): McpServer {
   const server = new McpServer({ name: 'renku', version: options.version });
   new OpenAIExtensions(server);
-  const state = new GenerationReviewState();
-  registerHtmlResource(server, REVIEW_URI, 'Generation review', options.generationReviewHtml, { connectDomains: ['blob:'], resourceDomains: ['blob:'] }, options.homeDir);
+  const state = new GenerationReviewState(options.panelStateFolder);
+  const panels = { panelStateFolder: options.panelStateFolder, mediaDelivery: options.panelMediaDelivery, homeDir: options.homeDir };
+  registerHtmlResource(server, REVIEW_URI, 'Generation review', options.generationReviewHtml, { connectDomains: ['blob:'], resourceDomains: ['blob:', ...options.panelMediaDelivery.resourceDomains] }, options.homeDir);
   registerReviewTools(server, state, options.costEstimator, options.homeDir);
   registerReviewResources(server, state, options.homeDir);
-  server.server.onclose = () => state.expire();
-  registerDialogueDirection(server, { html: options.dialogueDirectionHtml, homeDir: options.homeDir });
-  registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, homeDir: options.homeDir });
-  registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, homeDir: options.homeDir });
-  registerRouteChoice(server, { html: options.routeChooserHtml, homeDir: options.homeDir });
-  registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, homeDir: options.homeDir });
-  registerCastingBoard(server, { html: options.castingBoardHtml, homeDir: options.homeDir });
-  registerCastingWardrobe(server, { html: options.castingWardrobeHtml, homeDir: options.homeDir });
+  registerDialogueDirection(server, { html: options.dialogueDirectionHtml, ...panels });
+  registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, ...panels });
+  registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, ...panels });
+  registerRouteChoice(server, { html: options.routeChooserHtml, ...panels });
+  registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, ...panels });
+  registerCastingBoard(server, { html: options.castingBoardHtml, ...panels });
+  registerCastingWardrobe(server, { html: options.castingWardrobeHtml, ...panels });
   return server;
 }
 

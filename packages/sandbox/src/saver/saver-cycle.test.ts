@@ -9,7 +9,7 @@ import { FileHashCache } from './file-scan.js';
 import { emptyProjectSaveState, type SavedFileList } from './project-save-state.js';
 import { restoreProjects } from './restore.js';
 import { mirrorTemporaryFiles, saveProject } from './save-cycle.js';
-import { packSettings, unpackSettings } from './settings-archive.js';
+import { packAccountFolders, unpackAccountFolders } from './settings-archive.js';
 import type { SaveRecord, StorageClient } from './storage-client.js';
 
 /** In-memory stand-in for the front door's storage API, with the same compare-and-swap rule. */
@@ -131,16 +131,19 @@ describe('restore', () => {
     await expect(restoreProjects(storage.client(), path.join(root, 'again'), new FileHashCache())).rejects.toMatchObject({ code: 'SANDBOX_RESTORE_HASH_MISMATCH' });
   });
 
-  it('round-trips the settings folder', async () => {
-    const settings = path.join(root, 'settings');
-    await fs.mkdir(path.join(settings, 'model-library'), { recursive: true });
-    await fs.writeFile(path.join(settings, 'config.yaml'), 'storageRoot: /home/renku/Videos/Renku\n');
-    await fs.writeFile(path.join(settings, 'model-library', 'list.json'), '{}');
-    const { archive, digest } = await packSettings(settings);
-    const copy = path.join(root, 'copy');
-    await unpackSettings(copy, archive);
-    expect(await fs.readFile(path.join(copy, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
-    expect((await packSettings(copy)).digest).toBe(digest);
-    await expect(unpackSettings(copy, gzipSync(JSON.stringify({ version: 1, files: [{ path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
+  it('round-trips the settings and panel state folders', async () => {
+    const folders = { settings: path.join(root, 'settings'), panelState: path.join(root, 'panel-state') };
+    await fs.mkdir(path.join(folders.settings, 'model-library'), { recursive: true });
+    await fs.writeFile(path.join(folders.settings, 'config.yaml'), 'storageRoot: /home/renku/Videos/Renku\n');
+    await fs.writeFile(path.join(folders.settings, 'model-library', 'list.json'), '{}');
+    await fs.mkdir(path.join(folders.panelState, 'casting-board'), { recursive: true });
+    await fs.writeFile(path.join(folders.panelState, 'casting-board', 'session-1.v8'), 'state');
+    const { archive, digest } = await packAccountFolders(folders);
+    const copy = { settings: path.join(root, 'copy-settings'), panelState: path.join(root, 'copy-panel-state') };
+    await unpackAccountFolders(copy, archive);
+    expect(await fs.readFile(path.join(copy.settings, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
+    expect(await fs.readFile(path.join(copy.panelState, 'casting-board', 'session-1.v8'), 'utf8')).toBe('state');
+    expect((await packAccountFolders(copy)).digest).toBe(digest);
+    await expect(unpackAccountFolders(copy, gzipSync(JSON.stringify({ version: 1, files: [{ folder: 'settings', path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
   });
 });

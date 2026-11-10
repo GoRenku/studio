@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { DialogueDirectionOpenInput, DialogueDirectionSession } from './contracts.js';
 import { assertNoDirectionIssues, directionToolResult } from './diagnostics.js';
 import { directionOpeningIssues } from './opening-validation.js';
@@ -40,7 +40,7 @@ export async function openDirectionSession(state: DialogueDirectionState, input:
   const context = await readDirectionContext({ project: input.project, shotPlanId: input.shotPlanId, homeDir });
   assertNoDirectionIssues(directionOpeningIssues(input, context), OPENING_FAILURE);
   const sessionId = randomUUID();
-  const media = new PanelMediaRegistry(DIALOGUE_DIRECTION_MEDIA_SCHEME, sessionId);
+  const media = createPanelMediaRegistry(DIALOGUE_DIRECTION_MEDIA_SCHEME, sessionId);
   const record = state.create(sessionId, {
     binding: context.binding,
     route: input.route,

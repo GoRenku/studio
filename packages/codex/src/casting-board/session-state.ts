@@ -29,12 +29,12 @@ export interface CastingBoardActionContext {
 
 /** One request waits for the agent at a time; consuming it completes it. */
 export class CastingBoardState extends PanelSessionStore<CastingBoardSessionParts, CastingBoardRequest, CastingBoardActionDetails, CastingBoardCompletion> {
-  constructor() {
+  constructor(stateFolder: string) {
     super({
       busy: () => castingBoardError('CODEX_CASTING_BOARD_BUSY', 'A request is already waiting for the agent on this board.', 'Wait for the agent to pick up the current request.'),
-      sessionNotFound: () => castingBoardError('CODEX_CASTING_BOARD_NOT_FOUND', 'This casting board does not exist in this connection.', 'Ask the agent to open the casting board again.'),
+      sessionNotFound: () => castingBoardError('CODEX_CASTING_BOARD_NOT_FOUND', 'This casting board does not exist or has expired.', 'Ask the agent to open the casting board again.'),
       actionNotFound: () => castingBoardError('CODEX_CASTING_BOARD_NOT_FOUND', 'This casting board request does not exist.'),
       invalid: (message) => castingBoardError('CODEX_CASTING_BOARD_INVALID', message),
-    });
+    }, stateFolder, 'casting-board');
   }
 }

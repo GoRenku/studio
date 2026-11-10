@@ -5,7 +5,7 @@ import type { z } from 'zod';
 import type { CastCastingResource } from '@gorenku/studio-core/client';
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry, panelMediaUri } from '../panel-sessions/media-registry.js';
 import type { CastingWardrobeMode, CastingWardrobePanel } from './contracts.js';
 import { castingWardrobeToolResult } from './diagnostics.js';
 import { validateCastingWardrobeDraft } from './draft-validation.js';
@@ -50,7 +50,7 @@ export async function openCastingWardrobe(state: CastingWardrobeState, input: Ca
   const projectRef = await projectData.resolveStudioProjectRef({ projectName: input.project, homeDir });
   const resource = await projectData.readCastCastingResource({ projectName: projectRef.name, homeDir, castMemberId: input.castMemberId });
   const panelId = randomUUID();
-  const media = new PanelMediaRegistry(CASTING_WARDROBE_SCHEME, panelId);
+  const media = createPanelMediaRegistry(CASTING_WARDROBE_SCHEME, panelId);
   const base: WardrobeViewBase = {
     panelId,
     castMember: resource.castMember,
@@ -59,7 +59,7 @@ export async function openCastingWardrobe(state: CastingWardrobeState, input: Ca
       id: look.id,
       name: look.name,
       sceneIds: look.sceneIds,
-      castImageUri: look.castCandidate ? media.uri(look.castCandidate.projectRelativePath) : null,
+      castImageUri: look.castCandidate ? panelMediaUri(media, look.castCandidate.projectRelativePath) : null,
     })),
   };
   return state.create(MODE_VIEWS[input.mode](base, input, resource), { projectRef, media }) as CastingWardrobePanel;

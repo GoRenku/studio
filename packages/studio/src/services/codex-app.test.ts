@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { connectCodexApp, createCodexApp } from './codex-app';
+import { connectCodexApp, createCodexApp, readCodexAppMedia } from './codex-app';
 
 const integration = vi.hoisted(() => ({
-  app: { connect: vi.fn(), getHostContext: vi.fn(), addEventListener: vi.fn(), requestDisplayMode: vi.fn() },
+  app: { connect: vi.fn(), getHostContext: vi.fn(), addEventListener: vi.fn(), requestDisplayMode: vi.fn(), readServerResource: vi.fn() },
   extensions: { message: undefined as { send: ReturnType<typeof vi.fn> } | undefined },
   App: vi.fn(),
 }));
@@ -56,5 +56,18 @@ describe('Codex review display handshake', () => {
     integration.app.connect.mockRejectedValue(new Error('Host connection failed.'));
     await expect(connectCodexApp(createCodexApp('Review', ['inline', 'fullscreen']), true)).rejects.toThrow('Host connection failed.');
     expect(integration.app.getHostContext).not.toHaveBeenCalled();
+  });
+});
+
+describe('Codex panel media', () => {
+  it('returns inline bytes as a blob', async () => {
+    integration.app.readServerResource.mockResolvedValue({ contents: [{ uri: 'renku-x://s/media/a', mimeType: 'image/png', blob: btoa('png') }] });
+    const media = await readCodexAppMedia(createCodexApp('Panel', ['inline']), 'renku-x://s/media/a');
+    expect(media.kind).toBe('bytes');
+  });
+
+  it('returns a delivered link as it is', async () => {
+    integration.app.readServerResource.mockResolvedValue({ contents: [{ uri: 'renku-x://s/media/v', mimeType: 'text/uri-list', text: 'https://app.gorenku.com/cloud/links/media/token', _meta: { 'renku/mediaMimeType': 'video/mp4' } }] });
+    await expect(readCodexAppMedia(createCodexApp('Panel', ['inline']), 'renku-x://s/media/v')).resolves.toEqual({ kind: 'link', url: 'https://app.gorenku.com/cloud/links/media/token' });
   });
 });

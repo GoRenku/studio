@@ -1,29 +1,40 @@
-import { randomUUID } from 'node:crypto';
-import fs from 'node:fs/promises';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { StructuredError } from '@gorenku/studio-diagnostics';
 import { readMediaGenerationReferenceProjectFile, type StudioProjectRef } from '@gorenku/studio-core/server';
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
+import type { PanelMediaDelivery } from './media-delivery.js';
 
-/** Opaque per-session media ids for project files a panel may read. */
-export class PanelMediaRegistry {
-  private readonly paths = new Map<string, string>();
-  private readonly ids = new Map<string, string>();
+/**
+ * The project files one panel may read, as plain data so panel records can be
+ * stored. A media id carries its project-relative path plus a signature made
+ * with this panel's own key, so only paths this server offered can be read back.
+ */
+export interface PanelMediaRegistry {
+  scheme: string;
+  sessionId: string;
+  key: string;
+}
 
-  constructor(private readonly scheme: string, private readonly sessionId: string) {}
+export function createPanelMediaRegistry(scheme: string, sessionId: string): PanelMediaRegistry {
+  return { scheme, sessionId, key: randomBytes(32).toString('base64url') };
+}
 
-  uri(projectRelativePath: string): string {
-    let mediaId = this.ids.get(projectRelativePath);
-    if (!mediaId) {
-      mediaId = randomUUID();
-      this.ids.set(projectRelativePath, mediaId);
-      this.paths.set(mediaId, projectRelativePath);
-    }
-    return `${this.scheme}://${this.sessionId}/media/${mediaId}`;
-  }
+export function panelMediaUri(registry: PanelMediaRegistry, projectRelativePath: string): string {
+  const encodedPath = Buffer.from(projectRelativePath, 'utf8').toString('base64url');
+  return `${registry.scheme}://${registry.sessionId}/media/${encodedPath}.${signature(registry, projectRelativePath)}`;
+}
 
-  path(mediaId: string): string | undefined {
-    return this.paths.get(mediaId);
-  }
+export function panelMediaPath(registry: PanelMediaRegistry, mediaId: string): string | undefined {
+  const [encodedPath, signed, ...rest] = mediaId.split('.');
+  if (!encodedPath || !signed || rest.length > 0) return undefined;
+  const projectRelativePath = Buffer.from(encodedPath, 'base64url').toString('utf8');
+  const expected = Buffer.from(signature(registry, projectRelativePath));
+  const actual = Buffer.from(signed);
+  return expected.length === actual.length && timingSafeEqual(expected, actual) ? projectRelativePath : undefined;
+}
+
+function signature(registry: PanelMediaRegistry, projectRelativePath: string): string {
+  return createHmac('sha256', registry.key).update(projectRelativePath).digest('base64url');
 }
 
 export interface PanelMediaSource {
@@ -31,12 +42,13 @@ export interface PanelMediaSource {
   media: PanelMediaRegistry;
 }
 
-/** Serves `<scheme>://{sessionId}/media/{mediaId}` as a base64 blob of the registered project file. */
+/** Serves `<scheme>://{sessionId}/media/{mediaId}` for a registered project file, in the way the runtime delivers panel media. */
 export async function readPanelMedia(input: {
   uri: string;
   scheme: string;
   source: (sessionId: string) => PanelMediaSource;
   notFound: () => StructuredError;
+  delivery: PanelMediaDelivery;
   homeDir?: string;
 }): Promise<ReadResourceResult> {
   const parsed = new URL(input.uri);
@@ -45,7 +57,7 @@ export async function readPanelMedia(input: {
     throw input.notFound();
   }
   const { projectRef, media } = input.source(parsed.hostname);
-  const projectRelativePath = media.path(mediaId);
+  const projectRelativePath = panelMediaPath(media, mediaId);
   if (!projectRelativePath) throw input.notFound();
   const file = await readMediaGenerationReferenceProjectFile({
     projectName: projectRef.name,
@@ -53,11 +65,5 @@ export async function readPanelMedia(input: {
     expectedProjectId: projectRef.id,
     homeDir: input.homeDir,
   });
-  let bytes: Buffer;
-  try {
-    bytes = await fs.readFile(file.absolutePath);
-  } catch {
-    throw input.notFound();
-  }
-  return { contents: [{ uri: input.uri, mimeType: file.mimeType, blob: bytes.toString('base64') }] };
+  return await input.delivery.deliver({ uri: input.uri, absolutePath: file.absolutePath, mimeType: file.mimeType, projectRef, projectRelativePath }, input.notFound);
 }

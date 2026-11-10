@@ -1,6 +1,9 @@
 import { BusyState } from './activity/busy-state.js';
+import { LinksClient } from './links/links-client.js';
 import { CONTROL_PORT, readyRoute, saveRoute, startControlProcess, statusRoute } from './processes/control-process.js';
 import { startMcpProcess } from './processes/mcp-process.js';
+import { mediaFileRoute } from './processes/media-file-route.js';
+import { createCloudPanelMediaDelivery, requirePublicOrigin } from './processes/panel-media-links.js';
 import { Readiness } from './processes/readiness.js';
 import { startStudioProcess } from './processes/studio-process.js';
 import { Saver } from './saver/saver.js';
@@ -17,6 +20,7 @@ const control = await startControlProcess({
   'GET /ready': readyRoute(readiness),
   'GET /status': statusRoute(saver, busy),
   'POST /save': saveRoute(saver),
+  'GET /media-file': mediaFileRoute(),
 });
 log(`Renku sandbox control on ${CONTROL_PORT}; restoring`);
 
@@ -24,7 +28,8 @@ try {
   await saver.restore();
   log(`Renku sandbox restored in ${Date.now() - startedAt} ms`);
   const studio = await startStudioProcess({ log });
-  const mcp = await startMcpProcess();
+  const links = new LinksClient();
+  const mcp = await startMcpProcess({ panelMediaDelivery: createCloudPanelMediaDelivery(links, requirePublicOrigin()) });
   saver.start();
   readiness.ready();
   log(`Renku sandbox ready in ${Date.now() - startedAt} ms`);

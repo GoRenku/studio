@@ -1,5 +1,6 @@
 import type { StudioProjectRef } from '@gorenku/studio-core/server';
 import type { RouteChoiceAnswer, RouteChooser } from './contracts.js';
+import { PanelStateFiles } from '../panel-sessions/panel-state-files.js';
 import { routeChoiceError } from './diagnostics.js';
 
 export interface RouteChooserRecord {
@@ -11,19 +12,23 @@ export interface RouteChooserRecord {
   consumed: boolean;
 }
 
-/** Connection-local Route Choosers: the user answers once and the agent consumes that answer once. */
+/** Route Choosers kept as files that expire after a day without use: the user answers once and the agent consumes that answer once. */
 export class RouteChooserState {
-  private readonly choosers = new Map<string, RouteChooserRecord>();
+  private readonly choosers: PanelStateFiles<RouteChooserRecord>;
+
+  constructor(stateFolder: string) {
+    this.choosers = new PanelStateFiles(stateFolder, 'route-choice');
+  }
 
   create(chooser: RouteChooserRecord['chooser'], projectRef: StudioProjectRef): RouteChooser {
-    this.choosers.set(chooser.choiceId, { chooser, projectRef, revision: 1, answer: null, laneSettingsChanged: false, consumed: false });
+    this.choosers.write(chooser.choiceId, { chooser, projectRef, revision: 1, answer: null, laneSettingsChanged: false, consumed: false });
     return this.chooser(chooser.choiceId);
   }
 
   record(choiceId: string): RouteChooserRecord {
-    const record = this.choosers.get(choiceId);
+    const record = this.choosers.read(choiceId);
     if (!record) {
-      throw routeChoiceError('CODEX_ROUTE_CHOICE_NOT_FOUND', 'This Route Chooser does not exist in this connection.', 'Ask the agent to open the Route Chooser again.');
+      throw routeChoiceError('CODEX_ROUTE_CHOICE_NOT_FOUND', 'This Route Chooser does not exist or has expired.', 'Ask the agent to open the Route Chooser again.');
     }
     return record;
   }
@@ -38,6 +43,7 @@ export class RouteChooserState {
     record.answer = structuredClone(answer);
     record.laneSettingsChanged = laneSettingsChanged;
     record.revision += 1;
+    this.choosers.write(choiceId, record);
     return this.chooser(choiceId);
   }
 
@@ -50,10 +56,7 @@ export class RouteChooserState {
     }
     record.consumed = true;
     record.revision += 1;
+    this.choosers.write(choiceId, record);
     return structuredClone(record);
-  }
-
-  expire(): void {
-    this.choosers.clear();
   }
 }
