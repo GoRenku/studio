@@ -13,7 +13,7 @@ import {
   readStudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
 import type { CliCommandRuntime } from '../structured-command.js';
-import { resolveStudioProductLayout } from '../studio/studio-product-layout.js';
+import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
 
 const PAGE_TIMEOUT_MS = 60_000;
 const MINIMUM_RECORDING_TIMEOUT_MS = 120_000;

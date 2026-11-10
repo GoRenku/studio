@@ -12,7 +12,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { RenkuCliIo } from '../../cli.js';
 import { openStudioBrowser } from './browser-launch.js';
-import { resolveStudioProductLayout } from './studio-product-layout.js';
+import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
 
 interface StudioStartCommandOptions {
   input: string[];

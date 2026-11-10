@@ -416,6 +416,19 @@ request handling to the host `storage.renku.internal`. Every key is prefixed wit
   Choose the instance type and record the numbers.
 - **Exit:** Studio opens through the local Worker, and Codex connects to the
   local `/mcp`.
+- **Built 2026-11-10.** The image holds the official Linux Node executable and
+  one production Linux deploy of `@gorenku/studio-sandbox`, which already
+  carries the `renku` CLI, Studio, Codex, Core and Engines, so the CLI is not
+  copied twice. `CONTAINER_IMAGE_TARGET` (`linux-x64`) in
+  `scripts/release/release-targets.mjs` stays out of `RELEASE_TARGETS`.
+  `packages/sandbox/scripts/assemble-image-context.mjs` assembles the Docker
+  build folder in `release/sandbox-image/`. The Codex server options and the
+  Studio product layout moved to the CLI's `./runtime-composition` entrypoint
+  so the local CLI and the sandbox compose them the same way.
+- **Measured locally (Docker on an arm64 Mac, amd64 emulation):** image 963 MB;
+  cold start through the front door 2.0 s; memory 275 MB idle and 470 MB with
+  a CLI command running. `standard-1` (4 GiB memory, 8 GB disk) is kept:
+  memory would fit `basic`, but Urban Basilica's 4.6 GB of files need the disk.
 
 **2. Sign-in.**
 

@@ -4,15 +4,16 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   BUNDLED_NODE_VERSION,
-  requireReleaseTarget,
+  requireBuildTarget,
 } from './release-targets.mjs';
 
 const [targetId, outputArgument] = process.argv.slice(2);
 if (!targetId || !outputArgument) {
   throw new Error('Usage: download-node-runtime.mjs <target> <output-directory>');
 }
-const target = requireReleaseTarget(targetId);
-const platformName = target.platform === 'win32' ? 'win' : 'darwin';
+const target = requireBuildTarget(targetId);
+const NODE_PLATFORM_NAMES = { win32: 'win', darwin: 'darwin', linux: 'linux' };
+const platformName = NODE_PLATFORM_NAMES[target.platform];
 const extension = target.platform === 'win32' ? 'zip' : 'tar.gz';
 const fileName = `node-v${BUNDLED_NODE_VERSION}-${platformName}-${target.arch}.${extension}`;
 const baseUrl = `https://nodejs.org/dist/v${BUNDLED_NODE_VERSION}`;

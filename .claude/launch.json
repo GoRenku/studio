@@ -30,6 +30,16 @@
         "dev:studio"
       ],
       "port": 5173
+    },
+    {
+      "name": "front-door",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "@gorenku/studio-front-door",
+        "dev"
+      ],
+      "port": 8787
     }
   ]
 }
