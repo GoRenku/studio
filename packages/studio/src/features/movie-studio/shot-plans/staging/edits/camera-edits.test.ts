@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fictionalStaging } from '../staging-fixtures';
-import { addFixedCamera, cameraUses, deleteCamera, duplicateCamera, renameCamera } from './camera-edits';
+import { addFixedCamera, cameraUses, deleteCamera, duplicateCamera, renameCamera, setCameraFullLength } from './camera-edits';
 import { addCoverage } from './coverage-edits';
 
 const view = { position: [1.234, 1.6, 4.567] as [number, number, number], aim: [0, 1.2, 0] as [number, number, number], lens: 41.4 };
@@ -34,5 +34,13 @@ describe('camera edits', () => {
     const looking = { ...covered, extras: covered.extras.map((extra) => ({ ...extra, marks: extra.marks.map((mark) => ({ ...mark, lookAt: { kind: 'camera' as const, key: cameraKey } })) })) };
     expect(cameraUses(looking, cameraKey)).toEqual({ cuts: 0, looks: 1 });
     expect(deleteCamera(looking, cameraKey)).toBe(looking);
+  });
+
+  it('turns full length on for a camera and removes the field when off', () => {
+    const on = setCameraFullLength(fictionalStaging(), 'follow', true);
+    expect(on.cameras.map((camera) => camera.fullLength)).toEqual([undefined, true]);
+    const off = setCameraFullLength(on, 'follow', false);
+    expect(off.cameras[1]).not.toHaveProperty('fullLength');
+    expect(off.cameras[0]).toBe(on.cameras[0]);
   });
 });

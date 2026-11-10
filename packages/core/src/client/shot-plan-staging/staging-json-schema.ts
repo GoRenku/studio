@@ -244,6 +244,7 @@ export const shotPlanStagingSchema = {
             ],
           },
           marks: marks(cameraMark),
+          fullLength: { type: 'boolean' },
         },
         additionalProperties: false,
       },

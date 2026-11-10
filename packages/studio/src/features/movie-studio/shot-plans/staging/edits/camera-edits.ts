@@ -43,6 +43,18 @@ export function cameraUses(staging: ShotPlanStaging, cameraKey: string): CameraU
   };
 }
 
+/** Turns a camera's full-length video on or off. Off removes the field, as a camera without one is saved. */
+export function setCameraFullLength(staging: ShotPlanStaging, cameraKey: string, on: boolean): ShotPlanStaging {
+  return {
+    ...staging,
+    cameras: staging.cameras.map((camera) => {
+      if (camera.key !== cameraKey) return camera;
+      const { fullLength: _previous, ...rest } = camera;
+      return on ? { ...rest, fullLength: true } : rest;
+    }),
+  };
+}
+
 /** Deletes a camera nothing uses, with its extra coverage. */
 export function deleteCamera(staging: ShotPlanStaging, cameraKey: string): ShotPlanStaging {
   const uses = cameraUses(staging, cameraKey);

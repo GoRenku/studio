@@ -16,7 +16,7 @@ export function assertRecordedVideos(input: Pick<RecordShotPlanStagingInput, 'cu
   const expected = stagingCoverageSpans(staging);
   const mismatch = coverageMismatchIssues(expected, input.coverageVideos);
   if (mismatch.length > 0) {
-    throw new ProjectDataError('CORE_STAGING_RECORDING_COVERAGE_MISMATCH', 'The recording’s coverage videos do not match the staging’s extra coverage.', {
+    throw new ProjectDataError('CORE_STAGING_RECORDING_COVERAGE_MISMATCH', 'The recording’s coverage videos do not match the staging’s extra coverage and full-length cameras.', {
       issues: mismatch,
       suggestion: RECORD_AGAIN,
     });

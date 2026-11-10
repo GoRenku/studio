@@ -280,6 +280,28 @@ describe('Previs staging', () => {
     await expect(service.readStudioSelectionContext({ ...project, selection: { ...selection, previsCoverageVideoId: 'previs_coverage_missing' } }))
       .resolves.toMatchObject({ valid: false, reason: 'selectionNotFound' });
   });
+
+  it('records a full-length camera as one video of the whole staging', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const base = stagingDocument();
+    const withFollow = (follow: object): ShotPlanStaging => ({ ...base, cameras: [base.cameras[0]!, { ...base.cameras[1]!, ...follow }] } as ShotPlanStaging);
+    const invalid = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: withFollow({ fullLength: 'yes' }) })
+      .catch((caught: unknown) => caught);
+    expect(invalid).toMatchObject({ code: 'CORE_STAGING_INVALID' });
+
+    const staging = { ...withFollow({ fullLength: true }), coverage: [{ id: 'follow-early', camera: 'follow', startFrame: 10, endFrame: 20 }] };
+    const written = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging });
+    const record = (span: { startFrame: number; endFrame: number }) => service.recordShotPlanStaging({
+      ...project, shotPlanId, resolvedHash: written.resolvedHash!, cutVideo: fakeMp4({ width: 640, height: 360, frames: 48 }),
+      coverageVideos: [{ camera: 'follow', ...span, video: fakeMp4({ width: 640, height: 360, frames: span.endFrame - span.startFrame }) }],
+    });
+    await expect(record({ startFrame: 10, endFrame: 20 })).rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_COVERAGE_MISMATCH' });
+    expect((await service.readShotPlanPrevis({ ...project, shotPlanId })).revisions).toHaveLength(0);
+
+    const recorded = await record({ startFrame: 0, endFrame: 48 });
+    expect(recorded.revision.coverageVideos).toMatchObject([{ cameraKey: 'follow', cameraLabel: 'Following', startFrame: 0, endFrame: 48 }]);
+  });
 });
 
 /** A minimal MP4 with one video track: only the boxes the recording check reads. */

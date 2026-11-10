@@ -34,15 +34,27 @@ export function stagingCameraRuns(staging: CutsAndCoverage): StagingCameraRun[] 
   });
 }
 
+/** Whether the cuts keep `cameraKey` on air from the first frame to the last. */
+export function stagingCameraOnAirThroughout(staging: Pick<ShotPlanStaging, 'cuts' | 'frameCount'>, cameraKey: string): boolean {
+  return stagingOnAirSpans(staging).every((span) => span.camera === cameraKey);
+}
+
 /**
- * The coverage videos a recording films: each camera run that has extra
- * coverage, whole, in time order.
+ * The coverage videos a recording films, in time order and then camera order.
+ * A full-length camera films the whole staging, taking in its extra coverage,
+ * unless the cuts already keep it on air throughout. Every other camera films
+ * each of its runs that has extra coverage, whole.
  */
 export function stagingCoverageSpans(staging: CutsAndCoverage): StagingCoverageSpan[] {
   const order = new Map(staging.cameras.map((camera, index) => [camera.key, index]));
-  return stagingCameraRuns(staging)
-    .filter((run) => run.extra.length > 0)
-    .map(({ camera, startFrame, endFrame }) => ({ camera, startFrame, endFrame }))
+  const fullLength = new Set(staging.cameras.filter((camera) => camera.fullLength).map((camera) => camera.key));
+  const fullLengthSpans = [...fullLength]
+    .filter((camera) => !stagingCameraOnAirThroughout(staging, camera))
+    .map((camera) => ({ camera, startFrame: 0, endFrame: staging.frameCount }));
+  const extraCoverageSpans = stagingCameraRuns(staging)
+    .filter((run) => run.extra.length > 0 && !fullLength.has(run.camera))
+    .map(({ camera, startFrame, endFrame }) => ({ camera, startFrame, endFrame }));
+  return [...fullLengthSpans, ...extraCoverageSpans]
     .sort((a, b) => a.startFrame - b.startFrame || order.get(a.camera)! - order.get(b.camera)!);
 }
 

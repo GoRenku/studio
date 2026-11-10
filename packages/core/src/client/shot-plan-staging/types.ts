@@ -119,6 +119,8 @@ export interface StagingCamera {
   lens: number;
   placement: StagingCameraPlacement;
   marks: StagingCameraMark[];
+  /** Also films the whole staging as its own video. Omitted means false. */
+  fullLength?: boolean;
 }
 
 /** From this frame the recording shows `camera`. */

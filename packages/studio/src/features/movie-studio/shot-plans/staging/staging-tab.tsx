@@ -203,6 +203,7 @@ function StagingWorkspace({ staging, live, projectName, shotPlanId, onShowPrevis
         live={live}
         revisionNumber={staging.report?.nextRevisionNumber ?? 1}
         status={recording.status}
+        edit={staging.edit}
         onRecord={() => void recording.record()}
         onCancel={recording.cancel}
         onClose={() => setRecordOpen(false)}

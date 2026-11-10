@@ -411,8 +411,10 @@ films beside the cuts. A recording saves the revision's own video (the cut)
 plus one `shot_plan_previs_coverage_video` row per camera run with extra
 coverage: id, revision id, camera key and label at recording time, start and
 end frames on the scene's clock (end exclusive) and its AssetFile
-(`shot_plan_previs`, origin `rendered`). Blender revisions have no coverage
-videos.
+(`shot_plan_previs`, origin `rendered`). A camera saved with `fullLength`
+(decision 0133) records one coverage video from 0 to `frameCount` in place of
+its extra coverage, unless the cuts keep it on air throughout. Blender
+revisions have no coverage videos.
 
 See `project-asset-storage-conventions.md` for paths and registration commands.
 
