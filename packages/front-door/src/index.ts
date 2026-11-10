@@ -6,6 +6,7 @@ import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
 import { routeBrowserRequest } from './routes/studio-proxy.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
+export { StorageApi } from './storage/storage-api.js';
 
 type Route = (request: Request, env: Env, ctx: ExecutionContext) => Promise<Response>;
 

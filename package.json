@@ -39,7 +39,7 @@
     "type-check:codex": "pnpm --filter @gorenku/studio-codex type-check",
     "type-check:cli": "pnpm --filter @gorenku/studio-cli type-check",
     "type-check:engines": "pnpm --filter @gorenku/studio-engines type-check",
-    "test": "pnpm --filter @gorenku/studio-diagnostics test && pnpm --filter @gorenku/studio-core test && pnpm --filter @gorenku/studio-codex test && pnpm --filter @gorenku/studio-cli test && pnpm --filter @gorenku/studio-engines test && pnpm --filter @gorenku/studio test",
+    "test": "pnpm --filter @gorenku/studio-diagnostics test && pnpm --filter @gorenku/studio-core test && pnpm --filter @gorenku/studio-codex test && pnpm --filter @gorenku/studio-cli test && pnpm --filter @gorenku/studio-engines test && pnpm --filter @gorenku/studio test && pnpm --filter @gorenku/studio-front-door test",
     "test:diagnostics": "pnpm --filter @gorenku/studio-diagnostics test",
     "test:core": "pnpm --filter @gorenku/studio-core test",
     "test:codex": "pnpm --filter @gorenku/studio-codex test",

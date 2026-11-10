@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { StructuredError } from '@gorenku/studio-diagnostics';
+import { STORAGE_API_HOST } from '../storage/storage-api.js';
+import { StoredBytesCounter } from './spend-limits.js';
 
 /** Container ports, fixed by packages/sandbox. */
 export const SANDBOX_PORTS = { studio: 5173, mcp: 5180, control: 5190 } as const;
@@ -14,6 +16,15 @@ const READY_POLL_MS = 250;
  */
 export class RenkuSandbox extends DurableObject<Env> {
   private starting: Promise<void> | undefined;
+  private readonly storedBytes = new StoredBytesCounter(this.ctx.storage);
+
+  reserveStoredBytes(bytes: number, limit: number): boolean {
+    return this.storedBytes.reserve(bytes, limit);
+  }
+
+  releaseStoredBytes(bytes: number): void {
+    this.storedBytes.release(bytes);
+  }
 
   async forward(port: SandboxPortName, request: Request): Promise<Response> {
     await this.ensureReady();
@@ -33,6 +44,8 @@ export class RenkuSandbox extends DurableObject<Env> {
   private async startAndWait(): Promise<void> {
     const container = this.ctx.container!;
     if (!container.running) {
+      // Intercepts last until the container stops, so they are set on every start.
+      await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props: { accountId: this.accountId() } }));
       container.start({ enableInternet: false });
       void container.monitor().catch((error: unknown) => {
         console.error('Renku sandbox container exited with an error', error);
@@ -50,6 +63,15 @@ export class RenkuSandbox extends DurableObject<Env> {
       message: `The Renku sandbox did not report ready within ${READY_TIMEOUT_MS / 1000} seconds.`,
       suggestion: 'Reload the page to try again.',
     });
+  }
+
+  /** Each object is created with getByName(accountId), so its name is the account id. */
+  private accountId(): string {
+    const name = this.ctx.id.name;
+    if (!name) {
+      throw new StructuredError({ code: 'FRONT_DOOR_SANDBOX_UNNAMED', message: 'A Renku sandbox object must be addressed by its account id.' });
+    }
+    return name;
   }
 
   private async reportsReady(): Promise<boolean> {
