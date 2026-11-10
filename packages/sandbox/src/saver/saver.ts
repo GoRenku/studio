@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveCodexPanelStateFolder } from '@gorenku/studio-cli/runtime-composition';
 import { createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot } from '@gorenku/studio-core/server';
+import { resolveCurrentProjectPath } from '@gorenku/studio-core/server/project-selection';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import type { BusyState } from '../activity/busy-state.js';
 import { FileHashCache } from './file-scan.js';
@@ -142,7 +143,7 @@ export class Saver {
 }
 
 function accountFolders(): AccountFolders {
-  return { settings: resolveRenkuConfigDir(), panelState: resolveCodexPanelStateFolder() };
+  return { settings: resolveRenkuConfigDir(), panelState: resolveCodexPanelStateFolder(), currentProject: resolveCurrentProjectPath() };
 }
 
 async function listProjectFolders(storageRoot: string): Promise<string[]> {

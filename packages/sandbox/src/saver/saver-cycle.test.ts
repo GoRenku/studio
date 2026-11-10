@@ -131,19 +131,22 @@ describe('restore', () => {
     await expect(restoreProjects(storage.client(), path.join(root, 'again'), new FileHashCache())).rejects.toMatchObject({ code: 'SANDBOX_RESTORE_HASH_MISMATCH' });
   });
 
-  it('round-trips the settings and panel state folders', async () => {
-    const folders = { settings: path.join(root, 'settings'), panelState: path.join(root, 'panel-state') };
+  it('round-trips the settings, panel state and current project', async () => {
+    const folders = { settings: path.join(root, 'settings'), panelState: path.join(root, 'panel-state'), currentProject: path.join(root, 'state', 'current-project.json') };
+    await fs.mkdir(path.join(root, 'state'), { recursive: true });
+    await fs.writeFile(folders.currentProject, '{"projectName":"film"}');
     await fs.mkdir(path.join(folders.settings, 'model-library'), { recursive: true });
     await fs.writeFile(path.join(folders.settings, 'config.yaml'), 'storageRoot: /home/renku/Videos/Renku\n');
     await fs.writeFile(path.join(folders.settings, 'model-library', 'list.json'), '{}');
     await fs.mkdir(path.join(folders.panelState, 'casting-board'), { recursive: true });
     await fs.writeFile(path.join(folders.panelState, 'casting-board', 'session-1.v8'), 'state');
     const { archive, digest } = await packAccountFolders(folders);
-    const copy = { settings: path.join(root, 'copy-settings'), panelState: path.join(root, 'copy-panel-state') };
+    const copy = { settings: path.join(root, 'copy-settings'), panelState: path.join(root, 'copy-panel-state'), currentProject: path.join(root, 'copy-state', 'current-project.json') };
     await unpackAccountFolders(copy, archive);
     expect(await fs.readFile(path.join(copy.settings, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
     expect(await fs.readFile(path.join(copy.panelState, 'casting-board', 'session-1.v8'), 'utf8')).toBe('state');
+    expect(await fs.readFile(copy.currentProject, 'utf8')).toBe('{"projectName":"film"}');
     expect((await packAccountFolders(copy)).digest).toBe(digest);
-    await expect(unpackAccountFolders(copy, gzipSync(JSON.stringify({ version: 1, files: [{ folder: 'settings', path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
+    await expect(unpackAccountFolders(copy, gzipSync(JSON.stringify({ version: 1, files: [{ entry: 'settings', path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
   });
 });

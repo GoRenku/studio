@@ -7,7 +7,7 @@ export const LINK_LIFETIME_MS = 60 * 60_000;
 export type LinkGrant =
   | { kind: 'media'; accountId: string; projectName: string; path: string }
   | { kind: 'download'; accountId: string; projectId: string; hash: string; fileName: string }
-  | { kind: 'upload'; accountId: string; uploadId: string; fileName: string; size: number };
+  | { kind: 'upload'; accountId: string; projectName: string; uploadId: string; fileName: string; size: number };
 
 type SignedGrant = LinkGrant & { expiresAt: number };
 

@@ -9,29 +9,38 @@ const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);
 
 /**
- * The account-level folders kept with every account: Renku's settings folder,
- * and the folder where open Codex panels keep their state between connections.
+ * What each account keeps besides its projects: Renku's settings folder, the
+ * folder where open Codex panels keep their state, and the current project pointer.
  */
 export interface AccountFolders {
   settings: string;
   panelState: string;
+  currentProject: string;
 }
 
-type AccountFolderName = keyof AccountFolders;
+type AccountEntryName = keyof AccountFolders;
 
 interface AccountArchive {
   version: 1;
-  files: { folder: AccountFolderName; path: string; content: string }[];
+  files: { entry: AccountEntryName; path: string; content: string }[];
 }
 
-const FOLDER_NAMES: readonly AccountFolderName[] = ['settings', 'panelState'];
+const FOLDER_ENTRIES: readonly AccountEntryName[] = ['settings', 'panelState'];
+const FILE_ENTRIES: readonly AccountEntryName[] = ['currentProject'];
+const ENTRY_NAMES: readonly AccountEntryName[] = [...FOLDER_ENTRIES, ...FILE_ENTRIES];
 
-/** Both folders as one small gzipped archive, plus a digest of their contents. */
+/** Everything kept, as one small gzipped archive, plus a digest of its contents. */
 export async function packAccountFolders(folders: AccountFolders): Promise<{ archive: Buffer; digest: string }> {
   const files: AccountArchive['files'] = [];
-  for (const folder of FOLDER_NAMES) {
-    for (const relativePath of await listFiles(folders[folder], '')) {
-      files.push({ folder, path: relativePath, content: (await fs.readFile(path.join(folders[folder], relativePath))).toString('base64') });
+  for (const entry of FOLDER_ENTRIES) {
+    for (const relativePath of await listFiles(folders[entry], '')) {
+      files.push({ entry, path: relativePath, content: (await fs.readFile(path.join(folders[entry], relativePath))).toString('base64') });
+    }
+  }
+  for (const entry of FILE_ENTRIES) {
+    const content = await fs.readFile(folders[entry]).catch(() => null);
+    if (content) {
+      files.push({ entry, path: '', content: content.toString('base64') });
     }
   }
   const json = JSON.stringify({ version: 1, files } satisfies AccountArchive);
@@ -44,14 +53,25 @@ export async function unpackAccountFolders(folders: AccountFolders, archive: Buf
     throw invalidArchive('The saved account archive is not readable.');
   }
   for (const file of parsed.files) {
-    const root = FOLDER_NAMES.includes(file.folder) ? path.resolve(folders[file.folder]) : undefined;
-    const target = root ? path.resolve(root, file.path) : undefined;
-    if (!root || !target?.startsWith(`${root}${path.sep}`)) {
-      throw invalidArchive(`The account archive names a file outside its folders: ${file.path}.`);
-    }
+    const target = targetFor(folders, file);
     await fs.mkdir(path.dirname(target), { recursive: true });
     await fs.writeFile(target, Buffer.from(file.content, 'base64'));
   }
+}
+
+function targetFor(folders: AccountFolders, file: AccountArchive['files'][number]): string {
+  if (!ENTRY_NAMES.includes(file.entry)) {
+    throw invalidArchive(`The account archive names an unknown entry: ${String(file.entry)}.`);
+  }
+  if (FILE_ENTRIES.includes(file.entry)) {
+    return folders[file.entry];
+  }
+  const root = path.resolve(folders[file.entry]);
+  const target = path.resolve(root, file.path);
+  if (!target.startsWith(`${root}${path.sep}`)) {
+    throw invalidArchive(`The account archive names a file outside its folders: ${file.path}.`);
+  }
+  return target;
 }
 
 function invalidArchive(message: string): StructuredError {

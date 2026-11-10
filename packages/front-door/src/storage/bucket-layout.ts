@@ -59,6 +59,34 @@ export function temporaryFileKey(scope: AccountScope, projectId: string, relativ
   return `${temporaryFilesPrefix(scope, projectId)}${requireRelativePath(relativePath)}`;
 }
 
+export function uploadsPrefix(scope: AccountScope): string {
+  return `${accountPrefix(scope)}uploads/`;
+}
+
+/** An agent upload waiting to be pulled into its project's tmp/uploads/ folder. */
+export function uploadKey(scope: AccountScope, projectName: string, uploadId: string, fileName: string): string {
+  return `${uploadsPrefix(scope)}${requireUploadSegment(projectName)}/${requireUploadSegment(uploadId)}/${requireUploadSegment(fileName)}`;
+}
+
+/** A pending upload's key relative to the uploads prefix: <project>/<uploadId>/<fileName>. */
+export function requireUploadRelativeKey(value: string): string {
+  const segments = value.split('/');
+  if (segments.length !== 3) {
+    throw invalidStorageRequest(`Invalid upload key: ${value}.`);
+  }
+  segments.forEach(requireUploadSegment);
+  return value;
+}
+
+const UPLOAD_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,199}$/;
+
+function requireUploadSegment(value: string): string {
+  if (!UPLOAD_SEGMENT.test(value) || value.includes('..')) {
+    throw invalidStorageRequest(`Invalid upload name: ${value}.`);
+  }
+  return value;
+}
+
 export function settingsArchiveKey(scope: AccountScope): string {
   return `${accountPrefix(scope)}settings/account-folders.json.gz`;
 }

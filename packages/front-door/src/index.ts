@@ -1,7 +1,7 @@
-import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
-import { errorResponse } from './http/error-response.js';
+import { StructuredError } from '@gorenku/studio-diagnostics';
+import { asStructuredError, errorResponse } from './http/error-response.js';
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
-import { serveMediaLink } from './routes/links.js';
+import { serveDownloadLink, serveMediaLink, serveUploadLink } from './routes/links.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
 import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
@@ -35,6 +35,8 @@ const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
 /** Path prefixes the front door answers itself; the rest of the path is a signed token. */
 const PREFIX_ROUTES: ReadonlyArray<readonly [string, Route]> = [
   ['/cloud/links/media/', serveMediaLink],
+  ['/cloud/links/download/', serveDownloadLink],
+  ['/cloud/links/upload/', serveUploadLink],
 ];
 
 function findRoute(pathname: string): Route {
@@ -48,9 +50,8 @@ export default {
       return await route(request, env, ctx);
     } catch (error) {
       console.error('Front door request failed', error);
-      const failure = isStructuredError(error)
-        ? error
-        : new StructuredError({ code: 'FRONT_DOOR_INTERNAL', message: 'The Renku Cloud front door could not handle this request.', suggestion: 'Try again in a moment.' });
+      const failure = asStructuredError(error)
+        ?? new StructuredError({ code: 'FRONT_DOOR_INTERNAL', message: 'The Renku Cloud front door could not handle this request.', suggestion: 'Try again in a moment.' });
       return errorResponse(STATUS_FOR_CODE[failure.code] ?? 502, failure);
     }
   },

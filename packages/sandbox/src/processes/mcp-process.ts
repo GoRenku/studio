@@ -3,6 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createCodexServer, type PanelMediaDelivery } from '@gorenku/studio-codex';
 import { createCodexServerOptions } from '@gorenku/studio-cli/runtime-composition';
+import { registerCloudAgentTools, type CloudAgentToolDependencies } from '../agent-tools/register-cloud-agent-tools.js';
 import { listen, writeJsonError } from './http-listener.js';
 
 /** The MCP web connection's port inside the container; the front door forwards signed-in agent traffic here. */
@@ -14,17 +15,22 @@ const SESSION_HEADER = 'mcp-session-id';
  * Today's Renku MCP server over Streamable HTTP. Each agent connection gets its
  * own server so the client identity read at initialize stays per connection.
  */
-export async function startMcpProcess(options: { panelMediaDelivery: PanelMediaDelivery }): Promise<Server> {
+export interface McpProcessOptions {
+  panelMediaDelivery: PanelMediaDelivery;
+  agentTools: CloudAgentToolDependencies;
+}
+
+export async function startMcpProcess(options: McpProcessOptions): Promise<Server> {
   const sessions = new Map<string, StreamableHTTPServerTransport>();
   const server = createServer((request, response) => {
-    void handleMcpRequest(sessions, options.panelMediaDelivery, request, response).catch((error: unknown) => {
+    void handleMcpRequest(sessions, options, request, response).catch((error: unknown) => {
       writeJsonError(response, 500, 'SANDBOX_MCP_REQUEST_FAILED', error instanceof Error ? error.message : String(error));
     });
   });
   return await listen(server, MCP_PORT);
 }
 
-async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransport>, panelMediaDelivery: PanelMediaDelivery, request: IncomingMessage, response: ServerResponse): Promise<void> {
+async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransport>, options: McpProcessOptions, request: IncomingMessage, response: ServerResponse): Promise<void> {
   if (new URL(request.url ?? '/', 'http://sandbox.local').pathname !== MCP_PATH) {
     writeJsonError(response, 404, 'SANDBOX_MCP_NOT_FOUND', `The MCP connection is served at ${MCP_PATH}.`);
     return;
@@ -40,10 +46,10 @@ async function handleMcpRequest(sessions: Map<string, StreamableHTTPServerTransp
     await transport.handleRequest(request, response);
     return;
   }
-  await openSession(sessions, panelMediaDelivery).handleRequest(request, response);
+  await openSession(sessions, options).handleRequest(request, response);
 }
 
-function openSession(sessions: Map<string, StreamableHTTPServerTransport>, panelMediaDelivery: PanelMediaDelivery): StreamableHTTPServerTransport {
+function openSession(sessions: Map<string, StreamableHTTPServerTransport>, options: McpProcessOptions): StreamableHTTPServerTransport {
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: () => randomUUID(),
     onsessioninitialized: (id) => {
@@ -58,6 +64,8 @@ function openSession(sessions: Map<string, StreamableHTTPServerTransport>, panel
       sessions.delete(transport.sessionId);
     }
   };
-  void createCodexServer(createCodexServerOptions({ panelMediaDelivery })).connect(transport);
+  const server = createCodexServer(createCodexServerOptions({ panelMediaDelivery: options.panelMediaDelivery }));
+  registerCloudAgentTools(server, options.agentTools);
+  void server.connect(transport);
   return transport;
 }

@@ -204,7 +204,8 @@ async function writeCurrentProjectDescriptor(
   await fs.writeFile(filePath, `${JSON.stringify(descriptor, null, 2)}\n`, 'utf8');
 }
 
-function resolveCurrentProjectPath(input: RenkuConfigPathOptions = {}): string {
+/** Where Renku keeps the current authoring project pointer. */
+export function resolveCurrentProjectPath(input: RenkuConfigPathOptions = {}): string {
   return path.join(resolveRenkuStateDir(input), CURRENT_PROJECT_FILE);
 }
 

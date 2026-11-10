@@ -26,6 +26,9 @@
   "vars": {
     "WORKOS_CLIENT_ID": "client_01M73KM4C6N1SZ6YG7TNM50XB6",
     "AUTHKIT_DOMAIN": "https://succinct-image-68-staging.authkit.app",
+    // Large agent uploads go straight to R2 with presigned links.
+    "R2_ACCOUNT_ID": "4a55d0dde9e497db01f1a934536c4eef",
+    "R2_BUCKET_NAME": "renku-cloud",
     // The public address of this front door, for signed links.
     "PUBLIC_ORIGIN": "https://app.gorenku.com",
     // Pause switch: "true" stops new sandboxes from starting.

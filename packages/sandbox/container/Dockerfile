@@ -9,11 +9,13 @@ RUN apt-get update \
 
 COPY node /opt/renku/runtime/node
 COPY app /opt/renku/app
+COPY skills /opt/renku/skills
 RUN ln -s /opt/renku/app/node_modules/@gorenku/studio-cli/dist/cli.js /usr/local/bin/renku
 
 ENV PATH=/opt/renku/runtime/node/bin:$PATH \
   NODE_ENV=production \
-  RENKU_TELEMETRY_DISABLED=1
+  RENKU_TELEMETRY_DISABLED=1 \
+  RENKU_SKILLS_ROOT=/opt/renku/skills
 
 USER renku
 WORKDIR /home/renku

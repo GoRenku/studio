@@ -1,4 +1,5 @@
 import { BusyState } from './activity/busy-state.js';
+import { CommandRuns, bundledRenkuCli } from './agent-tools/command-runs.js';
 import { LinksClient } from './links/links-client.js';
 import { CONTROL_PORT, readyRoute, saveRoute, startControlProcess, statusRoute } from './processes/control-process.js';
 import { startMcpProcess } from './processes/mcp-process.js';
@@ -13,7 +14,8 @@ const log = (message: string) => process.stdout.write(`${message}\n`);
 const startedAt = Date.now();
 const busy = new BusyState();
 const readiness = new Readiness();
-const saver = new Saver(new StorageClient(), busy);
+const storage = new StorageClient();
+const saver = new Saver(storage, busy);
 
 // The control port opens first so the Durable Object can watch the restore.
 const control = await startControlProcess({
@@ -29,7 +31,10 @@ try {
   log(`Renku sandbox restored in ${Date.now() - startedAt} ms`);
   const studio = await startStudioProcess({ log });
   const links = new LinksClient();
-  const mcp = await startMcpProcess({ panelMediaDelivery: createCloudPanelMediaDelivery(links, requirePublicOrigin()) });
+  const mcp = await startMcpProcess({
+    panelMediaDelivery: createCloudPanelMediaDelivery(links, requirePublicOrigin()),
+    agentTools: { runs: new CommandRuns(bundledRenkuCli(), busy), links, storage },
+  });
   saver.start();
   readiness.ready();
   log(`Renku sandbox ready in ${Date.now() - startedAt} ms`);

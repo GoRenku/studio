@@ -168,16 +168,17 @@ export class RenkuSandbox extends DurableObject<Env> {
     if (this.failure) {
       throw this.failure;
     }
+    // Set on every start, and again when a new version of this object finds its
+    // container still running: re-registering replaces the old handlers.
+    const props = { accountId: this.accountId() };
+    await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
+    await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
     if (!container.running) {
       const problem = this.startProblem();
       if (problem) {
         throw problem;
       }
       this.ready = false;
-      // Intercepts last until the container stops, so they are set on every start.
-      const props = { accountId: this.accountId() };
-      await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
-      await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
       // Not a secret: the public address panels load media links from.
       container.start({ enableInternet: false, env: { RENKU_PUBLIC_ORIGIN: this.env.PUBLIC_ORIGIN } });
       const now = Date.now();

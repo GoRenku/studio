@@ -8,10 +8,9 @@ import { FileHashCache, TEMPORARY_FOLDER, scanProjectFiles, scanTemporaryFiles, 
 import { runTransfers } from './parallel-transfers.js';
 import { newSaveId, temporaryFileSignature, type ProjectSaveState, type SavedFileEntry, type SavedFileList } from './project-save-state.js';
 import type { SaveRecord, StorageClient } from './storage-client.js';
+import { MULTIPART_THRESHOLD_BYTES, uploadStoredFile } from './stored-file-upload.js';
 
 const gzipAsync = promisify(gzip);
-const MULTIPART_THRESHOLD_BYTES = 64 * 1024 ** 2;
-const PART_BYTES = 32 * 1024 ** 2;
 const UPLOADS_IN_FLIGHT = 4;
 
 export interface ProjectSaveInput {
@@ -32,9 +31,7 @@ export async function saveProject(input: ProjectSaveInput): Promise<SaveRecord |
   const entries = await describeFiles(input);
   const missing = uniqueByHash(entries.filter((entry) => !state.storedHashes.has(entry.hash)));
   await runTransfers(missing, UPLOADS_IN_FLIGHT, async (entry) => {
-    if (!(await client.hasStoredFile(state.projectId, entry.hash))) {
-      await uploadStoredFile(client, state.projectId, path.join(input.projectFolder, entry.path), entry);
-    }
+    await uploadStoredFile(client, state.projectId, path.join(input.projectFolder, entry.path), entry);
     state.storedHashes.add(entry.hash);
   });
 
@@ -99,27 +96,4 @@ async function describeFiles(input: ProjectSaveInput): Promise<SavedFileEntry[]>
 
 function uniqueByHash(entries: SavedFileEntry[]): SavedFileEntry[] {
   return [...new Map(entries.map((entry) => [entry.hash, entry])).values()];
-}
-
-async function uploadStoredFile(client: StorageClient, projectId: string, absolutePath: string, entry: SavedFileEntry): Promise<void> {
-  if (entry.size <= MULTIPART_THRESHOLD_BYTES) {
-    await client.putStoredFile(projectId, entry.hash, await fs.readFile(absolutePath));
-    return;
-  }
-  const uploadId = await client.createStoredFileUpload(projectId, entry.hash);
-  if (!uploadId) {
-    return;
-  }
-  const parts: { partNumber: number; etag: string }[] = [];
-  const handle = await fs.open(absolutePath, 'r');
-  try {
-    for (let offset = 0, partNumber = 1; offset < entry.size; offset += PART_BYTES, partNumber += 1) {
-      const buffer = Buffer.alloc(Math.min(PART_BYTES, entry.size - offset));
-      await handle.read(buffer, 0, buffer.length, offset);
-      parts.push(await client.putStoredFilePart(projectId, entry.hash, uploadId, partNumber, buffer));
-    }
-  } finally {
-    await handle.close();
-  }
-  await client.completeStoredFileUpload(projectId, entry.hash, uploadId, parts);
 }
