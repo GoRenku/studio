@@ -19,7 +19,7 @@ vi.mock('@/services/codex-previs-video', async (importOriginal) => ({
   respondToPrevisVideoChooser: integration.respond,
   notifyPrevisVideoChoice: integration.notify,
 }));
-vi.mock('@/services/codex-app', () => ({ readCodexAppMediaBlob: integration.readMedia }));
+vi.mock('@/services/codex-app', () => ({ readCodexAppMedia: async (...args: unknown[]) => ({ kind: 'bytes', blob: await integration.readMedia(...args) }) }));
 vi.mock('@/ui/slider', () => ({ Slider: () => null }));
 
 beforeEach(() => {

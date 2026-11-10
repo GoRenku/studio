@@ -19,7 +19,7 @@ vi.mock('@/services/codex-image-edit', async (importOriginal) => ({
   respondToImageEditTargetChooser: integration.respond,
   notifyImageEditTargetChoice: integration.notify,
 }));
-vi.mock('@/services/codex-app', () => ({ readCodexAppMediaBlob: integration.readMedia }));
+vi.mock('@/services/codex-app', () => ({ readCodexAppMedia: async (...args: unknown[]) => ({ kind: 'bytes', blob: await integration.readMedia(...args) }) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
