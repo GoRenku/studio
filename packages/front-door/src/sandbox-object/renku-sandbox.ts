@@ -3,6 +3,7 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import { LINKS_API_HOST } from '../links/links-api.js';
 import { STORAGE_API_HOST } from '../storage/storage-api.js';
 import { ActivityLog, IDLE_BEFORE_SLEEP_MS, isBackgroundResponse } from './activity.js';
+import { containerRequest } from './container-request.js';
 import { DAILY_AWAKE_HOURS_PER_ACCOUNT, DailyAwakeTime, StoredBytesCounter, cloudPausedError, dailyHoursReachedError, isCloudPaused } from './spend-limits.js';
 
 /** Container ports, fixed by packages/sandbox. */
@@ -68,7 +69,7 @@ export class RenkuSandbox extends DurableObject<Env> {
       );
     }
     await this.ensureReady();
-    const response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS[port]).fetch(request);
+    const response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS[port]).fetch(containerRequest(request));
     if (!isBackgroundResponse(response)) {
       this.activity.record(Date.now());
     }
