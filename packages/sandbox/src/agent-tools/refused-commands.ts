@@ -19,7 +19,6 @@ export const REFUSED_COMMAND_FAMILIES: readonly RefusedCommandFamily[] = [
   { words: ['credentials'], reason: 'Renku Cloud stores no provider keys.' },
   { words: ['codex', 'permissions'], reason: MACHINE_SETUP },
   { words: ['update'], reason: 'Renku Cloud keeps itself up to date.' },
-  { words: ['sample-film', 'install'], reason: 'The sandbox cannot download the sample film; it has no Internet access.' },
   { words: ['generation', 'execute'], reason: CLOUD_GENERATION },
   { words: ['generation', 'recover'], reason: CLOUD_GENERATION },
 ];

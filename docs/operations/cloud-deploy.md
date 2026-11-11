@@ -2,7 +2,7 @@
 
 Date: 2026-11-11
 
-Status: current (deploy command ready; the first deploy has not happened)
+Status: current (first deployed 2026-11-11)
 
 Architecture: [Renku Cloud edition](../architecture/cloud-edition.md).
 

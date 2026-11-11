@@ -36,6 +36,14 @@ export function sampleFilmDownloadFailedError(reason: string): ProjectDataError 
   );
 }
 
+export function sampleFilmSourceInvalidError(configured: string): ProjectDataError {
+  return new ProjectDataError(
+    'SAMPLE_FILM_SOURCE_INVALID',
+    `RENKU_SAMPLE_FILM_SOURCE must be an http or https address without a query: ${configured}`,
+    { suggestion: 'Correct or remove RENKU_SAMPLE_FILM_SOURCE, then try again.' }
+  );
+}
+
 export function sampleFilmRequiresNewerRenkuError(version: string): ProjectDataError {
   return new ProjectDataError(
     'SAMPLE_FILM_REQUIRES_NEWER_RENKU',

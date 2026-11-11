@@ -2,7 +2,7 @@
 
 Date: 2026-11-11
 
-Status: current (first version; built and checked locally, not deployed)
+Status: current (first version; first deployed 2026-11-11)
 
 Role: topic overview
 
@@ -18,21 +18,24 @@ AI app ───┼─ app.gorenku.com ─────┤      starts, waits, fo
           │                       │            Studio :5173  MCP :5180  control :5190
           │                       │            outbound: storage.renku.internal
           │                       │                      links.renku.internal
+          │                       │                      downloads.renku.internal
           └───────────────────────┴── R2 bucket renku-cloud (per-account prefix)
 ```
 
 - `packages/front-door` is the Cloudflare Worker: sign-in, routing, the
-  Durable Object, the storage and links APIs, retention and the front door's
-  own pages. It is the only package that uses Cloudflare runtime APIs, `jose`
+  Durable Object, the storage, links and downloads APIs, retention and the
+  front door's own pages. It is the only package that uses Cloudflare runtime APIs, `jose`
   or `aws4fetch`.
 - `packages/sandbox` runs inside the container: restore, the three servers, the
   Saver and the five cloud agent tools. It holds no keys and has no storage
   library; its only network clients are `saver/storage-client.ts` and
-  `links/links-client.ts`.
+  `links/links-client.ts`. Core's sample film installer reaches the downloads
+  API through the image's `RENKU_SAMPLE_FILM_SOURCE` setting; the downloads
+  API fetches only the sample's GitHub releases.
 - No other package imports either one. Studio, Codex, CLI and Core change only
   through explicit options: Studio's `edition`, Codex's `panelStateFolder` and
-  `panelMediaDelivery`, the CLI's `./runtime-composition` entry, and Core's
-  `resolveCurrentProjectPath`.
+  `panelMediaDelivery`, the CLI's `./runtime-composition` entry, Core's
+  `resolveCurrentProjectPath`, and Core's `RENKU_SAMPLE_FILM_SOURCE` setting.
 
 ## Routes
 
@@ -57,7 +60,7 @@ an internal address, and the session cookie is the front door's.
 ## Lifecycle
 
 - A page load or an agent request starts the container (`enableInternet:
-  false`, `RENKU_PUBLIC_ORIGIN` in its environment), registers the two
+  false`, `RENKU_PUBLIC_ORIGIN` in its environment), registers the three
   outbound intercepts, and waits until the control port reports `ready`
   (`restoring` while the Saver restores; `failed` with the reason).
 - Every forwarded response counts as activity unless Studio marked it

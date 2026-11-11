@@ -113,8 +113,10 @@ differs from the plan below, and why:
   `fromUrl` is fetched at the edge, since the container has no Internet. The
   sandbox's network clients are `saver/storage-client.ts` and
   `links/links-client.ts`.
-- **Refusals** also cover `update` and `sample-film install` (machine setup;
-  no Internet). They are matched with the CLI's own argument parser, exposed
+- **Refusals** also cover `update` (machine setup). `sample-film install` is
+  allowed: Core reads the sample through the front door's downloads API
+  (`downloads.renku.internal`, set by `RENKU_SAMPLE_FILM_SOURCE` in the image),
+  which fetches only the sample's GitHub releases. Refusals are matched with the CLI's own argument parser, exposed
   as `readRenkuInvocation` from the CLI's `./runtime-composition` entry.
 - **`renku_upload`** takes ChatGPT file inputs as a `file` field declared in
   `openai/fileParams`; **`renku_guide`** also reads `"<skill>/<path>"`.

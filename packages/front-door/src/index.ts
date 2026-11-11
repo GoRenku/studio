@@ -11,6 +11,7 @@ import { routeBrowserRequest } from './routes/studio-proxy.js';
 import { applyRetention, listAccountIds } from './storage/retention.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
+export { DownloadsApi } from './downloads/downloads-api.js';
 export { LinksApi } from './links/links-api.js';
 export { StorageApi } from './storage/storage-api.js';
 

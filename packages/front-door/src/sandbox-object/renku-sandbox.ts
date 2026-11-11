@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { StructuredError } from '@gorenku/studio-diagnostics';
+import { DOWNLOADS_API_HOST } from '../downloads/downloads-api.js';
 import { LINKS_API_HOST } from '../links/links-api.js';
 import { STORAGE_API_HOST } from '../storage/storage-api.js';
 import { ActivityLog, IDLE_BEFORE_SLEEP_MS, isBackgroundResponse } from './activity.js';
@@ -63,13 +64,19 @@ export class RenkuSandbox extends DurableObject<Env> {
 
   async forward(port: SandboxPortName, request: Request, policy: ForwardPolicy): Promise<Response> {
     if (policy === 'only-if-awake' && !this.ctx.container!.running) {
-      return Response.json(
-        { error: { code: 'FRONT_DOOR_SANDBOX_ASLEEP', message: 'Your Renku sandbox is asleep.', suggestion: 'Reload the page to wake it.' } },
-        { status: 503, headers: { 'Retry-After': '5' } }
-      );
+      return asleepResponse();
     }
     await this.ensureReady();
-    const response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS[port]).fetch(containerRequest(request));
+    let response: Response;
+    try {
+      response = await this.ctx.container!.getTcpPort(SANDBOX_PORTS[port]).fetch(containerRequest(request));
+    } catch (error) {
+      // The container stopped while this request was on its way.
+      if (!this.ctx.container!.running) {
+        return asleepResponse();
+      }
+      throw error;
+    }
     if (!isBackgroundResponse(response)) {
       this.activity.record(Date.now());
     }
@@ -175,6 +182,7 @@ export class RenkuSandbox extends DurableObject<Env> {
     const props = { accountId: this.accountId() };
     await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
     await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
+    await container.interceptOutboundHttp(DOWNLOADS_API_HOST, this.ctx.exports.DownloadsApi({ props }));
     if (!container.running) {
       const problem = this.startProblem();
       if (problem) {
@@ -277,6 +285,13 @@ export class RenkuSandbox extends DurableObject<Env> {
     }
     return name;
   }
+}
+
+function asleepResponse(): Response {
+  return Response.json(
+    { error: { code: 'FRONT_DOOR_SANDBOX_ASLEEP', message: 'Your Renku sandbox is asleep.', suggestion: 'Reload the page to wake it.' } },
+    { status: 503, headers: { 'Retry-After': '5' } }
+  );
 }
 
 function describe(error: StructuredError): SandboxProblem {
