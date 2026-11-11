@@ -13,6 +13,7 @@ import {
 import { requireShotPlanRecord } from '../database/access/shot-plans/plan-records.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
+import { attachmentOrigin } from '../generation/attachment-origin.js';
 import { persistOwnedGeneratedMediaAssetFileInSession } from '../generation/attachment-persistence.js';
 import { ProjectDataError } from '../project-data-error.js';
 import {
@@ -28,15 +29,18 @@ export function attachShotPlanDialogueAudio(input: {
   shotPlanId: string;
   sourceProjectRelativePath: string;
   turnRange: DialogueTurnRange;
-  generationProvenance: MediaGenerationProvenance;
+  /** Renku's generation record, when Renku generated the take; recorded or outside audio has none. */
+  generationProvenance?: MediaGenerationProvenance | null;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
   idGenerator: ProjectIdGenerator;
 }): ShotPlanDialogueAudioAttachmentReport {
   const shotPlan = requireShotPlanRecord(input.session, input.shotPlanId);
   const turnRange = validateDialogueTurnRange(input.turnRange);
-  const generationProvenance = validateMediaGenerationProvenance(input.generationProvenance);
-  if (generationProvenance.mediaKind !== 'audio') {
+  const generationProvenance = input.generationProvenance
+    ? validateMediaGenerationProvenance(input.generationProvenance)
+    : null;
+  if (generationProvenance && generationProvenance.mediaKind !== 'audio') {
     throw new ProjectDataError(
       'CORE_MEDIA_GENERATION_PROVENANCE_INVALID',
       'Shot Plan Dialogue Audio provenance must describe audio.'
@@ -68,9 +72,9 @@ export function attachShotPlanDialogueAudio(input: {
           mediaKind: 'audio',
           title: input.title?.trim() || rangeTitle(turnRange),
           ...normalizeAssetFileMetadata(input.assetFileMetadata ?? {}),
-          origin: 'generated',
+          origin: attachmentOrigin(generationProvenance),
         },
-        generationProvenance,
+        ...(generationProvenance ? { generationProvenance } : {}),
         authoredFromShotPlanId: shotPlan.id,
       });
       insertShotPlanDialogueAudioTakeRecord(session, {

@@ -99,7 +99,9 @@ The CLI renders labeled sections by default. `--json` serializes this same repor
 for scripts; readable text is not a parsing contract. Both formats use one Core
 read. See [Decision 0104](../../decisions/0104-use-consolidated-readable-generation-context.md).
 
-`Asset.generationProvenance` is nullable. `Asset.authoredFrom` is nullable weak
+`Asset.generationProvenance` is nullable, and every purpose accepts media
+without it ([ADR 0136](../../decisions/0136-accept-media-without-a-generation-record.md)).
+`Asset.authoredFrom` is nullable weak
 Shot Plan context used only by current video grouping/invalidation behavior.
 An unsigned provider output URL may be retained as an opaque receipt fact. The
 imported local AssetFile is still the canonical media source, and runtime code
@@ -156,7 +158,7 @@ Core review/provenance codes:
 - `CORE_MEDIA_GENERATION_REFERENCE_MENTION_DUPLICATE`
 - `CORE_MEDIA_GENERATION_PROVENANCE_INVALID`
 - `CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE`
-- `CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED`
+- `CORE_MEDIA_GENERATION_PROVENANCE_MISSING` (inspecting a file that has no record)
 - `CORE_MEDIA_GENERATION_PROVENANCE_CONFLICT`
 - `CORE_GENERATION_TARGET_INVALID`
 - `CORE_MEDIA_GENERATION_CONTEXT_TARGET_NOT_FOUND`

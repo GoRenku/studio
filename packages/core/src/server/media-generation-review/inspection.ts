@@ -14,7 +14,7 @@ export async function readAssetFileMediaGenerationRequest(
     const assetFile = readAssetFileRecordIncludingDiscarded(session, input.assetFileId);
     if (!assetFile || assetFile.discardedAt || !assetFile.generationProvenance) {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
+        'CORE_MEDIA_GENERATION_PROVENANCE_MISSING',
         'The Asset does not have saved media generation provenance.',
       );
     }

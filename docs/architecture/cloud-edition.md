@@ -143,7 +143,5 @@ reason).
 - Temporary files over 64 MB are not kept across sleep.
 - Studio still shows local-only offers in the cloud, such as the sample film
   download, which the sandbox cannot fetch.
-- Purposes that accept only Renku-generated media cannot be attached from a
-  provider MCP result yet.
 - Deleting a project in the sandbox does not delete its saves; it comes back at
   the next start.

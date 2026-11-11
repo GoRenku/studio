@@ -5,6 +5,7 @@ import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { readProjectRecord } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
+import { attachmentOrigin } from '../generation/attachment-origin.js';
 import { persistGeneratedMediaAttachment } from '../generation/attachment-persistence.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { videoEditResourceKeys } from './resource-keys.js';
@@ -16,7 +17,7 @@ export function attachVideoEditMedia(input: {
   sourceProjectRelativePath: string;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance: MediaGenerationProvenance | null;
   session: DatabaseSession;
   projectFolder: string;
   idGenerator: ProjectIdGenerator;
@@ -63,9 +64,9 @@ export function attachVideoEditMedia(input: {
       mediaKind: 'video',
       title: input.title?.trim() || source.title,
       ...metadata,
-      origin: 'generated',
+      origin: attachmentOrigin(input.generationProvenance),
     },
-    generationProvenance: input.generationProvenance,
+    ...(input.generationProvenance ? { generationProvenance: input.generationProvenance } : {}),
     ...(source.authoredFrom
       ? { authoredFromShotPlanId: source.authoredFrom.id }
       : {}),

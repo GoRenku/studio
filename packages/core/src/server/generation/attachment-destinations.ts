@@ -316,37 +316,6 @@ const attachmentBuilders: Partial<
   },
 };
 
-export function generationAttachmentAssetFileType(purpose: MediaPurpose): string {
-  const assetFileTypes: Partial<Record<MediaPurpose, string>> = {
-    'image.create': 'shot_plan_video_reference',
-    'project.cover': 'project_cover',
-    'shot-plan.video-generation': 'shot_plan_video',
-    'shot-plan.video-first-frame': 'shot_plan_video_first_frame',
-    'shot-plan.video-last-frame': 'shot_plan_video_last_frame',
-    'shot-plan.video-storyboard': 'shot_plan_video_storyboard',
-    'shot-plan.video-reference': 'shot_plan_video_reference',
-    'lookbook.image': 'lookbook_image',
-    'lookbook.video-sheet': 'lookbook_sheet',
-    'lookbook.storyboard-sheet': 'lookbook_sheet',
-    'cast.casting-candidate': 'casting_candidate',
-    'cast.character-sheet': 'character_sheet',
-    'cast.profile': 'cast_profile',
-    'location.sheet': 'location_sheet',
-    'location.hero': 'location_hero',
-    'prop.sheet': 'prop_sheet',
-    'prop.hero': 'prop_hero',
-    'shot.image': 'shot_image',
-  };
-  const assetFileType = assetFileTypes[purpose];
-  if (!assetFileType) {
-    throw new ProjectDataError(
-      'CORE_GENERATION_ATTACHMENT_UNSUPPORTED',
-      `Focused media attachment is not available for ${purpose}.`
-    );
-  }
-  return assetFileType;
-}
-
 export function generatedMediaAttachmentResourceKeys(input: {
   attachment: GeneratedMediaAttachmentDetails;
   authoredFromShotPlanId: string | null;

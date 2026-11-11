@@ -53,7 +53,7 @@ export function createGenerationServiceWiring() {
       shotPlanId: string;
       sourceProjectRelativePath: string;
       turnRange: import('../../client/shot-plan-dialogue-audio.js').DialogueTurnRange;
-      generationProvenance: MediaGenerationProvenance;
+      generationProvenance?: MediaGenerationProvenance;
       title?: string;
       assetFileMetadata?: AssetFileMetadataInput;
     }) {

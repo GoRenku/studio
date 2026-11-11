@@ -60,7 +60,7 @@ export interface AttachShotPlanDialogueAudioInput {
   shotPlanId: string;
   sourceProjectRelativePath: string;
   turnRange: DialogueTurnRange;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance?: MediaGenerationProvenance;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
 }

@@ -1,6 +1,6 @@
 # 0257 Attach Media Without A Generation Record
 
-Status: proposed
+Status: complete (2026-11-11)
 Date: 2026-11-11
 
 ## Review Attention
@@ -220,41 +220,45 @@ nothing changes. Without one, the file is attached as outside media
 
 ### Review Area
 
-- [ ] User answered decision 1 (made-up record) and decision 2 (Studio button).
-- [ ] The rule stays in core's existing attachment owners.
-- [ ] No new broad dispatcher, catch-all helper or god file.
+- [x] User answered decision 1 (made-up record) and decision 2 (Studio button):
+      remove the record; no Studio button in this change.
+- [x] The rule stays in core's existing attachment owners.
+- [x] No new broad dispatcher, catch-all helper or god file.
 
 ### Architecture And Contracts
 
-- [ ] Record optional for all eight purposes; kept and validated when given.
-- [ ] `origin` from `attachmentOrigin` in all four attachment owners.
-- [ ] `CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED` gone; inspection uses
+- [x] Record optional for all eight purposes; kept and validated when given.
+- [x] `origin` from `attachmentOrigin` in all four attachment owners.
+- [x] `CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED` gone; inspection uses
       `CORE_MEDIA_GENERATION_PROVENANCE_MISSING`; no alias.
-- [ ] No CLI, Studio or Codex record checks added.
+- [x] No CLI, Studio or Codex record checks added.
 
 ### Implementation Slices
 
-- [ ] 1. Core rule.
-- [ ] 2. Studio label.
-- [ ] 3. Skills wording.
-- [ ] 4. Urban Basilica record (only if approved), with a backup first.
-- [ ] 5. Docs and ADR 0136.
+- [x] 1. Core rule.
+- [x] 2. Studio label.
+- [x] 3. Skills wording.
+- [x] 4. Urban Basilica record (approved), with a backup first:
+      `.renku/project-database-backups/project-before-removing-made-up-record-20261111T100429Z.sqlite`.
+- [x] 5. Docs and ADR 0136.
 
 ### Tests And Guardrails
 
-- [ ] Per-purpose attach without and with a record.
-- [ ] Edit checks still refuse a record that does not name the source.
-- [ ] Inspection diagnostic test.
-- [ ] Studio dialogue card test.
+- [x] Per-purpose attach without and with a record.
+- [x] Edit checks still refuse a record that does not name the source.
+- [x] Inspection diagnostic test.
+- [x] Studio dialogue card test.
 
 ### Documentation
 
-- [ ] ADR 0136 written; reference docs and cloud-edition.md updated.
-- [ ] Skills updated in studio-skills.
+- [x] ADR 0136 written; reference docs and cloud-edition.md updated.
+- [x] Skills updated in studio-skills.
 
 ### Final Verification
 
-- [ ] Focused package tests, then `pnpm check` and `pnpm test`.
-- [ ] Hands-on local and cloud imports done.
-- [ ] `git diff --stat` reviewed; large changed files inspected; no checklist
+- [x] Focused package tests, then `pnpm check` and `pnpm test`.
+- [x] Hands-on import done in the local cloud edition: a video fetched from the
+      web became take 4 of clip 1 in the sandbox's copy of Urban Basilica (your
+      local project was not given a test take).
+- [x] `git diff --stat` reviewed; large changed files inspected; no checklist
       item satisfied by accepting unreviewable code.

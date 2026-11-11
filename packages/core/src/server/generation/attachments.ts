@@ -18,9 +18,9 @@ import { requireLookbookRecordById } from '../database/access/lookbook.js';
 import { ProjectDataError } from '../project-data-error.js';
 import {
   generatedMediaAttachmentResourceKeys,
-  generationAttachmentAssetFileType,
   resolveGeneratedMediaAttachment,
 } from './attachment-destinations.js';
+import { attachmentOrigin } from './attachment-origin.js';
 import { persistGeneratedMediaAttachment } from './attachment-persistence.js';
 import { attachShotPlanDialogueAudio } from '../shot-plan-dialogue-audio/attachment.js';
 import { attachImageEditMedia } from '../image-edit-attachments/index.js';
@@ -69,10 +69,10 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     ? null
     : validateMediaGenerationProvenance(input.generationProvenance);
   if (input.purpose === 'image.edit') {
-    if (input.target.kind !== 'assetFile' || !generationProvenance) {
+    if (input.target.kind !== 'assetFile') {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'image.edit attachment requires an Asset target and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'image.edit attachment requires an Asset target: the image being edited.',
       );
     }
     return attachImageEditMedia({
@@ -83,10 +83,10 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     });
   }
   if (input.purpose === 'video.edit') {
-    if (input.target.kind !== 'assetFile' || !generationProvenance) {
+    if (input.target.kind !== 'assetFile') {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'video.edit attachment requires an Asset target and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'video.edit attachment requires an Asset target: the video being edited.',
       );
     }
     return attachVideoEditMedia({
@@ -97,10 +97,10 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     });
   }
   if (input.purpose === 'shot-plan.dialogue-audio') {
-    if (input.target.kind !== 'shotPlan' || !generationProvenance || !input.turnRange) {
+    if (input.target.kind !== 'shotPlan' || !input.turnRange) {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'Shot Plan Dialogue Audio attachment requires a Shot Plan target, turn range, and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'Shot Plan Dialogue Audio attachment requires a Shot Plan target and a turn range.',
       );
     }
     const attached = attachShotPlanDialogueAudio({
@@ -129,13 +129,6 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
         projectFolder: input.projectFolder,
       },
     };
-  }
-  const assetFileType = generationAttachmentAssetFileType(input.purpose);
-  if (requiresGenerationProvenance(assetFileType) && !generationProvenance) {
-    throw new ProjectDataError(
-      'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-      `${input.purpose} attachments require exact media generation provenance.`,
-    );
   }
   const attachment = resolveGeneratedMediaAttachment({
     purpose: input.purpose,
@@ -173,7 +166,7 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
       mediaKind: attachment.mediaKind,
       title: input.title?.trim() || attachment.label,
       ...normalizeAssetFileMetadata(input.assetFileMetadata ?? {}),
-      origin: generationProvenance ? 'generated' : 'external',
+      origin: attachmentOrigin(generationProvenance),
     },
     ...(selectionTarget ? { selectionTarget } : {}),
     ...(generationProvenance ? { generationProvenance } : {}),
@@ -230,14 +223,6 @@ function castingCandidate(
     );
   }
   return { roundId, modelKey };
-}
-
-function requiresGenerationProvenance(assetFileType: string): boolean {
-  return assetFileType === 'shot_plan_video'
-    || assetFileType === 'shot_plan_video_first_frame'
-    || assetFileType === 'shot_plan_video_last_frame'
-    || assetFileType === 'shot_plan_video_storyboard'
-    || assetFileType === 'shot_plan_video_reference';
 }
 
 function validateLookbookKind(

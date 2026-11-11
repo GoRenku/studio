@@ -101,7 +101,8 @@ describe('prepared Shot Plan references', () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, 'tmp/frame.png'), 'frame');
     const input = { ...f.input, purpose: 'shot-plan.video-reference' as const, target: { kind: 'shotPlan' as const, id: f.input.shotPlanId }, sourceProjectRelativePath: 'tmp/frame.png' };
-    await expect(f.service.attachGenerationMedia(input)).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED' });
+    const outside = await f.service.attachGenerationMedia(input);
+    expect(outside.assetFile).toMatchObject({ origin: 'external', generationProvenance: null, authoredFrom: { previsRevisionId: f.input.previsRevisionId } });
     const generationProvenance = { provider: 'fixture', model: 'image', mediaKind: 'image' as const, prompt: null, request: {} };
     const generated = await f.service.attachGenerationMedia({ ...input, generationProvenance });
     const edit = await f.service.attachGenerationMedia({ ...f.input, previsRevisionId: undefined, purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: generated.assetFile.id }, sourceProjectRelativePath: 'tmp/frame.png',

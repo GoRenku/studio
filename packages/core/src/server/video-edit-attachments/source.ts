@@ -14,7 +14,8 @@ export function readVideoEditSource(input: {
   session: DatabaseSession;
   projectFolder: string;
   assetFileId: string;
-  generationProvenance: MediaGenerationProvenance;
+  /** When given, it must describe a video and name the source file once. */
+  generationProvenance?: MediaGenerationProvenance | null;
 }): AssetFile {
   const record = readAssetFileRecordIncludingDiscarded(input.session, input.assetFileId);
   const assetFile = record
@@ -26,23 +27,8 @@ export function readVideoEditSource(input: {
   if (!assetFile || assetFile.mediaKind !== 'video') {
     throw sourceInvalid();
   }
-  if (input.generationProvenance.mediaKind !== 'video') {
-    throw new ProjectDataError(
-      'CORE_MEDIA_GENERATION_PROVENANCE_INVALID',
-      'video.edit provenance must describe video media.',
-    );
-  }
-  const provenancePaths = mediaGenerationReferenceProjectPaths(
-    input.generationProvenance.request,
-  );
-  const matchedPaths = provenancePaths.filter((projectRelativePath) =>
-    assetFile.projectRelativePath === projectRelativePath,
-  );
-  if (matchedPaths.length === 0) {
-    throw new ProjectDataError(
-      'CORE_VIDEO_EDIT_SOURCE_REFERENCE_MISSING',
-      'video.edit provenance must reference one current file from the source Asset.',
-    );
+  if (input.generationProvenance) {
+    assertVideoEditProvenance(input.generationProvenance, assetFile.projectRelativePath);
   }
   const file = assetFile;
   statProjectFileSync(
@@ -53,6 +39,23 @@ export function readVideoEditSource(input: {
     },
   );
   return assetFile;
+}
+
+function assertVideoEditProvenance(generationProvenance: MediaGenerationProvenance, sourcePath: string): void {
+  if (generationProvenance.mediaKind !== 'video') {
+    throw new ProjectDataError(
+      'CORE_MEDIA_GENERATION_PROVENANCE_INVALID',
+      'video.edit provenance must describe video media.',
+    );
+  }
+  const matchedPaths = mediaGenerationReferenceProjectPaths(generationProvenance.request)
+    .filter((projectRelativePath) => projectRelativePath === sourcePath);
+  if (matchedPaths.length === 0) {
+    throw new ProjectDataError(
+      'CORE_VIDEO_EDIT_SOURCE_REFERENCE_MISSING',
+      'video.edit provenance must reference one current file from the source Asset.',
+    );
+  }
 }
 
 function sourceInvalid(): ProjectDataError {

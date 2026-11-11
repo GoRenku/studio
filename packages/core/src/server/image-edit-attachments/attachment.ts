@@ -5,6 +5,7 @@ import { readOwnedAssetFile } from '../asset-files/projection.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readProjectRecord } from '../database/access/project.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
+import { attachmentOrigin } from '../generation/attachment-origin.js';
 import { persistGeneratedMediaAttachment } from '../generation/attachment-persistence.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { resolveImageEditContinuation } from './continuation-registry.js';
@@ -17,7 +18,7 @@ export function attachImageEditMedia(input: {
   sourceProjectRelativePath: string;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance: MediaGenerationProvenance | null;
   session: DatabaseSession;
   projectFolder: string;
   idGenerator: ProjectIdGenerator;
@@ -66,9 +67,9 @@ export function attachImageEditMedia(input: {
       mediaKind: 'image',
       title: input.title?.trim() || source.title,
       ...metadata,
-      origin: 'generated',
+      origin: attachmentOrigin(input.generationProvenance),
     },
-    generationProvenance: input.generationProvenance,
+    ...(input.generationProvenance ? { generationProvenance: input.generationProvenance } : {}),
     ...(continuation.authoredFromShotPlanId
       ? { authoredFromShotPlanId: continuation.authoredFromShotPlanId }
       : {}),

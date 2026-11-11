@@ -615,7 +615,7 @@ export interface AttachShotPlanDialogueAudioProjectInput
   extends ReadShotPlanDialogueAudioInput {
   sourceProjectRelativePath: string;
   turnRange: DialogueTurnRange;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance?: MediaGenerationProvenance;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
   idGenerator?: ProjectIdGenerator;
