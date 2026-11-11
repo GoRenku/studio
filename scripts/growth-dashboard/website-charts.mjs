@@ -1,4 +1,4 @@
-import { eventSeries, MATINEE, trends, WEBSITE } from './chart-queries.mjs';
+import { eventSeries, MATINEE, sqlTable, trends, WEBSITE } from './chart-queries.mjs';
 
 const CHANNEL = { breakdown: '$channel_type', breakdown_type: 'session' };
 
@@ -93,5 +93,46 @@ export const MATINEE_CHARTS = [
     query: trends([eventSeries('newsletter_signup_submitted', { name: 'Sign-ups' })], {
       interval: 'week', dateFrom: '-90d', display: 'ActionsBar', properties: MATINEE,
     }),
+  },
+  {
+    name: 'Top Latent Matinee pages',
+    description: 'Visits per page on latentmatinee.com in the last 30 days.',
+    width: 6,
+    query: trends([eventSeries('$pageview', { math: 'unique_session', name: 'Visits' })], {
+      display: 'ActionsTable', breakdown: { breakdown: '$pathname', breakdown_type: 'event' }, properties: MATINEE,
+    }),
+  },
+  {
+    name: 'Featured carousel actions per week',
+    description: 'Homepage carousel impressions, tab choices, details clicks and watch clicks, each counted once per work per page visit. Visitors who chose Yes only.',
+    width: 6,
+    query: trends([eventSeries('matinee_feature_interaction', { name: 'Carousel actions' })], {
+      interval: 'week', dateFrom: '-90d', breakdown: { breakdown: 'action', breakdown_type: 'event' }, properties: MATINEE,
+    }),
+  },
+  {
+    name: 'Featured works engagement (28 days)',
+    description: 'Per featured work and slate start date: impressions and the share that led to a watch or details click. Under 50 impressions is directional only. Visitors who chose Yes only.',
+    width: 12,
+    height: 6,
+    query: sqlTable(`SELECT
+        properties.film_slug AS work,
+        properties.feature_since AS featured_since,
+        any(properties.format) AS format,
+        any(properties.watch_mode) AS watch_mode,
+        min(toInt(properties.slot)) AS best_slot,
+        countIf(properties.action = 'impression') AS impressions,
+        countIf(properties.action = 'select') AS tab_choices,
+        countIf(properties.action = 'details') AS details_clicks,
+        countIf(properties.action = 'watch') AS watch_clicks,
+        round(100 * watch_clicks / nullIf(impressions, 0), 1) AS watch_pct,
+        round(100 * details_clicks / nullIf(impressions, 0), 1) AS details_pct
+      FROM events
+      WHERE event = 'matinee_feature_interaction'
+        AND properties.surface = 'matinee'
+        AND properties.$host = 'latentmatinee.com'
+        AND timestamp >= now() - INTERVAL 28 DAY
+      GROUP BY work, featured_since
+      ORDER BY featured_since DESC, impressions DESC`),
   },
 ];

@@ -58,6 +58,7 @@ in `__ph_opt_in_out_<token>`.
 | `install_command_copied` | gorenku | Copy button, or a manual copy, in an install command block | `os` | Yes |
 | `skills_install_copied` | gorenku | a manual copy in a skills command block | — | Yes |
 | `video_played` | gorenku | first `play` of a marked video per page load | `video` | Yes |
+| `matinee_feature_interaction` | matinee | a homepage carousel work is seen for 1 s (at least half visible), its tab is chosen, or its details or watch link is clicked; once per work and action per page load | `action` (`impression`, `select`, `details`, `watch`), `film_slug`, `feature_since`, `slot`, `format`, `watch_mode` (`embed`, `outbound`, `unavailable`) | Yes |
 
 Property values:
 
@@ -71,8 +72,11 @@ Property values:
   (`renku-launch`, `harbor-blender-previs`, `harbor-generation`,
   `first-patron-previs`, `first-patron-take`).
 
-`github_link_clicked` is sent with the `sendBeacon` transport because the page
-may navigate away.
+`github_link_clicked` and `matinee_feature_interaction` are sent with the
+`sendBeacon` transport because the page may navigate away. The **Latent
+Matinee** section of the growth dashboard reads `matinee_feature_interaction`;
+the `ai-films` repository's `scripts/featured-engagement.mjs` runs the same
+per-work query for the homepage slate review.
 
 ## Page attributes
 
