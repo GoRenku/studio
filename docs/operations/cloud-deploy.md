@@ -2,7 +2,7 @@
 
 Date: 2026-11-11
 
-Status: current (local only; the first deploy has not happened)
+Status: current (deploy command ready; the first deploy has not happened)
 
 Architecture: [Renku Cloud edition](../architecture/cloud-edition.md).
 
@@ -22,14 +22,21 @@ Architecture: [Renku Cloud edition](../architecture/cloud-edition.md).
   - Dynamic Client Registration and Client ID Metadata Documents on, with
     `https://app.gorenku.com/mcp` as the resource indicator. The front door
     accepts only tokens whose audience is that resource.
+  - with sign-up off, each invited person also needs a WorkOS user: Users →
+    Invite user.
 
 ## Variables And Secrets
 
 `vars` in `wrangler.jsonc` (not secret): `WORKOS_CLIENT_ID`, `AUTHKIT_DOMAIN`,
 `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `PUBLIC_ORIGIN`, `CLOUD_PAUSED`.
 
-Secrets: locally in `packages/front-door/.dev.vars` (git-ignored); in
-production with `wrangler secret put <NAME>`:
+Secrets live in two git-ignored files in `packages/front-door/`, one
+`NAME=value` per line: `.dev.vars` for `wrangler dev`, and `.production.vars`
+for the deployed front door, with its own `SESSION_SIGNING_KEY` and
+`OPERATOR_TOKEN`. `pnpm deploy:cloud` uploads `.production.vars` with every
+deploy. An upload only adds or replaces secrets; remove one with
+`wrangler secret delete <NAME>`. Values must not contain `$` (wrangler expands
+it).
 
 | Secret | Purpose |
 |---|---|
@@ -80,27 +87,49 @@ account. Sign in at `http://localhost:8787`.
 
 Set a Cloudflare budget alert as well; it only sends email.
 
+## Deploy
+
+```bash
+pnpm deploy:cloud
+```
+
+`packages/front-door/scripts/deploy-to-cloudflare.mjs` stops first if
+`.production.vars` lacks a required secret, then runs `pnpm build` and
+`image:context`, then `wrangler deploy --secrets-file .production.vars
+--domain app.gorenku.com` (the host of `PUBLIC_ORIGIN`). Docker must be
+running: wrangler builds the image for `linux/amd64` and pushes it to
+Cloudflare's registry. The first deploy creates the `app.gorenku.com` custom
+domain and its DNS record.
+
+- The domain is a deploy flag, not a route in `wrangler.jsonc`: `wrangler dev`
+  takes its request address from configured routes, which would send local
+  sign-in to the deployed address.
+- `pnpm deploy:cloud -- --dry-run` does everything except the upload. Other
+  wrangler deploy flags pass through the same way.
+- A sandbox that is awake when a new image rolls out gets `SIGTERM`, makes a
+  final save and stops; the next request starts the new image.
+
 ## Invite Someone
 
-1. Add their email to `INVITED_EMAILS`.
-2. They open `https://app.gorenku.com` and sign in; the account is created
+1. Add their email to `INVITED_EMAILS` in `.production.vars` and run
+   `pnpm deploy:cloud` (or `wrangler secret put INVITED_EMAILS` for just that
+   change).
+2. Invite them in WorkOS (Users → Invite user), since sign-up is off.
+3. They open `https://app.gorenku.com` and sign in; the account is created
    then.
-3. Removing the email revokes access at their next request.
+4. Removing the email revokes access at their next request.
 
 ## Import A Local Project
 
-The person signs in once first. Then, with the operator token:
+The person signs in once first. Then, with the production operator token:
 
 ```bash
-OPERATOR_TOKEN=<token> node packages/sandbox/scripts/import-local-project.mjs --front-door https://app.gorenku.com --email <their email> --project <path to project folder>
+OPERATOR_TOKEN="$(grep '^OPERATOR_TOKEN=' packages/front-door/.production.vars | cut -d= -f2-)" node packages/sandbox/scripts/import-local-project.mjs --front-door https://app.gorenku.com --email <their email> --project <path to project folder>
 ```
 
 It reads the folder and never writes to it. The project appears at their next
 wake. Urban Basilica took 78 s to import and 44 s to restore locally.
 
-## First Deploy (not done yet)
+## After The First Deploy
 
-1. Set the secrets above with `wrangler secret put`.
-2. `pnpm --filter @gorenku/studio-front-door exec wrangler deploy`.
-3. Add `app.gorenku.com` as the Worker's custom domain.
-4. Run the slice 10 milestone of plan 0256 on the deployed edition.
+Run the slice 10 milestone of plan 0256 on the deployed edition.

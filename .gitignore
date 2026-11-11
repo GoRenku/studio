@@ -9,6 +9,7 @@ codex-apps-dist
 !.env.*.example
 .dev.vars
 .dev.vars.*
+.production.vars
 .wrangler/
 .DS_Store
 *.tsbuildinfo

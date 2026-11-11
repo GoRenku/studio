@@ -26,6 +26,7 @@
     "build:website": "pnpm --filter @gorenku/website build",
     "build:website:cloudflare": "pnpm --filter @gorenku/website build:cloudflare",
     "deploy:website": "pnpm --filter @gorenku/website deploy:cloudflare",
+    "deploy:cloud": "node packages/front-door/scripts/deploy-to-cloudflare.mjs",
     "lint": "pnpm --filter @gorenku/studio-diagnostics lint && pnpm --filter @gorenku/studio-core lint && pnpm --filter @gorenku/studio-codex lint && pnpm --filter @gorenku/studio-cli lint && pnpm --filter @gorenku/studio-engines lint && pnpm --filter @gorenku/studio lint && pnpm --filter @gorenku/studio-sandbox lint && pnpm --filter @gorenku/studio-front-door lint",
     "lint:diagnostics": "pnpm --filter @gorenku/studio-diagnostics lint",
     "lint:core": "pnpm --filter @gorenku/studio-core lint",
