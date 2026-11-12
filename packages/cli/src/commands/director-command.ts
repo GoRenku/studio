@@ -20,6 +20,7 @@ export interface RunDirectorCommandOptions {
 }
 
 export interface DirectorCommandFlags {
+  project?: string;
   selection?: string;
 }
 
@@ -52,6 +53,7 @@ export async function runDirectorCommand(
       }).readStudioCurrent();
   const report = await createProjectDataService().readDirectorContext({
     homeDir: options.homeDir,
+    projectName: options.flags.project,
     ...(selection ? { selection } : {}),
     ...(studioCurrent ? { studioCurrent } : {}),
   });

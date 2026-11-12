@@ -40,20 +40,21 @@ export async function runPropCommand(options: {
     });
   }
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
   if (subcommand === 'list') {
-    writeJson(options.io, await service.listProps({ homeDir: options.homeDir }));
+    writeJson(options.io, await service.listProps(project));
     return 0;
   }
   if (subcommand === 'show') {
     writeJson(options.io, await service.readProp({
-      homeDir: options.homeDir,
+      ...project,
       propId: id ?? requiredFlag(options.flags.prop, '--prop'),
     }));
     return 0;
   }
   if (subcommand === 'context') {
     writeJson(options.io, await service.readPropContext({
-      homeDir: options.homeDir,
+      ...project,
       propId: requiredFlag(options.flags.prop, '--prop'),
     }));
     return 0;
@@ -62,7 +63,7 @@ export async function runPropCommand(options: {
     const filePath = requiredFlag(options.flags.file, '--file');
     const document = await readRequiredJsonInput(filePath, 'prop validate');
     writeJson(options.io, await service.validatePropOperations({
-      homeDir: options.homeDir,
+      ...project,
       document: document as PropOperationDocument,
       filePath: filePath !== '-' ? filePath : undefined,
     }));
@@ -72,7 +73,7 @@ export async function runPropCommand(options: {
     const filePath = requiredFlag(options.flags.file, '--file');
     const document = await readRequiredJsonInput(filePath, 'prop apply');
     const report = await service.applyPropOperations({
-      homeDir: options.homeDir,
+      ...project,
       document: document as PropOperationDocument,
       filePath: filePath !== '-' ? filePath : undefined,
       dryRun: options.flags.dryRun,

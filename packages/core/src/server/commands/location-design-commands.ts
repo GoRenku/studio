@@ -6,9 +6,9 @@ import type {
   LocationDesignReadReport,
   LocationDesignWriteReport,
 } from '../../client/department-design.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.js';
 import { readLocationRecord } from '../database/access/locations.js';
@@ -27,17 +27,17 @@ import { locationResourceKeys } from './location-commands.js';
 import type { Location } from '../../client/locations.js';
 
 export async function listLocationDesigns(
-  input: RenkuConfigPathOptions & { locationId: string }
+  input: DepartmentProjectInput & { locationId: string }
 ): Promise<LocationDesignListReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const location = requireLocation(input.locationId, session);
     return {
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: locationResourceKeys(input.locationId),
       location,
@@ -48,13 +48,13 @@ export async function listLocationDesigns(
 }
 
 export async function readLocationDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     locationId?: string;
     designId?: string;
     active?: boolean;
   }
 ): Promise<LocationDesignReadReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const design = input.active
       ? readActiveLocationDesignDocument(session, requiredLocationId(input))
       : readLocationDesignDocumentById(session, requiredDesignId(input.designId), input.locationId);
@@ -64,9 +64,9 @@ export async function readLocationDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: locationResourceKeys(locationId),
       location,
@@ -78,9 +78,9 @@ export async function readLocationDesign(
 }
 
 export async function validateLocationDesign(
-  input: RenkuConfigPathOptions & { document: LocationDesignDocument; filePath?: string }
+  input: DepartmentProjectInput & { document: LocationDesignDocument; filePath?: string }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertLocationDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -90,9 +90,9 @@ export async function validateLocationDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: locationResourceKeys(input.document.locationId),
     };
@@ -100,13 +100,13 @@ export async function validateLocationDesign(
 }
 
 export async function writeLocationDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: LocationDesignDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<LocationDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertLocationDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -126,9 +126,9 @@ export async function writeLocationDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: locationResourceKeys(input.document.locationId),
       changes: [{ operation: 'locationDesign.write', locationId: input.document.locationId, designId }],
@@ -142,9 +142,9 @@ export async function writeLocationDesign(
 }
 
 export async function setActiveLocationDesign(
-  input: RenkuConfigPathOptions & { locationId: string; designId: string }
+  input: DepartmentProjectInput & { locationId: string; designId: string }
 ): Promise<LocationDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const location = requireLocation(input.locationId, session);
     const design = readLocationDesignDocumentById(session, input.designId, input.locationId);
     setActiveLocationDesignRecord(session, {
@@ -156,9 +156,9 @@ export async function setActiveLocationDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: locationResourceKeys(input.locationId),
       changes: [{ operation: 'locationDesign.setActive', locationId: input.locationId, designId: input.designId }],

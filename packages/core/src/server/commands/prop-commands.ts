@@ -25,12 +25,12 @@ import {
   readActivePropDesignDocument,
   toPropDesignSummary,
 } from '../database/access/prop-designs.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { assertPropOperationDocument } from '../department-design-json/validator.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { ProjectDataError } from '../project-data-error.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import {
   studioProjectShellResourceKey,
   studioPropNavigationResourceKey,
@@ -49,25 +49,25 @@ import {
 import { readDepartmentProductionLookbookContext } from '../media-generation-context/visual-language-context.js';
 
 export async function listProps(
-  input: RenkuConfigPathOptions = {}
+  input: DepartmentProjectInput = {}
 ): Promise<Prop[]> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     listPropsFromSession(session)
   );
 }
 
 export async function readProp(
-  input: RenkuConfigPathOptions & { propId: string }
+  input: DepartmentProjectInput & { propId: string }
 ): Promise<Prop> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     requireProp(session, input.propId)
   );
 }
 
 export async function readPropContext(
-  input: RenkuConfigPathOptions & { propId: string }
+  input: DepartmentProjectInput & { propId: string }
 ): Promise<ProductionDesignPropContextReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const prop = requireProp(session, input.propId);
     const activeDesign = readActivePropDesignDocument(session, input.propId);
     const assetFileRoles = listPropAssetFileRoleRecords(session, input.propId);
@@ -79,9 +79,9 @@ export async function readPropContext(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(input.propId),
       prop,
@@ -91,7 +91,7 @@ export async function readPropContext(
         : null,
       activeLookbook: readDepartmentProductionLookbookContext({
         session,
-        projectFolder: currentProject.projectFolder,
+        projectFolder,
       }),
       assetFiles,
       assetFileTypeCounts,
@@ -105,7 +105,7 @@ export async function readPropContext(
 }
 
 export async function validatePropOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: PropOperationDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
@@ -115,14 +115,14 @@ export async function validatePropOperations(
 }
 
 export async function applyPropOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: PropOperationDocument;
     filePath?: string;
     dryRun?: boolean;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertPropOperationDocument({
       document: input.document,
       filePath: input.filePath,
@@ -222,9 +222,9 @@ export async function applyPropOperations(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       changes,
       generatedIds,

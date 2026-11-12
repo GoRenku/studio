@@ -75,7 +75,7 @@ Commands
 Options
   --file               Input document
   --storage-root       Override configured storage root for this command
-  --project            Project name for project information commands
+  --project            Project to act on; most commands default to the current project
   --owner              Asset owner for Asset listing
   --limit              Maximum Asset rows to return in one page
   --cursor             Opaque cursor from the previous Asset listing page

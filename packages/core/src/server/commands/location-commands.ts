@@ -12,9 +12,9 @@ import type {
   LocationOperationDocument,
   ProductionDesignLocationContextReport,
 } from '../../client/department-design.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js';
 import { readProjectInformationResourceFromDatabase } from '../database/access/project-information.js';
@@ -52,25 +52,25 @@ import {
 import { readDepartmentProductionLookbookContext } from '../media-generation-context/visual-language-context.js';
 
 export async function listLocations(
-  input: RenkuConfigPathOptions = {}
+  input: DepartmentProjectInput = {}
 ): Promise<Location[]> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     listLocationsFromSession(session)
   );
 }
 
 export async function readLocation(
-  input: RenkuConfigPathOptions & { locationId: string }
+  input: DepartmentProjectInput & { locationId: string }
 ): Promise<Location> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     requireLocation(session, input.locationId)
   );
 }
 
 export async function readLocationContext(
-  input: RenkuConfigPathOptions & { locationId: string }
+  input: DepartmentProjectInput & { locationId: string }
 ): Promise<ProductionDesignLocationContextReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const location = requireLocation(session, input.locationId);
     const screenplay = readCanonicalScreenplay(session);
     const projectInfo = readProjectInformationResourceFromDatabase(session);
@@ -83,9 +83,9 @@ export async function readLocationContext(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
         title: projectInfo.title,
         aspectRatio: projectInfo.aspectRatio,
         logline: projectInfo.logline,
@@ -103,7 +103,7 @@ export async function readLocationContext(
       scenes: locationScenes(screenplay, input.locationId),
       activeLookbook: readDepartmentProductionLookbookContext({
         session,
-        projectFolder: currentProject.projectFolder,
+        projectFolder,
       }),
       assetFiles: ownedAssetFiles,
       assetFileTypeCounts: typeCounts(assetFiles),
@@ -116,7 +116,7 @@ export async function readLocationContext(
 }
 
 export async function validateLocationOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: LocationOperationDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
@@ -126,14 +126,14 @@ export async function validateLocationOperations(
 }
 
 export async function applyLocationOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: LocationOperationDocument;
     filePath?: string;
     dryRun?: boolean;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertLocationOperationDocument({
       document: input.document,
       filePath: input.filePath,
@@ -256,9 +256,9 @@ export async function applyLocationOperations(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       changes,
       generatedIds,

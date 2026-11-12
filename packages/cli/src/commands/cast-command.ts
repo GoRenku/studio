@@ -49,16 +49,17 @@ export async function runCastCommand(options: {
 }): Promise<number> {
   const [subcommand, nested] = options.input;
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
 
   if (subcommand === 'list') {
-    writeJson(options.io, await service.listCastMembers({ homeDir: options.homeDir }));
+    writeJson(options.io, await service.listCastMembers(project));
     return 0;
   }
   if (subcommand === 'show') {
     writeJson(
       options.io,
       await service.readCastMember({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: nested ?? requiredFlag(options.flags.cast, '--cast'),
       })
     );
@@ -68,7 +69,7 @@ export async function runCastCommand(options: {
     writeJson(
       options.io,
       await service.readCastContext({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
       })
     );
@@ -80,7 +81,7 @@ export async function runCastCommand(options: {
     writeJson(
       options.io,
       await service.validateCastOperations({
-        homeDir: options.homeDir,
+        ...project,
         document: document as CastOperationDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       })
@@ -91,7 +92,7 @@ export async function runCastCommand(options: {
     const filePath = requiredFlag(options.flags.file, '--file');
     const document = await readRequiredJsonInput(filePath, 'cast apply');
     const report = await service.applyCastOperations({
-      homeDir: options.homeDir,
+      ...project,
       document: document as CastOperationDocument,
       filePath: filePath !== '-' ? filePath : undefined,
       dryRun: options.flags.dryRun,
@@ -139,7 +140,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.readCastContext({
-          homeDir: options.homeDir,
+          ...project,
           castMemberId: requiredFlag(options.flags.cast, '--cast'),
         })
       );
@@ -149,7 +150,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.listCastDesigns({
-          homeDir: options.homeDir,
+          ...project,
           castMemberId: requiredFlag(options.flags.cast, '--cast'),
         })
       );
@@ -159,7 +160,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.readCastDesign({
-          homeDir: options.homeDir,
+          ...project,
           active: options.flags.active,
           castMemberId: options.flags.cast,
           designId: options.flags.design,
@@ -173,7 +174,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.validateCastDesign({
-          homeDir: options.homeDir,
+          ...project,
           document: document as CastDesignDocument,
           filePath: filePath !== '-' ? filePath : undefined,
         })
@@ -184,7 +185,7 @@ export async function runCastCommand(options: {
       const filePath = requiredFlag(options.flags.file, '--file');
       const document = await readRequiredJsonInput(filePath, 'cast design write');
       const report = await service.writeCastDesign({
-        homeDir: options.homeDir,
+        ...project,
         document: document as CastDesignDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       });
@@ -198,7 +199,7 @@ export async function runCastCommand(options: {
     }
     if (nested === 'set-active') {
       const report = await service.setActiveCastDesign({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
         designId: requiredFlag(options.flags.design, '--design'),
       });

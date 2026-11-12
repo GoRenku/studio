@@ -11,7 +11,7 @@ import { listLocationRecords } from '../../database/access/locations.js';
 import { readLookbookRecordByKind, toLookbook } from '../../database/access/lookbook.js';
 import { listPropRecords } from '../../database/access/props.js';
 import { readProjectInformationResourceFromDatabase } from '../../database/access/project-information.js';
-import { withCurrentProjectSession } from '../../database/lifecycle/current-project.js';
+import { withProject } from '../../project-operation.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import type { ReadSceneBeatsContextInput } from '../../project-data-service-contracts.js';
 import { sceneBeatsResourceKeys } from '../../scene-beats/storyboard-status.js';
@@ -24,7 +24,7 @@ import { readMediaGenerationLookbooks } from '../../media-generation-context/vis
 export async function readSceneBeatsContext(
   input: ReadSceneBeatsContextInput,
 ): Promise<SceneBeatsContextReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project: projectReference, projectFolder, session }) => {
     const screenplay = readCanonicalScreenplay(session);
     const scene = requireScene(screenplay, input.sceneId);
     const project = readProjectInformationResourceFromDatabase(session);
@@ -35,7 +35,7 @@ export async function readSceneBeatsContext(
     const visualReferences = input.includeVisualReferences
       ? projectVisualReferences({
           session,
-          projectFolder: currentProject.projectFolder,
+          projectFolder,
           screenplay,
           sceneId: scene.id,
           warnings,
@@ -45,9 +45,9 @@ export async function readSceneBeatsContext(
       valid: true,
       warnings,
       project: {
-        projectName: currentProject.projectName,
-        id: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: projectReference.projectName,
+        id: projectReference.id,
+        projectFolder,
         title: project.title,
         aspectRatio: project.aspectRatio,
         ...(project.logline ? { logline: project.logline } : {}),

@@ -15,7 +15,7 @@ import {
   writePropDesignRecord,
 } from '../database/access/prop-designs.js';
 import { readPropRecord } from '../database/access/props.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { assertPropDesignDocument } from '../department-design-json/validator.js';
 import {
@@ -24,22 +24,22 @@ import {
   type ProjectIdGenerator,
 } from '../entity-ids.js';
 import { ProjectDataError } from '../project-data-error.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import { projectSummary } from './department-command-support.js';
 import { propResourceKeys } from './prop-commands.js';
 
 export async function listPropDesigns(
-  input: RenkuConfigPathOptions & { propId: string }
+  input: DepartmentProjectInput & { propId: string }
 ): Promise<PropDesignListReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const prop = requireProp(input.propId, session);
     return {
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(input.propId),
       prop,
@@ -50,13 +50,13 @@ export async function listPropDesigns(
 }
 
 export async function readPropDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     propId?: string;
     designId?: string;
     active?: boolean;
   }
 ): Promise<PropDesignReadReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const design = input.active
       ? readActivePropDesignDocument(session, requiredPropId(input))
       : readPropDesignDocumentById(session, requiredDesignId(input.designId), input.propId);
@@ -65,9 +65,9 @@ export async function readPropDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(propId),
       prop: requireProp(propId, session),
@@ -79,12 +79,12 @@ export async function readPropDesign(
 }
 
 export async function validatePropDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: PropDesignDocument;
     filePath?: string;
   }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertPropDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -94,9 +94,9 @@ export async function validatePropDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(input.document.propId),
     };
@@ -104,13 +104,13 @@ export async function validatePropDesign(
 }
 
 export async function writePropDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: PropDesignDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<PropDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertPropDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -129,9 +129,9 @@ export async function writePropDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(input.document.propId),
       changes: [{
@@ -154,9 +154,9 @@ export async function writePropDesign(
 }
 
 export async function setActivePropDesign(
-  input: RenkuConfigPathOptions & { propId: string; designId: string }
+  input: DepartmentProjectInput & { propId: string; designId: string }
 ): Promise<PropDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const prop = requireProp(input.propId, session);
     const design = readPropDesignDocumentById(session, input.designId, input.propId);
     setActivePropDesignRecord(session, {
@@ -168,9 +168,9 @@ export async function setActivePropDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: propResourceKeys(input.propId),
       changes: [{

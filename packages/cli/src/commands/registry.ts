@@ -122,6 +122,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
     return runDirectorCommand({
       input,
       flags: {
+        project: flags.project,
         selection: flags.selection,
       },
       json: flags.json,
@@ -209,6 +210,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         prop: flags.prop,
         design: flags.design,
         active: flags.active,
+        project: flags.project,
       },
       json: flags.json,
       io,

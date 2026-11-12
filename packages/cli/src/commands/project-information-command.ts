@@ -228,29 +228,11 @@ async function readTargetProject(
 async function resolveTargetProjectName(
   options: RunProjectInformationCommandOptions
 ): Promise<string> {
-  if (options.flags.project) {
-    return options.flags.project;
-  }
-  const current = await createStudioCoordinationService({
+  const project = await createProjectDataService().resolveStudioProjectRef({
     homeDir: options.homeDir,
-  }).readStudioCurrent();
-  if (current.project) {
-    return current.project.name;
-  }
-  throw new StructuredError({
-    code: 'CLI022',
-    message: 'No current project is selected.',
-    issues: [
-      createDiagnosticError(
-        'CLI022',
-        'No current project is selected.',
-        { path: ['--project'], context: 'renku CLI arguments' },
-        'Run `renku project select <project-name>` or pass `--project <project-name>`.'
-      ),
-    ],
-    suggestion:
-      'Run `renku project select <project-name>` or pass `--project <project-name>`.',
+    projectName: options.flags.project,
   });
+  return project.name;
 }
 
 function readSetPatch(flags: ProjectInformationFlags): ProjectInformationPatch {

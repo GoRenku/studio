@@ -79,7 +79,7 @@ describe('Location World command', () => {
 
     await runLocationWorldCommand({
       input: ['generate'],
-      flags: { file },
+      flags: { file, project: projectName },
       json: true,
       io: captureIo(stdout),
       homeDir: '/tmp/home',
@@ -91,7 +91,7 @@ describe('Location World command', () => {
       document,
     });
     expect(resolveStudioProjectRef).toHaveBeenCalledOnce();
-    expect(resolveStudioProjectRef).toHaveBeenCalledWith({ homeDir: '/tmp/home' });
+    expect(resolveStudioProjectRef).toHaveBeenCalledWith({ homeDir: '/tmp/home', projectName });
     expect(resolveStudioProjectRef.mock.invocationCallOrder[0]!)
       .toBeLessThan(prepareLocationWorldGeneration.mock.invocationCallOrder[0]!);
     expect(generateWorldLabsLocationWorld).toHaveBeenCalledOnce();
@@ -112,13 +112,14 @@ describe('Location World command', () => {
 
     await runLocationWorldCommand({
       input: ['show'],
-      flags: { location: 'location_gate' },
+      flags: { location: 'location_gate', project: 'world-project' },
       json: true,
       io: captureIo(stdout),
     });
 
     expect(readLocationWorldResource).toHaveBeenCalledWith({
       homeDir: undefined,
+      projectName: 'world-project',
       locationId: 'location_gate',
     });
     expect(JSON.parse(stdout[0]!)).toEqual(resource);

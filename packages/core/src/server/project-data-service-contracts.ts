@@ -408,7 +408,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   resolveStudioProjectRef(
     input: RenkuConfigPathOptions & { projectName?: string }
   ): Promise<StudioProjectRef>;
-  listCastMembers(input?: RenkuConfigPathOptions): Promise<import('../client/cast-members.js').CastMember[]>;
+  listCastMembers(input?: DepartmentProjectInput): Promise<import('../client/cast-members.js').CastMember[]>;
   readCastMember(input: ReadCastMemberInput): Promise<import('../client/cast-members.js').CastMember>;
   listCastVoices(input: ListCastVoicesInput): Promise<CastVoiceListReport>;
   readCastVoice(input: ReadCastVoiceInput): Promise<CastVoiceReadReport>;
@@ -427,7 +427,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   validateCastDesign(input: ValidateCastDesignInput): Promise<DepartmentCommandReport>;
   writeCastDesign(input: WriteCastDesignInput): Promise<CastDesignWriteReport>;
   setActiveCastDesign(input: SetActiveCastDesignInput): Promise<CastDesignWriteReport>;
-  listLocations(input?: RenkuConfigPathOptions): Promise<import('../client/locations.js').Location[]>;
+  listLocations(input?: DepartmentProjectInput): Promise<import('../client/locations.js').Location[]>;
   readLocation(input: ReadLocationInput): Promise<import('../client/locations.js').Location>;
   readLocationContext(input: ReadLocationContextInput): Promise<ProductionDesignLocationContextReport>;
   validateLocationOperations(input: ValidateLocationOperationsInput): Promise<DepartmentCommandReport>;
@@ -437,7 +437,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   validateLocationDesign(input: ValidateLocationDesignInput): Promise<DepartmentCommandReport>;
   writeLocationDesign(input: WriteLocationDesignInput): Promise<LocationDesignWriteReport>;
   setActiveLocationDesign(input: SetActiveLocationDesignInput): Promise<LocationDesignWriteReport>;
-  listProps(input?: RenkuConfigPathOptions): Promise<import('../client/props.js').Prop[]>;
+  listProps(input?: DepartmentProjectInput): Promise<import('../client/props.js').Prop[]>;
   readProp(input: ReadPropInput): Promise<import('../client/props.js').Prop>;
   readPropContext(input: ReadPropContextInput): Promise<ProductionDesignPropContextReport>;
   validatePropOperations(input: ValidatePropOperationsInput): Promise<DepartmentCommandReport>;
@@ -574,11 +574,17 @@ export interface ReadProjectInput extends RenkuConfigPathOptions {
 }
 
 export interface ReadDirectorContextInput extends RenkuConfigPathOptions {
+  projectName?: string;
   selection?: StudioSelection;
   studioCurrent?: StudioCurrent;
 }
 
-export interface ReadCastMemberInput extends RenkuConfigPathOptions {
+/** Cast, Location and Prop commands act on the named Project, or the current authoring Project when omitted. */
+export interface DepartmentProjectInput extends RenkuConfigPathOptions {
+  projectName?: string;
+}
+
+export interface ReadCastMemberInput extends DepartmentProjectInput {
   castMemberId: string;
 }
 
@@ -631,11 +637,11 @@ export interface ResolveShotPlanDialogueAudioTakeFileInput
   assetFileId: string;
 }
 
-export interface ReadCastContextInput extends RenkuConfigPathOptions {
+export interface ReadCastContextInput extends DepartmentProjectInput {
   castMemberId: string;
 }
 
-export interface ValidateCastOperationsInput extends RenkuConfigPathOptions {
+export interface ValidateCastOperationsInput extends DepartmentProjectInput {
   document: CastOperationDocument;
   filePath?: string;
   idGenerator?: ProjectIdGenerator;
@@ -646,23 +652,23 @@ export interface ApplyCastOperationsInput extends ValidateCastOperationsInput {
 }
 
 export interface UpdateCastMemberVoiceOverStatusInput
-  extends RenkuConfigPathOptions {
+  extends DepartmentProjectInput {
   projectName: string;
   castMemberId: string;
   isVoiceOver: boolean;
 }
 
-export interface ListCastDesignsInput extends RenkuConfigPathOptions {
+export interface ListCastDesignsInput extends DepartmentProjectInput {
   castMemberId: string;
 }
 
-export interface ReadCastDesignInput extends RenkuConfigPathOptions {
+export interface ReadCastDesignInput extends DepartmentProjectInput {
   castMemberId?: string;
   designId?: string;
   active?: boolean;
 }
 
-export interface ValidateCastDesignInput extends RenkuConfigPathOptions {
+export interface ValidateCastDesignInput extends DepartmentProjectInput {
   document: CastDesignDocument;
   filePath?: string;
 }
@@ -671,20 +677,20 @@ export interface WriteCastDesignInput extends ValidateCastDesignInput {
   idGenerator?: ProjectIdGenerator;
 }
 
-export interface SetActiveCastDesignInput extends RenkuConfigPathOptions {
+export interface SetActiveCastDesignInput extends DepartmentProjectInput {
   castMemberId: string;
   designId: string;
 }
 
-export interface ReadLocationInput extends RenkuConfigPathOptions {
+export interface ReadLocationInput extends DepartmentProjectInput {
   locationId: string;
 }
 
-export interface ReadLocationContextInput extends RenkuConfigPathOptions {
+export interface ReadLocationContextInput extends DepartmentProjectInput {
   locationId: string;
 }
 
-export interface ValidateLocationOperationsInput extends RenkuConfigPathOptions {
+export interface ValidateLocationOperationsInput extends DepartmentProjectInput {
   document: LocationOperationDocument;
   filePath?: string;
   idGenerator?: ProjectIdGenerator;
@@ -694,17 +700,17 @@ export interface ApplyLocationOperationsInput extends ValidateLocationOperations
   dryRun?: boolean;
 }
 
-export interface ListLocationDesignsInput extends RenkuConfigPathOptions {
+export interface ListLocationDesignsInput extends DepartmentProjectInput {
   locationId: string;
 }
 
-export interface ReadLocationDesignInput extends RenkuConfigPathOptions {
+export interface ReadLocationDesignInput extends DepartmentProjectInput {
   locationId?: string;
   designId?: string;
   active?: boolean;
 }
 
-export interface ValidateLocationDesignInput extends RenkuConfigPathOptions {
+export interface ValidateLocationDesignInput extends DepartmentProjectInput {
   document: LocationDesignDocument;
   filePath?: string;
 }
@@ -713,20 +719,20 @@ export interface WriteLocationDesignInput extends ValidateLocationDesignInput {
   idGenerator?: ProjectIdGenerator;
 }
 
-export interface SetActiveLocationDesignInput extends RenkuConfigPathOptions {
+export interface SetActiveLocationDesignInput extends DepartmentProjectInput {
   locationId: string;
   designId: string;
 }
 
-export interface ReadPropInput extends RenkuConfigPathOptions {
+export interface ReadPropInput extends DepartmentProjectInput {
   propId: string;
 }
 
-export interface ReadPropContextInput extends RenkuConfigPathOptions {
+export interface ReadPropContextInput extends DepartmentProjectInput {
   propId: string;
 }
 
-export interface ValidatePropOperationsInput extends RenkuConfigPathOptions {
+export interface ValidatePropOperationsInput extends DepartmentProjectInput {
   document: PropOperationDocument;
   filePath?: string;
   idGenerator?: ProjectIdGenerator;
@@ -736,17 +742,17 @@ export interface ApplyPropOperationsInput extends ValidatePropOperationsInput {
   dryRun?: boolean;
 }
 
-export interface ListPropDesignsInput extends RenkuConfigPathOptions {
+export interface ListPropDesignsInput extends DepartmentProjectInput {
   propId: string;
 }
 
-export interface ReadPropDesignInput extends RenkuConfigPathOptions {
+export interface ReadPropDesignInput extends DepartmentProjectInput {
   propId?: string;
   designId?: string;
   active?: boolean;
 }
 
-export interface ValidatePropDesignInput extends RenkuConfigPathOptions {
+export interface ValidatePropDesignInput extends DepartmentProjectInput {
   document: PropDesignDocument;
   filePath?: string;
 }
@@ -755,7 +761,7 @@ export interface WritePropDesignInput extends ValidatePropDesignInput {
   idGenerator?: ProjectIdGenerator;
 }
 
-export interface SetActivePropDesignInput extends RenkuConfigPathOptions {
+export interface SetActivePropDesignInput extends DepartmentProjectInput {
   propId: string;
   designId: string;
 }
@@ -794,9 +800,13 @@ export interface RestoreScreenplayRevisionInput extends ScreenplayProjectInput {
   revisionId: string;
 }
 
-export interface ScreenplayAnalysisProjectInput extends RenkuConfigPathOptions {}
+export interface ScreenplayAnalysisProjectInput extends RenkuConfigPathOptions {
+  projectName?: string;
+}
 
-export interface CharacterArcsProjectInput extends RenkuConfigPathOptions {}
+export interface CharacterArcsProjectInput extends RenkuConfigPathOptions {
+  projectName?: string;
+}
 
 /** Casting commands act on the named Project, or the current authoring Project when omitted. */
 export interface CastingProjectInput extends RenkuConfigPathOptions {
@@ -845,7 +855,9 @@ export interface SetActiveScreenplayAnalysisInput extends ScreenplayAnalysisProj
   analysisId: string;
 }
 
-export interface SceneBeatsProjectInput extends RenkuConfigPathOptions {}
+export interface SceneBeatsProjectInput extends RenkuConfigPathOptions {
+  projectName?: string;
+}
 
 export interface ReadSceneBeatsContextInput extends SceneBeatsProjectInput {
   sceneId: string;
@@ -888,7 +900,6 @@ export interface ApplySceneBeatsOperationsInput
 
 export interface ReadSceneStoryboardStatusInput
   extends SceneBeatsProjectInput {
-  projectName?: string;
   sceneId: string;
   sceneBeatsRevisionId: string;
 }

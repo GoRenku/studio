@@ -4,7 +4,7 @@ import type {
   ScreenplayAnalysisValidationReport,
   ScreenplayAnalysisWriteReport,
 } from '../../../client/screenplay-analysis/index.js';
-import { withCurrentProjectSession } from '../../database/lifecycle/current-project.js';
+import { withProject } from '../../project-operation.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../../entity-ids.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import type {
@@ -33,11 +33,11 @@ import { requireSupportedScreenplayAnalysis } from '../eligibility.js';
 export async function listScreenplayAnalyses(
   input: ScreenplayAnalysisProjectInput = {},
 ): Promise<ScreenplayAnalysisListReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     return {
       valid: true,
       warnings: [],
-      project: projectIdentity(currentProject),
+      project,
       resourceKeys: analysisResourceKeys(),
       analyses: listScreenplayAnalysisRecords({ session }),
       activeAnalysisId: readActiveScreenplayAnalysisId(session),
@@ -48,7 +48,7 @@ export async function listScreenplayAnalyses(
 export async function readScreenplayAnalysis(
   input: ReadScreenplayAnalysisInput,
 ): Promise<ScreenplayAnalysisReadReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     const activeAnalysisId = readActiveScreenplayAnalysisId(session);
     const row = input.active
       ? readActiveScreenplayAnalysisRecord(session)
@@ -57,7 +57,7 @@ export async function readScreenplayAnalysis(
       return {
         valid: true,
         warnings: [],
-        project: projectIdentity(currentProject),
+        project,
         resourceKeys: analysisResourceKeys(),
         analysis: null,
         summary: null,
@@ -71,7 +71,7 @@ export async function readScreenplayAnalysis(
     return {
       valid: true,
       warnings: [],
-      project: projectIdentity(currentProject),
+      project,
       resourceKeys: analysisResourceKeys(row.id),
       analysis: readStoredScreenplayAnalysis({ row }),
       summary: toScreenplayAnalysisSummary({ session, row, activeAnalysisId }),
@@ -86,7 +86,7 @@ export async function readScreenplayAnalysis(
 export async function validateScreenplayAnalysis(
   input: ValidateScreenplayAnalysisInput,
 ): Promise<ScreenplayAnalysisValidationReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     const screenplay = readCanonicalScreenplay(session);
     const method = requireSupportedScreenplayAnalysis(screenplay);
     const warnings = assertScreenplayAnalysis({
@@ -100,7 +100,7 @@ export async function validateScreenplayAnalysis(
     return {
       valid: true,
       warnings,
-      project: projectIdentity(currentProject),
+      project,
       resourceKeys: analysisResourceKeys(),
       analysis: input.analysis,
     };
@@ -110,7 +110,7 @@ export async function validateScreenplayAnalysis(
 export async function writeScreenplayAnalysis(
   input: WriteScreenplayAnalysisInput,
 ): Promise<ScreenplayAnalysisWriteReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     const screenplay = readCanonicalScreenplay(session);
     const method = requireSupportedScreenplayAnalysis(screenplay);
     const warnings = assertScreenplayAnalysis({
@@ -132,7 +132,7 @@ export async function writeScreenplayAnalysis(
     return {
       valid: true,
       warnings,
-      project: projectIdentity(currentProject),
+      project,
       resourceKeys: analysisResourceKeys(analysisId),
       analysis: toScreenplayAnalysisSummary({ session, row, activeAnalysisId: analysisId }),
       activeAnalysisId: analysisId,
@@ -147,24 +147,20 @@ export async function writeScreenplayAnalysis(
 export async function setActiveScreenplayAnalysis(
   input: SetActiveScreenplayAnalysisInput,
 ): Promise<ScreenplayAnalysisWriteReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     const now = new Date().toISOString();
     setActiveScreenplayAnalysisRecord(session, { analysisId: input.analysisId, now });
     const row = requireScreenplayAnalysisRecord(session, input.analysisId);
     return {
       valid: true,
       warnings: [],
-      project: projectIdentity(currentProject),
+      project,
       resourceKeys: analysisResourceKeys(input.analysisId),
       analysis: toScreenplayAnalysisSummary({ session, row, activeAnalysisId: input.analysisId }),
       activeAnalysisId: input.analysisId,
       changes: [{ type: 'screenplayAnalysis.activeSet', analysisId: input.analysisId }],
     };
   });
-}
-
-function projectIdentity(project: { projectId: string; projectName: string }): { id: string; projectName: string } {
-  return { id: project.projectId, projectName: project.projectName };
 }
 
 function requiredAnalysisId(value: string | undefined): string {

@@ -14,6 +14,7 @@ export async function runProductionDesignCommand(options: {
     prop?: string;
     design?: string;
     active?: boolean;
+    project?: string;
   };
   json: boolean;
   io: RenkuCliIo;

@@ -5,8 +5,8 @@ import type {
   CastDesignWriteReport,
   DepartmentCommandReport,
 } from '../../client/department-design.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import { withProject } from '../project-operation.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.js';
 import { readCastMemberRecord } from '../database/access/cast-members.js';
@@ -25,17 +25,17 @@ import { castResourceKeys } from './cast-commands.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 
 export async function listCastDesigns(
-  input: RenkuConfigPathOptions & { castMemberId: string }
+  input: DepartmentProjectInput & { castMemberId: string }
 ): Promise<CastDesignListReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const castMember = requireCastMember(input.castMemberId, session);
     return {
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: castResourceKeys(input.castMemberId),
       castMember,
@@ -46,13 +46,13 @@ export async function listCastDesigns(
 }
 
 export async function readCastDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     castMemberId?: string;
     designId?: string;
     active?: boolean;
   }
 ): Promise<CastDesignReadReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const design = input.active
       ? readActiveCastDesignDocument(session, requiredCastMemberId(input))
       : readCastDesignDocumentById(session, requiredDesignId(input.designId), input.castMemberId);
@@ -63,9 +63,9 @@ export async function readCastDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: castResourceKeys(castMemberId),
       castMember,
@@ -77,9 +77,9 @@ export async function readCastDesign(
 }
 
 export async function validateCastDesign(
-  input: RenkuConfigPathOptions & { document: CastDesignDocument; filePath?: string }
+  input: DepartmentProjectInput & { document: CastDesignDocument; filePath?: string }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertCastDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -89,9 +89,9 @@ export async function validateCastDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: castResourceKeys(input.document.castMemberId),
     };
@@ -99,13 +99,13 @@ export async function validateCastDesign(
 }
 
 export async function writeCastDesign(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: CastDesignDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<CastDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertCastDesignDocument({
       document: input.document,
       filePath: input.filePath,
@@ -125,9 +125,9 @@ export async function writeCastDesign(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: castResourceKeys(input.document.castMemberId),
       changes: [{ operation: 'castDesign.write', castMemberId: input.document.castMemberId, designId }],
@@ -148,9 +148,9 @@ export async function writeCastDesign(
 }
 
 export async function setActiveCastDesign(
-  input: RenkuConfigPathOptions & { castMemberId: string; designId: string }
+  input: DepartmentProjectInput & { castMemberId: string; designId: string }
 ): Promise<CastDesignWriteReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const castMember = requireCastMember(input.castMemberId, session);
     const design = readCastDesignDocumentById(session, input.designId, input.castMemberId);
     setActiveCastDesignRecord(session, {
@@ -162,9 +162,9 @@ export async function setActiveCastDesign(
       valid: true,
       warnings: [],
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       resourceKeys: castResourceKeys(input.castMemberId),
       changes: [{ operation: 'castDesign.setActive', castMemberId: input.castMemberId, designId: input.designId }],

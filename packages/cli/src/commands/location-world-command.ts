@@ -24,7 +24,7 @@ import { appendStudioResourceChangedEvent } from './studio-resource-event-comman
 
 export async function runLocationWorldCommand(options: {
   input: string[];
-  flags: { file?: string; location?: string };
+  flags: { file?: string; location?: string; project?: string };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
@@ -36,7 +36,10 @@ export async function runLocationWorldCommand(options: {
       requiredFlag(options.flags.file, '--file'),
       'location world generate',
     ) as LocationWorldGenerationDocument;
-    const projectRef = await service.resolveStudioProjectRef({ homeDir: options.homeDir });
+    const projectRef = await service.resolveStudioProjectRef({
+      homeDir: options.homeDir,
+      projectName: options.flags.project,
+    });
     const prepared = await service.prepareLocationWorldGeneration({
       homeDir: options.homeDir,
       projectName: projectRef.name,
@@ -113,6 +116,7 @@ export async function runLocationWorldCommand(options: {
       options.io,
       await service.readLocationWorldResource({
         homeDir: options.homeDir,
+        projectName: options.flags.project,
         locationId: requiredFlag(options.flags.location, '--location'),
       }),
     );

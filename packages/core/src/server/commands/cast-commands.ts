@@ -11,8 +11,8 @@ import type {
   DepartmentCommandReport,
   DepartmentGeneratedId,
 } from '../../client/department-design.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
-import type { RenkuConfigPathOptions } from '../config/index.js';
+import { withProject } from '../project-operation.js';
+import type { DepartmentProjectInput } from '../project-data-service-contracts.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js';
 import { readProjectInformationResourceFromDatabase } from '../database/access/project-information.js';
@@ -52,25 +52,25 @@ import {
 import { readDepartmentProductionLookbookContext } from '../media-generation-context/visual-language-context.js';
 
 export async function listCastMembers(
-  input: RenkuConfigPathOptions = {}
+  input: DepartmentProjectInput = {}
 ): Promise<CastMember[]> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     listCastMembersFromSession(session)
   );
 }
 
 export async function readCastMember(
-  input: RenkuConfigPathOptions & { castMemberId: string }
+  input: DepartmentProjectInput & { castMemberId: string }
 ): Promise<CastMember> {
-  return await withCurrentProjectSession(input, ({ session }) =>
+  return await withProject(input, ({ session }) =>
     requireCastMember(session, input.castMemberId)
   );
 }
 
 export async function readCastContext(
-  input: RenkuConfigPathOptions & { castMemberId: string }
+  input: DepartmentProjectInput & { castMemberId: string }
 ): Promise<CastDesignContextReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const castMember = requireCastMember(session, input.castMemberId);
     const screenplay = readCanonicalScreenplay(session);
     const projectInfo = readProjectInformationResourceFromDatabase(session);
@@ -84,9 +84,9 @@ export async function readCastContext(
       warnings: [],
       project: {
         ...projectSummary({
-          projectName: currentProject.projectName,
-          projectId: currentProject.projectId,
-          projectFolder: currentProject.projectFolder,
+          projectName: project.projectName,
+          projectId: project.id,
+          projectFolder,
           title: projectInfo.title,
           aspectRatio: projectInfo.aspectRatio,
           logline: projectInfo.logline,
@@ -113,7 +113,7 @@ export async function readCastContext(
       scenes: castScenes(screenplay, input.castMemberId),
       activeLookbook: readDepartmentProductionLookbookContext({
         session,
-        projectFolder: currentProject.projectFolder,
+        projectFolder,
       }),
       assetFiles: ownedAssetFiles,
       assetFileTypeCounts: typeCounts(assetFiles),
@@ -123,13 +123,13 @@ export async function readCastContext(
 }
 
 export async function updateCastMemberVoiceOverStatus(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     projectName: string;
     castMemberId: string;
     isVoiceOver: boolean;
   }
 ): Promise<CastMember> {
-  return await withCurrentProjectSession(input, ({ session }) => {
+  return await withProject(input, ({ session }) => {
     const updated = updateCastMemberVoiceOverRecord(session, {
       castMemberId: input.castMemberId,
       isVoiceOver: input.isVoiceOver,
@@ -144,7 +144,7 @@ export async function updateCastMemberVoiceOverStatus(
 }
 
 export async function validateCastOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: CastOperationDocument;
     filePath?: string;
     idGenerator?: ProjectIdGenerator;
@@ -154,14 +154,14 @@ export async function validateCastOperations(
 }
 
 export async function applyCastOperations(
-  input: RenkuConfigPathOptions & {
+  input: DepartmentProjectInput & {
     document: CastOperationDocument;
     filePath?: string;
     dryRun?: boolean;
     idGenerator?: ProjectIdGenerator;
   }
 ): Promise<DepartmentCommandReport> {
-  return await withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return await withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertCastOperationDocument({
       document: input.document,
       filePath: input.filePath,
@@ -213,9 +213,9 @@ export async function applyCastOperations(
       valid: true,
       warnings,
       project: projectSummary({
-        projectName: currentProject.projectName,
-        projectId: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        projectId: project.id,
+        projectFolder,
       }),
       changes,
       generatedIds,

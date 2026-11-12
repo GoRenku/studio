@@ -17,29 +17,31 @@ export async function runProductionDesignPropCommand(options: {
     prop?: string;
     design?: string;
     active?: boolean;
+    project?: string;
   };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
 }): Promise<number | null> {
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
   if (options.subcommand === 'context') {
     writeJson(options.io, await service.readPropContext({
-      homeDir: options.homeDir,
+      ...project,
       propId: requiredFlag(options.flags.prop, '--prop'),
     }));
     return 0;
   }
   if (options.subcommand === 'list') {
     writeJson(options.io, await service.listPropDesigns({
-      homeDir: options.homeDir,
+      ...project,
       propId: requiredFlag(options.flags.prop, '--prop'),
     }));
     return 0;
   }
   if (options.subcommand === 'show') {
     writeJson(options.io, await service.readPropDesign({
-      homeDir: options.homeDir,
+      ...project,
       active: options.flags.active,
       propId: options.flags.prop,
       designId: options.flags.design,
@@ -53,7 +55,7 @@ export async function runProductionDesignPropCommand(options: {
       'production-design prop validate'
     );
     writeJson(options.io, await service.validatePropDesign({
-      homeDir: options.homeDir,
+      ...project,
       document: document as PropDesignDocument,
       filePath: filePath !== '-' ? filePath : undefined,
     }));
@@ -66,7 +68,7 @@ export async function runProductionDesignPropCommand(options: {
       'production-design prop write'
     );
     const report = await service.writePropDesign({
-      homeDir: options.homeDir,
+      ...project,
       document: document as PropDesignDocument,
       filePath: filePath !== '-' ? filePath : undefined,
     });
@@ -85,7 +87,7 @@ export async function runProductionDesignPropCommand(options: {
   }
   if (options.subcommand === 'set-active') {
     const report = await service.setActivePropDesign({
-      homeDir: options.homeDir,
+      ...project,
       propId: requiredFlag(options.flags.prop, '--prop'),
       designId: requiredFlag(options.flags.design, '--design'),
     });

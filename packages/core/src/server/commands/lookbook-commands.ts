@@ -20,12 +20,7 @@ import { requireLookbookSheetRecord } from '../database/access/lookbook-sheets.j
 import {
   requireInspirationFolderRecord,
 } from '../database/access/inspiration-folders.js';
-import {
-  readProjectRecord,
-  type ProjectRecord,
-} from '../database/access/project.js';
-import { openProjectSession } from '../database/lifecycle/active-session.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import type { ProjectRecord } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import {
   createRandomIdGenerator,
@@ -39,6 +34,7 @@ import type {
   SetLookbookSourceInspirationsInput,
 } from '../project-data-service-contracts.js';
 import { ProjectDataError } from '../project-data-error.js';
+import { withProject } from '../project-operation.js';
 import { validateLookbookSourceInspirationsDocument } from '../visual-language-json/validator.js';
 import {
   assertLookbookImagePlacementCapacity,
@@ -62,7 +58,7 @@ const lookbookResourceKeys = (lookbookId: string): string[] => [
 export async function setLookbookSourceInspirations(
   input: SetLookbookSourceInspirationsInput
 ): Promise<LookbookWriteReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     validateLookbookSourceInspirationsDocument(input.filePath, input.document);
     requireLookbookRecordById(session, input.lookbookId);
     assertExistingUniqueInspirationFolderIds(
@@ -96,7 +92,7 @@ export async function setLookbookSourceInspirations(
 export async function listLookbookSourceInspirations(
   input: ListLookbookSourceInspirationsInput
 ): Promise<LookbookSourceInspirationsReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     requireLookbookRecordById(session, input.lookbookId);
     return {
       valid: true,
@@ -115,7 +111,7 @@ export async function listLookbookSourceInspirations(
 export async function setLookbookImagePlacement(
   input: SetLookbookImagePlacementInput
 ): Promise<LookbookImageMutationReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const imageRecord = requireLookbookImageRecord(session, input.imageId);
     const lookbookId = requireLookbookOwnerId(session, imageRecord.assetFileId);
     const lookbookRecord = requireLookbookRecordById(session, lookbookId);
@@ -163,7 +159,7 @@ export async function setLookbookImagePlacement(
 export async function deleteLookbookImage(
   input: DeleteLookbookImageInput
 ): Promise<LookbookImageMutationReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const image = requireLookbookImageRecord(session, input.imageId);
     const lookbookId = requireLookbookOwnerId(session, image.assetFileId);
     const report = discardTrashObject({
@@ -187,7 +183,7 @@ export async function deleteLookbookImage(
 export async function deleteLookbookSheet(
   input: DeleteLookbookSheetInput
 ): Promise<LookbookSheetMutationReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const sheet = requireLookbookSheetRecord(session, input.sheetId);
     const lookbookId = requireLookbookOwnerId(session, sheet.assetFileId);
     const report = discardTrashObject({
@@ -222,34 +218,6 @@ function requireLookbookOwnerId(
   return owner.id;
 }
 
-async function withVisualLanguageSession<T>(
-  input: { projectName?: string; homeDir?: string },
-  fn: (handle: {
-    projectFolder: string;
-    project: Pick<ProjectRecord, 'id' | 'projectName'>;
-    session: DatabaseSession;
-  }) => T | Promise<T>
-): Promise<T> {
-  if (input.projectName) {
-    const handle = await openProjectSession({
-      projectName: input.projectName,
-      homeDir: input.homeDir,
-    });
-    try {
-      return await fn({ ...handle, project: requireProjectRecord(handle.session) });
-    } finally {
-      handle.session.close();
-    }
-  }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
-    fn({
-      projectFolder: currentProject.projectFolder,
-      project: { id: currentProject.projectId, projectName: currentProject.projectName },
-      session,
-    })
-  );
-}
-
 function assertExistingUniqueInspirationFolderIds(
   session: DatabaseSession,
   folderIds: string[]
@@ -271,17 +239,6 @@ function assertExistingUniqueInspirationFolderIds(
   for (const folderId of folderIds) {
     requireInspirationFolderRecord(session, folderId);
   }
-}
-
-function requireProjectRecord(session: DatabaseSession): ProjectRecord {
-  const project = readProjectRecord(session);
-  if (!project) {
-    throw new ProjectDataError(
-      'PROJECT_DATA021',
-      `Project database has no project row: ${session.databasePath}.`
-    );
-  }
-  return project;
 }
 
 function toProjectReport(

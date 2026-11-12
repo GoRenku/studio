@@ -15,9 +15,7 @@ import {
   listLookbookSourceInspirationFolders,
   replaceLookbookInspirationRecords,
 } from '../database/access/lookbook-inspirations.js';
-import { readProjectRecord, type ProjectRecord } from '../database/access/project.js';
-import { openProjectSession } from '../database/lifecycle/active-session.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import type { ProjectRecord } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.js';
 import {
@@ -29,6 +27,7 @@ import type {
   WriteStoryboardLookbookInput,
 } from '../project-data-service-contracts.js';
 import { ProjectDataError } from '../project-data-error.js';
+import { withProject } from '../project-operation.js';
 import {
   serializeLookbookDocument,
   validateLookbookDocument,
@@ -41,7 +40,7 @@ import {
 export async function validateStoryboardLookbook(
   input: ValidateStoryboardLookbookInput
 ): Promise<LookbookValidationReport> {
-  return withSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     assertStoryboardDocument(input.document);
     validateLookbookDocument(input);
     const folderIds = input.document.sourceInspirationFolderIds ?? [];
@@ -70,7 +69,7 @@ export async function validateStoryboardLookbook(
 export async function writeStoryboardLookbook(
   input: WriteStoryboardLookbookInput
 ): Promise<LookbookWriteReport> {
-  return withSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     assertStoryboardDocument(input.document);
     const document = serializeLookbookDocument(input);
     const folderIds = document.sourceInspirationFolderIds;
@@ -167,51 +166,6 @@ function normalizeName(name: string): string {
     throw new ProjectDataError('CORE_LOOKBOOK_NAME_REQUIRED', 'Lookbook name is required.');
   }
   return value;
-}
-
-async function withSession<T>(
-  input: { projectName?: string; homeDir?: string },
-  fn: (handle: {
-    projectFolder: string;
-    project: Pick<ProjectRecord, 'id' | 'projectName'>;
-    session: DatabaseSession;
-  }) => T | Promise<T>
-): Promise<T> {
-  if (input.projectName) {
-    const handle = await openProjectSession({
-      projectName: input.projectName,
-      homeDir: input.homeDir,
-    });
-    try {
-      return await fn({
-        ...handle,
-        project: requireProject(handle.session),
-      });
-    } finally {
-      handle.session.close();
-    }
-  }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
-    fn({
-      projectFolder: currentProject.projectFolder,
-      project: {
-        id: currentProject.projectId,
-        projectName: currentProject.projectName,
-      },
-      session,
-    })
-  );
-}
-
-function requireProject(session: DatabaseSession): ProjectRecord {
-  const project = readProjectRecord(session);
-  if (!project) {
-    throw new ProjectDataError(
-      'PROJECT_DATA021',
-      `Project database has no project row: ${session.databasePath}.`
-    );
-  }
-  return project;
 }
 
 function projectReport(

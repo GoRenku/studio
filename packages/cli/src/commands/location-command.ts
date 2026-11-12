@@ -31,6 +31,7 @@ export async function runLocationCommand(options: {
 }): Promise<number> {
   const [subcommand, id] = options.input;
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
 
   if (subcommand === 'set-layout') {
     return runLocationSetLayoutCommand({
@@ -50,14 +51,14 @@ export async function runLocationCommand(options: {
   }
 
   if (subcommand === 'list') {
-    writeJson(options.io, await service.listLocations({ homeDir: options.homeDir }));
+    writeJson(options.io, await service.listLocations(project));
     return 0;
   }
   if (subcommand === 'show') {
     writeJson(
       options.io,
       await service.readLocation({
-        homeDir: options.homeDir,
+        ...project,
         locationId: id ?? requiredFlag(options.flags.location, '--location'),
       })
     );
@@ -67,7 +68,7 @@ export async function runLocationCommand(options: {
     writeJson(
       options.io,
       await service.readLocationContext({
-        homeDir: options.homeDir,
+        ...project,
         locationId: requiredFlag(options.flags.location, '--location'),
       })
     );
@@ -79,7 +80,7 @@ export async function runLocationCommand(options: {
     writeJson(
       options.io,
       await service.validateLocationOperations({
-        homeDir: options.homeDir,
+        ...project,
         document: document as LocationOperationDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       })
@@ -90,7 +91,7 @@ export async function runLocationCommand(options: {
     const filePath = requiredFlag(options.flags.file, '--file');
     const document = await readRequiredJsonInput(filePath, 'location apply');
     const report = await service.applyLocationOperations({
-      homeDir: options.homeDir,
+      ...project,
       document: document as LocationOperationDocument,
       filePath: filePath !== '-' ? filePath : undefined,
       dryRun: options.flags.dryRun,

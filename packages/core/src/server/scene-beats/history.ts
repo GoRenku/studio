@@ -16,7 +16,7 @@ import {
   toSceneBeatsRevisionSummary,
   writeSceneBeatsRevisionRecord,
 } from '../database/access/scene-beats.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type {
@@ -35,10 +35,10 @@ import { assertSceneBeatsInput } from './validator.js';
 export async function listSceneBeatsRevisions(
   input: ListSceneBeatsRevisionsInput
 ): Promise<SceneBeatsRevisionListReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => ({
+  return withProject(input, ({ project, projectFolder, session }) => ({
     valid: true,
     warnings: [],
-    project: projectReport(currentProject),
+    project: projectReport(project, projectFolder),
     resourceKeys: sceneBeatsResourceKeys({
       sceneId: input.sceneId,
       sceneBeatsRevisionId: readActiveSceneBeatsRevisionId(session, input.sceneId),
@@ -52,7 +52,7 @@ export async function listSceneBeatsRevisions(
 export async function readSceneBeatsRevision(
   input: ReadSceneBeatsRevisionInput
 ): Promise<SceneBeatsRevisionReadReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, projectFolder, session }) => {
     const row = input.active
       ? readActiveSceneBeatsRevisionRecord(session, requiredSceneId(input.sceneId))
       : requireSceneBeatsRevisionRecord(session, requiredRevisionId(input.revisionId));
@@ -60,7 +60,7 @@ export async function readSceneBeatsRevision(
       return {
         valid: true,
         warnings: [],
-        project: projectReport(currentProject),
+        project: projectReport(project, projectFolder),
         resourceKeys: sceneBeatsResourceKeys({ sceneId: requiredSceneId(input.sceneId) }),
         sceneBeats: null,
         revision: null,
@@ -71,7 +71,7 @@ export async function readSceneBeatsRevision(
     return {
       valid: true,
       warnings: [],
-      project: projectReport(currentProject),
+      project: projectReport(project, projectFolder),
       resourceKeys: sceneBeatsResourceKeys({
         sceneId: row.sceneId,
         sceneBeatsRevisionId: row.id,
@@ -86,14 +86,14 @@ export async function readSceneBeatsRevision(
 export async function validateSceneBeats(
   input: ValidateSceneBeatsInput
 ): Promise<SceneBeatsValidationReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => ({
+  return withProject(input, ({ project, projectFolder, session }) => ({
     valid: true,
     warnings: assertSceneBeatsInput({
       document: input.document,
       screenplay: readCanonicalScreenplay(session),
       filePath: input.filePath,
     }),
-    project: projectReport(currentProject),
+    project: projectReport(project, projectFolder),
     resourceKeys: sceneBeatsResourceKeys({ sceneId: input.document.sceneId }),
     sceneBeats: input.document,
   }));
@@ -114,7 +114,7 @@ export async function resetSceneBeats(
 async function writeFreshRevision(
   input: CreateSceneBeatsRevisionInput & { reset: boolean }
 ): Promise<SceneBeatsRevisionWriteReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertSceneBeatsInput({
       document: input.document,
       screenplay: readCanonicalScreenplay(session),
@@ -161,7 +161,7 @@ async function writeFreshRevision(
     return {
       valid: true,
       warnings,
-      project: projectReport(currentProject),
+      project: projectReport(project, projectFolder),
       resourceKeys: sceneBeatsResourceKeys({
         sceneId: input.document.sceneId,
         sceneBeatsRevisionId: revisionId,
@@ -179,7 +179,7 @@ async function writeFreshRevision(
 export async function setActiveSceneBeatsRevision(
   input: SetActiveSceneBeatsRevisionInput
 ): Promise<SceneBeatsRevisionWriteReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, projectFolder, session }) => {
     const now = new Date().toISOString();
     setActiveSceneBeatsRevisionRecord(session, {
       sceneId: input.sceneId,
@@ -190,7 +190,7 @@ export async function setActiveSceneBeatsRevision(
     return {
       valid: true,
       warnings: [],
-      project: projectReport(currentProject),
+      project: projectReport(project, projectFolder),
       resourceKeys: sceneBeatsResourceKeys({
         sceneId: input.sceneId,
         sceneBeatsRevisionId: input.revisionId,
@@ -206,15 +206,11 @@ export async function setActiveSceneBeatsRevision(
   });
 }
 
-function projectReport(currentProject: {
-  projectName: string;
-  projectId?: string;
-  projectFolder?: string;
-}) {
+function projectReport(project: { id: string; projectName: string }, projectFolder: string) {
   return {
-    projectName: currentProject.projectName,
-    id: currentProject.projectId,
-    projectFolder: currentProject.projectFolder,
+    projectName: project.projectName,
+    id: project.id,
+    projectFolder,
   };
 }
 

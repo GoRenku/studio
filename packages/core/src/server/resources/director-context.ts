@@ -28,10 +28,7 @@ import {
 import { readCastReadiness } from '../production-readiness/cast.js';
 import { readProductionDesignReadiness } from '../production-readiness/production-design.js';
 import { readVisualLanguageReadiness } from '../production-readiness/visual-language.js';
-import {
-  withCurrentProjectSession,
-  type CurrentProject,
-} from '../database/lifecycle/current-project.js';
+import { withProject, type ProjectOperationHandle } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import type { ReadDirectorContextInput } from '../project-data-service-contracts.js';
 import {
@@ -53,7 +50,7 @@ import { readProjectSettingsFromSession } from '../project-settings/index.js';
 export async function readDirectorContext(
   input: ReadDirectorContextInput = {}
 ): Promise<DirectorContextReport> {
-  return await withCurrentProjectSession(input, async ({ currentProject, session }) => {
+  return await withProject(input, async ({ project, projectFolder, session }) => {
     const diagnostics: DiagnosticIssue[] = [...(input.studioCurrent?.warnings ?? [])];
     const projectInformation = readProjectInformationResourceFromDatabase(session);
     const projectSettings = readProjectSettingsFromSession(session).settings;
@@ -63,7 +60,8 @@ export async function readDirectorContext(
     const productionDesign = readProductionDesignReadiness(session);
     const currentSelection = readDirectorSelection({
       session,
-      currentProject,
+      project,
+      projectFolder,
       selection: input.selection,
       studioCurrent: input.studioCurrent,
       diagnostics,
@@ -72,7 +70,6 @@ export async function readDirectorContext(
       ? await readSelectedSceneReadiness({
           session,
           selection: currentSelection.selection,
-          currentProject,
           homeDir: input.homeDir,
           diagnostics,
         })
@@ -99,8 +96,8 @@ export async function readDirectorContext(
     return {
       valid: true,
       project: {
-        name: currentProject.projectName,
-        id: currentProject.projectId,
+        name: project.projectName,
+        id: project.id,
         title: projectInformation.title,
         aspectRatio: projectInformation.aspectRatio,
       },
@@ -145,7 +142,8 @@ function readScreenplayReadiness(
 
 function readDirectorSelection(input: {
   session: DatabaseSession;
-  currentProject: CurrentProject;
+  project: ProjectOperationHandle['project'];
+  projectFolder: string;
   selection?: StudioSelection;
   studioCurrent?: ReadDirectorContextInput['studioCurrent'];
   diagnostics: DiagnosticIssue[];
@@ -156,7 +154,7 @@ function readDirectorSelection(input: {
   }
   const result = readStudioSelectionContextProjection(input.session, {
     selection,
-    projectFolder: input.currentProject.projectFolder,
+    projectFolder: input.projectFolder,
   });
   if (!result.valid) {
     input.diagnostics.push(...result.diagnostics);
@@ -165,7 +163,7 @@ function readDirectorSelection(input: {
 }
 
 function selectionFromStudioCurrent(input: {
-  currentProject: CurrentProject;
+  project: ProjectOperationHandle['project'];
   studioCurrent?: ReadDirectorContextInput['studioCurrent'];
   diagnostics: DiagnosticIssue[];
 }): StudioSelection | null {
@@ -174,13 +172,13 @@ function selectionFromStudioCurrent(input: {
     return null;
   }
   if (
-    current.project.id !== input.currentProject.projectId ||
-    current.project.name !== input.currentProject.projectName
+    current.project.id !== input.project.id ||
+    current.project.name !== input.project.projectName
   ) {
     input.diagnostics.push(
       directorWarning(
         'DIRECTOR_CONTEXT001',
-        'Current Studio focus belongs to a different project than the open authoring project.',
+        'Current Studio focus belongs to a different project than the one this context describes.',
         ['currentSelection'],
         'Open or select the same project in Studio before acting on the focused item.'
       )
@@ -193,7 +191,6 @@ function selectionFromStudioCurrent(input: {
 async function readSelectedSceneReadiness(input: {
   session: DatabaseSession;
   selection: StudioSelection;
-  currentProject: CurrentProject;
   homeDir?: string;
   diagnostics: DiagnosticIssue[];
 }): Promise<DirectorSceneReadiness | null> {

@@ -30,11 +30,9 @@ does not mean every command uses it. This table reflects the current handlers.
 
 | Command family | Project targeting |
 | --- | --- |
-| `info`, `settings`, `inspiration`, `lookbook`, `screenplay` (including analysis, Beats, imports, and supporting material), `shot-plan`, `media`, `trash` | Use `--project <project-name>`; omitted targeting uses the existing current-project resolution. `shot-plan validate` validates a document without selecting a project. |
+| `info`, `settings`, `cast` (facts, `design`, `arc`), `location` (including World), `prop`, `production-design`, `director context`, `inspiration`, `lookbook`, `screenplay` (including analysis, Beats, imports, and supporting material), `shot-plan`, `media`, `trash` | Use `--project <project-name>`; omitted targeting uses the current authoring project. `shot-plan validate` validates a document without selecting a project. |
 | `asset` | Requires explicit `--project`. |
 | `cast voice` | Supports `--project`. |
-| Cast facts and `cast design` | Current authoring project only; `--project` does not retarget these handlers. |
-| `location` (including World), `prop`, `production-design`, `director context` | Current authoring project only. |
 | `generation context`, `validate`, `execute`, `recover`, `preview show` | Supports `--project` for Project context/files. |
 | `generation schema show`, `generation models`, `generation default-models link`, `generation price` | Global provider/model operations; `--project` is not a target. |
 | `project open`, `select`, `migrate` | Positional project name. `open` changes authoring selection; `select` requests Studio selection. |
@@ -488,10 +486,12 @@ Normal Project opens also use the Core readiness gate; command syntax is unchang
 
 ## `renku director context`
 
-Show a director-readiness projection for the current authoring project.
+Show a director-readiness projection for `--project`, or for the current
+authoring project when omitted.
 
 ```bash
 renku director context --json
+renku director context --project <project-name> --json
 renku director context --selection '{"type":"scene","id":"<scene-id>"}' --json
 ```
 
@@ -503,8 +503,8 @@ Options:
 
 Behavior:
 
-- Requires a current authoring project and fails with `PROJECT_DATA202` when
-  none is open.
+- Without `--project`, requires a current authoring project and fails with
+  `PROJECT_DATA202` when none is open.
 - Summarizes screenplay, active Screenplay Analysis, Inspiration folders,
   authored Production and Storyboard Lookbooks, selected cast visuals, selected
   Location Sheets, and selected-scene Beat readiness.
@@ -518,8 +518,8 @@ Behavior:
 
 ## `renku cast`
 
-List, inspect, validate, and mutate Cast Member facts for the current
-authoring project.
+List, inspect, validate, and mutate Cast Member facts for `--project`, or for
+the current authoring project when omitted.
 
 ```bash
 renku cast list --json
@@ -662,9 +662,9 @@ Input JSON shape:
 
 ## `renku cast arc`
 
-Print the contract, validate, write, list and show Character Arcs for the
-current authoring project. Arcs are written by the `screenplay-analyst` skill
-right after a Screenplay Analysis.
+Print the contract, validate, write, list and show Character Arcs for
+`--project`, or for the current authoring project when omitted. Arcs are
+written by the `screenplay-analyst` skill right after a Screenplay Analysis.
 
 ```bash
 renku cast arc schema --json
@@ -833,8 +833,8 @@ Behavior:
 
 ## `renku location`
 
-List, inspect, validate, and mutate Location facts for the current authoring
-project.
+List, inspect, validate, and mutate Location facts for `--project`, or for the
+current authoring project when omitted.
 
 ```bash
 renku location list --json
@@ -947,8 +947,8 @@ interpretation. The same `description` shape applies to `renku cast` and
 
 ## `renku prop`
 
-List, inspect, validate, and mutate ordered Prop facts for the current
-authoring project.
+List, inspect, validate, and mutate ordered Prop facts for `--project`, or for
+the current authoring project when omitted.
 
 ```bash
 renku prop list --json
@@ -967,7 +967,8 @@ Assets or Prop Design history depends on the Prop.
 ## `renku production-design`
 
 Read, validate, write, and activate durable production-design documents for
-Locations and Props.
+Locations and Props in `--project`, or in the current authoring project when
+omitted.
 
 ```bash
 renku production-design location context --location <location-id> --json
@@ -1435,15 +1436,15 @@ renku info show --project <project-name> --json
 Options:
 
 - `--project`: explicit project name. If omitted, the command uses the current
-  Studio selection.
+  authoring project.
 
 Behavior:
 
 - Shows immutable `projectName`, durable `id`, title, aspect ratio, all direct
   story/development fields, and languages. There is no nested identity or
   duplicate Screenplay metadata object.
-- If `--project` is omitted and no current Studio project exists, fails with
-  `CLI022`.
+- If `--project` is omitted and no current authoring project is open, fails
+  with `PROJECT_DATA202`.
 
 ## `renku info set`
 
@@ -1459,7 +1460,7 @@ renku info set --project <project-name> --aspect-ratio 16:9 --json
 Options:
 
 - `--project`: explicit project name. If omitted, the command uses the current
-  Studio selection.
+  authoring project.
 - `--title`: set the title.
 - `--aspect-ratio`: set the aspect ratio.
 - `--logline`: set the logline.
@@ -1489,7 +1490,7 @@ renku info clear --project <project-name> --synopsis clear --json
 Options:
 
 - `--project`: explicit project name. If omitted, the command uses the current
-  Studio selection.
+  authoring project.
 - `--aspect-ratio`: clear the aspect ratio.
 - `--logline`: clear the logline.
 - `--synopsis`: clear the synopsis.
@@ -1522,7 +1523,7 @@ Options:
 
 Behavior:
 
-- Uses the current Studio selection when `--project` is omitted.
+- Uses the current authoring project when `--project` is omitted.
 - Appends Studio refresh and focus events after a successful mutation.
 
 ## `renku inspiration`
