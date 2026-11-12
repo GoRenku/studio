@@ -1,7 +1,7 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CommandBatchReport } from '../../src/agent-tools/command-batch.js';
+import { placeFile, uploadLocalFiles } from './harness/agent-files.js';
 import { connectCloudAgent, type CloudAgent } from './harness/cloud-agent.js';
 import { createSmallProject, writeScenarioSheets, type ScenarioProject } from './harness/fixtures.js';
 import { runLocalRenkuJson } from './harness/local-renku.js';
@@ -64,17 +64,13 @@ describe('M. The agent\'s scripts', () => {
     expect(await compareProjects(project, twin)).toEqual([]);
   });
 
-  // One upload call for all seven arrives with slice 2; here each sheet is uploaded on its own, then imported in one batch.
-  it('M2: seven sheets import in one batch', async () => {
+  it('M2: seven sheets go up in one call and import in one batch', async () => {
     const [harbor] = await runLocalRenkuJson<{ id: string }[]>(project.homeDir, ['location', 'list'], project.projectFolder);
     const sheets = await writeScenarioSheets(path.join(project.root, 'm2-sheets'), 7);
     const twin = await createLocalTwin(project);
+    const uploads = await uploadLocalFiles(agent, sheets.map((file) => ({ file })));
     for (const sheet of sheets) {
-      const bytes = await fs.readFile(sheet);
-      const upload = await agent.call<{ uploadUrl: string }>('renku_upload', { fileName: path.basename(sheet), size: bytes.length });
-      expect((await fetch(upload.uploadUrl, { method: 'PUT', body: bytes })).status).toBe(201);
-      await fs.mkdir(path.join(twin.projectFolder, 'tmp', 'uploads'), { recursive: true });
-      await fs.copyFile(sheet, path.join(twin.projectFolder, 'tmp', 'uploads', path.basename(sheet)));
+      await placeFile(twin, `tmp/uploads/${path.basename(sheet)}`, sheet);
     }
     const steps = sheets.map((sheet) => ({
       args: ['media', 'import', '--purpose', 'location.sheet', '--target', `location:${harbor!.id}`, '--source', `tmp/uploads/${path.basename(sheet)}`, '--json'],
@@ -86,6 +82,7 @@ describe('M. The agent\'s scripts', () => {
     expect(report).toMatchObject({ status: 'completed', results: steps.map((_, index) => ({ index, outcome: 'succeeded', exitCode: 0 })) });
     expect(local.every((result) => result.exitCode === 0)).toBe(true);
     expect(await compareProjects(project, twin)).toEqual([]);
-    expect(agent.calls.slice(-1)).toEqual([{ tool: 'renku_command', input: { commands: steps } }]);
+    expect(uploads.map((upload) => upload.path)).toEqual(sheets.map((sheet) => `tmp/uploads/${path.basename(sheet)}`));
+    expect(agent.calls.slice(-2).map((call) => call.tool)).toEqual(['renku_upload', 'renku_command']);
   });
 });

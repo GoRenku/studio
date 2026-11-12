@@ -718,6 +718,38 @@ case ids, before it is marked done.
   - `links-client.ts`, which gains `createProviderInputLink`;
   - the control route `provider-input-links.ts`.
 - Scenarios: B2, B3, C1–C5, D1–D4, E1–E8 (the Renku side), H3, H4, L2.
+- Note (2026-11-12, built): what differs from the text above.
+  - **Where `folder` and `unpack` live.** Uploads over 95 MB go straight to
+    R2 through a presigned PUT, so the front door never writes that object
+    and cannot give it custom metadata. Each upload's placement is therefore
+    R2 custom metadata on a small record,
+    `accounts/<id>/upload-placements/<project>/<uploadId>`, written when the
+    link is made or the address fetched. `listPendingUploads` joins the
+    records; deleting an upload deletes its record; retention removes old
+    records with old uploads.
+  - **Folder archives hold the folder's contents**, named after the folder
+    (`sources.tar` holds `./build.py`, ...), the same shape `renku_upload`
+    unpacks into `<folder>/sources/`. The listing still names files by
+    project-relative path. `providerInput` with `folders` is refused.
+  - **Links hold their stored file through retention.** A stored file no
+    save lists was deleted 24 hours after it was first stored, whatever link
+    pointed at it. Download and provider-input links now record
+    `projects/<id>/stored-file-holds/<hash>` until they expire, and retention
+    keeps held files.
+  - **Architecture test.** `renku_view` already runs ffmpeg for video frames
+    (D3), so the test allows exactly three program runners: the command
+    runner (the renku CLI), `view-tool.ts` (ffmpeg) and
+    `archives/tar-archive.ts`.
+  - **Smaller modules beside the named files:** `agent-tools/pending-uploads.ts`
+    (pulling and placing uploads, unpacking archives),
+    `agent-tools/folder-archives.ts`, `links/content-types.ts` (the moved
+    `MIME_TYPES`) and `processes/cloud-environment.ts`. `pullPendingUploads`
+    moved from `upload-tool.ts` to `pending-uploads.ts`.
+  - An archive refused when it is pulled before a `renku_command` batch fails
+    that call with `SANDBOX_UPLOAD_ARCHIVE_UNSAFE`, and is dropped, so the
+    next call runs.
+  - The scenario parity check takes the random names Renku gives Previs
+    renders (`compareProjects(..., { cloud, local })`).
 
 ### Slice 3: Sessions and activity (T4, T5)
 

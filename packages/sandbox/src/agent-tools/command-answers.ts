@@ -27,6 +27,6 @@ export function answerFile(project: ToolProject, runId: string, index: number): 
 
 /** Links a saved answer for download, using the same stored links as renku_download. */
 export async function linkCommandAnswer(deps: DownloadLinkDependencies, project: ToolProject, projectId: string, runId: string, index: number, characters: number): Promise<CommandAnswer> {
-  const link = await createProjectFileLink(deps, project, projectId, answerPath(runId, index));
-  return { ...link, characters };
+  const link = await createProjectFileLink(deps, project, projectId, answerPath(runId, index), 'download');
+  return { path: link.path, url: link.url, expiresAt: link.expiresAt, characters };
 }

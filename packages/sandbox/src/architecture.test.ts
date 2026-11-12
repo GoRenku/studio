@@ -23,6 +23,14 @@ describe('cloud package boundaries', () => {
     }
   });
 
+  it('starts programs other than the renku CLI only from the tar archive module, besides the view tool\'s ffmpeg frames', async () => {
+    const programFiles = [];
+    for (const file of await sourceFiles(sandboxSource)) {
+      if ((await fs.readFile(file, 'utf8')).includes("from 'node:child_process'")) programFiles.push(path.relative(sandboxSource, file));
+    }
+    expect(programFiles.sort()).toEqual([path.join('agent-tools', 'command-runs.ts'), path.join('agent-tools', 'view-tool.ts'), path.join('archives', 'tar-archive.ts')]);
+  });
+
   it('keeps network clients to the storage and links clients', async () => {
     const networkFiles = [];
     for (const file of await sourceFiles(sandboxSource)) {

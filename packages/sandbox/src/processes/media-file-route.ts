@@ -2,14 +2,9 @@ import { createReadStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveRenkuStorageRoot } from '@gorenku/studio-core/server';
+import { contentTypeFor } from '../links/content-types.js';
 import type { ControlRoute } from './control-process.js';
 import { writeJsonError } from './http-listener.js';
-
-const MIME_TYPES: Readonly<Record<string, string>> = {
-  '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.m4v': 'video/x-m4v',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
-  '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4',
-};
 
 /**
  * GET /media-file?project=<folder>&path=<project-relative path>: one project
@@ -33,7 +28,7 @@ export function mediaFileRoute(): ControlRoute {
       return;
     }
     const range = parseRange(request.headers.range, size);
-    response.setHeader('Content-Type', MIME_TYPES[path.extname(absolutePath).toLowerCase()] ?? 'application/octet-stream');
+    response.setHeader('Content-Type', contentTypeFor(absolutePath));
     response.setHeader('Accept-Ranges', 'bytes');
     response.setHeader('Cache-Control', 'private, max-age=3600');
     if (range) {

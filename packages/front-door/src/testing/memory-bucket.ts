@@ -30,21 +30,16 @@ export class MemoryBucket {
     return object ? this.describe(object) : null;
   }
 
-  async get(key: string, options?: { range?: Headers }) {
+  async get(key: string, options?: { range?: Headers | { offset: number; length: number } }) {
     const object = this.objects.get(key);
     if (!object) return null;
-    const rangeHeader = options?.range?.get('Range');
-    let offset = 0;
-    let length = object.bytes.length;
-    if (rangeHeader) {
-      const [start, end] = rangeHeader.replace('bytes=', '').split('-').map(Number);
-      offset = start!;
-      length = (Number.isFinite(end) ? end! : object.bytes.length - 1) - offset + 1;
-    }
+    const range = options?.range instanceof Headers ? headerRange(options.range, object.bytes.length) : options?.range;
+    const offset = range?.offset ?? 0;
+    const length = range?.length ?? object.bytes.length;
     const slice = object.bytes.slice(offset, offset + length);
     return {
       ...this.describe(object),
-      range: rangeHeader ? { offset, length } : undefined,
+      range,
       body: new Response(slice).body,
       json: async () => JSON.parse(new TextDecoder().decode(slice)),
       text: async () => new TextDecoder().decode(slice),
@@ -129,6 +124,13 @@ export class MemoryBucket {
       },
     };
   }
+}
+
+function headerRange(headers: Headers, size: number): { offset: number; length: number } | undefined {
+  const rangeHeader = headers.get('Range');
+  if (!rangeHeader) return undefined;
+  const [start, end] = rangeHeader.replace('bytes=', '').split('-').map(Number);
+  return { offset: start!, length: (Number.isFinite(end) ? end! : size - 1) - start! + 1 };
 }
 
 /** An Env with the memory bucket and a per-account stored-bytes counter. */

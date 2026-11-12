@@ -43,9 +43,9 @@ describe('the cloud scenario harness', () => {
   it('serves media and download links with byte ranges and takes uploads through upload links', async () => {
     const media = await writeScenarioMedia(path.join(project.projectFolder, 'tmp', 'media'));
     const clip = await fs.readFile(media.mp4);
-    const { links } = await agent.call<{ links: { url: string }[] }>('renku_download', { paths: ['tmp/media/clip.mp4'] });
+    const { files } = await agent.call<{ files: { url: string }[] }>('renku_download', { paths: ['tmp/media/clip.mp4'] });
     const mediaLink = await agent.links.client.createMediaLink(project.projectName, 'tmp/media/clip.mp4');
-    for (const url of [links[0]!.url, mediaLink.url]) {
+    for (const url of [files[0]!.url, mediaLink.url]) {
       const whole = await fetch(url);
       expect(Buffer.from(await whole.arrayBuffer())).toEqual(clip);
       const part = await fetch(url, { headers: { Range: 'bytes=4-11' } });
@@ -55,10 +55,10 @@ describe('the cloud scenario harness', () => {
     }
 
     const still = await fs.readFile(media.png);
-    const upload = await agent.call<{ uploadUrl: string; path: string }>('renku_upload', { fileName: 'still.png', size: still.length });
-    expect((await fetch(upload.uploadUrl, { method: 'PUT', body: still })).status).toBe(201);
+    const { uploads: [upload] } = await agent.call<{ uploads: { uploadUrl: string; path: string }[] }>('renku_upload', { uploads: [{ fileName: 'still.png', size: still.length }] });
+    expect((await fetch(upload!.uploadUrl, { method: 'PUT', body: still })).status).toBe(201);
     await agent.call('renku_command', { commands: [{ args: ['cast', 'list', '--json'] }] });
-    expect(await fs.readFile(path.join(project.projectFolder, upload.path))).toEqual(still);
+    expect(await fs.readFile(path.join(project.projectFolder, upload!.path))).toEqual(still);
   });
 
   it('writes small media files of every kind', async () => {

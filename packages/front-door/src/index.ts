@@ -3,7 +3,7 @@ import { asStructuredError, errorResponse } from './http/error-response.js';
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
 import { restoreFromHistory, serveHistory } from './routes/history.js';
 import { routeOperatorRequest } from './routes/operator.js';
-import { serveDownloadLink, serveMediaLink, serveUploadLink } from './routes/links.js';
+import { serveDownloadLink, serveMediaLink, serveProviderInputLink, serveUploadLink } from './routes/links.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
 import { finishSignIn, signOut, startSignIn } from './routes/sign-in.js';
@@ -42,6 +42,7 @@ const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
 const PREFIX_ROUTES: ReadonlyArray<readonly [string, Route]> = [
   ['/cloud/links/media/', serveMediaLink],
   ['/cloud/links/download/', serveDownloadLink],
+  ['/cloud/links/provider-input/', serveProviderInputLink],
   ['/cloud/links/upload/', serveUploadLink],
   ['/operator/', routeOperatorRequest],
 ];

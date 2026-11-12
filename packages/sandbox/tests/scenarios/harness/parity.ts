@@ -58,17 +58,27 @@ export async function createLocalTwin(project: ScenarioProject): Promise<LocalTw
 }
 
 /**
- * Compares two projects: every table's rows and every file, apart from ids
- * that exist on one side only (made by the commands under test), times and
- * the storage root. Returns one line per difference; none means they match.
+ * Names Renku gives files at random, such as a Previs render's `previs-g66v.mp4`,
+ * as they came out on each side; they compare as the same name.
  */
-export async function compareProjects(cloud: ProjectLocation, local: ProjectLocation): Promise<string[]> {
+export interface GeneratedNames {
+  cloud: string[];
+  local: string[];
+}
+
+/**
+ * Compares two projects: every table's rows and every file, apart from ids
+ * that exist on one side only (made by the commands under test), the given
+ * generated names, times and the storage root. Returns one line per
+ * difference; none means they match.
+ */
+export async function compareProjects(cloud: ProjectLocation, local: ProjectLocation, generatedNames: GeneratedNames = { cloud: [], local: [] }): Promise<string[]> {
   const cloudTables = readTables(path.join(cloud.projectFolder, PROJECT_DATABASE));
   const localTables = readTables(path.join(local.projectFolder, PROJECT_DATABASE));
   const cloudIds = idValues(cloudTables);
   const localIds = idValues(localTables);
-  const normalizeCloud = projectNormalizer(cloud.storageRoot, difference(cloudIds, localIds));
-  const normalizeLocal = projectNormalizer(local.storageRoot, difference(localIds, cloudIds));
+  const normalizeCloud = projectNormalizer(cloud.storageRoot, difference(cloudIds, localIds), generatedNames.cloud);
+  const normalizeLocal = projectNormalizer(local.storageRoot, difference(localIds, cloudIds), generatedNames.local);
   return [
     ...compareTables(normalizeTables(cloudTables, normalizeCloud), normalizeTables(localTables, normalizeLocal)),
     ...compareEntries('file', await readFiles(cloud.projectFolder, normalizeCloud), await readFiles(local.projectFolder, normalizeLocal)),
@@ -103,14 +113,15 @@ function difference(left: Set<string>, right: Set<string>): string[] {
   return [...left].filter((value) => !right.has(value));
 }
 
-/** Replaces the storage root, ids made on this side only (keeping their prefix) and ISO times. */
-function projectNormalizer(storageRoot: string, newIds: string[]): (text: string) => string {
+/** Replaces the storage root, ids made on this side only (keeping their prefix), generated names and ISO times. */
+function projectNormalizer(storageRoot: string, newIds: string[], generatedNames: string[]): (text: string) => string {
   const ids = newIds.sort((left, right) => right.length - left.length).map((id) => id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   const idPattern = ids.length > 0 ? new RegExp(ids.join('|'), 'g') : null;
   return (text) => {
     const rooted = text.split(storageRoot).join('<storage-root>');
     const named = idPattern ? rooted.replace(idPattern, (id) => `<new-id:${id.replace(/_[^_]+$/, '')}>`) : rooted;
-    return named.replace(ISO_TIME, '<time>');
+    const generated = generatedNames.reduce((current, name) => current.split(name).join('<generated-name>'), named);
+    return generated.replace(ISO_TIME, '<time>');
   };
 }
 

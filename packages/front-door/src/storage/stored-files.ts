@@ -1,4 +1,4 @@
-import { storedFileKey, type AccountScope } from './bucket-layout.js';
+import { storedFileHoldKey, storedFileKey, type AccountScope } from './bucket-layout.js';
 import { releaseStorage, requireContentLength, reserveStorage } from './quota.js';
 import { StorageApiError, storageObjectMissing } from './storage-errors.js';
 
@@ -74,6 +74,19 @@ export async function completeStoredFileUpload(env: Env, scope: AccountScope, pr
   const upload = env.RENKU_BUCKET.resumeMultipartUpload(storedFileKey(scope, projectId, hash), uploadId);
   await upload.complete(body.parts);
   return Response.json({ stored: 'new' }, { status: 201 });
+}
+
+/**
+ * Keeps a stored file through retention until `until`, the expiry of a link
+ * to it: a file no save lists would otherwise go 24 hours after it was first
+ * stored, whenever its link was made. The latest link's expiry wins.
+ */
+export async function holdStoredFile(env: Env, scope: AccountScope, projectId: string, hash: string, until: string): Promise<void> {
+  const key = storedFileHoldKey(scope, projectId, hash);
+  const held = Date.parse((await env.RENKU_BUCKET.head(key))?.customMetadata?.heldUntil ?? '');
+  if (!(held >= Date.parse(until))) {
+    await env.RENKU_BUCKET.put(key, '', { customMetadata: { heldUntil: until } });
+  }
 }
 
 /** Body plus the headers a ranged or full read needs. */

@@ -1,4 +1,4 @@
-import { accountPrefix, latestSaveKey, savePieceKey, saveRecordKey, temporaryFilesPrefix, uploadsPrefix, type AccountScope } from './bucket-layout.js';
+import { accountPrefix, latestSaveKey, savePieceKey, saveRecordKey, storedFileHoldsPrefix, temporaryFilesPrefix, uploadPlacementsPrefix, uploadsPrefix, type AccountScope } from './bucket-layout.js';
 import { listAllObjects } from './bucket-listing.js';
 import { listAccountProjectIds } from './history.js';
 import { releaseStorage } from './quota.js';
@@ -48,6 +48,7 @@ export async function applyRetention(env: Env, scope: AccountScope, now = Date.n
     await pruneProject(env, scope, projectId, now, report);
   }
   report.uploadsDeleted = await deleteOlderThan(env, scope, uploadsPrefix(scope), now - TEMPORARY_FILE_LIFETIME_MS);
+  await deleteOlderThan(env, scope, uploadPlacementsPrefix(scope), now - TEMPORARY_FILE_LIFETIME_MS);
   return report;
 }
 
@@ -92,17 +93,34 @@ async function deleteUnreferencedStoredFiles(env: Env, scope: AccountScope, proj
       referenced.add(file.hash);
     }
   }
+  const held = await readStoredFileHolds(env, scope, projectId, now);
   const prefix = `${accountPrefix(scope)}projects/${projectId}/stored-files/`;
   const { objects } = await listAllObjects(env.RENKU_BUCKET, { prefix });
   let deleted = 0;
   for (const object of objects) {
-    if (!referenced.has(object.key.slice(prefix.length)) && now - object.uploaded.getTime() > UNREFERENCED_GRACE_MS) {
+    const hash = object.key.slice(prefix.length);
+    if (!referenced.has(hash) && !held.has(hash) && now - object.uploaded.getTime() > UNREFERENCED_GRACE_MS) {
       await env.RENKU_BUCKET.delete(object.key);
       await releaseStorage(env, scope, object.size);
       deleted += 1;
     }
   }
   return deleted;
+}
+
+/** Stored files a link still holds; holds whose links have expired are removed. */
+async function readStoredFileHolds(env: Env, scope: AccountScope, projectId: string, now: number): Promise<Set<string>> {
+  const prefix = storedFileHoldsPrefix(scope, projectId);
+  const { objects } = await listAllObjects(env.RENKU_BUCKET, { prefix, include: ['customMetadata'] });
+  const held = new Set<string>();
+  for (const object of objects) {
+    if (Date.parse(object.customMetadata?.heldUntil ?? '') > now) {
+      held.add(object.key.slice(prefix.length));
+    } else {
+      await env.RENKU_BUCKET.delete(object.key);
+    }
+  }
+  return held;
 }
 
 async function deleteOlderThan(env: Env, scope: AccountScope, prefix: string, cutoff: number): Promise<number> {

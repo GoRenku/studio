@@ -1,16 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { LinksClient, type PendingUpload } from '../../../src/links/links-client.js';
+import { LinksClient, type PendingUpload, type UploadPlacement } from '../../../src/links/links-client.js';
 import { mediaFileRoute } from '../../../src/processes/media-file-route.js';
 import { readBody, readJsonBody, sendBytes, sendError, sendJson, startLoopbackServer } from './loopback-server.js';
 import type { MemoryStorage } from './memory-storage.js';
 
 const LINK_LIFETIME_MS = 60 * 60 * 1000;
+const PROVIDER_INPUT_LINK_LIFETIME_MS = 24 * LINK_LIFETIME_MS;
 
 type LinkGrant =
   | { kind: 'media'; projectName: string; path: string; expiresAt: number }
   | { kind: 'download'; projectId: string; hash: string; fileName: string; expiresAt: number }
-  | { kind: 'upload'; projectName: string; fileName: string; size: number; expiresAt: number };
+  | { kind: 'provider-input'; projectId: string; hash: string; fileName: string; contentType: string; expiresAt: number }
+  | { kind: 'upload'; projectName: string; fileName: string; size: number; placement: UploadPlacement; expiresAt: number };
 
 /**
  * The front door's links service, in memory, behind the sandbox's own
@@ -46,6 +48,7 @@ type LinksRoute = { method: string; pattern: RegExp; handle: (call: LinksCall) =
 const LINKS_ROUTES: readonly LinksRoute[] = [
   { method: 'POST', pattern: /^\/api\/media$/, handle: createMediaLink },
   { method: 'POST', pattern: /^\/api\/downloads$/, handle: createDownloadLink },
+  { method: 'POST', pattern: /^\/api\/provider-inputs$/, handle: createProviderInputLink },
   { method: 'POST', pattern: /^\/api\/uploads$/, handle: createUploadLink },
   { method: 'POST', pattern: /^\/api\/uploads\/from-url$/, handle: fetchIntoUploads },
   { method: 'GET', pattern: /^\/api\/uploads$/, handle: async ({ state, response }) => sendJson(response, 200, { uploads: [...state.pending.values()].map((entry) => entry.upload) }) },
@@ -57,6 +60,7 @@ const LINKS_ROUTES: readonly LinksRoute[] = [
   } },
   { method: 'GET', pattern: /^\/cloud\/links\/media\/(?<token>[^/]+)$/, handle: serveMediaLink },
   { method: 'GET', pattern: /^\/cloud\/links\/download\/(?<token>[^/]+)$/, handle: serveDownloadLink },
+  { method: 'GET', pattern: /^\/cloud\/links\/provider-input\/(?<token>[^/]+)$/, handle: serveProviderInputLink },
   { method: 'PUT', pattern: /^\/cloud\/links\/upload\/(?<token>[^/]+)$/, handle: receiveUpload },
 ];
 
@@ -119,19 +123,39 @@ async function createDownloadLink({ state, request, response }: LinksCall): Prom
   sendJson(response, 200, signLink(state, { kind: 'download', projectId: body.projectId, hash: body.hash, fileName: body.fileName, expiresAt: Date.now() + LINK_LIFETIME_MS }));
 }
 
-async function createUploadLink({ state, request, response }: LinksCall): Promise<void> {
-  const body = await readJsonBody<{ projectName?: string; fileName?: string; size?: number }>(request);
-  if (!body.projectName || !body.fileName || !Number.isSafeInteger(body.size) || body.size! <= 0) {
-    sendError(response, 400, 'FRONT_DOOR_LINKS_REQUEST_INVALID', 'An upload link needs { projectName, fileName, size }.');
+/** A 24-hour link served with the content type in its grant, as the front door's provider-input links are. */
+async function createProviderInputLink({ state, request, response }: LinksCall): Promise<void> {
+  const body = await readJsonBody<{ projectId?: string; hash?: string; fileName?: string; contentType?: string }>(request);
+  if (!body.projectId || !body.hash || !body.fileName || !body.contentType) {
+    sendError(response, 400, 'FRONT_DOOR_LINKS_REQUEST_INVALID', 'A provider-input link needs { projectId, hash, fileName, contentType }.');
     return;
   }
-  const link = signLink(state, { kind: 'upload', projectName: body.projectName, fileName: sanitizeFileName(body.fileName), size: body.size!, expiresAt: Date.now() + LINK_LIFETIME_MS });
+  if (!state.storage.storedFile(body.projectId, body.hash)) {
+    sendError(response, 400, 'FRONT_DOOR_DOWNLOAD_NOT_STORED', 'Store the file before asking for its link.');
+    return;
+  }
+  sendJson(response, 200, signLink(state, { kind: 'provider-input', projectId: body.projectId, hash: body.hash, fileName: body.fileName, contentType: body.contentType, expiresAt: Date.now() + PROVIDER_INPUT_LINK_LIFETIME_MS }));
+}
+
+async function createUploadLink({ state, request, response }: LinksCall): Promise<void> {
+  const body = await readJsonBody<{ projectName?: string; fileName?: string; size?: number } & Partial<UploadPlacement>>(request);
+  const placement = readPlacement(body);
+  if (!body.projectName || !body.fileName || !Number.isSafeInteger(body.size) || body.size! <= 0 || !placement) {
+    sendError(response, 400, 'FRONT_DOOR_LINKS_REQUEST_INVALID', 'An upload link needs { projectName, fileName, size, folder, unpack }.');
+    return;
+  }
+  const link = signLink(state, { kind: 'upload', projectName: body.projectName, fileName: sanitizeFileName(body.fileName), size: body.size!, placement, expiresAt: Date.now() + LINK_LIFETIME_MS });
   sendJson(response, 200, { uploadUrl: link.url, expiresAt: link.expiresAt });
 }
 
 /** Fetches an address into pending uploads. Unlike the front door, loopback addresses are allowed, so the fake provider's results can be fetched. */
 async function fetchIntoUploads({ state, request, response }: LinksCall): Promise<void> {
-  const body = await readJsonBody<{ url: string; projectName: string; fileName?: string }>(request);
+  const body = await readJsonBody<{ url: string; projectName: string; fileName?: string } & Partial<UploadPlacement>>(request);
+  const placement = readPlacement(body);
+  if (!placement) {
+    sendError(response, 400, 'FRONT_DOOR_LINKS_REQUEST_INVALID', 'Fetching into uploads needs { url, projectName, fileName?, folder, unpack }.');
+    return;
+  }
   const fetched = await fetch(body.url);
   if (!fetched.ok) {
     sendError(response, 400, 'FRONT_DOOR_UPLOAD_FETCH_FAILED', `The address answered ${fetched.status}.`);
@@ -139,7 +163,11 @@ async function fetchIntoUploads({ state, request, response }: LinksCall): Promis
   }
   const bytes = Buffer.from(await fetched.arrayBuffer());
   const fileName = sanitizeFileName(body.fileName ?? decodeURIComponent(new URL(body.url).pathname.split('/').pop() ?? ''));
-  sendJson(response, 200, { upload: addPending(state, body.projectName, fileName, bytes) });
+  sendJson(response, 200, { upload: addPending(state, body.projectName, fileName, placement, bytes) });
+}
+
+function readPlacement(body: Partial<UploadPlacement>): UploadPlacement | null {
+  return typeof body.folder === 'string' && typeof body.unpack === 'boolean' ? { folder: body.folder, unpack: body.unpack } : null;
 }
 
 async function readPendingUpload({ state, request, response, params }: LinksCall): Promise<void> {
@@ -163,15 +191,25 @@ async function serveMediaLink(call: LinksCall): Promise<void> {
 
 async function serveDownloadLink(call: LinksCall): Promise<void> {
   const grant = readGrant(call, 'download');
-  if (!grant) {
-    return;
+  if (grant) {
+    serveStoredFile(call, grant, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${grant.fileName}"` });
   }
+}
+
+async function serveProviderInputLink(call: LinksCall): Promise<void> {
+  const grant = readGrant(call, 'provider-input');
+  if (grant) {
+    serveStoredFile(call, grant, { 'Content-Type': grant.contentType, 'Content-Disposition': `inline; filename="${grant.fileName}"` });
+  }
+}
+
+function serveStoredFile(call: LinksCall, grant: { projectId: string; hash: string }, headers: Record<string, string>): void {
   const bytes = call.state.storage.storedFile(grant.projectId, grant.hash);
   if (!bytes) {
     sendError(call.response, 404, 'FRONT_DOOR_DOWNLOAD_NOT_FOUND', 'This file is no longer in storage.');
     return;
   }
-  sendBytes(call.request, call.response, bytes, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${grant.fileName}"` });
+  sendBytes(call.request, call.response, bytes, headers);
 }
 
 async function receiveUpload(call: LinksCall): Promise<void> {
@@ -184,12 +222,12 @@ async function receiveUpload(call: LinksCall): Promise<void> {
     sendError(call.response, 400, 'FRONT_DOOR_UPLOAD_SIZE_MISMATCH', `This link expects exactly ${grant.size} bytes.`);
     return;
   }
-  addPending(call.state, grant.projectName, grant.fileName, bytes);
+  addPending(call.state, grant.projectName, grant.fileName, grant.placement, bytes);
   sendJson(call.response, 201, { uploaded: grant.fileName, size: bytes.length });
 }
 
-function addPending(state: LinksState, projectName: string, fileName: string, bytes: Buffer): PendingUpload {
-  const upload: PendingUpload = { key: `${projectName}/${randomUUID()}/${fileName}`, projectName, fileName, size: bytes.length };
+function addPending(state: LinksState, projectName: string, fileName: string, placement: UploadPlacement, bytes: Buffer): PendingUpload {
+  const upload: PendingUpload = { key: `${projectName}/${randomUUID()}/${fileName}`, projectName, fileName, size: bytes.length, ...placement };
   state.pending.set(upload.key, { upload, bytes });
   return upload;
 }

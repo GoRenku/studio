@@ -20,13 +20,18 @@ export class LinksClient {
     return (await this.post('/downloads', { projectId, hash, fileName })) as SignedLink;
   }
 
-  async createUploadLink(projectName: string, fileName: string, size: number): Promise<{ uploadUrl: string; expiresAt: string }> {
-    return (await this.post('/uploads', { projectName, fileName, size })) as { uploadUrl: string; expiresAt: string };
+  /** A 24-hour link a provider fetches a stored file from, served with its real content type. */
+  async createProviderInputLink(projectId: string, hash: string, fileName: string, contentType: string): Promise<SignedLink> {
+    return (await this.post('/provider-inputs', { projectId, hash, fileName, contentType })) as SignedLink;
+  }
+
+  async createUploadLink(projectName: string, fileName: string, size: number, placement: UploadPlacement): Promise<{ uploadUrl: string; expiresAt: string }> {
+    return (await this.post('/uploads', { projectName, fileName, size, ...placement })) as { uploadUrl: string; expiresAt: string };
   }
 
   /** The front door fetches the address, since the sandbox has no Internet access. */
-  async fetchIntoUploads(url: string, projectName: string, fileName?: string): Promise<PendingUpload> {
-    return ((await this.post('/uploads/from-url', { url, projectName, fileName })) as { upload: PendingUpload }).upload;
+  async fetchIntoUploads(url: string, projectName: string, fileName: string | undefined, placement: UploadPlacement): Promise<PendingUpload> {
+    return ((await this.post('/uploads/from-url', { url, projectName, fileName, ...placement })) as { upload: PendingUpload }).upload;
   }
 
   async listPendingUploads(): Promise<PendingUpload[]> {
@@ -64,8 +69,14 @@ export class LinksClient {
   }
 }
 
-/** An upload waiting at the front door to be pulled into its project's tmp/uploads/ folder. */
-export interface PendingUpload {
+/** Where an upload lands in its project: a project-relative folder under tmp/, and whether a tar archive is unpacked there. */
+export interface UploadPlacement {
+  folder: string;
+  unpack: boolean;
+}
+
+/** An upload waiting at the front door to be pulled into its project, with the placement it was sent with. */
+export interface PendingUpload extends UploadPlacement {
   key: string;
   projectName: string;
   fileName: string;

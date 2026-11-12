@@ -9,6 +9,13 @@ export async function listen(server: Server, port: number): Promise<Server> {
   return server;
 }
 
+const LOOPBACK_ADDRESSES: ReadonlySet<string> = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+/** Whether a request came over loopback, from a process inside the container. */
+export function isLoopbackRequest(request: IncomingMessage): boolean {
+  return LOOPBACK_ADDRESSES.has(request.socket.remoteAddress ?? '');
+}
+
 export function writeJsonError(response: ServerResponse, status: number, code: string, message: string): void {
   if (response.headersSent) {
     response.end();

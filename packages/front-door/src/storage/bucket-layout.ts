@@ -28,6 +28,15 @@ export function storedFileKey(scope: AccountScope, projectId: string, hash: stri
   return `${projectPrefix(scope, projectId)}stored-files/${requireHash(hash)}`;
 }
 
+/** Where a link's hold on a stored file is kept, so retention keeps the file while the link is valid. */
+export function storedFileHoldKey(scope: AccountScope, projectId: string, hash: string): string {
+  return `${storedFileHoldsPrefix(scope, projectId)}${requireHash(hash)}`;
+}
+
+export function storedFileHoldsPrefix(scope: AccountScope, projectId: string): string {
+  return `${projectPrefix(scope, projectId)}stored-file-holds/`;
+}
+
 export function savesPrefix(scope: AccountScope, projectId: string): string {
   return `${projectPrefix(scope, projectId)}saves/`;
 }
@@ -66,6 +75,19 @@ export function uploadsPrefix(scope: AccountScope): string {
 /** An agent upload waiting to be pulled into its project's tmp/uploads/ folder. */
 export function uploadKey(scope: AccountScope, projectName: string, uploadId: string, fileName: string): string {
   return `${uploadsPrefix(scope)}${requireUploadSegment(projectName)}/${requireUploadSegment(uploadId)}/${requireUploadSegment(fileName)}`;
+}
+
+export function uploadPlacementsPrefix(scope: AccountScope): string {
+  return `${accountPrefix(scope)}upload-placements/`;
+}
+
+/**
+ * Where an upload's folder and unpack choice are kept, as custom metadata,
+ * from the moment its link is made: a large upload goes straight to R2 from
+ * the agent, so the front door never writes that object itself.
+ */
+export function uploadPlacementKey(scope: AccountScope, projectName: string, uploadId: string): string {
+  return `${uploadPlacementsPrefix(scope)}${requireUploadSegment(projectName)}/${requireUploadSegment(uploadId)}`;
 }
 
 /** A pending upload's key relative to the uploads prefix: <project>/<uploadId>/<fileName>. */

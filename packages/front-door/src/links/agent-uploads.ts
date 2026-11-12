@@ -1,6 +1,6 @@
 import { AwsClient } from 'aws4fetch';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import { requireUploadRelativeKey, uploadKey, uploadsPrefix, type AccountScope } from '../storage/bucket-layout.js';
+import { requireUploadRelativeKey, uploadKey, uploadPlacementKey, uploadPlacementsPrefix, uploadsPrefix, type AccountScope } from '../storage/bucket-layout.js';
 import { listAllObjects } from '../storage/bucket-listing.js';
 import { releaseStorage, reserveStorage } from '../storage/quota.js';
 import { objectResponse } from '../storage/stored-files.js';
@@ -10,7 +10,13 @@ import { LINK_LIFETIME_MS, linkUrl, signLink } from './link-tokens.js';
 export const FRONT_DOOR_UPLOAD_LIMIT_BYTES = 95 * 1024 ** 2;
 export const AGENT_UPLOAD_LIMIT_BYTES = 5 * 1024 ** 3;
 
-export interface PendingUpload {
+/** Where the sandbox puts an upload in its project: a project-relative folder, and whether to unpack a tar archive there. */
+export interface UploadPlacement {
+  folder: string;
+  unpack: boolean;
+}
+
+export interface PendingUpload extends UploadPlacement {
   key: string;
   projectName: string;
   fileName: string;
@@ -18,12 +24,13 @@ export interface PendingUpload {
 }
 
 /** A link the agent sends a local file to with `curl -T`. */
-export async function createUploadLink(env: Env, scope: AccountScope, input: { projectName: string; fileName: string; size: number }): Promise<{ uploadUrl: string; expiresAt: string }> {
+export async function createUploadLink(env: Env, scope: AccountScope, input: { projectName: string; fileName: string; size: number } & UploadPlacement): Promise<{ uploadUrl: string; expiresAt: string }> {
   if (input.size > AGENT_UPLOAD_LIMIT_BYTES) {
     throw new StructuredError({ code: 'FRONT_DOOR_UPLOAD_TOO_LARGE', message: 'Uploads are limited to 5 GB.' });
   }
   const uploadId = crypto.randomUUID();
   const key = uploadKey(scope, input.projectName, uploadId, input.fileName);
+  await recordUploadPlacement(env, scope, input.projectName, uploadId, input);
   if (input.size <= FRONT_DOOR_UPLOAD_LIMIT_BYTES) {
     const { token, expiresAt } = await signLink(env, { kind: 'upload', accountId: scope.accountId, uploadId, fileName: input.fileName, size: input.size, projectName: input.projectName });
     return { uploadUrl: linkUrl(env, 'upload', token), expiresAt };
@@ -45,7 +52,7 @@ export async function storeLinkedUpload(env: Env, scope: AccountScope, grant: { 
 }
 
 /** Fetches a public https URL from the edge (the sandbox has no Internet) into the account's pending uploads. */
-export async function fetchIntoUploads(env: Env, scope: AccountScope, input: { url: string; projectName: string; fileName?: string }): Promise<PendingUpload> {
+export async function fetchIntoUploads(env: Env, scope: AccountScope, input: { url: string; projectName: string; fileName?: string } & UploadPlacement): Promise<PendingUpload> {
   const source = new URL(input.url);
   if (source.protocol !== 'https:' || source.hostname === 'localhost' || source.hostname.endsWith('.internal')) {
     throw new StructuredError({ code: 'FRONT_DOOR_UPLOAD_URL_REFUSED', message: 'Only public https addresses can be fetched.' });
@@ -64,20 +71,45 @@ export async function fetchIntoUploads(env: Env, scope: AccountScope, input: { u
   }
   const fileName = sanitizeFileName(input.fileName ?? decodeURIComponent(source.pathname.split('/').pop() ?? '') ?? 'download');
   const uploadId = crypto.randomUUID();
+  const placement = { folder: input.folder, unpack: input.unpack };
+  await recordUploadPlacement(env, scope, input.projectName, uploadId, placement);
   await reserveStorage(env, scope, size);
   const body = response.body.pipeThrough(new FixedLengthStream(size));
   await env.RENKU_BUCKET.put(uploadKey(scope, input.projectName, uploadId, fileName), body);
-  return { key: `${input.projectName}/${uploadId}/${fileName}`, projectName: input.projectName, fileName, size };
+  return { key: `${input.projectName}/${uploadId}/${fileName}`, projectName: input.projectName, fileName, size, ...placement };
 }
 
+/**
+ * Uploads that have arrived, each with the placement recorded when its link
+ * was made. An upload whose placement is gone is left for retention.
+ */
 export async function listPendingUploads(env: Env, scope: AccountScope): Promise<PendingUpload[]> {
   const prefix = uploadsPrefix(scope);
   const { objects } = await listAllObjects(env.RENKU_BUCKET, { prefix });
-  return objects.map((object) => {
+  if (objects.length === 0) {
+    return [];
+  }
+  const placements = await readUploadPlacements(env, scope);
+  return objects.flatMap((object) => {
     const key = object.key.slice(prefix.length);
-    const [projectName, , fileName] = key.split('/');
-    return { key, projectName: projectName!, fileName: fileName!, size: object.size };
+    const [projectName, uploadId, fileName] = key.split('/');
+    const placement = placements.get(`${projectName}/${uploadId}`);
+    return placement ? [{ key, projectName: projectName!, fileName: fileName!, size: object.size, ...placement }] : [];
   });
+}
+
+async function recordUploadPlacement(env: Env, scope: AccountScope, projectName: string, uploadId: string, placement: UploadPlacement): Promise<void> {
+  await env.RENKU_BUCKET.put(uploadPlacementKey(scope, projectName, uploadId), '', { customMetadata: { folder: placement.folder, unpack: String(placement.unpack) } });
+}
+
+/** Every recorded placement, by `<project>/<uploadId>`. */
+async function readUploadPlacements(env: Env, scope: AccountScope): Promise<Map<string, UploadPlacement>> {
+  const prefix = uploadPlacementsPrefix(scope);
+  const { objects } = await listAllObjects(env.RENKU_BUCKET, { prefix, include: ['customMetadata'] });
+  return new Map(objects.map((object) => [
+    object.key.slice(prefix.length),
+    { folder: object.customMetadata?.folder ?? '', unpack: object.customMetadata?.unpack === 'true' },
+  ]));
 }
 
 export async function readPendingUpload(env: Env, scope: AccountScope, relativeKey: string): Promise<Response> {
@@ -88,14 +120,16 @@ export async function readPendingUpload(env: Env, scope: AccountScope, relativeK
   return objectResponse(object, false);
 }
 
-/** Removes an upload once the sandbox has pulled it into the project. */
+/** Removes an upload and its placement once the sandbox has pulled it into the project. */
 export async function deletePendingUpload(env: Env, scope: AccountScope, relativeKey: string): Promise<Response> {
   const key = `${uploadsPrefix(scope)}${requireUploadRelativeKey(relativeKey)}`;
+  const [projectName, uploadId] = relativeKey.split('/');
   const object = await env.RENKU_BUCKET.head(key);
   if (object) {
     await env.RENKU_BUCKET.delete(key);
     await releaseStorage(env, scope, object.size);
   }
+  await env.RENKU_BUCKET.delete(uploadPlacementKey(scope, projectName!, uploadId!));
   return new Response(null, { status: 204 });
 }
 

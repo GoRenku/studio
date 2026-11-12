@@ -5,10 +5,10 @@ import { ANSWERS_INLINE_BUDGET, answerFile, linkCommandAnswer, type CommandAnswe
 import { checkBatchFiles, writeCommandFiles } from './command-files.js';
 import type { BatchProgress, CollectedOutput, CommandRuns } from './command-runs.js';
 import type { DownloadLinkDependencies } from './download-links.js';
+import { pullPendingUploads } from './pending-uploads.js';
 import { projectId, resolveToolProject, type ToolProject } from './project-context.js';
 import { refusedCommandUseFor } from './refused-commands.js';
 import { sandboxError, toolFailure } from './tool-results.js';
-import { pullPendingUploads } from './upload-tool.js';
 
 /** Characters of error output a batch returns inline, across all its commands. */
 export const ERRORS_INLINE_LIMIT = 100_000;

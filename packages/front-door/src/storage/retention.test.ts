@@ -6,6 +6,7 @@ import { goBackToSave, listProjectSaves } from './history.js';
 import { applyRetention, savesToKeep } from './retention.js';
 import type { SaveRecord } from './saves.js';
 import { handleStorageRequest } from './storage-api.js';
+import { holdStoredFile } from './stored-files.js';
 
 const HOUR = 3_600_000;
 const now = Date.UTC(2026, 10, 11, 12, 0, 0);
@@ -72,6 +73,32 @@ describe('retention pass', () => {
     expect(keys.some((key) => key.includes('scratch/new.txt'))).toBe(true);
     const [history] = await listProjectSaves(env, scope);
     expect(history?.saves.map((kept) => kept.saveId)).toEqual(['20261111T110000000Z']);
+  });
+
+  it('keeps an unreferenced stored file while a link to it is valid, then lets it go', async () => {
+    const { env, bucket } = memoryEnv();
+    const linked = 'a provider fetches this a day later';
+    const hash = createHash('sha256').update(linked).digest('hex');
+    const key = `accounts/acct-a/projects/film/stored-files/${hash}`;
+    await bucket.put(key, linked);
+    bucket.objects.get(key)!.uploaded = new Date(now - 30 * HOUR);
+    await holdStoredFile(env, scope, 'film', hash, new Date(now + 20 * HOUR).toISOString());
+
+    expect(await applyRetention(env, scope, now)).toMatchObject({ storedFilesDeleted: 0 });
+    expect(bucket.objects.has(key)).toBe(true);
+    expect(await applyRetention(env, scope, now + 21 * HOUR)).toMatchObject({ storedFilesDeleted: 1 });
+    expect([...bucket.objects.keys()].filter((candidate) => candidate.includes(hash))).toEqual([]);
+  });
+
+  it('removes upload placements with their unclaimed uploads', async () => {
+    const { env, bucket } = memoryEnv();
+    await bucket.put('accounts/acct-a/upload-placements/film/u1', '', { customMetadata: { folder: 'tmp/uploads', unpack: 'false' } });
+    await bucket.put('accounts/acct-a/uploads/film/u1/still.png', 'png');
+    for (const object of bucket.objects.values()) {
+      object.uploaded = new Date(now - 8 * 24 * HOUR);
+    }
+    expect(await applyRetention(env, scope, now)).toMatchObject({ uploadsDeleted: 1 });
+    expect([...bucket.objects.keys()]).toEqual([]);
   });
 
   it('goes back to an earlier save and forward again', async () => {
