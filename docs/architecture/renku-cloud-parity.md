@@ -318,7 +318,7 @@ Size: M
 - `commands: [{args, files}]` runs several commands in order, each with its own answer. Text files the commands read travel inline, as they do today.
 - Stops at the first failed command, or keeps going when asked. A command fails when it exits with an error or its answer says `valid: false`.
 - `saveAnswers: true` saves each answer as a file and returns the download links in the same reply, so the agent's next local script fetches them without another call. An answer over the limit always comes back this way.
-- A batch that runs past 45 seconds returns a run id, as a single command does today.
+- A batch that runs past 45 seconds returns a run id, as a single command does today, and shows the running command's output so far, such as a recorder link.
 - The AI app asks the person once for the whole batch, not once per command.
 - No variables, conditions or loops, and no passing one answer into another command. When later commands need ids from an answer, the agent sends a second batch.
 - Clear refusals for `--storage-root`, `--file -` and `telemetry enable|disable`.
@@ -404,7 +404,7 @@ Covers F8.
 
 Size: M
 
-`media import --job <id> --receipt <file>`. Renku writes provenance in today's shape, refuses a request that changed since it was approved, and refuses a receipt holding secrets or signed links, naming each field.
+`media import --job <id> --receipt <file>`, and a job and receipt on every import path that takes provenance: import lists, scene storyboard lists, dialogue audio and `cast voice attach`. One job can bring in several outputs. Renku writes provenance in today's shape, refuses a request that changed since it was approved, and refuses a receipt holding secrets or signed links, naming each field.
 
 Covers F10 F13, and dialogue route takes.
 
@@ -414,8 +414,8 @@ Size: L
 
 - `generation context --section` and `--list-sections`.
 - Screenplay analysis by scene range; analysis validation returns only the issues.
-- `cast context` and `asset list` leave out each asset's prompt text unless asked, and `asset list` gets a smaller default page.
-- `previs show` for one revision; `shot-plan list` as a summary.
+- `cast context` and `asset list` leave out each asset's generation provenance unless `--include-generation-provenance` is passed.
+- `previs show --revision <id|latest>` for one revision.
 - Write reports give counts and save the id map to a file.
 
 Covers A4 I2 I7.
@@ -681,7 +681,7 @@ Every case in this document has at least one automated test or eval, named with 
 - Exist today; fast.
 - Each build item's own tests in its package.
 - The sandbox tools with the fake `renku` program, the front door with in-memory storage, Engines' simulation, Studio and Codex panels with fictional routes, node checks in studio-skills.
-- 28 cases.
+- 29 cases.
 
 ### Cloud scenarios (Q1)
 
@@ -696,7 +696,7 @@ Every case in this document has at least one automated test or eval, named with 
 - New; slow.
 - The real image under `wrangler dev`, Playwright in the browser.
 - Sleep and wake, sessions, Studio, the recorder page, downloads and exports.
-- 12 cases.
+- 11 cases.
 
 ### Agent evals (Q3)
 
@@ -748,7 +748,7 @@ The fixtures are made by the tests themselves, not taken from real films:
 | D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Scenarios, Agent evals | A download link serves the byte range asked for; in the eval, ffprobe reads width, height and duration through the link. |
 | D5 | Audio: what is said, when, by whom (local whisper) | Agent evals | The agent transcribes a downloaded dialogue take on its computer. |
 | D6 | PDFs: supporting materials, a screenplay PDF | Agent evals | The agent reads a fixture PDF on its computer and imports what it wrote. |
-| D7 | 3D worlds | End-to-end | Studio's 3D tab shows a fixture world in the cloud. |
+| D7 | 3D worlds | Package | Studio's 3D tab shows a world file from the project, the same code in both editions. A cloud project gets worlds only from imported local projects, since World Labs is not in the cloud. |
 | E1 | Crop panels from storyboard and location sheets | Scenarios, Agent evals | Fixture crops go up in one call and import in one list. In the eval, the agent crops a fixture sheet with its own tools. |
 | E2 | Contact sheets, montages, prompt sheets | Scenarios, Agent evals | A fixture contact sheet goes up and imports; the agent makes one in the eval. |
 | E3 | Face masks on character sheets | Scenarios, Agent evals | A masked copy goes up and imports with `asset face-mask import`; the agent paints one in the eval. |
