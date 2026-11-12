@@ -57,7 +57,7 @@ describe('the cloud scenario harness', () => {
     const still = await fs.readFile(media.png);
     const upload = await agent.call<{ uploadUrl: string; path: string }>('renku_upload', { fileName: 'still.png', size: still.length });
     expect((await fetch(upload.uploadUrl, { method: 'PUT', body: still })).status).toBe(201);
-    await agent.call('renku_command', { args: ['cast', 'list', '--json'] });
+    await agent.call('renku_command', { commands: [{ args: ['cast', 'list', '--json'] }] });
     expect(await fs.readFile(path.join(project.projectFolder, upload.path))).toEqual(still);
   });
 

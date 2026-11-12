@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -46,6 +47,25 @@ export async function runLocalRenku(homeDir: string, args: readonly string[], cw
     child.once('close', (code) => resolve(code ?? 1));
   });
   return { exitCode, stdout, stderr };
+}
+
+/** Runs renku the local way with its answer redirected to `file`, as `renku ... > file` does, and returns the exit code. */
+export async function runLocalRenkuToFile(homeDir: string, args: readonly string[], cwd: string, file: string): Promise<number> {
+  const output = await fs.open(file, 'w');
+  try {
+    const child = spawn(process.execPath, [RENKU_TEST_CLI, ...args], {
+      cwd,
+      shell: false,
+      env: { ...process.env, ...renkuHomeEnvironment(homeDir) },
+      stdio: ['ignore', output.fd, 'ignore'],
+    });
+    return await new Promise<number>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code) => resolve(code ?? 1));
+    });
+  } finally {
+    await output.close();
+  }
 }
 
 /** Runs renku the local way and returns its JSON answer; any failure stops the scenario with renku's own message. */

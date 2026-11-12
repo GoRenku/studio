@@ -417,9 +417,10 @@ type CommandResult = {
   `tmp/answers/<runId>/<index>.txt` and returned as a one-hour link.
 - Without a project, an over-budget answer still fails with
   `SANDBOX_COMMAND_OUTPUT_TOO_LARGE`.
-- New refusals: `telemetry enable|disable`, `--storage-root`, `--file -` and
-  `sample-film install`. The last matches cloud-edition.md, unless the user
-  wants it allowed; if so, the doc is fixed instead.
+- New refusals: `telemetry enable|disable`, `--storage-root` and `--file -`.
+  `sample-film install` stays allowed: commit `a9039215` made it work in the
+  cloud through the front door on purpose, so cloud-edition.md is corrected
+  instead (slice 12). (Corrected 2026-11-12 during slice 1.)
 
 **`renku_upload`:**
 
@@ -687,6 +688,26 @@ case ids, before it is marked done.
   - The fix goes in that family's handler; there is no global hook.
   - Covered by a CLI integration test, `valid-false-exit-codes.test.ts`.
 - Scenarios: A1–A7, B4, M2 (the batch side).
+- Note (2026-11-12, built): what differs from the text above.
+  - `sample-film install` is **not** refused. Commit `a9039215` deliberately
+    made it work in the cloud through the front door's downloads API and
+    removed its refusal; cloud-edition.md's refusal list is the stale side.
+    Refusing it again needs the user's decision.
+  - The exit-code audit found no family that answers `valid: false` with exit
+    0: every validator throws a structured error, which exits 1.
+    `valid-false-exit-codes.test.ts` now guards 16 families; no handler
+    changed.
+  - `RenkuInvocation` (CLI `./runtime-composition`) gains `storageRoot` and
+    `inputFiles`, so the refusals read `--storage-root` and `--file -` with
+    the CLI's own parser.
+  - A command whose project, inline files or saved answer cannot be set up
+    when its turn comes (for example a `--project` that does not exist) is
+    reported as `failed` with no exit code and the error in `stderr`, so the
+    answers before it are kept.
+  - Error output (stderr) has its own 100,000-character inline limit per
+    batch; past it the call fails with `SANDBOX_COMMAND_OUTPUT_TOO_LARGE`.
+  - M2's seven sheets go up in seven `renku_upload` calls until slice 2
+    makes it one; the import is one batch.
 
 ### Slice 2: Uploads, downloads, links and archives (T2, T3)
 

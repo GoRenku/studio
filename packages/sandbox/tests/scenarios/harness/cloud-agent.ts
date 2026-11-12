@@ -50,14 +50,16 @@ export interface CloudAgent {
  * Connects an agent for the person whose Renku home is `homeDir`. The sandbox
  * reads its home from this process's environment, as it does in the
  * container, so the environment is switched to that home until close.
+ * `commandWaitMs` shortens how long renku_command waits before it answers
+ * with a run id.
  */
-export async function connectCloudAgent(options: { homeDir: string; clientName: AgentClientName }): Promise<CloudAgent> {
+export async function connectCloudAgent(options: { homeDir: string; clientName: AgentClientName; commandWaitMs?: number }): Promise<CloudAgent> {
   const restoreEnvironment = useEnvironment(renkuHomeEnvironment(options.homeDir));
   const storage = await startMemoryStorage();
   const links = await startMemoryLinks({ storage });
   const server = createSandboxMcpServer({
     panelMediaDelivery: createCloudPanelMediaDelivery(links.client, links.origin),
-    agentTools: { runs: new CommandRuns(RENKU_TEST_CLI, new BusyState()), links: links.client, storage: storage.client },
+    agentTools: { runs: new CommandRuns(RENKU_TEST_CLI, new BusyState(), { waitMs: options.commandWaitMs }), links: links.client, storage: storage.client },
   });
   const client = new Client(
     { name: options.clientName, version: '1.0.0' },

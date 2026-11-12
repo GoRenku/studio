@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CommandRunReport } from '../../src/agent-tools/command-runs.js';
+import type { CommandBatchReport } from '../../src/agent-tools/command-batch.js';
 import { connectCloudAgent, type CloudAgent } from './harness/cloud-agent.js';
 import { createSmallProject, type ScenarioProject } from './harness/fixtures.js';
 import { compareProjects, createLocalTwin, type RenkuCommandStep } from './harness/parity.js';
@@ -33,10 +33,10 @@ describe('B. Workbench files and library files', () => {
       },
     };
 
-    const cloud = await agent.call<CommandRunReport>('renku_command', { ...step });
+    const cloud = await agent.call<CommandBatchReport>('renku_command', { commands: [step] });
     const [local] = await twin.run([step]);
 
-    expect(cloud).toMatchObject({ status: 'completed', exitCode: 0 });
+    expect(cloud).toMatchObject({ status: 'completed', results: [{ index: 0, outcome: 'succeeded', exitCode: 0 }] });
     expect(local!.exitCode).toBe(0);
     expect(await compareProjects(project, twin)).toEqual([]);
     expect(agent.calls).toHaveLength(1);

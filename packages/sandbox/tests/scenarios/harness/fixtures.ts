@@ -115,6 +115,16 @@ export async function writeScenarioMedia(folder: string): Promise<ScenarioMedia>
   return media;
 }
 
+/** Writes `count` different small PNG sheets into `folder`, named sheet-1.png and on, and returns their paths. */
+export async function writeScenarioSheets(folder: string, count: number): Promise<string[]> {
+  await fs.mkdir(folder, { recursive: true });
+  const sheets = Array.from({ length: count }, (_, index) => path.join(folder, `sheet-${index + 1}.png`));
+  for (const [index, sheet] of sheets.entries()) {
+    await fs.writeFile(sheet, gradientPng(16 + index));
+  }
+  return sheets;
+}
+
 async function createProject(projectName: string, title: string): Promise<ScenarioProject> {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'renku-scenario-')));
   const homeDir = path.join(root, 'cloud', 'home');
