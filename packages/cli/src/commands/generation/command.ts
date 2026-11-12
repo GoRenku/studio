@@ -97,6 +97,7 @@ export async function runGenerationCommand(options: {
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  mediaEngine?: MediaEngine;
 }): Promise<number> {
   const runtime: GenerationCommandRuntime = {
     projectName: options.flags.project,
@@ -104,6 +105,7 @@ export async function runGenerationCommand(options: {
     json: options.json,
     io: options.io,
     projectDataService: createProjectDataService(),
+    mediaEngine: options.mediaEngine,
   };
   const result = await dispatchCliCommand({
     commandPath: options.input,

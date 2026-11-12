@@ -659,6 +659,21 @@ case ids, before it is marked done.
   - `vitest.integration.config.ts`, the package script and the root
     `test:integration`.
 - Boundary: test-only code. Nothing in `src/` imports it.
+- Note (2026-11-12, built): what the harness needed outside `tests/`.
+  - `RunRenkuCliOptions.mediaEngine` (CLI): the one explicit way to compose
+    other providers. `cli.ts` and `registry.ts` only pass it through to the
+    generation commands' existing `mediaEngine` runtime field.
+  - `createSandboxMcpServer` (sandbox `mcp-process.ts`): the per-connection
+    server, exported so the harness builds the real composition.
+  - `@gorenku/studio-engines/testing`: a subpath export for `acme`. The
+    sandbox does not depend on Engines and no install was allowed, so the
+    scenarios reach it by path (a Vitest alias, `tsconfig.vitest.json` paths
+    and a relative import in `renku-test-cli.mjs`). Adding Engines as a
+    sandbox dev dependency later removes those paths.
+  - Scenarios run the built packages, like the image: `pnpm build` first.
+  - `acme` routes cannot yet go through `generation schema show|validate|
+    estimate`: `createEngineContext` refuses a provider without a credential
+    descriptor. Slice 5's catalog context removes that.
 
 ### Slice 1: Batches and answers (T1)
 

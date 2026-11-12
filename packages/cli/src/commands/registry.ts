@@ -1,5 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
+import type { MediaEngine } from '@gorenku/studio-engines';
 import type { CliFlags } from '../arguments.js';
 import type { RenkuCliIo } from '../cli.js';
 
@@ -10,6 +11,7 @@ interface CommandOptions {
   isGenerationPreview: boolean;
   io: RenkuCliIo;
   homeDir: string | undefined;
+  mediaEngine: MediaEngine | undefined;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -228,7 +230,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'generation': async ({ input, flags, file, isGenerationPreview, io, homeDir }) => {
+  'generation': async ({ input, flags, file, isGenerationPreview, io, homeDir, mediaEngine }) => {
     const { runGenerationCommand } = await loadCommand('generation', () => import('./generation/command.js'));
     return runGenerationCommand({
       input,
@@ -253,6 +255,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      mediaEngine,
     });
   },
   'lookbook': async ({ input, flags, file, io, homeDir }) => {

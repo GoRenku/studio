@@ -6,6 +6,7 @@ import {
   StructuredError,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
+import type { MediaEngine } from '@gorenku/studio-engines';
 import { parseCliArguments, singleCommandFlagValue } from './arguments.js';
 import { dispatchCommand } from './commands/registry.js';
 import {
@@ -21,6 +22,12 @@ export interface RenkuCliIo {
 export interface RunRenkuCliOptions {
   io?: RenkuCliIo;
   homeDir?: string;
+  /**
+   * The media engine the generation commands use. The renku program leaves it
+   * unset and composes Renku's providers; a runtime that composes other
+   * providers, such as a test runtime with a fictional one, passes its own.
+   */
+  mediaEngine?: MediaEngine;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -81,7 +88,7 @@ export async function runRenkuCli(
       ? undefined
       : singleCommandFlagValue(cli.flags.file, '--file');
     const exitCode = await dispatchCommand(command!, { input, flags: cli.flags, file,
-      isGenerationPreview, io, homeDir: options.homeDir });
+      isGenerationPreview, io, homeDir: options.homeDir, mediaEngine: options.mediaEngine });
     outcome = exitCode === 0 ? 'success' : 'failure';
     return exitCode;
   } catch (error) {

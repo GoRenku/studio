@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
+import { createMediaEngine } from '@gorenku/studio-engines';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAssetFileCommand } from './commands/asset-file/commands.js';
 import { runGenerationCommand } from './commands/generation/command.js';
@@ -72,6 +73,15 @@ describe('Renku CLI command surfaces', () => {
       input: ['models', 'import'],
       flags: expect.objectContaining({ file: 'route.json', ifRevision: 'absent' }),
     }));
+  });
+
+  it('hands a runtime-composed media engine to the generation commands', async () => {
+    const { io } = createIo();
+    const mediaEngine = createMediaEngine([]);
+    await expect(runRenkuCli(['generation', 'models', 'list'], { io, mediaEngine })).resolves.toBe(0);
+    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine }));
+    await expect(runRenkuCli(['generation', 'models', 'list'], { io })).resolves.toBe(0);
+    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine: undefined }));
   });
 
   it('reads empty credential status through the top-level CLI without a Project', async () => {

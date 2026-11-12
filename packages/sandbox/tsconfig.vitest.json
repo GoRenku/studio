@@ -1,6 +1,18 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "rootDir": "../..", "noEmit": true },
-  "include": ["src/**/*.ts"],
+  "compilerOptions": {
+    "rootDir": "../..",
+    "noEmit": true,
+    "paths": {
+      "@gorenku/studio-core/client": ["../core/dist/client/index.d.ts"],
+      "@gorenku/studio-core/server": ["../core/dist/server/index.d.ts"],
+      "@gorenku/studio/server": ["../studio/server-dist/index.d.ts"],
+      "@gorenku/studio-cli/runtime-composition": ["../cli/dist/runtime-composition/index.d.ts"],
+      "@gorenku/studio-core/server/project-selection": ["../core/dist/server/project-selection/index.d.ts"],
+      "@gorenku/studio-engines": ["../engines/dist/index.d.ts"],
+      "@gorenku/studio-engines/testing": ["../engines/dist/testing/fictional-provider.d.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
   "exclude": ["dist", "node_modules"]
 }

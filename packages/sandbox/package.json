@@ -13,8 +13,9 @@
     "build": "tsc",
     "type-check": "tsc --noEmit",
     "test:typecheck": "tsc --project tsconfig.vitest.json --noEmit",
-    "lint": "eslint src",
+    "lint": "eslint src tests",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "image:context": "node scripts/assemble-image-context.mjs"
   },
   "dependencies": {

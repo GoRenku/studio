@@ -54,6 +54,12 @@ Labs is a focused Location World API because a 3D World is not ordinary
 image/video/audio generation. Codex built-in image generation is not an Engines
 provider.
 
+`@gorenku/studio-engines/testing` exports the fictional `acme` provider
+(`createAcmeMediaProvider`) for tests in other packages: static schemas and
+prices for `acme/image-basic`, `acme/video-basic` and `acme/voice-basic`, no
+key, no network, and deterministic output files. It is not part of the main
+entry and no production composition uses it.
+
 ## Checks
 
 ```bash

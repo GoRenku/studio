@@ -11,5 +11,5 @@ export default [
     env: { node: true, es2022: true },
     rules: { 'no-unused-vars': 'off', 'no-nested-ternary': 'error', 'max-depth': ['error', 3] },
   }),
-  { files: ['src/**/*.ts'] },
+  { files: ['src/**/*.ts', 'tests/**/*.ts'] },
 ];

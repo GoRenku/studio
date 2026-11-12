@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { createCodexServer, type PanelMediaDelivery } from '@gorenku/studio-codex';
 import { createCodexServerOptions } from '@gorenku/studio-cli/runtime-composition';
@@ -64,8 +65,13 @@ function openSession(sessions: Map<string, StreamableHTTPServerTransport>, optio
       sessions.delete(transport.sessionId);
     }
   };
+  void createSandboxMcpServer(options).connect(transport);
+  return transport;
+}
+
+/** One agent connection's MCP server: today's Renku panel tools plus the cloud agent tools. */
+export function createSandboxMcpServer(options: McpProcessOptions): McpServer {
   const server = createCodexServer(createCodexServerOptions({ panelMediaDelivery: options.panelMediaDelivery }));
   registerCloudAgentTools(server, options.agentTools);
-  void server.connect(transport);
-  return transport;
+  return server;
 }
