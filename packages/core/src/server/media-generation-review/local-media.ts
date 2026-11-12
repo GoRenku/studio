@@ -146,6 +146,26 @@ export function replaceLocalMediaPaths(
   return value;
 }
 
+/** Replaces each whole local media marker, annotations included, with what `resolve` gives for its Project-relative path. */
+export function replaceLocalMediaMarkers(
+  value: JsonValue,
+  resolve: (projectRelativePath: ProjectRelativePath) => JsonValue,
+): JsonValue {
+  if (isMarker(value)) {
+    validateMarkerAnnotations(value);
+    return resolve(normalizeReferencePath(value.$file));
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => replaceLocalMediaMarkers(entry, resolve));
+  }
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, replaceLocalMediaMarkers(entry, resolve)]),
+    );
+  }
+  return value;
+}
+
 export async function readMediaGenerationReferenceProjectFile(
   input: RenkuConfigPathOptions & { projectName?: string; projectRelativePath: string; expectedProjectId?: string },
 ): Promise<{ absolutePath: string; mimeType: string }> {

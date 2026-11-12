@@ -38,6 +38,29 @@ describe('FDX update HTTP adapter', () => {
     const { app } = setup();
     expect((await app.request(`${base}/${action}`, { method: 'POST' })).status).toBe(401);
   });
+  it('J2: downloads the Core-read export as an attachment', async () => {
+    const { app, projectData } = setup();
+    const read = vi.spyOn(projectData, 'readFdxExportFile').mockResolvedValue({ fileName: 'script.fdx', bytes: Buffer.from('<FinalDraft/>') });
+    const response = await app.request(`${base}/download`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="script.fdx"');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.text()).toBe('<FinalDraft/>');
+    expect(read).toHaveBeenCalledWith({ projectName: 'movie' });
+    read.mockRejectedValue(new StructuredError({ code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND', message: 'Missing' }));
+    expect(await (await app.request(`${base}/download`)).json()).toMatchObject({ error: { code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND' } });
+  });
+  it('I5: hands uploaded bytes to Core only with mutation authorization', async () => {
+    const { app, projectData } = setup();
+    const placed = { project: { id: 'project', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx' as const, sourceSha256: 'a'.repeat(64), state: 'pending' as const };
+    const replace = vi.spyOn(projectData, 'replaceFdxExportFile').mockResolvedValue(placed);
+    expect((await app.request(`${base}/file`, { method: 'PUT', body: '<FinalDraft/>' })).status).toBe(401);
+    expect(replace).not.toHaveBeenCalled();
+    const response = await app.request(`${base}/file`, { method: 'PUT', headers: { 'X-Renku-Studio-Token': 'test' }, body: '<FinalDraft/>' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(placed);
+    expect(replace).toHaveBeenCalledWith({ projectName: 'movie', bytes: new TextEncoder().encode('<FinalDraft/>') });
+  });
   it('rejects caller paths and translates structured review errors', async () => {
     const { app, projectData } = setup();
     const review = vi.spyOn(projectData, 'reviewFdxUpdate').mockRejectedValue(new StructuredError({ code: 'SCREENPLAY_FDX_SOURCE_CHANGED', message: 'Changed' }));

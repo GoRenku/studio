@@ -16,7 +16,8 @@ export type StudioEventType =
   | 'studio.focusChanged'
   | 'studio.focusRequestFailed'
   | 'studio.browserSessionActive'
-  | 'studio.generationPreviewsRequested';
+  | 'studio.generationPreviewsRequested'
+  | 'studio.generationPreviewsShown';
 
 export type StudioEventSource =
   | { kind: 'cli'; command: string }
@@ -102,6 +103,13 @@ export interface StudioGenerationPreviewsRequestedEvent extends StudioEventBase 
   previews: MediaGenerationPreviewResource[];
 }
 
+/** A Studio tab showed these preview requests; they no longer wait for a tab to open. */
+export interface StudioGenerationPreviewsShownEvent extends StudioEventBase {
+  type: 'studio.generationPreviewsShown';
+  projectRef: StudioProjectRef;
+  requestEventIds: string[];
+}
+
 export interface StudioFocusRequestedEvent extends StudioEventBase {
   type: 'studio.focusRequested';
   projectRef?: StudioProjectRef;
@@ -149,7 +157,8 @@ export type StudioEvent =
   | StudioFocusChangedEvent
   | StudioFocusRequestFailedEvent
   | StudioBrowserSessionActiveEvent
-  | StudioGenerationPreviewsRequestedEvent;
+  | StudioGenerationPreviewsRequestedEvent
+  | StudioGenerationPreviewsShownEvent;
 
 type StudioAssignedEnvelopeKeys = 'id' | 'version' | 'createdAt';
 
@@ -160,7 +169,32 @@ export type AppendStudioEventInput =
   | (Omit<StudioFocusChangedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioFocusRequestFailedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioBrowserSessionActiveEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
-  | (Omit<StudioGenerationPreviewsRequestedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput);
+  | (Omit<StudioGenerationPreviewsRequestedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
+  | (Omit<StudioGenerationPreviewsShownEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput);
+
+export type RequestStudioGenerationPreviewsInput =
+  Omit<StudioGenerationPreviewsRequestedEvent, StudioAssignedEnvelopeKeys | 'type'> & StudioEventMetadataInput;
+
+/**
+ * `delivered`: a live Studio tab is on the request's project and shows it now.
+ * `waiting`: no tab is on that project; the previews show when one opens it.
+ */
+export type StudioGenerationPreviewDelivery = 'delivered' | 'waiting';
+
+export interface StudioGenerationPreviewsRequestResult {
+  event: StudioGenerationPreviewsRequestedEvent;
+  delivery: StudioGenerationPreviewDelivery;
+}
+
+/**
+ * The preview requests for one project that no tab has shown yet, oldest
+ * first, and their previews as one list: a later request for the same
+ * request document replaces the earlier preview.
+ */
+export interface StudioWaitingGenerationPreviews {
+  requestEventIds: string[];
+  previews: MediaGenerationPreviewResource[];
+}
 
 export interface StudioEventMetadataInput {
   source: StudioEventSource;
@@ -276,6 +310,11 @@ export interface StudioPendingRequest {
 export interface StudioCurrent {
   studio: {
     running: boolean;
+    /**
+     * Where the person opens Studio: the public origin in Renku Cloud, the
+     * local server's address otherwise, or null when no local server runs.
+     */
+    url: string | null;
   };
   project: StudioCurrentProject | null;
   selection: StudioSelection | null;

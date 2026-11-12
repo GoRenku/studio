@@ -9,7 +9,7 @@ export const routeChooseSchema = z.object({
   project: routeChoiceIdentity,
   purpose: mediaPurposeSchema,
   lane: z.enum(GENERATION_LANES),
-  defaultModelList: z.string().min(1).max(4096).describe('Absolute path of the media-producer Skill\'s references/default-models.json.'),
+  defaultModelList: z.string().min(1).max(4096).describe('The media-producer Skill\'s references/default-models.json: its absolute path, or skill:media-producer/references/default-models.json for the bundled skills.'),
   suggested: z.object({
     provider: routeChoiceIdentity,
     model: routeChoiceIdentity.describe('A model key from the Default Model List.'),

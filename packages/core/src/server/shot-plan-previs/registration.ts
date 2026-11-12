@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { validatePrevisPlayback } from './timeline.js';
 import { and, eq } from 'drizzle-orm';
-import type { ReadShotPlanPrevisInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../../client/shot-plan-previs.js';
+import type { ReadShotPlanPrevisRevisionsInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../../client/shot-plan-previs.js';
 import { hashFileSync } from '../project-asset-files/file-operations.js';
 import { inspectPrevisSource } from '../project-asset-files/previs-sources.js';
 import { validateProjectReferenceFileInput } from '../project-asset-files/reference-validation.js';
@@ -15,8 +15,8 @@ import { projectShotPlanPrevis } from './projection.js';
 import { writePrevisRevision } from './revision-writer.js';
 import { shotPlanHasStaging } from '../shot-plan-staging/plan-rules.js';
 
-export async function readShotPlanPrevis(input: ReadShotPlanPrevisInput) {
-  return withProject(input, ({ session, projectFolder }) => projectShotPlanPrevis(session, projectFolder, input.shotPlanId));
+export async function readShotPlanPrevis(input: ReadShotPlanPrevisRevisionsInput) {
+  return withProject(input, ({ session, projectFolder }) => projectShotPlanPrevis(session, projectFolder, input.shotPlanId, input.revision));
 }
 
 export async function registerShotPlanPrevis(input: RegisterShotPlanPrevisInput) {

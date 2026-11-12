@@ -1,8 +1,8 @@
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import { generationRouteBilling, hostPlanUsageEstimate, type GenerationCostEstimate } from '@gorenku/studio-core/client';
 import type { GenerationCostEstimator } from '@gorenku/studio-codex';
-import { isEngineError, type CostEstimate, type MediaEngine, type ProviderContext } from '@gorenku/studio-engines';
-import { createEngineContext } from './engine-context.js';
+import { isEngineError, type CostEstimate, type MediaEngine, type ProviderCatalogContext } from '@gorenku/studio-engines';
+import { createCatalogContext } from './engine-context.js';
 import { engineErrorSuggestion } from './engine-errors.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
 
@@ -14,7 +14,7 @@ import { createRenkuMediaEngine } from './provider-registry.js';
  */
 export function createGenerationCostEstimator(options: {
   mediaEngine?: MediaEngine;
-  createProviderContext?: (input: { provider: string; homeDir?: string; signal: AbortSignal }) => Promise<ProviderContext>;
+  createCatalogContext?: (input: { provider: string; homeDir?: string; signal: AbortSignal }) => Promise<ProviderCatalogContext>;
 } = {}): GenerationCostEstimator {
   return {
     async estimate(input) {
@@ -23,7 +23,7 @@ export function createGenerationCostEstimator(options: {
       }
       const controller = new AbortController();
       try {
-        const context = await (options.createProviderContext ?? createEngineContext)({
+        const context = await (options.createCatalogContext ?? createCatalogContext)({
           provider: input.provider,
           homeDir: input.homeDir,
           signal: controller.signal,

@@ -13,7 +13,10 @@ export async function runScreenplayAnalysisCommand(context: ScreenplayCommandCon
   const project = { homeDir: context.homeDir, projectName: context.flags.project };
 
   if (nested === 'context') {
-    writeScreenplayJson(context.io, await context.service.readScreenplayAnalysisContext(project));
+    writeScreenplayJson(context.io, await context.service.readScreenplayAnalysisContext({
+      ...project,
+      scenes: context.flags.scenes,
+    }));
     return 0;
   }
   if (nested === 'list') {
@@ -25,6 +28,7 @@ export async function runScreenplayAnalysisCommand(context: ScreenplayCommandCon
       ...project,
       active: context.flags.active,
       analysisId: context.flags.analysis,
+      scenes: context.flags.scenes,
     }));
     return 0;
   }

@@ -1,4 +1,5 @@
 import type { AssetFileMetadataInput } from '../../client/asset-files.js';
+import type { GenerationJobImport } from '../../client/generation-jobs.js';
 import type { MediaPurpose, MediaTarget } from '../../client/media-attachments.js';
 import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
 import type { SceneStoryboardImagesImportDocument } from '../../client/scene-beats/index.js';
@@ -6,7 +7,10 @@ import type { RenkuConfigPathOptions } from '../config/index.js';
 import { resolveProjectAssetFileById } from '../asset-files/resources.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
 import { attachGenerationMedia } from '../generation/attachments.js';
+import { importMediaList } from '../generation/media-import-list.js';
 import { attachSceneStoryboardImages } from '../generation/scene-storyboard-attachments.js';
+import { resolveSceneStoryboardSources } from '../generation/scene-storyboard-sources.js';
+import { resolveImportedMediaSource, withGenerationJobImports } from '../generation-jobs/imports.js';
 import { withProject } from '../project-operation.js';
 import { readAssetFileMediaGenerationRequest } from '../media-generation-review/inspection.js';
 import { readMediaGenerationPreview } from '../media-generation-review/preview.js';
@@ -116,6 +120,7 @@ export function createGenerationServiceWiring() {
         ...coordinates,
       });
     },
+    /** Attaches one file; its provenance is a provenance document, or the recorded job that made it with the provider's receipt. */
     async attachGenerationMedia(input: ProjectInput & {
       purpose: MediaPurpose;
       target?: MediaTarget;
@@ -123,6 +128,7 @@ export function createGenerationServiceWiring() {
       title?: string;
       assetFileMetadata?: AssetFileMetadataInput;
       generationProvenance?: MediaGenerationProvenance;
+      generationJob?: GenerationJobImport;
       select?: boolean;
       turnRange?: import('../../client/shot-plan-dialogue-audio.js').DialogueTurnRange;
       previsRevisionId?: string;
@@ -131,15 +137,33 @@ export function createGenerationServiceWiring() {
       sourceTakeId?: string;
       castingModelKey?: string;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
-        attachGenerationMedia({
-          ...input,
+      const { generationProvenance, generationJob, ...attachment } = input;
+      const report = await withProject(input, async ({ session, projectFolder }) => {
+        const source = await resolveImportedMediaSource({
           session,
           projectFolder,
-          idGenerator: createRandomIdGenerator(),
-        })
-      );
+          source: {
+            ...(generationProvenance === undefined ? {} : { generationProvenance }),
+            ...(generationJob === undefined ? {} : { generationJob }),
+          },
+        });
+        return withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) =>
+          attachGenerationMedia({
+            ...attachment,
+            ...(source.generationProvenance ? { generationProvenance: source.generationProvenance } : {}),
+            session: current,
+            projectFolder,
+            idGenerator: createRandomIdGenerator(),
+          })
+        );
+      });
       recordGenerationCompleted([report.assetFile], input);
+      return report;
+    },
+    /** Attaches every file of a `mediaImportList`, all or none. */
+    async importMediaList(input: ProjectInput & { document: unknown }) {
+      const report = await importMediaList({ ...input, idGenerator: createRandomIdGenerator() });
+      recordGenerationCompleted(report.imports.map((item) => item.assetFile), input);
       return report;
     },
     async attachSceneStoryboardImages(input: ProjectInput & {
@@ -147,14 +171,18 @@ export function createGenerationServiceWiring() {
       sceneBeatsRevisionId: string;
       document: SceneStoryboardImagesImportDocument;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
-        attachSceneStoryboardImages({
-          ...input,
-          session,
-          projectFolder,
-          idGenerator: createRandomIdGenerator(),
-        })
-      );
+      const report = await withProject(input, async ({ session, projectFolder }) => {
+        const sources = await resolveSceneStoryboardSources({ session, projectFolder, document: input.document });
+        return withGenerationJobImports(session, sources.jobIds, (current) =>
+          attachSceneStoryboardImages({
+            ...input,
+            document: sources.document,
+            session: current,
+            projectFolder,
+            idGenerator: createRandomIdGenerator(),
+          })
+        );
+      });
       recordGenerationCompleted(report.imported, input);
       return report;
     },

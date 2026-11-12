@@ -80,7 +80,7 @@ export interface CastingRoundOpenInput {
   project: string;
   subject: CastingRoundSubjectInput;
   brief: string[];
-  /** Absolute path of the Skill's default-models.json. */
+  /** The Skill's default-models.json: an absolute path, or a `skill:<skill>/<path>` reference. */
   defaultModelList: string;
   /** Identity reference Asset File ids; a costumes subject defaults to the Look's cast candidate. */
   references?: string[];

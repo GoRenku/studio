@@ -145,6 +145,22 @@ describe('Previs registration', () => {
     expect(await fs.readdir(path.join(f.root, 'tmp'))).toEqual([]);
   });
 
+  it('A4: previs show reads one revision, by id or latest', async () => {
+    const f = await fixture();
+    await expect(f.service.readShotPlanPrevis({ ...f.input, revision: 'latest' })).rejects.toMatchObject({ code: 'CORE_PREVIS_REVISION_NOT_FOUND' });
+    const request = { ...f.input, sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' };
+    await f.service.registerShotPlanPrevis(request);
+    await fs.writeFile(path.join(f.root, f.sourceDirectory, 'build_previs.py'), '# changed geometry and timing');
+    const all = await f.service.registerShotPlanPrevis(request);
+    expect(all.revisions).toHaveLength(2);
+
+    const latest = await f.service.readShotPlanPrevis({ ...f.input, revision: 'latest' });
+    expect(latest).toEqual({ ...all, revisions: [all.revisions[1]] });
+    expect((await f.service.readShotPlanPrevis({ ...f.input, revision: all.revisions[0]!.id })).revisions).toEqual([all.revisions[0]]);
+    await expect(f.service.readShotPlanPrevis({ ...f.input, revision: 'previs_revision_missing' }))
+      .rejects.toMatchObject({ code: 'CORE_PREVIS_REVISION_NOT_FOUND' });
+  });
+
   it('refuses cleanup before deleting anything when an AssetFile points into tmp', async () => {
     const f = await fixture();
     const registered = await f.service.registerShotPlanPrevis({ ...f.input,

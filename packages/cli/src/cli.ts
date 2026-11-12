@@ -32,6 +32,9 @@ export interface RunRenkuCliOptions {
 
 const performanceChannel = channel('renku.performance');
 
+/** Generation commands that read several --file values, in order. */
+const GENERATION_COMMANDS_WITH_FILES = new Set(['preview show', 'native-request']);
+
 const defaultIo: RenkuCliIo = {
   stdout: {
     log: (message: string) => {
@@ -82,13 +85,13 @@ export async function runRenkuCli(
   let outcome = 'success';
   try {
     requireSupportedNodeVersion();
-    const isGenerationPreview =
-      command === 'generation' && input.join(' ') === 'preview show';
-    const file = isGenerationPreview
+    const repeatsFile =
+      command === 'generation' && GENERATION_COMMANDS_WITH_FILES.has(input.join(' '));
+    const file = repeatsFile
       ? undefined
       : singleCommandFlagValue(cli.flags.file, '--file');
     const exitCode = await dispatchCommand(command!, { input, flags: cli.flags, file,
-      isGenerationPreview, io, homeDir: options.homeDir, mediaEngine: options.mediaEngine });
+      repeatsFile, io, homeDir: options.homeDir, mediaEngine: options.mediaEngine });
     outcome = exitCode === 0 ? 'success' : 'failure';
     return exitCode;
   } catch (error) {

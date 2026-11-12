@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { MediaGenerationReviewDocument } from '../../client/media-generation-review.js';
+import type { ProjectRelativePath } from '../../client/project/index.js';
 import type { RenkuConfigPathOptions } from '../config/index.js';
 import { readProjectRecord } from '../database/access/project.js';
 import { ProjectDataError } from '../project-data-error.js';
@@ -25,20 +26,11 @@ export async function readMediaGenerationReview(
     if (!project) {
       throw new ProjectDataError('PROJECT_DATA021', 'Project database has no Project row.');
     }
-    const bytes = await readReviewBytes(projectFolder, documentPath);
-    const requestSha256 = createHash('sha256').update(bytes).digest('hex');
-    assertReviewHash(input.expectedRequestSha256, requestSha256);
-    let value: unknown;
-    try {
-      value = JSON.parse(bytes.toString('utf8'));
-    } catch {
-      throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_REVIEW_INVALID',
-        `Media generation review document is not valid JSON: ${documentPath}.`,
-      );
-    }
-    const document = parseMediaGenerationReviewDocument(value);
-    assertSafeMediaGenerationRequest(document.request, 'review');
+    const { document, requestSha256 } = await readReviewDocumentFile({
+      projectFolder,
+      documentPath,
+      expectedRequestSha256: input.expectedRequestSha256,
+    });
     return {
       document,
       requestSha256,
@@ -46,6 +38,30 @@ export async function readMediaGenerationReview(
       projectFolder,
     };
   });
+}
+
+/** Reads a review document of an open Project, checked against its expected hash when one is given. */
+export async function readReviewDocumentFile(input: {
+  projectFolder: string;
+  documentPath: string;
+  expectedRequestSha256?: string;
+}): Promise<{ document: MediaGenerationReviewDocument; requestSha256: string; documentPath: ProjectRelativePath }> {
+  const documentPath = normalizeReviewDocumentPath(input.documentPath);
+  const bytes = await readReviewBytes(input.projectFolder, documentPath);
+  const requestSha256 = createHash('sha256').update(bytes).digest('hex');
+  assertReviewHash(input.expectedRequestSha256, requestSha256);
+  let value: unknown;
+  try {
+    value = JSON.parse(bytes.toString('utf8'));
+  } catch {
+    throw new ProjectDataError(
+      'CORE_MEDIA_GENERATION_REVIEW_INVALID',
+      `Media generation review document is not valid JSON: ${documentPath}.`,
+    );
+  }
+  const document = parseMediaGenerationReviewDocument(value);
+  assertSafeMediaGenerationRequest(document.request, 'review');
+  return { document, requestSha256, documentPath };
 }
 
 function assertReviewHash(expected: string | undefined, actual: string): void {

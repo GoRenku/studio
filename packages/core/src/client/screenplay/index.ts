@@ -68,6 +68,7 @@ export type {
   ScreenplaySceneResource,
   ScreenplayStatusReport,
   ScreenplayStructureResource,
+  ScreenplayTextReport,
   SceneProductionNumberListReport,
   SceneProductionNumberReference,
   SceneProductionNumberResolveReport,
@@ -93,5 +94,5 @@ export {
   screenplayOperationsInputSchema,
 } from './schemas/operations.js';
 
-export type { FdxUpdateStatus, FdxUpdateReview, FdxSceneUpdateLabel, FdxSceneUpdateImpact } from './fdx-updates.js';
-export { fdxUpdateStatusSchema, fdxUpdateReviewSchema } from './fdx-updates.js';
+export type { FdxExportReplacement, FdxUpdateStatus, FdxUpdateReview, FdxSceneUpdateLabel, FdxSceneUpdateImpact } from './fdx-updates.js';
+export { FDX_EXPORT_PATH, fdxUpdateStatusSchema, fdxUpdateReviewSchema } from './fdx-updates.js';

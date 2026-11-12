@@ -4,7 +4,7 @@ import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import {
   createProjectDataService,
   linkDefaultModelList,
-  readProviderCredentials,
+  type ProviderAvailabilityReader,
   type StudioProjectRef,
 } from '@gorenku/studio-core/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
@@ -20,7 +20,13 @@ import { readRoundSubject, ROUND_SUBJECT_DEFAULTS } from './subjects.js';
 
 export const CASTING_ROUND_URI = 'ui://renku/casting-round';
 
-export function registerCastingRoundOpening(server: McpServer, state: CastingRoundState, estimator: GenerationCostEstimator, homeDir?: string): void {
+/** What a round's options are read from: the shared cost estimator and the edition's provider availability. */
+export interface CastingRoundSources {
+  estimator: GenerationCostEstimator;
+  providerAvailability: ProviderAvailabilityReader;
+}
+
+export function registerCastingRoundOpening(server: McpServer, state: CastingRoundState, sources: CastingRoundSources, homeDir?: string): void {
   registerAppTool(server, 'casting.round.open', {
     title: 'Open the Casting round panel',
     description: 'Show the Casting round panel for one Look (casting candidates) or for costumes of one cast Look (character sheets, one round per costume): brief, identity references, models, counts and approximate costs from saved provider prices. Pass the Skill\'s default-models.json path; the panel reads it as it opens. Supply the brief; prices need no preparation. Return immediately and end the turn; the round arrives as a message. This tool never executes generation.',
@@ -29,7 +35,7 @@ export function registerCastingRoundOpening(server: McpServer, state: CastingRou
     _meta: { ui: { resourceUri: CASTING_ROUND_URI, visibility: ['model'] } },
   }, (input) => castingRoundToolResult(async () => {
     assertGenerationReviewCapability(server);
-    const round = await openCastingRound(state, input, estimator, homeDir);
+    const round = await openCastingRound(state, input, sources, homeDir);
     return {
       content: [{ type: 'text' as const, text: `Casting round panel ${round.panelId} is open. End the turn now and wait. The user's round arrives as a message; consume it once with casting.round.consume.` }],
       structuredContent: { round },
@@ -40,23 +46,23 @@ export function registerCastingRoundOpening(server: McpServer, state: CastingRou
 export async function openCastingRound(
   state: CastingRoundState,
   input: CastingRoundOpenInput,
-  estimator: GenerationCostEstimator,
+  sources: CastingRoundSources,
   homeDir?: string,
 ): Promise<CastingRound> {
   const projectData = createProjectDataService();
   const projectRef = await projectData.resolveStudioProjectRef({ projectName: input.project, homeDir });
-  const [resolved, settings, models, credentials] = await Promise.all([
+  const [resolved, settings, models, availability] = await Promise.all([
     readRoundSubject(projectRef, input.subject, homeDir),
     projectData.readProjectSettings({ projectName: projectRef.name, homeDir }),
     linkDefaultModelList({ file: input.defaultModelList, homeDir }),
-    readProviderCredentials({ homeDir }),
+    sources.providerAvailability.read(),
   ]);
   const entries = models.lanes.image;
   const defaults = ROUND_SUBJECT_DEFAULTS[resolved.subject.kind];
   const panelId = randomUUID();
   const media = createPanelMediaRegistry(CASTING_ROUND_SCHEME, panelId);
   const lane = settings.settings.generation.image;
-  const optionRecords = castingRoundOptions(entries, credentials.providers, lane.provider);
+  const optionRecords = castingRoundOptions(entries, availability, lane.provider);
   const preselected = preselectCastingRoutes(optionRecords, {
     suggested: input.suggested,
     saved: defaults.routes(settings.settings.casting),
@@ -64,7 +70,7 @@ export async function openCastingRound(
     fallbackCount: defaults.fallbackCount,
   });
   const [options, references] = await Promise.all([
-    estimateCastingRoundOptions(optionRecords, estimator, homeDir),
+    estimateCastingRoundOptions(optionRecords, sources.estimator, homeDir),
     readCastingRoundReferences(projectRef, input.references ?? resolved.defaultReferences, media, homeDir),
   ]);
   const round = state.create({

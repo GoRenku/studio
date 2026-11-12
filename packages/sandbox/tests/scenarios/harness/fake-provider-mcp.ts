@@ -16,6 +16,14 @@ export interface FakeProviderRequest {
   input: Record<string, unknown>;
 }
 
+/** A link in a submitted request that the provider fetched, as a real provider fetches its reference inputs. */
+export interface FetchedProviderInput {
+  url: string;
+  status: number;
+  contentType: string | null;
+  bytes: Buffer;
+}
+
 /**
  * A provider's own MCP server, as the agent's AI app connects to it in the
  * cloud, for the fictional acme routes. Results are the acme provider's
@@ -25,6 +33,8 @@ export interface FakeProviderRequest {
 export interface FakeProviderMcp {
   client: Client;
   requests: readonly FakeProviderRequest[];
+  /** Every link the provider fetched from submitted requests, in order. */
+  fetchedInputs: readonly FetchedProviderInput[];
   peakRunningJobs(): number;
   call<T>(tool: FakeProviderRequest['tool'], input: Record<string, unknown>): Promise<T>;
   close(): Promise<void>;
@@ -40,6 +50,7 @@ interface FakeJob {
 interface ProviderState {
   jobs: Map<string, FakeJob>;
   requests: FakeProviderRequest[];
+  fetchedInputs: FetchedProviderInput[];
   peak: number;
   results: LoopbackServer | null;
   outputRoot: string;
@@ -52,7 +63,7 @@ const acme = createAcmeMediaProvider();
 /** `jobDurationMs` is how long each job stays running after it is submitted. */
 export async function startFakeProviderMcp(options: { jobDurationMs?: number } = {}): Promise<FakeProviderMcp> {
   const state: ProviderState = {
-    jobs: new Map(), requests: [], peak: 0, results: null, timers: new Set(),
+    jobs: new Map(), requests: [], fetchedInputs: [], peak: 0, results: null, timers: new Set(),
     outputRoot: await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fake-provider-')),
     jobDurationMs: options.jobDurationMs ?? 25,
   };
@@ -73,6 +84,7 @@ export async function startFakeProviderMcp(options: { jobDurationMs?: number } =
   return {
     client,
     requests: state.requests,
+    fetchedInputs: state.fetchedInputs,
     peakRunningJobs: () => state.peak,
     async call<T>(tool: FakeProviderRequest['tool'], input: Record<string, unknown>): Promise<T> {
       const result = (await client.callTool({ name: tool, arguments: input })) as CallToolResult;
@@ -121,6 +133,7 @@ async function recorded(state: ProviderState, tool: FakeProviderRequest['tool'],
 /** A valid request becomes a running job at once; it completes `jobDurationMs` after its files are made. */
 async function submit(state: ProviderState, model: string, input: JsonValue): Promise<Record<string, unknown>> {
   await acme.validate({ model, input }, catalogContext());
+  await fetchInputLinks(state, input);
   const jobId = `acme-job-${state.jobs.size + 1}`;
   const job: FakeJob = { jobId, model, status: 'running', files: [] };
   state.jobs.set(jobId, job);
@@ -135,6 +148,25 @@ async function submit(state: ProviderState, model: string, input: JsonValue): Pr
   }, state.jobDurationMs);
   state.timers.add(timer);
   return { jobId, status: 'running' };
+}
+
+/** Fetches every link in the request, as a provider fetches its reference inputs before it starts. */
+async function fetchInputLinks(state: ProviderState, value: JsonValue): Promise<void> {
+  if (typeof value === 'string' && /^https?:\/\//.test(value)) {
+    const response = await fetch(value);
+    state.fetchedInputs.push({ url: value, status: response.status, contentType: response.headers.get('content-type'), bytes: Buffer.from(await response.arrayBuffer()) });
+    return;
+  }
+  for (const entry of jsonChildren(value)) {
+    await fetchInputLinks(state, entry);
+  }
+}
+
+function jsonChildren(value: JsonValue): JsonValue[] {
+  if (Array.isArray(value)) {
+    return value;
+  }
+  return value !== null && typeof value === 'object' ? Object.values(value) : [];
 }
 
 function result(state: ProviderState, id: string): Record<string, unknown> {

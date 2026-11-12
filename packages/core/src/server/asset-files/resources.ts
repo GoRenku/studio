@@ -1,19 +1,22 @@
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { assertProjectFilePathWithoutSymlinks, assertResolvedPathInsideProject } from '../project-asset-files/path-guards.js';
 import fs from 'node:fs';
-import type { AssetFile, AssetFilePage } from '../../client/index.js';
+import type { AssetFile, AssetFilePage, ListedAssetFile } from '../../client/index.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import { readAssetFileRecordIncludingDiscarded } from '../database/access/asset-files.js';
 import type { ListAssetFilePageInput, ListAssetFilesInput, ResolveProjectAssetFileByIdInput, ResolveProjectAssetFileInput, ResolvedProjectAssetFile } from '../project-data-service-contracts.js';
-import { isAssetFileAvailableInSession, listAssetFilePageInSession, listAssetFilesInSession, toAssetFile } from './projection.js';
+import { isAssetFileAvailableInSession, listAssetFilePageInSession, listAssetFilesInSession, toAssetFile, toListedAssetFile } from './projection.js';
 import { assetFileOwnerKey } from './owner-keys.js';
 import { resolveProjectRelativePath } from '../files/project-relative-paths.js';
 
-export async function listAssetFilePage(input: ListAssetFilePageInput): Promise<AssetFilePage> {
+export function listAssetFilePage(input: ListAssetFilePageInput & { includeGenerationProvenance: true }): Promise<AssetFilePage>;
+export function listAssetFilePage(input: ListAssetFilePageInput): Promise<AssetFilePage<ListedAssetFile>>;
+export async function listAssetFilePage(input: ListAssetFilePageInput): Promise<AssetFilePage<ListedAssetFile>> {
   const { session } = await openProjectSession(input);
   try {
-    return listAssetFilePageInSession(session, { ...input, localeId: input.locale?.localeId });
+    const page = listAssetFilePageInSession(session, { ...input, localeId: input.locale?.localeId });
+    return { ...page, items: page.items.map((assetFile) => toListedAssetFile(assetFile, input)) };
   } finally { session.close(); }
 }
 

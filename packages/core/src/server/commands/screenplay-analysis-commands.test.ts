@@ -329,6 +329,46 @@ describe('hierarchy-independent Screenplay Analysis', () => {
     });
     await expect(projectData.listScreenplayAnalyses({ homeDir })).resolves.toMatchObject({ analyses: [] });
   });
+
+  it('I2: reads context and analysis by production-number range, and validate answers without the analysis', async () => {
+    const created = await createBlankMovieProject({ homeDir, projectData, projectName: 'ranged-analysis' });
+    if (!created) {
+      return;
+    }
+    await projectData.createScreenplay({
+      projectName: created.projectName,
+      homeDir,
+      screenplay: flatScreenplayInput(),
+      idGenerator: createDeterministicIdGenerator(),
+    });
+    const project = { projectName: created.projectName, homeDir };
+    const scenes = (await projectData.readScreenplayStructure(project)).screenplay.scenes;
+    const sceneIds = scenes.map((scene) => scene.id);
+    expect(scenes.map((scene) => scene.productionNumber)).toEqual(['1', '2', '3']);
+
+    const context = await projectData.readScreenplayAnalysisContext({ ...project, scenes: '2-3' });
+    expect(context.screenplay.scenes.map((scene) => scene.id)).toEqual(sceneIds.slice(1));
+    expect((await projectData.readScreenplayAnalysisContext({ ...project, scenes: '1' })).screenplay.scenes.map((scene) => scene.id))
+      .toEqual(sceneIds.slice(0, 1));
+
+    const analysis = validAnalysis(sceneIds);
+    const validation = await projectData.validateScreenplayAnalysis({ ...project, analysis });
+    expect(Object.keys(validation).sort()).toEqual(['project', 'resourceKeys', 'valid', 'warnings']);
+    expect(validation).toMatchObject({ valid: true, warnings: [] });
+
+    await projectData.writeScreenplayAnalysis({ ...project, analysis, idGenerator: createDeterministicIdGenerator() });
+    const part = await projectData.readScreenplayAnalysis({ ...project, active: true, scenes: '2' });
+    expect(part.analysis?.sceneAnalyses.map((sceneAnalysis) => sceneAnalysis.sceneId)).toEqual([sceneIds[1]]);
+    expect(part.analysis?.actSegments).toEqual([expect.objectContaining({ role: 'actTwo', sceneIds: [sceneIds[1]] })]);
+    expect(part.analysis?.sceneGroups).toEqual([expect.objectContaining({ title: 'Group 2', sceneIds: [sceneIds[1]] })]);
+    expect(part.analysis?.keyBeats).toHaveLength(9);
+    expect((await projectData.readScreenplayAnalysis({ ...project, active: true })).analysis).toEqual(analysis);
+
+    for (const scenesRange of ['3-1', '4', '1-', '1-2-3']) {
+      await expect(projectData.readScreenplayAnalysisContext({ ...project, scenes: scenesRange }))
+        .rejects.toMatchObject({ code: 'SCREENPLAY_SCENE_RANGE_INVALID', issues: [expect.objectContaining({ location: { path: ['scenes'] } })] });
+    }
+  });
 });
 
 const CRITERIA = [

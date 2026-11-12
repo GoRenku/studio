@@ -64,6 +64,6 @@ export function estimateGenerationDocument(
 function costEstimator(input: GenerationCommandInput) {
   return createGenerationCostEstimator({
     mediaEngine: input.runtime.mediaEngine,
-    createProviderContext: input.runtime.createProviderContext,
+    createCatalogContext: input.runtime.createCatalogContext,
   });
 }

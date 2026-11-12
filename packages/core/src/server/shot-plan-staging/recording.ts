@@ -8,8 +8,6 @@ import type {
   ResolvedStaging,
   ShotPlanStagingRecordingReport,
 } from '../../client/shot-plan-staging/types.js';
-import { readOwnedAssetFile } from '../asset-files/projection.js';
-import { readProjectReference } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { joinProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
 import { hashFileSync } from '../project-asset-files/file-operations.js';
@@ -19,10 +17,10 @@ import { withProject } from '../project-operation.js';
 import { shotPlanPrevisRevisions } from '../schema/index.js';
 import { writtenPrevisCoverageVideos } from '../shot-plan-previs/coverage-videos.js';
 import { writePrevisRevision, type PrevisCoverageVideoSource, type WrittenPrevisRevision } from '../shot-plan-previs/revision-writer.js';
-import { studioSceneShotPlansResourceKey, studioShotPlanStagingResourceKey } from '../studio-coordination/resource-keys.js';
 import { readShotPlanStagingRecord } from './persistence.js';
 import { requireStagingPrevisPlan } from './plan-rules.js';
 import { deriveStagingPlayback } from './playback-derivation.js';
+import { stagingRecordingReport } from './recording-report.js';
 import { assertRecordedVideos } from './recording-videos.js';
 import { resolvedStagingHash, resolveShotPlanStaging } from './resolution.js';
 
@@ -64,15 +62,7 @@ export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): 
       const renderHash = hashFileSync(resolveProjectRelativePath(projectFolder, renderPath));
       const revision = existingRevision(session, input.shotPlanId, source.hash, renderHash)
         ?? writePrevisRevision({ session, projectFolder, shotPlanId: input.shotPlanId, source, renderPath, renderHash, coverageVideos });
-      const render = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId: revision.assetFileId });
-      return {
-        project: readProjectReference(session),
-        shotPlanId: input.shotPlanId,
-        revision: { ...revision, renderPath: render?.projectRelativePath ?? '' },
-        segmentCount: playback.segments.length,
-        cueCount: playback.cues.length,
-        resourceKeys: [studioShotPlanStagingResourceKey(input.shotPlanId), studioSceneShotPlansResourceKey(plan.sceneId)],
-      };
+      return stagingRecordingReport(session, { shotPlanId: input.shotPlanId, sceneId: plan.sceneId, revision, playback });
     } finally {
       fs.rmSync(absoluteWorkDirectory, { recursive: true, force: true });
     }

@@ -3,6 +3,7 @@ import {
   createScreenplay,
   importFdxScreenplay,
   readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
+  readFdxExportFile, replaceFdxExportFile,
   importScreenplaySupportingMaterial,
   listSceneProductionNumbers,
   listScreenplayRevisions,
@@ -11,6 +12,7 @@ import {
   readScreenplaySection,
   readScreenplayStatus,
   readScreenplayStructure,
+  readScreenplayText,
   resolveSceneProductionNumber,
   restoreScreenplayRevision,
 } from '../screenplay/index.js';
@@ -23,12 +25,12 @@ import {
   validateSceneBeats,
   createSceneBeatsRevision,
 } from '../scene-beats/history.js';
-import { readSceneBeatsContext } from '../screenplay/context/scene-beats.js';
+import { readSceneBeatsContext, readSceneBeatsContexts } from '../screenplay/context/scene-beats.js';
 import {
   applySceneBeatsOperations,
   validateSceneBeatsOperations,
 } from '../scene-beats/operations.js';
-import { readSceneStoryboardStatus } from '../scene-beats/storyboard-status.js';
+import { readSceneStoryboardStatus, readSceneStoryboardStatuses } from '../scene-beats/storyboard-status.js';
 import {
   discardSceneStoryboardImageCandidate,
   selectSceneStoryboardImageCandidate,
@@ -43,30 +45,32 @@ export function createScreenplayServiceWiring(): Pick<
   | 'uploadScreenplaySupportingMaterial'
   | 'listProjectSupportingFiles' | 'readProjectSupportingFileInformation'
   | 'resolveProjectSupportingFile' | 'discardProjectSupportingFile'
-  | 'readScreenplayStatus' | 'readScreenplayStructure'
+  | 'readScreenplayStatus' | 'readScreenplayStructure' | 'readScreenplayText'
   | 'readScreenplaySection' | 'readScreenplayScene'
   | 'listSceneProductionNumbers' | 'resolveSceneProductionNumber'
   | 'createScreenplay' | 'importFdxScreenplay' | 'importScreenplaySupportingMaterial'
   | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
+  | 'readFdxExportFile' | 'replaceFdxExportFile'
   | 'applyScreenplayOperations'
   | 'listScreenplayRevisions' | 'readScreenplayRevision'
   | 'restoreScreenplayRevision'
   | 'readScreenplayAnalysisContext' | 'listScreenplayAnalyses'
   | 'readScreenplayAnalysis' | 'validateScreenplayAnalysis'
   | 'writeScreenplayAnalysis' | 'setActiveScreenplayAnalysis'
-  | 'readSceneBeatsContext' | 'listSceneBeatsRevisions' | 'readSceneBeatsRevision'
+  | 'readSceneBeatsContext' | 'readSceneBeatsContexts' | 'listSceneBeatsRevisions' | 'readSceneBeatsRevision'
   | 'validateSceneBeats' | 'createSceneBeatsRevision' | 'resetSceneBeats'
   | 'setActiveSceneBeatsRevision'
   | 'validateSceneBeatsOperations' | 'applySceneBeatsOperations'
-  | 'readSceneStoryboardStatus'
+  | 'readSceneStoryboardStatus' | 'readSceneStoryboardStatuses'
   | 'selectSceneStoryboardImageCandidate' | 'discardSceneStoryboardImageCandidate'
 > {
   return {
     readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
+    readFdxExportFile, replaceFdxExportFile,
     uploadScreenplaySupportingMaterial,
     listProjectSupportingFiles, readProjectSupportingFileInformation,
     resolveProjectSupportingFile, discardProjectSupportingFile,
-    readScreenplayStatus, readScreenplayStructure,
+    readScreenplayStatus, readScreenplayStructure, readScreenplayText,
     readScreenplaySection, readScreenplayScene,
     listSceneProductionNumbers, resolveSceneProductionNumber,
     createScreenplay,
@@ -81,11 +85,11 @@ export function createScreenplayServiceWiring(): Pick<
     readScreenplayAnalysisContext, listScreenplayAnalyses,
     readScreenplayAnalysis, validateScreenplayAnalysis,
     writeScreenplayAnalysis, setActiveScreenplayAnalysis,
-    readSceneBeatsContext, listSceneBeatsRevisions, readSceneBeatsRevision,
+    readSceneBeatsContext, readSceneBeatsContexts, listSceneBeatsRevisions, readSceneBeatsRevision,
     validateSceneBeats, createSceneBeatsRevision, resetSceneBeats,
     setActiveSceneBeatsRevision,
     validateSceneBeatsOperations, applySceneBeatsOperations,
-    readSceneStoryboardStatus,
+    readSceneStoryboardStatus, readSceneStoryboardStatuses,
     selectSceneStoryboardImageCandidate, discardSceneStoryboardImageCandidate,
   };
 }

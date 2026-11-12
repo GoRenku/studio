@@ -52,8 +52,7 @@ describe('H. Previs', () => {
     await fs.copyFile(media.mp4, render);
     const twin = await createLocalTwin(project);
     const register: RenkuCommandStep = {
-      args: ['shot-plan', 'previs', 'register', '--shot-plan', planId, '--file', 'tmp/operations/previs-register.json', '--json'],
-      files: { 'tmp/operations/previs-register.json': JSON.stringify({ sourceDirectory: 'tmp/previs/approach-sources', renderPath: 'tmp/previs/approach-render.mp4', title: 'Blender approach' }) },
+      args: ['shot-plan', 'previs', 'register', '--shot-plan', planId, '--source-directory', 'tmp/previs/approach-sources', '--render', 'tmp/previs/approach-render.mp4', '--title', 'Blender approach', '--json'],
     };
 
     const uploads = await uploadLocalFiles(agent, [

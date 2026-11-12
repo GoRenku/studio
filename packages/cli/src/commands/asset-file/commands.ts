@@ -1,6 +1,6 @@
 import type { RunAssetFileCommandOptions, AssetFileCommandFlags } from './types.js';
-import { parseAssetFileOwner, parseSelectionTarget, requiredFlag, requiredAssetFileId, readLocale, optionalTrimmed } from './parsing.js';
-import { writeAssetFileMutation, writeAssetFileList, writeSelectionMutation } from './formatting.js';
+import { requiredFlag, requiredAssetFileId, readLocale, optionalTrimmed } from './parsing.js';
+import { writeAssetFileMutation, writeAssetFileList, writeSelectionListMutation, writeSelectionMutation } from './formatting.js';
 import { importReferenceFiles } from './reference-import.js';
 import { runFaceMaskCommand } from './face-mask.js';
 import {
@@ -9,9 +9,13 @@ import {
 } from '@gorenku/studio-diagnostics';
 import {
   createProjectDataService,
+  parseAssetFileOwnerText,
+  parseAssetFileSelectionTargetText,
   type AssetFileSelectionReport,
   type AssetFileUpdateReport,
 } from '@gorenku/studio-core/server';
+import type { AssetFileSelectionListReport } from '@gorenku/studio-core/client';
+import { readJsonInput } from '../command-io.js';
 import {
   appendStudioResourceChangedEvent,
 } from '../studio-resource-event-command.js';
@@ -100,12 +104,13 @@ function assertTagFlags(flags: AssetFileCommandFlags): void {
 async function listAssetFiles(options: RunAssetFileCommandOptions): Promise<number> {
   const page = await createProjectDataService().listAssetFilePage({
     projectName: requiredFlag(options, 'project'),
-    owner: parseAssetFileOwner(requiredFlag(options, 'owner')),
+    owner: parseAssetFileOwnerText(requiredFlag(options, 'owner')),
     locale: readLocale(options),
     type: optionalTrimmed(options.flags.type),
     mediaKind: optionalTrimmed(options.flags.mediaKind),
     limit: options.flags.limit,
     cursor: optionalTrimmed(options.flags.cursor),
+    includeGenerationProvenance: options.flags.includeGenerationProvenance,
     homeDir: options.homeDir,
   });
   writeAssetFileList(options, page);
@@ -113,15 +118,37 @@ async function listAssetFiles(options: RunAssetFileCommandOptions): Promise<numb
 }
 
 async function selectAssetFile(options: RunAssetFileCommandOptions): Promise<number> {
+  if (options.flags.file !== undefined) {
+    return selectAssetFileList(options, options.flags.file);
+  }
   const projectData = createProjectDataService();
   const report = await projectData.selectAssetFile({
     projectName: requiredFlag(options, 'project'),
-    target: parseSelectionTarget(requiredFlag(options, 'target')),
+    target: parseAssetFileSelectionTargetText(requiredFlag(options, 'target')),
     assetFileId: requiredFlag(options, 'assetFile'),
     homeDir: options.homeDir,
   });
   await notify(options, projectData, report, 'asset select');
   writeSelectionMutation(options, report, 'Selected Asset');
+  return 0;
+}
+
+/** `asset select --file <assetSelectionList>`: every selection of the list, or none. */
+async function selectAssetFileList(options: RunAssetFileCommandOptions, file: string): Promise<number> {
+  if (options.flags.target !== undefined || options.flags.assetFile !== undefined) {
+    throw new StructuredError({
+      code: 'CLI_ASSET_SELECTION_FLAGS_INVALID',
+      message: 'Use --file alone for a selection list, or --target with --asset-file for one selection.',
+    });
+  }
+  const projectData = createProjectDataService();
+  const report = await projectData.selectAssetFiles({
+    projectName: requiredFlag(options, 'project'),
+    document: await readJsonInput(file),
+    homeDir: options.homeDir,
+  });
+  await notify(options, projectData, report, 'asset select');
+  writeSelectionListMutation(options, report);
   return 0;
 }
 
@@ -131,7 +158,7 @@ async function clearAssetFileSelection(
   const projectData = createProjectDataService();
   const report = await projectData.clearAssetFileSelection({
     projectName: requiredFlag(options, 'project'),
-    target: parseSelectionTarget(requiredFlag(options, 'target')),
+    target: parseAssetFileSelectionTargetText(requiredFlag(options, 'target')),
     homeDir: options.homeDir,
   });
   await notify(options, projectData, report, 'asset clear-selection');
@@ -142,7 +169,7 @@ async function clearAssetFileSelection(
 async function notify(
   options: RunAssetFileCommandOptions,
   projectDataService: ReturnType<typeof createProjectDataService>,
-  report: AssetFileUpdateReport | AssetFileSelectionReport,
+  report: AssetFileUpdateReport | AssetFileSelectionReport | AssetFileSelectionListReport,
   command: string
 ): Promise<void> {
   await appendStudioResourceChangedEvent({

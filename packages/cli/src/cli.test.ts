@@ -116,6 +116,15 @@ describe('Renku CLI command surfaces', () => {
     }));
   });
 
+  it('refuses a repeated --asset-file or --scene on a command that takes one, before running it', async () => {
+    for (const args of [['asset', 'select', '--asset-file', 'a', '--asset-file', 'b'], ['shot-plan', 'create', '--scene', 'a', '--scene', 'b']]) {
+      const { io, stderr } = createIo();
+      await expect(runRenkuCli([...args, '--json'], { io })).resolves.toBe(1);
+      expect(JSON.parse(stderr.mock.calls[0]![0])).toMatchObject({ error: { code: 'CLI154' } });
+    }
+    expect(runAssetFileCommand).not.toHaveBeenCalled();
+  });
+
   it('passes Asset pagination flags to the focused command', async () => {
     const { io } = createIo();
     await expect(runRenkuCli([
@@ -139,7 +148,7 @@ describe('Renku CLI command surfaces', () => {
     const { io, stdout } = createIo();
     await expect(runRenkuCli(['--help'], { io })).resolves.toBe(0);
     const help = stdout.mock.calls.flat().join('\n');
-    expect(help).toContain('generation           Discover models, link default models, list route options, read context/schema, price, estimate, validate, preview, execute, or recover');
+    expect(help).toContain('generation           Discover models, read or write personal model guides, link default models, list route options, read context, read or record schemas, price, estimate, validate, preview, execute, or recover');
     expect(help).toContain('--route-index');
     expect(help).toContain('--if-revision');
   });

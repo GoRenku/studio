@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
-import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
+import { createLocalProviderAvailabilityReader, createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
 import type { GenerationReview, GenerationReviewReference } from './client.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { createCodexServer } from './server.js';
@@ -67,7 +67,7 @@ async function connect(panelMediaDelivery: PanelMediaDelivery): Promise<Client> 
   const server = createCodexServer({
     version: '0.1.24', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html,
     routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html,
-    costEstimator: createFakeCostEstimator(), homeDir, panelStateFolder: await fs.mkdtemp(path.join(root, 'panel-state-')), panelMediaDelivery,
+    costEstimator: createFakeCostEstimator(), providerAvailability: createLocalProviderAvailabilityReader({ homeDir }), homeDir, panelStateFolder: await fs.mkdtemp(path.join(root, 'panel-state-')), panelMediaDelivery,
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0', title: 'Codex' }, {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } },

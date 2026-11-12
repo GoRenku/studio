@@ -28,9 +28,15 @@ Commands
                             --clear-model, --choose-route on|off, --ask-before-generating on|off
   credentials status   Show which provider API keys are saved
   inspiration          Manage Inspiration folders and analysis
-  generation           Discover models, link default models, list route options, read context/schema, price, estimate, validate, preview, execute, or recover
+  generation           Discover models, read or write personal model guides, link default models, list route options, read context, read or record schemas, price, estimate, validate, preview, execute, or recover
+  generation native-request  The exact provider request for approved reviews: --file <review> --expected-request-sha256 <sha>, repeated in pairs
+  generation job record     Record provider jobs started from approved reviews: --file {"jobs": [{review, expectedRequestSha256, providerJobId, draftId?}]}
+  generation job list       List recorded provider jobs; --unfinished keeps the ones never imported and not closed
+  generation job close      End a recorded job: --job <id> --reason failed|cancelled
   lookbook             Manage Lookbooks and Lookbook images
   media                Import media files for a purpose
+  media import --file  Import a list: {"imports": [{purpose, target, source, title?, summary?, referenceName?, select?,
+                       castingModel?, turns?, job?, receipt?, provenance?}]}; paths are Project-relative
   project current      Show the current authoring project
   project open         Set the current authoring project
   project close        Clear the current authoring project
@@ -38,8 +44,8 @@ Commands
   project migrate      Apply pending project database migrations
   screenplay           Inspect, import, create, and revise screenplay content
   shot-plan            Author and inspect Shot List and Previs plans
-  shot-plan previs show     Read source paths and rendered revisions
-  shot-plan previs register Register a completed render and source snapshot
+  shot-plan previs show     Read source paths and rendered revisions; --revision <id|latest> reads one
+  shot-plan previs register Register --render and its --source-directory snapshot, with an optional --title
   shot-plan staging schema  Print the staging contract (cast, extras, props, dressing, cameras, cuts, lines)
   shot-plan staging show    Read the resolved staging of --shot-plan with its version and next revision number
   shot-plan staging write   Replace the staging of --shot-plan from --file; --expected-version new|<n>
@@ -48,6 +54,7 @@ Commands
   cast stand-in schema|show|write        Read or replace a Cast Member's staging stand-in (--cast, --expected-version)
   prop stand-in schema|show|write        Read or replace a Prop's staging stand-in (--prop, --expected-version)
   shot-plan reference import Register --source image/video/audio with --media-kind, --title and exact --shot-plan; Previs requires --previs-revision
+                            or a list: --file {"references": [{source, mediaKind, title, summary?, previsRevision?}]}
   shot-plan clip list      Read numbered raw clips for --shot-plan and --previs-revision
   shot-plan clip create    Add a raw clip slot to the specified Previs revision; optional --coverage-video
   shot-plan clip take add  Assign --asset-file to --clip; optional --title/--source-take
@@ -77,6 +84,8 @@ Options
   --storage-root       Override configured storage root for this command
   --project            Project to act on; most commands default to the current project
   --owner              Asset owner for Asset listing
+  --include-generation-provenance
+                       Include each Asset's generation provenance in asset list and cast context
   --limit              Maximum Asset rows to return in one page
   --cursor             Opaque cursor from the previous Asset listing page
   --target             Generation target or Asset selection target
@@ -84,7 +93,7 @@ Options
   --reference-name     Asset reference name
   --tag                 Repeatable Asset intended-use tag
   --clear-tags          Clear all Asset intended-use tags
-  --source             Project-relative source file for media import
+  --source             Project-relative source file for media import, or the updated FDX for screenplay fdx update
   --turns              Dialogue turn number or inclusive range for Shot Plan Audio
   --previs-revision    Exact registered Previs revision for a Shot Plan video
   --coverage-video     Coverage video of that Previs revision a raw clip is made from
@@ -95,7 +104,8 @@ Options
   --media-kind         Asset media kind
   --output             Provider output directory or schema snapshot path
   --request-id         Provider request id for generation recovery
-  --expected-request-sha256  Request digest returned by generation prepare or validate
+  --expected-request-sha256  Request digest returned by generation prepare or validate; repeat once per --file
+                             for generation native-request
   --provider           Provider id for generation schema or model discovery
   --model              Exact provider-native model id, or a Skill model key for settings generation set
   --model-name         Display name of the Skill model key for settings generation set
@@ -105,14 +115,19 @@ Options
   --choose-route       Choose provider and model before each generation: on or off
   --ask-before-generating
                        Ask before generating: on or off
-  --route-index        Bundled route index for generation models (repeatable)
+  --route-index        Bundled route index for generation models: a path or skill:<skill>/<path> (repeatable)
   --query              Match generation model identities and display names
   --if-revision        Personal library SHA-256 revision, or absent
   --provenance         Media Generation Provenance JSON file
+  --job                Recorded generation job id, for media import and cast voice attach (with --receipt),
+                       and for generation job close
+  --receipt            JSON file of the provider's reply for the job's output, with --job
+  --reason             Why a recorded generation job ends: failed or cancelled
+  --unfinished         Only recorded generation jobs never imported and not closed
   --locale             Project locale id
   --cast               Cast member id for cast commands
-  --look               Cast Look id for casting commands
-  --costume            Cast Costume id for casting commands
+  --look               Cast Look id for casting commands; a round from the casting defaults for cast casting round create
+  --costume            Cast Costume id for casting commands; a round from the casting defaults for cast casting round create
   --status             Casting candidate status: candidate or hidden
   --voice              Cast Voice id or reference name
   --location           Location id for location and production-design commands
@@ -121,12 +136,20 @@ Options
   --act                Act id for screenplay sequence list
   --analysis           Screenplay Analysis id
   --revision           Screenplay revision id
-  --scene              Scene id for scene-owned commands
+  --scene              Scene id for scene-owned commands; repeat for screenplay beats context
+                       and screenplay beats storyboard status
+  --scenes             Production-number range <first>-<last>, or one number, for screenplay show --text
+                       and screenplay analyze context|show
+  --character          Character name, as the screenplay writes it, for screenplay show --text
+  --outline            Scene numbers and headings only, for screenplay show --text
+  --text               Print the screenplay as plain text
   --number             Production scene number for scene-number resolve
   --revision           Scene Beats revision id
   --shot-plan          Shot Plan id
   --shot               Shot id
-  --asset-file         Retained file id
+  --asset-file         Retained file id; repeat for cast casting candidate status
+  --source-directory   Previs source folder for shot-plan previs register
+  --render             Rendered Previs video for shot-plan previs register
   --position           One-based Shot position
   --placement          Shot add placement: start, end, before, or after
   --beats              Comma-separated Beat ids for storyboard imports
@@ -219,6 +242,12 @@ function createCliFlags() {
     title: {
       type: 'string',
     },
+    sourceDirectory: {
+      type: 'string',
+    },
+    render: {
+      type: 'string',
+    },
     target: {
       type: 'string',
     },
@@ -278,6 +307,7 @@ function createCliFlags() {
     },
     expectedRequestSha256: {
       type: 'string',
+      isMultiple: true,
     },
     provider: {
       type: 'string',
@@ -301,11 +331,28 @@ function createCliFlags() {
     provenance: {
       type: 'string',
     },
+    job: {
+      type: 'string',
+    },
+    receipt: {
+      type: 'string',
+    },
+    reason: {
+      type: 'string',
+    },
+    unfinished: {
+      type: 'boolean',
+      default: false,
+    },
     sourceSheet: {
       type: 'string',
     },
     owner: {
       type: 'string',
+    },
+    includeGenerationProvenance: {
+      type: 'boolean',
+      default: false,
     },
     limit: {
       type: 'number',
@@ -351,6 +398,21 @@ function createCliFlags() {
     },
     scene: {
       type: 'string',
+      isMultiple: true,
+    },
+    scenes: {
+      type: 'string',
+    },
+    character: {
+      type: 'string',
+    },
+    outline: {
+      type: 'boolean',
+      default: false,
+    },
+    text: {
+      type: 'boolean',
+      default: false,
     },
     number: {
       type: 'string',
@@ -372,6 +434,7 @@ function createCliFlags() {
     },
     assetFile: {
       type: 'string',
+      isMultiple: true,
     },
     position: {
       type: 'number',
@@ -553,18 +616,19 @@ export function parseCliArguments(argv: string[]) {
 
 export type CliFlags = ReturnType<typeof parseCliArguments>['cli']['flags'];
 
+/** A repeatable flag's single value, for the commands that take one; repeating it fails with CLI154. */
 export function singleCommandFlagValue(
   values: readonly string[] | undefined,
-  flagName: '--file'
+  flagName: '--file' | '--scene' | '--asset-file' | '--expected-request-sha256'
 ): string | undefined {
   if (!values) {
     return undefined;
   }
   if (values.length > 1) {
-    const suggestion = `Pass one ${flagName} value, or use generation preview show to review several requests together.`;
+    const suggestion = `Pass one ${flagName} value; this command takes one.`;
     throw new StructuredError({
       code: 'CLI154',
-      message: `Repeated ${flagName} values are supported only by generation preview show.`,
+      message: `Repeated ${flagName} values are not supported by this command.`,
       issues: [
         createDiagnosticError(
           'CLI154',

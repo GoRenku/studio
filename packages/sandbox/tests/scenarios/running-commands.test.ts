@@ -206,9 +206,11 @@ describe('A. Running commands', () => {
     const agent = await connectCloudAgent({ homeDir: project.homeDir, clientName: 'claude-code' });
     try {
       completedResults(await agent.call<CommandBatchReport>('renku_command', { commands: [{ args: ['project', 'close', '--json'] }] }));
-      // Each help text is about 12,000 characters, so the ninth passes the batch's 100,000.
-      const error = await agent.callForError('renku_command', { commands: Array.from({ length: 9 }, () => ({ args: ['--help'] })) });
-      expect(error).toMatchObject({ code: 'SANDBOX_COMMAND_OUTPUT_TOO_LARGE', message: expect.stringContaining('commands[8]') });
+      // The help text grows with the commands, so count how many help answers fit in the batch's 100,000.
+      const helpCharacters = (await runLocalRenku(project.homeDir, ['--help'], project.projectFolder)).stdout.length;
+      const firstOver = Math.floor(100_000 / helpCharacters);
+      const error = await agent.callForError('renku_command', { commands: Array.from({ length: firstOver + 1 }, () => ({ args: ['--help'] })) });
+      expect(error).toMatchObject({ code: 'SANDBOX_COMMAND_OUTPUT_TOO_LARGE', message: expect.stringContaining(`commands[${firstOver}]`) });
     } finally {
       completedResults(await agent.call<CommandBatchReport>('renku_command', { commands: [{ args: ['project', 'open', project.projectName, '--json'] }] }));
       await agent.close();

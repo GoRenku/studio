@@ -238,6 +238,31 @@ describe('casting', () => {
     return { armour: wardrobe.costumes[0]!, robe: wardrobe.costumes[1]! };
   }
 
+  it('M2: sets one status on several candidates in one write, or on none', async () => {
+    const { young } = await writeTwoLooks();
+    const round = await createRound(lookSubject(young.id));
+    const first = await importCandidate(round.id);
+    const second = await importCandidate(round.id, 'model-b');
+
+    const report = await projectData.setCastingCandidateStatuses({ homeDir, assetFileIds: [second.assetFile.id, first.assetFile.id], status: 'hidden' });
+    expect(report.candidates.map((candidate) => [candidate.assetFileId, candidate.status])).toEqual([
+      [second.assetFile.id, 'hidden'],
+      [first.assetFile.id, 'hidden'],
+    ]);
+    expect(report.resourceKeys).toEqual([`surface:castMember:${MEHMED}`]);
+
+    await expect(projectData.setCastingCandidateStatuses({ homeDir, assetFileIds: [first.assetFile.id, 'asset_file_missing', 'asset_file_gone'], status: 'candidate' }))
+      .rejects.toMatchObject({
+        code: 'CASTING_CANDIDATE_NOT_FOUND',
+        issues: [
+          expect.objectContaining({ location: { path: ['assetFileIds', '1'] } }),
+          expect.objectContaining({ location: { path: ['assetFileIds', '2'] } }),
+        ],
+      });
+    const look = await projectData.showCastingLook({ homeDir, lookId: young.id });
+    expect(look.rounds[0]!.candidates.map((candidate) => candidate.status)).toEqual(['hidden', 'hidden']);
+  });
+
   async function castLook(lookId: string) {
     const round = await createRound(lookSubject(lookId));
     const candidate = await importCandidate(round.id);

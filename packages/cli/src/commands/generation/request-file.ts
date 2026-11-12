@@ -41,6 +41,7 @@ export async function loadGenerationRequest(input: {
       input: replaceLocalMediaPaths(document.request, (projectRelativePath) =>
         path.join(projectFolder, projectRelativePath)
       ),
+      prompt: document.prompt,
     },
     projectFolder,
     projectRef,

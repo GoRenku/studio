@@ -110,3 +110,92 @@ describe('prepared Shot Plan references', () => {
     expect(edit.assetFile.authoredFrom).toEqual(generated.assetFile.authoredFrom);
   });
 });
+
+describe('Shot Plan reference lists', () => {
+  async function listFixture() {
+    const f = await fixture();
+    for (const name of ['first.png', 'last.png', 'excerpt.mp4', 'line.wav']) {
+      await fs.writeFile(path.join(f.root, 'tmp', name), `bytes of ${name}`);
+    }
+    const reference = (source: string, mediaKind: 'image' | 'video' | 'audio', title: string) =>
+      ({ source: `tmp/${source}`, mediaKind, title, previsRevision: f.input.previsRevisionId });
+    return { ...f, reference };
+  }
+
+  it('H4: registers frames, excerpts and audio from one list in one write, in list order', async () => {
+    const f = await listFixture();
+    const report = await f.service.importShotPlanReferences({
+      ...f.input,
+      document: { references: [
+        f.reference('first.png', 'image', 'First frame'),
+        f.reference('last.png', 'image', 'Last frame'),
+        { ...f.reference('excerpt.mp4', 'video', 'Approach excerpt'), summary: 'Frames 12 to 48.' },
+        f.reference('line.wav', 'audio', 'Line'),
+      ] },
+    });
+
+    expect(report.assetFiles.map((file) => [file.title, file.mediaKind])).toEqual([
+      ['First frame', 'image'], ['Last frame', 'image'], ['Approach excerpt', 'video'], ['Line', 'audio'],
+    ]);
+    expect(report.assetFiles[2]).toMatchObject({ oneLineSummary: 'Frames 12 to 48.',
+      authoredFrom: { kind: 'shotPlan', id: f.input.shotPlanId, previsRevisionId: f.input.previsRevisionId } });
+    expect(report).toMatchObject({ valid: true, resourceKeys: [`surface:shotPlan:${f.input.shotPlanId}:assets`] });
+    expect((await f.service.readShotPlanAssetFiles(f.input)).groups[0]?.assetFiles).toHaveLength(4);
+    for (const file of report.assetFiles) {
+      expect(await fs.readFile(path.join(f.root, file.projectRelativePath), 'utf8')).toMatch(/^bytes of /);
+    }
+  });
+
+  it('reports every invalid reference at once and registers none', async () => {
+    const f = await listFixture();
+    const error = await f.service.importShotPlanReferences({
+      ...f.input,
+      document: { references: [
+        f.reference('first.png', 'image', 'First frame'),
+        { ...f.reference('last.png', 'image', 'Last frame'), previsRevision: undefined },
+        f.reference('excerpt.mp4', 'audio', 'Wrong kind'),
+        f.reference('absent.png', 'image', 'Missing'),
+        { ...f.reference('line.wav', 'audio', ''), frame: 12 },
+      ] },
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: 'CORE_SHOT_PLAN_REFERENCE_LIST_INVALID' });
+    const issues = (error as { issues: { code: string; location: { path: string[] } }[] }).issues;
+    expect(issues.map((issue) => [issue.location.path.slice(0, 2).join('.'), issue.code])).toEqual([
+      ['references.4', 'CORE_SHOT_PLAN_REFERENCE_LIST_INVALID'],
+      ['references.4', 'CORE_SHOT_PLAN_REFERENCE_LIST_INVALID'],
+      ['references.1', 'CORE_PREVIS_GENERATION_SOURCE_INVALID'],
+      ['references.2', 'CORE_SHOT_PLAN_REFERENCE_MEDIA_INVALID'],
+      ['references.3', 'PROJECT_ASSET_FILE_SOURCE_NOT_FOUND'],
+    ]);
+    expect((await f.service.readShotPlanAssetFiles(f.input)).groups).toEqual([]);
+  });
+
+  it('writes no reference when one copy fails', async () => {
+    const f = await listFixture();
+    const copy = fsSync.copyFileSync;
+    let copies = 0;
+    vi.spyOn(fsSync, 'copyFileSync').mockImplementation((...args: Parameters<typeof fsSync.copyFileSync>) => {
+      copies += 1;
+      if (copies === 2) {
+        throw new Error('disk write failed');
+      }
+      return copy(...args);
+    });
+    await expect(f.service.importShotPlanReferences({
+      ...f.input,
+      document: { references: [f.reference('first.png', 'image', 'First'), f.reference('last.png', 'image', 'Last')] },
+    })).rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_DESTINATION_WRITE_FAILED' });
+    expect(copies).toBe(2);
+    vi.restoreAllMocks();
+    expect((await f.service.readShotPlanAssetFiles(f.input)).groups).toEqual([]);
+  });
+
+  it('refuses a document that is not a reference list', async () => {
+    const f = await listFixture();
+    for (const document of [{}, { references: [] }, { references: ['tmp/first.png'] }, { references: [f.reference('first.png', 'image', 'First')], extra: true }]) {
+      await expect(f.service.importShotPlanReferences({ ...f.input, document }), JSON.stringify(document))
+        .rejects.toMatchObject({ code: 'CORE_SHOT_PLAN_REFERENCE_LIST_INVALID' });
+    }
+  });
+});

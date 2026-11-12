@@ -1,7 +1,6 @@
-import path from 'node:path';
 import type { MediaModelIdentity, MediaModelLibraryQuery, PersonalMediaModelMutation } from './contracts.js';
 import { libraryError, parseMediaModelRoute, routeIdentity } from './document.js';
-import { mutatePersonalLibrary, readPersonalLibrary, sha256, withLibraryIo } from './file-store.js';
+import { mutatePersonalLibrary, personalGuidePath, readPersonalLibrary, withLibraryIo } from './file-store.js';
 import { readBundledRoutes, resolveMediaModels } from './resolution.js';
 
 export async function listMediaModels(input: MediaModelLibraryQuery = {}) {
@@ -23,7 +22,7 @@ export async function readMediaModel(input: MediaModelLibraryQuery & MediaModelI
   const result = await listMediaModels(input);
   return { revision: result.revision, libraryPath: result.libraryPath,
     route: result.routes.find((route) => routeIdentity(route) === routeIdentity(input)) ?? null,
-    personalGuidePath: path.join(path.dirname(result.libraryPath), 'guides', `${sha256(routeIdentity(input))}.md`) };
+    personalGuidePath: personalGuidePath(input, input) };
 }
 
 export async function importPersonalMediaModel(input: PersonalMediaModelMutation & {

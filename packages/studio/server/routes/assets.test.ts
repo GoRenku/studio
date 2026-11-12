@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import type { AssetFile } from '@gorenku/studio-core/client';
+import type { ListAssetFilePageInput } from '@gorenku/studio-core/server';
 import { createStructuredError } from '@gorenku/studio-diagnostics';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
@@ -518,7 +519,8 @@ describe('assets Hono route', () => {
   });
 
   it('forwards Prop asset list, Hero selection, clear, and discard intent to Core', async () => {
-    const listAssetFilePage = vi.fn(fakeProjectDataService().listAssetFilePage);
+    const listAssetFilePage = vi.fn(async (input: ListAssetFilePageInput) =>
+      fakeProjectDataService().listAssetFilePage({ ...input, includeGenerationProvenance: true }));
     const selectAssetFile = vi.fn(fakeProjectDataService().selectAssetFile);
     const clearAssetFileSelection = vi.fn(
       fakeProjectDataService().clearAssetFileSelection

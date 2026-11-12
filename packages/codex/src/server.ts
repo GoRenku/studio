@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { OpenAIExtensions, type OpenAIUiResourceMetadata } from '@openai/mcp-extensions/server';
-import { readRenkuConfig } from '@gorenku/studio-core/server';
+import { readRenkuConfig, type ProviderAvailabilityReader } from '@gorenku/studio-core/server';
 import { generationReviewConsumeSchema, generationReviewEstimateSchema, generationReviewInputSchema, generationReviewResponseSchema } from './generation-review-schemas.js';
 import { estimateReviewDraft, type GenerationCostEstimator } from './generation-review-estimate.js';
 import { generationReviewResult, openGenerationReview } from './generation-review.js';
@@ -35,6 +35,8 @@ export interface CodexServerOptions {
   castingWardrobeHtml: string;
   /** Injected by the CLI composition root; Codex never imports Engines. */
   costEstimator: GenerationCostEstimator;
+  /** The edition's provider availability, from the CLI composition root. */
+  providerAvailability: ProviderAvailabilityReader;
   /** Where panel and review records live as files; they expire after a day without use. */
   panelStateFolder: string;
   /** How panel media reaches panels: bytes locally, links where the runtime provides them. */
@@ -55,8 +57,8 @@ export function createCodexServer(options: CodexServerOptions): McpServer {
   registerDialogueDirection(server, { html: options.dialogueDirectionHtml, ...panels });
   registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, ...panels });
   registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, ...panels });
-  registerRouteChoice(server, { html: options.routeChooserHtml, ...panels });
-  registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, ...panels });
+  registerRouteChoice(server, { html: options.routeChooserHtml, providerAvailability: options.providerAvailability, ...panels });
+  registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, providerAvailability: options.providerAvailability, ...panels });
   registerCastingBoard(server, { html: options.castingBoardHtml, ...panels });
   registerCastingWardrobe(server, { html: options.castingWardrobeHtml, ...panels });
   return server;

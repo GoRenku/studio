@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProviderContext } from '../media/contracts.js';
+import type { ProviderCatalogContext } from '../media/contracts.js';
 import { createMemoryProviderMetadataCache } from './metadata-cache.js';
 import { withProviderRetries } from './retry.js';
 
@@ -78,7 +78,7 @@ describe('provider retry scheduling', () => {
   });
 });
 
-function context(overrides: Partial<ProviderContext> = {}): ProviderContext {
+function context(overrides: Partial<ProviderCatalogContext> = {}): ProviderCatalogContext {
   return {
     credential: 'secret',
     metadataCache: createMemoryProviderMetadataCache(),

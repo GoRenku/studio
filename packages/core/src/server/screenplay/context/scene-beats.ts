@@ -1,4 +1,4 @@
-import type { SceneBeatsContextReport } from '../../../client/scene-beats/index.js';
+import type { SceneBeatsContextListReport, SceneBeatsContextReport } from '../../../client/scene-beats/index.js';
 import type {
   Scene,
   Screenplay,
@@ -11,11 +11,11 @@ import { listLocationRecords } from '../../database/access/locations.js';
 import { readLookbookRecordByKind, toLookbook } from '../../database/access/lookbook.js';
 import { listPropRecords } from '../../database/access/props.js';
 import { readProjectInformationResourceFromDatabase } from '../../database/access/project-information.js';
-import { withProject } from '../../project-operation.js';
-import { ProjectDataError } from '../../project-data-error.js';
-import type { ReadSceneBeatsContextInput } from '../../project-data-service-contracts.js';
+import { withProject, type ProjectOperationHandle } from '../../project-operation.js';
+import type { ReadSceneBeatsContextInput, ReadSceneBeatsContextsInput } from '../../project-data-service-contracts.js';
 import { sceneBeatsResourceKeys } from '../../scene-beats/storyboard-status.js';
 import { readCanonicalScreenplay } from '../projections/screenplay.js';
+import { requireScenesById } from '../scene-selection.js';
 import { projectMediaGenerationSceneContext } from '../../media-generation-context/scene-context.js';
 import { suggestBeatStoryboards, suggestLookbookMedia, suggestSceneSubjectMedia } from '../../media-generation-context/reference-suggestions.js';
 import { GenerationAssetFiles } from '../../media-generation-context/reference-assets.js';
@@ -24,82 +24,104 @@ import { readMediaGenerationLookbooks } from '../../media-generation-context/vis
 export async function readSceneBeatsContext(
   input: ReadSceneBeatsContextInput,
 ): Promise<SceneBeatsContextReport> {
-  return await withProject(input, ({ project: projectReference, projectFolder, session }) => {
-    const screenplay = readCanonicalScreenplay(session);
-    const scene = requireScene(screenplay, input.sceneId);
-    const project = readProjectInformationResourceFromDatabase(session);
-    const activeRevision = readActiveSceneBeatsRevisionRecord(session, input.sceneId);
-    const activeRevisionId = activeRevision?.id ?? null;
-    const subjects = collectSceneSubjectIds(screenplay, scene.id);
-    const warnings: SceneBeatsContextReport['warnings'] = [];
-    const visualReferences = input.includeVisualReferences
-      ? projectVisualReferences({
-          session,
-          projectFolder,
-          screenplay,
-          sceneId: scene.id,
-          warnings,
-        })
-      : undefined;
+  return await withProject(input, (handle) => {
+    const screenplay = readCanonicalScreenplay(handle.session);
+    const [scene] = requireScenesById(screenplay, [input.sceneId]);
+    return projectSceneBeatsContext(handle, screenplay, { scene: scene!, includeVisualReferences: input.includeVisualReferences });
+  });
+}
+
+/** Scene Beats context for several Scenes in one read; fails naming every id that is not a current Scene. */
+export async function readSceneBeatsContexts(
+  input: ReadSceneBeatsContextsInput,
+): Promise<SceneBeatsContextListReport> {
+  return await withProject(input, (handle) => {
+    const screenplay = readCanonicalScreenplay(handle.session);
     return {
-      valid: true,
-      warnings,
-      project: {
-        projectName: projectReference.projectName,
-        id: projectReference.id,
-        projectFolder,
-        title: project.title,
-        aspectRatio: project.aspectRatio,
-        ...(project.logline ? { logline: project.logline } : {}),
-        ...(project.synopsis ? { synopsis: project.synopsis } : {}),
-        ...(project.premise ? { premise: project.premise } : {}),
-        ...(project.primaryGenre ? { primaryGenre: project.primaryGenre } : {}),
-        ...(project.secondaryGenres ? { secondaryGenres: project.secondaryGenres } : {}),
-        ...(project.tones ? { tones: project.tones } : {}),
-        ...(project.themes ? { themes: project.themes } : {}),
-      },
-      resourceKeys: sceneBeatsResourceKeys({
-        sceneId: input.sceneId,
-        sceneBeatsRevisionId: activeRevisionId,
-      }),
-      sections: collectContainingSections(screenplay, scene.id),
-      scene,
-      cast: listCastMemberRecords(session)
-        .filter((member) => subjects.castMemberIds.has(member.id))
-        .map((member) => ({
-          id: member.id,
-          name: member.name,
-          isVoiceOver: member.isVoiceOver,
-          ...(member.role ? { role: member.role } : {}),
-          ...(member.description ? { description: member.description } : {}),
-        })),
-      locations: listLocationRecords(session)
-        .filter((location) => subjects.locationIds.has(location.id))
-        .map((location) => ({
-          id: location.id,
-          name: location.name,
-          ...(location.timePeriod ? { timePeriod: location.timePeriod } : {}),
-          ...(location.description ? { description: location.description } : {}),
-          ...(location.visualNotes ? { visualNotes: location.visualNotes } : {}),
-        })),
-      props: listPropRecords(session)
-        .filter((prop) => subjects.propIds.has(prop.id))
-        .map((prop) => ({
-          id: prop.id,
-          name: prop.name,
-          ...(prop.description ? { description: prop.description } : {}),
-          ...(prop.visualNotes ? { visualNotes: prop.visualNotes } : {}),
-        })),
-      activeLookbook: readActiveLookbookContext(session),
-      activeRevision: activeRevision
-        ? toSceneBeatsRevisionSummary({
-            row: activeRevision,
-            activeRevisionId,
-          })
-        : null,
-      ...(visualReferences ? { visualReferences } : {}),
+      scenes: requireScenesById(screenplay, input.sceneIds).map((scene) =>
+        projectSceneBeatsContext(handle, screenplay, { scene, includeVisualReferences: input.includeVisualReferences })),
     };
   });
+}
+
+function projectSceneBeatsContext(
+  { project: projectReference, projectFolder, session }: ProjectOperationHandle,
+  screenplay: Screenplay,
+  input: { scene: Scene; includeVisualReferences?: boolean },
+): SceneBeatsContextReport {
+  const scene = input.scene;
+  const project = readProjectInformationResourceFromDatabase(session);
+  const activeRevision = readActiveSceneBeatsRevisionRecord(session, scene.id);
+  const activeRevisionId = activeRevision?.id ?? null;
+  const subjects = collectSceneSubjectIds(screenplay, scene.id);
+  const warnings: SceneBeatsContextReport['warnings'] = [];
+  const visualReferences = input.includeVisualReferences
+    ? projectVisualReferences({
+        session,
+        projectFolder,
+        screenplay,
+        sceneId: scene.id,
+        warnings,
+      })
+    : undefined;
+  return {
+    valid: true,
+    warnings,
+    project: {
+      projectName: projectReference.projectName,
+      id: projectReference.id,
+      projectFolder,
+      title: project.title,
+      aspectRatio: project.aspectRatio,
+      ...(project.logline ? { logline: project.logline } : {}),
+      ...(project.synopsis ? { synopsis: project.synopsis } : {}),
+      ...(project.premise ? { premise: project.premise } : {}),
+      ...(project.primaryGenre ? { primaryGenre: project.primaryGenre } : {}),
+      ...(project.secondaryGenres ? { secondaryGenres: project.secondaryGenres } : {}),
+      ...(project.tones ? { tones: project.tones } : {}),
+      ...(project.themes ? { themes: project.themes } : {}),
+    },
+    resourceKeys: sceneBeatsResourceKeys({
+      sceneId: scene.id,
+      sceneBeatsRevisionId: activeRevisionId,
+    }),
+    sections: collectContainingSections(screenplay, scene.id),
+    scene,
+    cast: listCastMemberRecords(session)
+      .filter((member) => subjects.castMemberIds.has(member.id))
+      .map((member) => ({
+        id: member.id,
+        name: member.name,
+        isVoiceOver: member.isVoiceOver,
+        ...(member.role ? { role: member.role } : {}),
+        ...(member.description ? { description: member.description } : {}),
+      })),
+    locations: listLocationRecords(session)
+      .filter((location) => subjects.locationIds.has(location.id))
+      .map((location) => ({
+        id: location.id,
+        name: location.name,
+        ...(location.timePeriod ? { timePeriod: location.timePeriod } : {}),
+        ...(location.description ? { description: location.description } : {}),
+        ...(location.visualNotes ? { visualNotes: location.visualNotes } : {}),
+      })),
+    props: listPropRecords(session)
+      .filter((prop) => subjects.propIds.has(prop.id))
+      .map((prop) => ({
+        id: prop.id,
+        name: prop.name,
+        ...(prop.description ? { description: prop.description } : {}),
+        ...(prop.visualNotes ? { visualNotes: prop.visualNotes } : {}),
+      })),
+    activeLookbook: readActiveLookbookContext(session),
+    activeRevision: activeRevision
+      ? toSceneBeatsRevisionSummary({
+          row: activeRevision,
+          activeRevisionId,
+        })
+      : null,
+    ...(visualReferences ? { visualReferences } : {}),
+  };
 }
 
 function projectVisualReferences(input: {
@@ -132,16 +154,6 @@ function projectVisualReferences(input: {
     ],
     assetFiles: assetFiles.values(),
   };
-}
-
-function requireScene(screenplay: Screenplay, sceneId: string): Scene {
-  const scene = screenplay.scenes.find((candidate) => candidate.id === sceneId);
-  if (!scene) {
-    throw new ProjectDataError('SCREENPLAY_STRUCTURE_ENTRY_NOT_FOUND', `Scene was not found: ${sceneId}.`, {
-      suggestion: 'Use a Scene id from the Screenplay structure resource.',
-    });
-  }
-  return scene;
 }
 
 function collectContainingSections(

@@ -46,7 +46,7 @@ it('prints the choices of one lane with the preselected route', async () => {
     lane: 'image',
     laneLabel: 'Image Generation',
     purpose: 'image.create',
-    providers: [{ provider: 'codex', label: 'Codex (built-in)', available: true, models: [{ key: 'acme-still', name: 'Acme Still', recommended: true }] }],
+    providers: [{ provider: 'codex', label: 'Codex (built-in)', available: true, reason: 'built-in', models: [{ key: 'acme-still', name: 'Acme Still', recommended: true }] }],
     preselected: { provider: 'codex', model: 'acme-still' },
     chooseRouteBeforeGenerating: expect.any(Boolean),
   });

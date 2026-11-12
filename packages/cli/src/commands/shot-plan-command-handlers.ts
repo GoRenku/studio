@@ -22,11 +22,17 @@ export interface ShotPlanCommandFlags {
   assetFile?: string;
   sourceTake?: string;
   title?: string;
+  /** The Previs source folder, for previs register. */
+  sourceDirectory?: string;
+  /** The rendered Previs video, for previs register. */
+  render?: string;
   number?: string;
   source?: string;
   mediaKind?: string;
   summary?: string;
   expectedVersion?: string;
+  /** A Previs revision id, or latest, for previs show. */
+  revision?: string;
 }
 
 export type ShotPlanCommandRuntime = CliCommandRuntime;

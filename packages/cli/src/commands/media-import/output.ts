@@ -1,13 +1,20 @@
-import type { AssetFile, SceneStoryboardImagesImportReport } from '@gorenku/studio-core/client';
+import type { AssetFile, MediaImportListReport, SceneStoryboardImagesImportReport } from '@gorenku/studio-core/client';
 import type { GenerationMediaAttachmentReport } from '@gorenku/studio-core/server';
 
-type MediaImportReport = GenerationMediaAttachmentReport | SceneStoryboardImagesImportReport;
+type MediaImportReport = GenerationMediaAttachmentReport | SceneStoryboardImagesImportReport | MediaImportListReport;
 
 export function renderMediaImport(report: MediaImportReport): string {
-  const completion = 'assetFile' in report
-    ? singleAttachment(report)
-    : { ...report, imported: report.imported.map(assetFileWithoutProvenance) };
-  return `Media import completed\n${JSON.stringify(completion, null, 2)}`;
+  return `Media import completed\n${JSON.stringify(completionWithoutProvenance(report), null, 2)}`;
+}
+
+function completionWithoutProvenance(report: MediaImportReport) {
+  if ('assetFile' in report) {
+    return singleAttachment(report);
+  }
+  if ('imports' in report) {
+    return { ...report, imports: report.imports.map((item) => ({ ...item, assetFile: assetFileWithoutProvenance(item.assetFile) })) };
+  }
+  return { ...report, imported: report.imported.map(assetFileWithoutProvenance) };
 }
 
 function singleAttachment(report: GenerationMediaAttachmentReport) {

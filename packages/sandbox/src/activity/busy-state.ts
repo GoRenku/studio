@@ -1,5 +1,5 @@
-/** Work that must finish before the sandbox may sleep: command runs and saves. */
-export type BusyWork = 'command' | 'save';
+/** Work that must finish before the sandbox may sleep: command runs, saves and project archives. */
+export type BusyWork = 'command' | 'save' | 'archive';
 
 export class BusyState {
   private readonly running = new Map<BusyWork, number>();
@@ -21,6 +21,6 @@ export class BusyState {
   }
 
   describe(): Record<BusyWork, number> {
-    return { command: this.running.get('command') ?? 0, save: this.running.get('save') ?? 0 };
+    return { command: this.running.get('command') ?? 0, save: this.running.get('save') ?? 0, archive: this.running.get('archive') ?? 0 };
   }
 }

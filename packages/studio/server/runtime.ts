@@ -11,10 +11,12 @@ import { createStudioServerApp } from './app.js';
 import {
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   claimStudioRuntimeDescriptor,
+  compactStudioEventStore,
   createStudioCliNotificationToken,
   heartbeatStudioRuntimeDescriptor,
   recordTelemetryEvent,
   releaseStudioRuntimeDescriptor,
+  type ProviderAvailabilityReader,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
 import type { StudioEdition } from './studio-edition.js';
@@ -26,6 +28,8 @@ import {
 export interface MovieStudioServerOptions {
   distPath: string;
   edition: StudioEdition;
+  /** The edition's provider availability, composed by whoever starts the server. */
+  providerAvailability: ProviderAvailabilityReader;
   host?: string;
   port?: number;
   log?: (message: string) => void;
@@ -52,6 +56,8 @@ export async function startMovieStudioServer(
   if (!existsSync(distDir)) {
     throw new Error(`Renku Studio assets not found at ${distDir}`);
   }
+  // Tabs from before this start reconnect with resetCursor when the log was trimmed.
+  await compactStudioEventStore();
 
   let runtimeDescriptor: StudioRuntimeDescriptor | null = null;
   let heartbeat: NodeJS.Timeout | null = null;
@@ -61,6 +67,7 @@ export async function startMovieStudioServer(
       cliNotificationToken,
       requestShutdown: options.requestShutdown,
       edition: options.edition,
+      providerAvailability: options.providerAvailability,
     }).fetch
   );
 

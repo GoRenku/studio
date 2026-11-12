@@ -237,6 +237,49 @@ describe('Scene Beats revision commands', () => {
     })).rejects.toMatchObject({ code: 'SCENE_BEATS_INVALID' });
   });
 
+  it('I6: reads Scene Beats context and storyboard status for several Scenes in one read each', async () => {
+    const ids = await sampleIds();
+    await projectData.applyScreenplayOperations({
+      projectName: 'constantinople',
+      homeDir,
+      operations: ['harbor', 'walls'].map((key) => ({
+        operation: 'scene.add' as const,
+        scene: { key, heading: `EXT. ${key.toUpperCase()} - DAY`, blocks: [{ key: `${key}-action`, type: 'action' as const, text: 'The siege waits.' }] },
+        structureEntryKey: `${key}-entry`,
+        placement: { at: 'end' as const },
+      })),
+    });
+    const scenes = (await projectData.readScreenplayStructure({ projectName: 'constantinople', homeDir })).screenplay.scenes;
+    expect(scenes).toHaveLength(3);
+    const second = { ...ids, sceneId: scenes[1]!.id, blockId: scenes[1]!.blocks[0]!.id };
+    const firstRevision = await projectData.createSceneBeatsRevision({ homeDir, document: sampleSceneBeats(ids), idGenerator: createDeterministicIdGenerator() });
+    const secondRevision = await projectData.createSceneBeatsRevision({ homeDir, document: sampleSceneBeats(second), idGenerator: createDeterministicIdGenerator() });
+
+    const contexts = await projectData.readSceneBeatsContexts({ homeDir, sceneIds: [second.sceneId, ids.sceneId] });
+    expect(contexts.scenes.map((context) => context.scene.id)).toEqual([second.sceneId, ids.sceneId]);
+    expect(contexts.scenes[1]).toEqual(await projectData.readSceneBeatsContext({ homeDir, sceneId: ids.sceneId }));
+    await expect(projectData.readSceneBeatsContexts({ homeDir, sceneIds: [ids.sceneId, 'scene_missing', 'scene_gone'] })).rejects.toMatchObject({
+      code: 'SCREENPLAY_STRUCTURE_ENTRY_NOT_FOUND',
+      issues: [
+        expect.objectContaining({ location: { path: ['sceneIds', '1'] } }),
+        expect.objectContaining({ location: { path: ['sceneIds', '2'] } }),
+      ],
+    });
+
+    const statuses = await projectData.readSceneStoryboardStatuses({ homeDir, sceneIds: [ids.sceneId, second.sceneId] });
+    expect(statuses.scenes.map((status) => [status.sceneId, status.sceneBeatsRevisionId])).toEqual([
+      [ids.sceneId, firstRevision.revision.id],
+      [second.sceneId, secondRevision.revision.id],
+    ]);
+    expect(statuses.scenes[0]).toEqual(await projectData.readSceneStoryboardStatus({
+      homeDir, sceneId: ids.sceneId, sceneBeatsRevisionId: firstRevision.revision.id,
+    }));
+    await expect(projectData.readSceneStoryboardStatuses({ homeDir, sceneIds: [ids.sceneId, scenes[2]!.id] })).rejects.toMatchObject({
+      code: 'SCENE_BEATS_REVISION_NOT_FOUND',
+      issues: [expect.objectContaining({ location: { path: ['sceneIds', '1'] } })],
+    });
+  });
+
   async function sampleIds() {
     const screenplay = await projectData.readScreenplayStructure({ projectName: 'constantinople', homeDir });
     const scene = screenplay.screenplay.scenes[0]!;

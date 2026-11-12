@@ -93,6 +93,7 @@ export default defineConfig(({ mode }) => {
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,
+            createLocalProviderAvailabilityReader,
             createStudioCliNotificationToken,
             heartbeatStudioRuntimeDescriptor,
             releaseStudioRuntimeDescriptor,
@@ -190,6 +191,9 @@ export default defineConfig(({ mode }) => {
                 void server.close();
               },
               homeDir: studioE2eIsolatedHomeDirectory,
+              providerAvailability: createLocalProviderAvailabilityReader({
+                homeDir: studioE2eIsolatedHomeDirectory,
+              }),
             })
           );
         },

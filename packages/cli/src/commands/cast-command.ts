@@ -7,6 +7,7 @@ import {
   type CastDesignDocument,
   type CastOperationDocument,
 } from '@gorenku/studio-core/server';
+import type { MediaEngine } from '@gorenku/studio-engines';
 import type { RenkuCliIo } from '../cli.js';
 import {
   castVoiceCommandHandlers,
@@ -39,13 +40,17 @@ export async function runCastCommand(options: {
     dryRun?: boolean;
     look?: string;
     costume?: string;
-    assetFile?: string;
+    assetFile?: string[];
     status?: string;
     expectedVersion?: string;
+    includeGenerationProvenance?: boolean;
+    job?: string;
+    receipt?: string;
   };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  mediaEngine?: MediaEngine;
 }): Promise<number> {
   const [subcommand, nested] = options.input;
   const service = createProjectDataService();
@@ -71,6 +76,7 @@ export async function runCastCommand(options: {
       await service.readCastContext({
         ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
+        includeGenerationProvenance: options.flags.includeGenerationProvenance,
       })
     );
     return 0;
@@ -133,6 +139,7 @@ export async function runCastCommand(options: {
       json: options.json,
       io: options.io,
       homeDir: options.homeDir,
+      mediaEngine: options.mediaEngine,
     });
   }
   if (subcommand === 'design') {
@@ -142,6 +149,7 @@ export async function runCastCommand(options: {
         await service.readCastContext({
           ...project,
           castMemberId: requiredFlag(options.flags.cast, '--cast'),
+          includeGenerationProvenance: options.flags.includeGenerationProvenance,
         })
       );
       return 0;

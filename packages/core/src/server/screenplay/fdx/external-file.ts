@@ -88,21 +88,26 @@ export async function prepareFdxExportFolder(input: FdxUpdateProjectInput): Prom
   const { session, projectFolder } = await openProjectSession(input);
   try {
     requireFdxImport(session);
-    const exportPath = resolveFdxExportPath(session, projectFolder);
-    for (const directory of [path.dirname(path.dirname(exportPath)), path.dirname(exportPath)]) {
-      resolveFdxExportPath(session, projectFolder);
-      try {
-        fs.mkdirSync(directory);
-      } catch (error) {
-        if ((error as { code?: string }).code !== 'EEXIST') {
-          throw new ProjectDataError('SCREENPLAY_FDX_SOURCE_UNREADABLE', `Cannot create export folder: ${directory}.`);
-        }
-      }
-    }
-    return { exportPath: resolveFdxExportPath(session, projectFolder) };
+    return { exportPath: createFdxExportFolders(session, projectFolder) };
   } finally {
     session.close();
   }
+}
+
+/** Creates only the handoff file's folders, checking the path before each step, and returns the checked file path. */
+export function createFdxExportFolders(session: DatabaseSession, projectFolder: string): string {
+  const exportPath = resolveFdxExportPath(session, projectFolder);
+  for (const directory of [path.dirname(path.dirname(exportPath)), path.dirname(exportPath)]) {
+    resolveFdxExportPath(session, projectFolder);
+    try {
+      fs.mkdirSync(directory);
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'EEXIST') {
+        throw new ProjectDataError('SCREENPLAY_FDX_SOURCE_UNREADABLE', `Cannot create export folder: ${directory}.`);
+      }
+    }
+  }
+  return resolveFdxExportPath(session, projectFolder);
 }
 
 export async function readStableFdxExport(session: DatabaseSession, projectFolder: string, acceptedHash: string) {

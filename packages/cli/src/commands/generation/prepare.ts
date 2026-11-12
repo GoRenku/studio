@@ -26,10 +26,10 @@ export async function prepareGenerationRequest(input: GenerationCommandInput) {
     requestSha256: loaded.requestSha256,
     estimate,
   });
-  await deliverGenerationPreviews(input.runtime.homeDir, {
+  const delivery = await deliverGenerationPreviews(input.runtime.homeDir, {
     projectRef: loaded.projectRef,
     previews: [preview],
     source: { kind: 'cli', command: 'generation prepare' },
   });
-  return { ...validation, estimate, diagnostics: preview.diagnostics, studio: { delivery: 'delivered' } };
+  return { ...validation, estimate, diagnostics: preview.diagnostics, studio: { delivery } };
 }

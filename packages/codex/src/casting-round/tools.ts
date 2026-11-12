@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
-import { estimateCastingRoundCost, type CastingEstimatedCost, type CastingRoute, type CastingRoundCostEstimate, type CastingSettings } from '@gorenku/studio-core/client';
+import { castingRoundEstimatedCost, estimateCastingRoundCost, type CastingRoute, type CastingSettings } from '@gorenku/studio-core/client';
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import { notifyPanelProjectWrite } from '../panel-sessions/project-notifications.js';
 import type { CastingRound, CastingRoundConsumeResult, CastingRoundRespondInput } from './contracts.js';
@@ -48,7 +48,7 @@ export async function respondToCastingRound(state: CastingRoundState, input: Cas
     maxConcurrentGenerations: input.choice.maxConcurrentGenerations,
     detail,
     ...(costumeIds ? { costumeIds } : {}),
-    estimatedCost: estimatedCost(estimate),
+    estimatedCost: castingRoundEstimatedCost(estimate),
     defaultsSaved: input.saveAsDefaults,
   });
 }
@@ -68,7 +68,7 @@ export function consumeCastingRound(state: CastingRoundState, panelId: string): 
     maxConcurrentGenerations: answer.maxConcurrentGenerations,
     detail: answer.detail,
     referenceAssetFileIds: panel.references.map((reference) => reference.assetFileId),
-    estimatedCost: estimatedCost(estimateCastingRoundCost({ options: panel.options, routes: answer.routes, detail: answer.detail, roundCount: 1 })),
+    estimatedCost: castingRoundEstimatedCost(estimateCastingRoundCost({ options: panel.options, routes: answer.routes, detail: answer.detail, roundCount: 1 })),
   };
 }
 
@@ -87,10 +87,6 @@ function answeredCostumeIds(panel: CastingRoundView, costumeIds: string[] | unde
       : [castingRoundIssue(['choice', 'costumeIds', index], `${costumeId} is not an offered costume or is listed twice.`)]),
   ], 'The Casting round answer is invalid.');
   return panel.subject.costumes.map((costume) => costume.id).filter((costumeId) => ticked.includes(costumeId));
-}
-
-function estimatedCost(estimate: CastingRoundCostEstimate): CastingEstimatedCost | null {
-  return estimate.amountUsd === null ? null : { amount: estimate.amountUsd, currency: 'USD' };
 }
 
 /** Saves the round's models, counts and detail as the subject's defaults, keeping the other defaults. */

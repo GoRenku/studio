@@ -19,17 +19,22 @@ export interface DatabaseCopy {
 /** A consistent copy of a live project database through SQLite's own backup, then gzip. */
 export async function copyProjectDatabase(projectFolder: string): Promise<DatabaseCopy> {
   const copyPath = path.join(os.tmpdir(), `renku-database-copy-${randomUUID()}.sqlite`);
-  const database = new Database(resolveProjectDatabasePath(projectFolder), { readonly: true, fileMustExist: true });
-  try {
-    await database.backup(copyPath);
-  } finally {
-    database.close();
-  }
+  await backupProjectDatabase(projectFolder, copyPath);
   try {
     const bytes = await fs.readFile(copyPath);
     return { gzipped: await gzipAsync(bytes), digest: createHash('sha256').update(bytes).digest('hex') };
   } finally {
     await fs.rm(copyPath, { force: true });
+  }
+}
+
+/** Writes a consistent copy of a live project database to `copyPath`, through SQLite's own backup. */
+export async function backupProjectDatabase(projectFolder: string, copyPath: string): Promise<void> {
+  const database = new Database(resolveProjectDatabasePath(projectFolder), { readonly: true, fileMustExist: true });
+  try {
+    await database.backup(copyPath);
+  } finally {
+    database.close();
   }
 }
 

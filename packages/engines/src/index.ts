@@ -1,13 +1,16 @@
 export { createMediaEngine } from './media/engine.js';
 export type {
   CachedProviderMetadata,
+  CloudGeneration,
   EngineLogger,
   GeneratedMediaArtifact,
   JsonValue,
   LocalMediaFile,
   MediaEngine,
   MediaProvider,
-  ProviderContext,
+  MediaProviderDescription,
+  NativeProviderRequest,
+  ProviderCatalogContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderMetadataCache,

@@ -1,4 +1,4 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
 import { assertValidJsonSchema } from '../../shared/json-schema-validation.js';
 import { PROVIDER_CATALOG_MAX_AGE_MS, retrieveProviderMetadata } from '../../shared/metadata-retrieval.js';
 import { EngineError } from '../../shared/errors.js';
@@ -17,7 +17,7 @@ export interface PikaOperationMetadata {
 
 export async function loadPikaOperationMetadata(
   model: string,
-  context: ProviderContext,
+  context: ProviderCatalogContext,
 ): Promise<PikaOperationMetadata> {
   if (!isExactPikaApiId(model)) {
     throw new EngineError(
@@ -60,7 +60,7 @@ export async function loadPikaOperationMetadata(
 }
 
 /** The catalog record of one operation; its input schema and display pricing share one cached read. */
-export function loadPikaCatalogRecord(model: string, context: ProviderContext) {
+export function loadPikaCatalogRecord(model: string, context: ProviderCatalogContext) {
   return retrieveProviderMetadata({
     key: { provider: 'pika', model, url: `${PIKA_ORIGIN}/catalog/apis/${model}?expand=inputs` },
     context,

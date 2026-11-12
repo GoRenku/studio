@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { DefaultModelListResource, ProjectSettingsDocument, ProviderCredentialStatus } from '@gorenku/studio-core/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { DefaultModelListResource, ProjectSettingsDocument, ProviderAvailability } from '@gorenku/studio-core/client';
 import { ProjectSettingsFields } from './project-settings-fields';
 
 beforeAll(() => {
   HTMLElement.prototype.scrollIntoView = vi.fn();
+});
+
+afterEach(() => {
+  delete window.__RENKU_STUDIO_BOOTSTRAP__;
 });
 
 describe('ProjectSettingsFields', () => {
@@ -69,7 +73,7 @@ describe('ProjectSettingsFields', () => {
   });
 
   it('leaves Video unavailable when ElevenLabs is the only configured provider', () => {
-    const keyedAudio = providers().map((provider) => ({ ...provider, configured: provider.provider === 'elevenlabs' }));
+    const keyedAudio = providers().map((provider) => keyed(provider, provider.provider === 'elevenlabs'));
     render(<ProjectSettingsFields settings={settings()} onChange={() => undefined} providers={keyedAudio} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
     const providerSelects = screen.getAllByRole('combobox', { name: 'Provider' });
     expect(providerSelects[2]).toHaveProperty('disabled', true);
@@ -80,7 +84,7 @@ describe('ProjectSettingsFields', () => {
 
   it('shows no external choices without saved keys while keeping Codex', () => {
     const onChange = vi.fn();
-    render(<ProjectSettingsFields settings={settings()} onChange={onChange} providers={providers().map((provider) => ({ ...provider, configured: false }))} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
+    render(<ProjectSettingsFields settings={settings()} onChange={onChange} providers={providers().map((provider) => keyed(provider, false))} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
     expect(screen.getByRole('region', { name: 'Provider API key setup' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Add API keys' })).toHaveLength(1);
     expect(screen.getAllByText('No API keys added')).toHaveLength(2);
@@ -196,6 +200,44 @@ describe('ProjectSettingsFields', () => {
   });
 });
 
+describe('ProjectSettingsFields in Renku Cloud', () => {
+  // Fictional providers: the lanes show whatever the cloud's provider availability answers.
+  const cloudProviders: ProviderAvailability[] = [
+    { provider: 'acme-mcp', label: 'Acme MCP', available: true, reason: 'through-ai-app' },
+    { provider: 'acme-desk', label: 'Acme Desk', available: false, reason: 'not-in-cloud' },
+  ];
+
+  function renderCloud(value = settings()) {
+    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
+    render(<ProjectSettingsFields settings={value} onChange={() => undefined} providers={cloudProviders} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
+  }
+
+  it('J3: lists each provider with its reason, offers only the ones the AI app reaches, and asks for no keys', () => {
+    const value = settings();
+    value.generation.video.provider = 'acme-mcp';
+    renderCloud(value);
+
+    expect(screen.queryByRole('region', { name: 'Provider API key setup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add API keys' })).toBeNull();
+    expect(screen.queryByText(/API key missing|no saved API key|API keys added/)).toBeNull();
+    const video = screen.getAllByRole('combobox', { name: 'Provider' })[2]!;
+    expect(video.textContent).toBe('Acme MCP (through your AI app)');
+    fireEvent.click(video);
+    expect(screen.getByRole('option', { name: 'Acme MCP (through your AI app)' }).getAttribute('data-disabled')).toBeNull();
+    expect(screen.getByRole('option', { name: 'Acme Desk (not available in Renku Cloud)' }).getAttribute('data-disabled')).not.toBeNull();
+  });
+
+  it('J3: says why a saved provider the cloud does not offer cannot generate, without offering keys', () => {
+    const value = settings();
+    value.generation.video.provider = 'acme-desk';
+    renderCloud(value);
+
+    expect(screen.getByText('Acme Desk (not available in Renku Cloud)')).toBeTruthy();
+    expect(screen.getByText('This provider is not available in Renku Cloud.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add API keys' })).toBeNull();
+  });
+});
+
 function defaultModels(): DefaultModelListResource {
   return {
     state: 'linked',
@@ -213,15 +255,20 @@ function defaultModels(): DefaultModelListResource {
   };
 }
 
-function providers(): ProviderCredentialStatus[] {
+function providers(): ProviderAvailability[] {
   return [
-    { provider: 'fal-ai', label: 'Fal.ai', configured: true },
-    { provider: 'pika', label: 'Pika', configured: false },
-    { provider: 'replicate', label: 'Replicate', configured: true },
-    { provider: 'wavespeed-ai', label: 'WaveSpeed', configured: false },
-    { provider: 'elevenlabs', label: 'ElevenLabs', configured: true },
-    { provider: 'world-labs', label: 'World Labs', configured: true },
+    keyed({ provider: 'fal-ai', label: 'Fal.ai' }, true),
+    keyed({ provider: 'pika', label: 'Pika' }, false),
+    keyed({ provider: 'replicate', label: 'Replicate' }, true),
+    keyed({ provider: 'wavespeed-ai', label: 'WaveSpeed' }, false),
+    keyed({ provider: 'elevenlabs', label: 'ElevenLabs' }, true),
+    keyed({ provider: 'world-labs', label: 'World Labs' }, true),
   ];
+}
+
+/** A provider as a person's own computer reports it: available once its key is saved. */
+function keyed(provider: Pick<ProviderAvailability, 'provider' | 'label'>, saved: boolean): ProviderAvailability {
+  return { provider: provider.provider, label: provider.label, available: saved, reason: saved ? 'key-saved' : 'key-missing' };
 }
 
 function settings(): ProjectSettingsDocument {

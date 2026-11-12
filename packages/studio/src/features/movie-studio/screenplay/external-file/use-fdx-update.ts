@@ -2,7 +2,7 @@ import { useStudioResourceRefresh } from '@/hooks/use-studio-resource-refresh';
 import { useEffect, useRef, useState } from 'react';
 import type { FdxUpdateReview, FdxUpdateStatus } from '@gorenku/studio-core/client';
 import { isStudioApiErrorCode } from '@/services/studio-api-errors';
-import { applyFdxUpdate, openFdxExportFolder, readFdxUpdateStatus, reviewFdxUpdate } from '@/services/screenplay/fdx-updates';
+import { applyFdxUpdate, downloadFdxExport, openFdxExportFolder, readFdxUpdateStatus, reviewFdxUpdate, uploadFdxExport } from '@/services/screenplay/fdx-updates';
 
 export function useFdxUpdate(projectName: string, projectId: string) {
   const [status, setStatus] = useState<FdxUpdateStatus | null>(null);
@@ -17,7 +17,8 @@ export function useFdxUpdate(projectName: string, projectId: string) {
     setOwner(projectId);
     setStatus(null); setReview(null); setOpen(false); setStale(false); setBusy(false); setError(null);
   }
-  const actions = useRef({ check: () => {}, show: () => {}, dismiss: () => {}, reviewLatest: () => {}, apply: () => {}, openFolder: () => {} });
+  const actions = useRef({ check: () => {}, show: () => {}, dismiss: () => {}, reviewLatest: () => {}, apply: () => {}, openFolder: () => {},
+    upload: async (_files: File[]) => {}, download: () => {} });
 
   useStudioResourceRefresh({ projectName, matches: () => true, onRefresh: () => actions.current.check() });
 
@@ -137,7 +138,18 @@ export function useFdxUpdate(projectName: string, projectId: string) {
       try { await openFdxExportFolder(projectName); }
       catch (failure) { if (!controller.signal.aborted) setError(message(failure)); }
     };
-    actions.current = { check: () => void check(), show, dismiss, reviewLatest: () => void loadReview(), apply: () => void apply(), openFolder: () => void openFolder() };
+    // Where the person cannot export into the project folder, the updated FDX is uploaded in place
+    // and the regular check finds it; its review loads when this upload is still the latest export.
+    const upload = async (files: File[]) => {
+      if (files.length !== 1) throw new Error('Choose one FDX file.');
+      const placed = await uploadFdxExport(projectName, files[0]!);
+      if (controller.signal.aborted) return;
+      setError(null);
+      await check();
+      if (dialogOpen && currentStatus?.state === 'pending' && currentStatus.sourceSha256 === placed.sourceSha256) await loadReview();
+    };
+    actions.current = { check: () => void check(), show, dismiss, reviewLatest: () => void loadReview(), apply: () => void apply(), openFolder: () => void openFolder(),
+      upload, download: () => downloadFdxExport(projectName) };
     const onVisibility = () => { clearTimeout(timer); if (document.visibilityState === 'visible') void check(); };
     const onFocus = () => { autoOpen(); void check(); };
     const observer = new MutationObserver(autoOpen);
@@ -157,6 +169,7 @@ export function useFdxUpdate(projectName: string, projectId: string) {
   return { status, folderActionLabel, open, review, stale, busy, error,
     check: () => actions.current.check(), show: () => actions.current.show(), dismiss: () => actions.current.dismiss(),
     reviewLatest: () => actions.current.reviewLatest(), apply: () => actions.current.apply(), openFolder: () => actions.current.openFolder(),
+    upload: (files: File[]) => actions.current.upload(files), download: () => actions.current.download(),
   };
 }
 

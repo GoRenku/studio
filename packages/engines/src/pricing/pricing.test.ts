@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { MediaProvider, ProviderContext } from '../media/contracts.js';
+import type { MediaProvider, ProviderCatalogContext } from '../media/contracts.js';
 import { createMediaEngine } from '../media/engine.js';
 import { EngineError } from '../shared/errors.js';
 import { createMemoryProviderMetadataCache } from '../shared/metadata-cache.js';
@@ -9,7 +9,7 @@ import { parseRoutePrice } from './price-schema.js';
 
 const NOW = new Date('2026-10-12T12:00:00.000Z');
 
-function context(overrides: Partial<ProviderContext> = {}): ProviderContext {
+function context(overrides: Partial<ProviderCatalogContext> = {}): ProviderCatalogContext {
   return {
     credential: 'test-key',
     metadataCache: createMemoryProviderMetadataCache(),
@@ -36,6 +36,8 @@ function price(components: RoutePrice['components'], overrides: Partial<RoutePri
 function provider(capabilities: Partial<MediaProvider> = {}): MediaProvider {
   return {
     id: 'acme',
+    label: 'Acme',
+    cloudGeneration: 'provider-mcp',
     validate: async () => undefined,
     execute: async () => { throw new Error('not used'); },
     ...capabilities,
@@ -218,7 +220,7 @@ describe('cost estimates', () => {
   });
 
   it('runs provider metadata reads with the estimate reuse policy', async () => {
-    const contexts: ProviderContext[] = [];
+    const contexts: ProviderCatalogContext[] = [];
     const engine = createMediaEngine([provider({
       readPrice: async (_model, ctx) => { contexts.push(ctx); return null; },
       readInputSchema: async (_model, ctx) => { contexts.push(ctx); return { type: 'object' }; },

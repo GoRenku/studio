@@ -165,6 +165,11 @@ export interface CastingRoundReport extends CastingReportBase {
   round: CastingRound;
 }
 
+/** A round made from the Project's casting defaults, with the detail level its images are generated at. */
+export interface CastingRoundFromDefaultsReport extends CastingRoundReport {
+  detail: ImageDetailLevel;
+}
+
 export interface CastingLookReport extends CastingReportBase {
   look: CastLook;
   rounds: CastingRoundView[];
@@ -177,6 +182,11 @@ export interface CastingCostumeReport extends CastingReportBase {
 
 export interface CastingCandidateStatusReport extends CastingReportBase {
   candidate: CastingCandidate;
+}
+
+/** One status set on several candidates; the candidates are in the order asked for. */
+export interface CastingCandidateStatusListReport extends CastingReportBase {
+  candidates: CastingCandidate[];
 }
 
 export interface CastingSettingsReport extends CastingReportBase {

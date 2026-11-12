@@ -1,6 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import type { MediaGenerationPreviewResource } from '../../client/media-generation-review.js';
-import type { StudioEventSource, StudioProjectRef } from './events.js';
+import type { StudioEventSource, StudioGenerationPreviewDelivery, StudioProjectRef } from './events.js';
 import {
   isStudioRuntimeDescriptorUsable,
   readStudioRuntimeDescriptor,
@@ -19,6 +19,16 @@ export type StudioNotificationDeliveryResult =
       serverUrl: string;
       detail: string;
     };
+
+type StudioNotificationFailure = Exclude<StudioNotificationDeliveryResult, { status: 'delivered' }>;
+
+/**
+ * Studio took the preview request: `delivered` when a tab on its project
+ * shows it now, `waiting` when it shows once a tab opens that project.
+ */
+export type StudioGenerationPreviewsDeliveryResult =
+  | { status: StudioGenerationPreviewDelivery }
+  | StudioNotificationFailure;
 
 export interface StudioProjectResourcesChangedNotification {
   projectRef: StudioProjectRef;
@@ -57,6 +67,7 @@ export async function notifyStudioProjectResourcesChanged(input: {
     body: input.notification,
     requestTimeoutMs:
       input.requestTimeoutMs ?? DEFAULT_STUDIO_NOTIFICATION_REQUEST_TIMEOUT_MS,
+    readAccepted: async () => ({ status: 'delivered' }),
   });
 }
 
@@ -65,7 +76,7 @@ export async function notifyStudioGenerationPreviews(input: {
   notification: StudioGenerationPreviewsNotification;
   requestTimeoutMs?: number;
   now?: Date;
-}): Promise<StudioNotificationDeliveryResult> {
+}): Promise<StudioGenerationPreviewsDeliveryResult> {
   const descriptor = await readStudioRuntimeDescriptor({
     homeDir: input.homeDir,
   });
@@ -83,16 +94,34 @@ export async function notifyStudioGenerationPreviews(input: {
     body: input.notification,
     requestTimeoutMs:
       input.requestTimeoutMs ?? DEFAULT_STUDIO_NOTIFICATION_REQUEST_TIMEOUT_MS,
+    readAccepted: readGenerationPreviewDelivery,
   });
 }
 
-async function postStudioNotification(input: {
+/** Studio answers a preview request with `{ delivery }`; any other answer is a failed delivery. */
+async function readGenerationPreviewDelivery(
+  response: Response,
+  serverUrl: string
+): Promise<StudioGenerationPreviewsDeliveryResult> {
+  const body = await response.json().catch(() => null) as { delivery?: unknown } | null;
+  if (body?.delivery === 'delivered' || body?.delivery === 'waiting') {
+    return { status: body.delivery };
+  }
+  return {
+    status: 'deliveryFailed',
+    serverUrl,
+    detail: 'Studio accepted the preview request but did not say whether a tab shows it.',
+  };
+}
+
+async function postStudioNotification<T>(input: {
   serverUrl: string;
   token: string;
   path: string;
   body: unknown;
   requestTimeoutMs: number;
-}): Promise<StudioNotificationDeliveryResult> {
+  readAccepted: (response: Response, serverUrl: string) => Promise<T | StudioNotificationFailure>;
+}): Promise<T | StudioNotificationFailure> {
   const started = performanceChannel.hasSubscribers ? performance.now() : undefined;
   let outcome = 'failure';
   try {
@@ -119,7 +148,7 @@ async function postStudioNotification(input: {
       });
       if (response.ok) {
         outcome = 'success';
-        return { status: 'delivered' };
+        return await input.readAccepted(response, input.serverUrl);
       }
       return {
         status: 'deliveryFailed',

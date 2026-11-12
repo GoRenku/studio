@@ -12,6 +12,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { RenkuCliIo } from '../../cli.js';
 import { openStudioBrowser } from './browser-launch.js';
+import { createProviderAvailabilityReader } from '../../runtime-composition/provider-availability.js';
 import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
 
 interface StudioStartCommandOptions {
@@ -49,6 +50,7 @@ export async function runStudioStartCommand(
     server = await startMovieStudioServer({
       distPath: layout.webAssetFiles,
       edition: 'local',
+      providerAvailability: createProviderAvailabilityReader({ homeDir: options.homeDir }),
       host: STUDIO_DEV_SERVER_HOST,
       port: STUDIO_DEV_SERVER_PORT,
       log: (message) => options.io.stdout.log(message),

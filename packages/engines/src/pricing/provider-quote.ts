@@ -1,4 +1,4 @@
-import type { JsonValue, ProviderContext } from '../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../media/contracts.js';
 import { EngineError } from '../shared/errors.js';
 import { isJsonObject } from '../shared/json-object.js';
 import { createRequestTimeoutFetch } from '../shared/request-timeout.js';
@@ -14,7 +14,7 @@ export async function postProviderQuote(input: {
   url: string;
   headers?: Record<string, string>;
   body: JsonValue;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
 }): Promise<JsonValue> {
   let response: Response;
   try {

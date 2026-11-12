@@ -14,7 +14,7 @@ vi.mock('@/ui/slider', () => ({ Slider: () => null }));
 vi.mock('@/services/supporting-files', () => ({
   readProjectSupportingFiles: vi.fn(), readSupportingFileInformation: vi.fn(),
   discardSupportingFile: vi.fn(), openSupportingFileFolder: vi.fn(),
-  openSupportingFileTab: vi.fn(),
+  openSupportingFileTab: vi.fn(), downloadSupportingFile: vi.fn(),
   uploadSupportingMaterial: vi.fn(),
 }));
 
@@ -101,6 +101,23 @@ describe('Supporting Files tab', () => {
     expect(api.openSupportingFileTab).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Open In Folder' }));
     await waitFor(() => expect(api.openSupportingFileFolder).toHaveBeenCalledWith('basilica', 'notes'));
+  });
+
+  it('J2: downloads the file in place of opening its folder in Renku Cloud', async () => {
+    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
+    try {
+      render(<SupportingFilesTab projectName='basilica' />);
+      fireEvent.click(await screen.findByRole('button', { name: 'File information: Research notes.md' }));
+      await waitFor(() => expect(api.readSupportingFileInformation).toHaveBeenCalledWith('basilica', 'notes'));
+      expect(screen.queryByRole('button', { name: 'Open In Folder' })).toBeNull();
+      const download = screen.getByRole('button', { name: 'Download' });
+      await waitFor(() => expect(download.hasAttribute('disabled')).toBe(false));
+      fireEvent.click(download);
+      expect(api.downloadSupportingFile).toHaveBeenCalledWith('basilica', 'notes');
+      expect(api.openSupportingFileFolder).not.toHaveBeenCalled();
+    } finally {
+      delete window.__RENKU_STUDIO_BOOTSTRAP__;
+    }
   });
 
   it('opens the source in a new tab through the card', async () => {

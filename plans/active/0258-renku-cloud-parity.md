@@ -421,6 +421,12 @@ type CommandResult = {
   `sample-film install` stays allowed: commit `a9039215` made it work in the
   cloud through the front door on purpose, so cloud-edition.md is corrected
   instead (slice 12). (Corrected 2026-11-12 during slice 1.)
+- A `running` report also carries
+  `runningCommand?: {index: number; stdout: string}`: what the command now
+  running has printed so far, while its output is still inline. Without it
+  the agent never sees the recorder link `shot-plan staging record` prints
+  before its wait (H1), and the wait cannot end until the person opens that
+  link. (Corrected 2026-11-13 during slice 9.)
 
 **`renku_upload`:**
 
@@ -477,6 +483,13 @@ report: {
 - `RENKU_PUBLIC_ORIGIN`, already set for Studio and now also for the CLI.
 - `RENKU_PROVIDER_INPUT_LINKS_URL=http://127.0.0.1:5190/provider-input-links`
 - `RENKU_SKILLS_ROOT`, which exists today.
+- `RENKU_AI_APP=codex|other`, set per renku command, not per process, from the
+  client name the command's MCP session gave at initialize:
+  `codex-mcp-client` is `codex`, any other client `other`. Core reads it at
+  one owner, `server/ai-app.ts` (`readRenkuAiApp`), next to `edition.ts`;
+  unset means the app is not known (local, unchanged) and any other value
+  fails with `CORE_AI_APP_INVALID`. Route choice offers Codex built-in only
+  when it is `codex` or unset. (Corrected 2026-11-13 during slice 9.)
 
 ### CLI commands and flags
 
@@ -588,7 +601,10 @@ slice 11.)
   - `ENGINE_CATALOG_KEY_REQUIRED`: there is no key, no recorded schema and no
     public catalog. It suggests `generation schema record`.
   - `ENGINE_NATIVE_REQUEST_UNSUPPORTED`
-  - `ENGINE_PROMPT_CONFLICT`
+  - (`ENGINE_PROMPT_CONFLICT` was dropped on 2026-11-13: a request that sets
+    its own prompt field is sent as written, because Media Producer
+    deliberately keeps a readable top-level prompt beside a transformed
+    native one, and prompt text is opaque to Renku.)
 
 ### Core diagnostics
 
@@ -602,6 +618,9 @@ slice 11.)
   edition's `native-request`.
 - `CORE_MEDIA_GENERATION_RECEIPT_UNSAFE` now carries every offending path in
   `issues`.
+- `CORE_AI_APP_INVALID`, `CORE_STAGING_RECORDING_SINCE_INVALID` and
+  `CORE_STAGING_RECORDING_PLAYBACK_UNAVAILABLE`. (Added 2026-11-13 during
+  slice 9.)
 
 ### Studio
 
@@ -614,6 +633,9 @@ slice 11.)
 - `PUT /studio-api/projects/:p/screenplay/fdx-update/file`.
 - `studio current` adds `studio.url`: the public origin in the cloud, and the
   descriptor's `serverUrl` locally.
+- `GET /studio-api/provider-availability` returns
+  `{resource: {providers: ProviderAvailability[]}}` from the edition's reader.
+  (Added 2026-11-13 during slice 9.)
 
 ### Skills (studio-skills, branch `experimental-cloud`)
 
@@ -797,6 +819,28 @@ case ids, before it is marked done.
   reading the port.
 - Codex: casting round options read the port.
 - Scenarios and package tests: F1–F5, L1.
+- Note (2026-11-12, built): what changed from the contracts above.
+  - `ProviderAvailability` also carries the provider's `label`. Route choice
+    and the casting round no longer read saved keys, so the reader is where
+    they get a provider's name; this also lets tests use fictional providers.
+  - `MediaProvider` also has `label`, and `MediaEngine` has
+    `describeProvider(id)` (`{id, label, cloudGeneration}`). The cloud reader
+    names an Engines provider that has no key descriptor, such as `acme`, from
+    Engines. A CLI test checks that Engines and the key catalog agree on every
+    label both have.
+  - World Labs: the cloud reader answers `not-in-cloud` for every provider in
+    Core's key catalog that Engines does not register as a media provider.
+  - A recorded schema is the route's schema in `readInputSchema`, validation,
+    `execute`'s validation and estimate defaults, for every provider.
+    ElevenLabs has no schema catalog: its built-in operation checks apply
+    unless a schema is recorded.
+  - `ENGINE_CATALOG_KEY_REQUIRED` carries `details.record` (`schema` or
+    `price`); the CLI turns it into the `generation schema record` or
+    `generation price record` suggestion, so Engines names no CLI command.
+  - Not built: "Codex built-in is offered only to Codex" for chat steps.
+    Panels already open only in Codex, but `generation route options` cannot
+    tell which AI app runs it, and no contract carries that. It needs a
+    decision (for example a host value the sandbox passes per command).
 
 ### Slice 6: Native requests, jobs and imports with receipts (R3, R4, R5)
 
@@ -813,6 +857,44 @@ case ids, before it is marked done.
 - CLI: `native-request.ts`, `jobs.ts`, `media import --job --receipt` and the
   import list document.
 - Scenarios: C6, F6–F10, F13, F15, and V-style flows against the fake provider.
+- Note (2026-11-13, built): what differs from the contracts above.
+  - **Native request shapes** are each provider's own: fal `{endpointId, input}`,
+    Replicate `{model|version, input}`, WaveSpeed `{model, input}`, ElevenLabs
+    the SDK request in its camelCase field names (speech also carries
+    `voiceId`). `execute` sends the same object; Engines tests prove it per
+    provider.
+  - **`promptField?(model): string | null`**: null when a route has no prompt
+    field (ElevenLabs speech and dialogue, whose top-level prompt is
+    direction, not spoken text). fal, Replicate and WaveSpeed name `prompt`,
+    and Engines fills it only when the route's schema declares that field, so
+    a route without one (a text-to-speech or upscale route) is left as it is.
+  - **Prompt conflict: narrowed by the lead (2026-11-13).** The first version
+    failed a review whose top-level prompt differed from its request's
+    prompt field. Media Producer writes such reviews on purpose, so the rule
+    now only fills a missing prompt field; a field the request sets itself is
+    sent as written.
+  - **Receipt safety** keeps its existing code,
+    `CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE`, and now names every offending
+    field in `issues` (`receipt.<path>`); there was no separate receipt code.
+  - **Import list entries also take `castingModel` and `turns`**, the values
+    `--casting-model` and `--turns` give a single import, because casting
+    candidates and Shot Plan Dialogue Audio cannot import without them and the
+    list works for every purpose. `receipt` and `provenance` in a list are
+    Project-relative files; `--receipt` on a command is a file like any other
+    flag file. A single scene storyboard image refuses `--job`/`--receipt`:
+    its job and receipt go per Beat in the storyboard list.
+  - **Target and turn text parsing moved to Core** (`parseMediaTargetText`,
+    `parseDialogueTurnRangeText`), since the list's targets and turns are
+    Core's to read; the CLI's copies are deleted, so a malformed `--target`
+    now fails with `CORE_GENERATION_TARGET_INVALID` and `--turns` with
+    `CORE_SHOT_PLAN_DIALOGUE_AUDIO_TURN_RANGE_INVALID`.
+  - **One provider job is one recorded job**: recording a provider job id
+    twice is refused (`CORE_GENERATION_JOB_DUPLICATE`), so its media cannot
+    import under two job ids.
+  - **Migration 0101** is generated by drizzle-kit and sets
+    `PRAGMA user_version = 81`, the documented way to make every existing
+    project database, including Urban Basilica, gain the table when it next
+    opens.
 
 ### Slice 7: Context in slices, screenplay text, list forms (R6, R7, R8)
 
@@ -828,6 +910,23 @@ case ids, before it is marked done.
   - the list documents;
   - repeatable `--target`, `--scene` and `--asset-file`.
 - Scenarios: A4, I1, I2, I6, I7, F9, H4, M2 (the list side).
+- Note (2026-11-12, first part built; generation commands still to come):
+  choices made where the contract above left room.
+  - One `--scene` (beats context, storyboard status) and one `--asset-file`
+    (candidate status) keep today's single answer; repeating the flag answers
+    `{scenes: [...]}` or `{candidates: [...]}`.
+  - Storyboard status takes `--revision` for one Scene only; without it each
+    Scene uses its active revision.
+  - The `asset select` list's `target` is the `--target` text (`look:<id>`).
+    That text grammar, and the `--owner` grammar it builds on, moved from the
+    CLI into Core (`parseAssetFileSelectionTargetText`,
+    `parseAssetFileOwnerText`) so the list is checked in Core. Their codes are
+    now `CORE_ASSET_SELECTION_TARGET_INVALID` and
+    `CORE_ASSET_OWNER_TEXT_INVALID`.
+  - `analyze show --scenes` keeps only the Act segments and Scene groups that
+    hold a Scene of the range.
+  - The Q1 parity check now also treats ids inside stored JSON (Beats, blocks)
+    as ids, and skips the answers `renku_command` saved under `tmp/answers/`.
 
 ### Slice 8: Skill files, guides, fewer hand-built documents (R9, R11, R14)
 
@@ -841,6 +940,33 @@ case ids, before it is marked done.
   previs register flags.
 - Sandbox `main.ts`: link the default model list at start.
 - Scenarios: B5, J4, K4, F17.
+- Note (2026-11-12, built; the prompt written once is slice 6's): choices
+  made where the contract above left room.
+  - **One owner for the round rules.** Which saved defaults a subject reads
+    (`CASTING_ROUND_SUBJECT_DEFAULTS`), the identity references a subject
+    starts from (`castingRoundIdentityReferences`: a costume's Look's cast
+    candidate, none for a Look), the estimate sum
+    (`sumCastingRouteImageEstimates`) and the stored estimate
+    (`castingRoundEstimatedCost`) moved from Codex into Core's client casting
+    module. The Casting round panel and `createCastingRoundFromDefaults` both
+    use them.
+  - **Round from the defaults.** It fails with `CASTING_ROUND_DEFAULTS_EMPTY`
+    when the subject has no saved models, instead of the panel's image lane
+    fallback, which needs the panel's options. Its estimate prices each route
+    through the linked Default Model List (`DEFAULT_MODELS004` before one is
+    linked; `CASTING_ROUND_DEFAULT_ROUTE_NOT_LISTED` for every saved model the
+    list does not offer) and Core's `CastingRoundImageEstimator` port, which
+    the CLI fills with its shared estimator. The answer adds `detail`, the
+    level the images are generated at. The registry's `cast` entry passes the
+    composed media engine through, as `generation` does.
+  - **Codes beside the two named ones:** `CORE_SKILL_REFERENCE_NOT_FOUND`,
+    `CORE_SKILL_REFERENCE_INVALID` (no skill or no path) and
+    `CORE_MEDIA_MODEL_GUIDE_INVALID`. `writePersonalModelGuide` takes the
+    Markdown file's bytes, so Core owns the UTF-8 check.
+  - **Start link.** `processes/bundled-default-model-list.ts`
+    (`linkBundledDefaultModelList`) is the step `main.ts` runs after the
+    restore; J4 calls it directly, since the harness does not run `main.ts`.
+  - `previs register --title` stays optional, as Core's registration is.
 
 ### Slice 9: Studio and recording (S1–S4, R12, R13)
 
@@ -857,6 +983,67 @@ case ids, before it is marked done.
 - Front door: `pages/project-downloads.ts`. Sandbox: the `project-archives`
   control route.
 - Tests: package tests, plus Q2 for C7, D7, G4, H1, H2, I5, J1, J2.
+- Note (2026-11-12, S1, S2, S4, R12 and the event log trim built): what
+  differs from the text above.
+  - **Reading waiting previews** needs a route the contract did not name:
+    `GET /studio-api/studio/events/generation-previews/waiting?projectId=<id>`,
+    answered by core's `readWaitingGenerationPreviews`. A later preview of
+    the same request document replaces the earlier one. The shown
+    acknowledgement is the `studio.generationPreviewsShown` event.
+  - **The FDX download reads through core** with a new
+    `readFdxExportFile`, beside `replaceFdxExportFile`, because the export
+    path rules (no symlinks, no aliases of retained sources) are core's. A
+    project with no export yet answers `SCREENPLAY_FDX_SOURCE_NOT_FOUND`, and
+    the cloud dialog then offers only the upload. The cloud dialog also hides
+    the sandbox path and "Copy path".
+  - **A whole-project archive holds what a save holds:** every project file
+    except `tmp/`, and the live database as a copy made by SQLite's own
+    backup, so it opens consistently. `packTarArchive` now takes
+    `(archivePath, [{root, members}])` and reads member names from a list
+    file. The sandbox counts an archive as busy work, so it does not sleep
+    while packing.
+  - **The downloads page** lists folders from each project's latest save,
+    leaving out hidden folders such as `.renku`. It is linked from the history
+    page, not from the failed-start page that links history, because an
+    archive needs a running sandbox.
+  - **The event log trim** keeps the newest 2,000 events, but only once the
+    log holds more than 2,500. Every trim resets open tabs' cursors, and the
+    saver runs it before every account archive (every two minutes), so a
+    trim at exactly 2,000 would reset tabs on nearly every save. Tabs fetch
+    waiting previews again after a reset.
+- Note (2026-11-13, S3, R13, Codex built-in for Codex only, and folder
+  archives built): what differs from the text above.
+  - **Availability reaches Studio through a route** the contract did not
+    name, `GET /studio-api/provider-availability`. `startMovieStudioServer`
+    and `createStudioServerApp` take a required `providerAvailability`
+    reader; the sandbox and `studio start` pass the CLI's
+    `createProviderAvailabilityReader()`, and the Vite dev server and
+    `server/bin.ts` (local only) pass core's local reader.
+    `ProviderAvailability` moved to `core/src/client/provider-availability.ts`
+    so Studio can read it.
+  - **Generation lanes read availability in both editions**, in place of
+    saved keys; locally nothing changes. In the cloud every provider is
+    listed with its reason, and ones the cloud does not offer cannot be
+    chosen. The Settings key section, the onboarding key step and the
+    "Add API keys" banner and link are gone in the cloud. The existing
+    provider-id filters in the lanes (World Labs, ElevenLabs) are unchanged.
+  - **`RouteChoiceProviderOption.reason`** is the provider's availability
+    reason, or `built-in` for Codex built-in, and the route chooser panel
+    shows it in place of a fixed "API key missing".
+  - **The cloud recording** prints `{"recorderUrl": …}` as its first line,
+    built from core's `readRenkuPublicOrigin()` (now the one reader of
+    `RENKU_PUBLIC_ORIGIN` for commands). It then polls core's
+    `readShotPlanStagingRecordingReport({projectName, shotPlanId, since})`
+    every half second, within today's timeout. Every revision of a staging
+    plan is a recording, so the newest revision made since the link was
+    handed out is the one. Core keeps an existing revision instead of saving
+    a byte-identical recording again; the recorder page's video carries its
+    creation time, so separate recordings differ. The timeout's suggestion
+    names `shot-plan previs show --revision latest` for a recording saved
+    after the command stopped.
+  - **Folder archives that hold the database** pack SQLite's backup copy
+    in place of the live file and leave out its `-wal`, `-shm` and
+    `-journal` companions.
 
 ### Slice 10: Panel media as links (P1)
 

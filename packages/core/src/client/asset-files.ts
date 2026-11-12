@@ -77,6 +77,35 @@ export interface SelectAssetFileInput {
   assetFileId: string;
 }
 
+/** Several Asset selections, written together: all of them or none. */
+export interface AssetFileSelectionList {
+  selections: Array<{
+    /** The selection target as text, such as `look:<id>` or `beat:<scene-id>:<beat-id>`. */
+    target: string;
+    /** The id of the Asset to select. */
+    assetFile: string;
+  }>;
+}
+
+export interface SelectAssetFilesInput {
+  projectName: string;
+  /** An `AssetFileSelectionList`, checked by the selection. */
+  document: unknown;
+}
+
+export interface AssetFileSelectionListReport {
+  valid: true;
+  warnings: DiagnosticIssue[];
+  project: {
+    projectName: string;
+    id: string;
+    projectFolder: string;
+  };
+  /** The selections made, in list order. */
+  selections: Array<{ target: AssetFileSelectionTarget; selectedAssetFileId: string }>;
+  resourceKeys: string[];
+}
+
 export interface ClearAssetFileSelectionInput {
   projectName: string;
   target: AssetFileSelectionTarget;
@@ -120,8 +149,14 @@ export interface AssetFile {
   updatedAt: string;
 }
 
-export interface AssetFilePage {
-  items: AssetFile[];
+/**
+ * An Asset as a listing shows it to agents: `generationProvenance` is present
+ * only when the caller asked for it.
+ */
+export type ListedAssetFile = Omit<AssetFile, 'generationProvenance'> & Partial<Pick<AssetFile, 'generationProvenance'>>;
+
+export interface AssetFilePage<Item extends ListedAssetFile = AssetFile> {
+  items: Item[];
   nextCursor: string | null;
   selectedAssetFileId: string | null;
 }

@@ -5,6 +5,7 @@ import { throwEngineError } from './engine-errors.js';
 import type { GenerationCommandInput } from './command.js';
 import { requiredFlag } from '../structured-command.js';
 import { saveGenerationExecutionResult } from './execution-result.js';
+import { singleCommandFlagValue } from '../../arguments.js';
 
 export async function executeGenerationRequest(input: GenerationCommandInput) {
   const loaded = await loadGenerationRequest({
@@ -12,7 +13,7 @@ export async function executeGenerationRequest(input: GenerationCommandInput) {
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     projectDataService: input.runtime.projectDataService,
-    expectedRequestSha256: input.flags.expectedRequestSha256,
+    expectedRequestSha256: singleCommandFlagValue(input.flags.expectedRequestSha256, '--expected-request-sha256'),
   });
   const outputDirectory = resolveOutputDirectory(
     loaded.projectFolder,

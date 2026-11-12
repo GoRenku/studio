@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createMediaEngine, createMemoryProviderMetadataCache, type ProviderContext } from '../index.js';
+import { createMediaEngine, createMemoryProviderMetadataCache, type ProviderExecutionContext } from '../index.js';
 import { ACME_MODELS, ACME_PROVIDER_ID, createAcmeMediaProvider } from './fictional-provider.js';
 
 describe('the acme fictional provider', () => {
@@ -46,7 +46,7 @@ describe('the acme fictional provider', () => {
   });
 });
 
-function providerContext(): ProviderContext {
+function providerContext(): Omit<ProviderExecutionContext, 'outputDirectory'> {
   return {
     credential: '',
     metadataCache: createMemoryProviderMetadataCache(),

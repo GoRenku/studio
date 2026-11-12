@@ -1,10 +1,10 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
 import type { CostQuote } from '../../pricing/contracts.js';
 import { postProviderQuote, readQuotedAmount } from '../../pricing/provider-quote.js';
 import { EngineError } from '../../shared/errors.js';
 import { isJsonObject } from '../../shared/json-object.js';
 import { replaceLocalMediaWithValidationValues } from './local-media.js';
-import { loadComfyRouterModelMetadata } from './metadata.js';
+import { comfyRouterCatalogKey, loadComfyRouterModelMetadata } from './metadata.js';
 
 /**
  * Router's estimate route prices one exact native request from the rate card
@@ -14,15 +14,16 @@ import { loadComfyRouterModelMetadata } from './metadata.js';
 export async function quoteComfyRouterCost(
   model: string,
   request: JsonValue,
-  context: ProviderContext,
+  context: ProviderCatalogContext,
 ): Promise<CostQuote> {
-  const metadata = await loadComfyRouterModelMetadata(model, context);
+  const apiKey = comfyRouterCatalogKey(model, 'price', context);
+  const metadata = await loadComfyRouterModelMetadata(model, context, apiKey);
   const url = `${metadata.modelUrl}/estimate`;
   const body = await postProviderQuote({
     provider: 'comfy-router',
     model,
     url,
-    headers: { 'X-API-Key': context.credential },
+    headers: { 'X-API-Key': apiKey },
     body: await replaceLocalMediaWithValidationValues({ value: request, schema: metadata.inputSchema }),
     context,
   });

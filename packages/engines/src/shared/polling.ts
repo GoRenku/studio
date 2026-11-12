@@ -1,5 +1,5 @@
 import { channel } from 'node:diagnostics_channel';
-import type { ProviderContext } from '../media/contracts.js';
+import type { ProviderCatalogContext } from '../media/contracts.js';
 import { EngineError } from './errors.js';
 import { withProviderRetries, type RetryDecision } from './retry.js';
 
@@ -9,7 +9,7 @@ export async function pollProviderJob<T>(input: {
   provider: string;
   model: string;
   requestId: string;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
   intervalMs: number;
   /** The provider's own wait before the next poll, such as a Retry-After hint; `intervalMs` otherwise. */
   nextDelayMs?: (value: T) => number | undefined;

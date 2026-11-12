@@ -4,7 +4,7 @@ import type { FalClient } from '@fal-ai/client';
 import type {
   JsonValue,
   MediaProvider,
-  ProviderContext,
+  ProviderCatalogContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
@@ -14,6 +14,7 @@ import {
   replaceLocalMediaFilesWithValidationUrls,
   substituteLocalMediaFiles,
 } from '../../media/local-files.js';
+import { readRouteInputSchema } from '../../media/recorded-input-schemas.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { downloadProviderOutputs } from '../../shared/downloads.js';
 import { EngineError } from '../../shared/errors.js';
@@ -22,6 +23,7 @@ import { withProviderRetries } from '../../shared/retry.js';
 import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
 import { isJsonObject } from '../../shared/json-object.js';
 import { loadFalInputSchema } from './metadata.js';
+import { buildFalNativeRequest } from './native-request.js';
 import { normalizeFalOutput } from './outputs.js';
 import { readFalPrice } from './pricing.js';
 
@@ -30,28 +32,33 @@ const performanceChannel = channel('renku.performance');
 export function createFalMediaProvider(): MediaProvider {
   return {
     id: 'fal-ai',
+    label: 'Fal.ai',
+    cloudGeneration: 'provider-mcp',
     async readPrice(model, context) {
-      requireCredential(model, context);
       return readFalPrice(model, context);
     },
     async readInputSchema(model, context) {
-      requireCredential(model, context);
       return loadFalInputSchema(model, context);
     },
     async validate(request, context) {
-      requireCredential(request.model, context);
       validateSeedAudioReferenceCount(request);
       validateJsonSchema({
         provider: 'fal-ai',
         model: request.model,
-        schema: await loadFalInputSchema(request.model, context),
+        schema: await readFalRouteSchema(request.model, context),
         value: replaceLocalMediaFilesWithValidationUrls(request.input),
       });
+    },
+    promptField() {
+      return 'prompt';
+    },
+    buildNativeRequest(request) {
+      return buildFalNativeRequest(request);
     },
     async execute(request, context) {
       requireCredential(request.model, context);
       validateSeedAudioReferenceCount(request);
-      const schema = await loadFalInputSchema(request.model, context);
+      const schema = await readFalRouteSchema(request.model, context);
       validateJsonSchema({
         provider: 'fal-ai', model: request.model, schema,
         value: replaceLocalMediaFilesWithValidationUrls(request.input),
@@ -64,13 +71,14 @@ export function createFalMediaProvider(): MediaProvider {
         schema,
         value: input,
       });
+      const native = buildFalNativeRequest({ model: request.model, input });
       let submitted: { request_id: string };
       try {
         submitted = await withProviderRetries({
           provider: 'fal-ai', model: request.model, context, maxAttempts: 3,
           classify: classifyRetry,
-          operation: () => client.queue.submit(request.model, {
-            input: asObject(input, request.model),
+          operation: () => client.queue.submit(native.endpointId, {
+            input: native.input,
             abortSignal: context.signal,
           }),
         });
@@ -84,6 +92,11 @@ export function createFalMediaProvider(): MediaProvider {
       return recoverFal(await createClient(context, request.model), request, request.requestId, context);
     },
   };
+}
+
+/** The model catalog is public, so a route's schema needs no key. */
+function readFalRouteSchema(model: string, context: ProviderCatalogContext): Promise<JsonValue> {
+  return readRouteInputSchema({ provider: 'fal-ai', model, context, readCatalogSchema: () => loadFalInputSchema(model, context) });
 }
 
 function validateSeedAudioReferenceCount(request: ProviderRequest): void {
@@ -163,7 +176,7 @@ function readFalReceipt(output: JsonValue, model: string, requestId: string): Js
   return { requestId, draft_id: draftId };
 }
 
-async function createClient(context: ProviderContext, model: string): Promise<FalClient> {
+async function createClient(context: ProviderExecutionContext, model: string): Promise<FalClient> {
   try {
     const { createFalClient } = await import('@fal-ai/client');
     return createFalClient({
@@ -202,21 +215,12 @@ async function uploadLocalFiles(
   }
 }
 
-function requireCredential(model: string, context: ProviderContext): void {
+function requireCredential(model: string, context: ProviderExecutionContext): void {
   if (!context.credential) {
     throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'Fal.ai credential is required.', {
       provider: 'fal-ai', model,
     });
   }
-}
-
-function asObject(value: JsonValue, model: string): Record<string, JsonValue> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new EngineError('ENGINE_REQUEST_INVALID', 'Fal.ai input must be an object.', {
-      provider: 'fal-ai', model,
-    });
-  }
-  return value;
 }
 
 function normalizeError(

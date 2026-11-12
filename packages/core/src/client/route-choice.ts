@@ -4,6 +4,7 @@
  */
 import type { GenerationLane } from './generation-lanes.js';
 import type { MediaPurpose } from './media-attachments.js';
+import type { ProviderAvailabilityReason } from './provider-availability.js';
 
 export interface RouteChoiceModelOption {
   key: string;
@@ -11,11 +12,15 @@ export interface RouteChoiceModelOption {
   recommended: boolean;
 }
 
+/** Why a provider is or is not available: its availability here, or `built-in` for Codex's own generation, which needs no key. */
+export type RouteChoiceProviderReason = ProviderAvailabilityReason | 'built-in';
+
 export interface RouteChoiceProviderOption {
   provider: string;
   label: string;
-  /** False when the provider needs an API key that is not saved. */
+  /** False when the provider cannot generate here: no saved key locally, or not offered in Renku Cloud. */
   available: boolean;
+  reason: RouteChoiceProviderReason;
   models: RouteChoiceModelOption[];
 }
 

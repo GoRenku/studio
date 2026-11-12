@@ -1,6 +1,6 @@
 import type { RoutePrice } from '@gorenku/studio-engines';
 import type { GenerationCommandInput } from './command.js';
-import { createEngineContext } from './engine-context.js';
+import { createCatalogContext } from './engine-context.js';
 import { throwEngineError } from './engine-errors.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
 import { requiredFlag } from '../structured-command.js';
@@ -40,7 +40,7 @@ function readRoute(input: GenerationCommandInput) {
 }
 
 function routeContext(input: GenerationCommandInput, provider: string) {
-  return (input.runtime.createProviderContext ?? createEngineContext)({
+  return (input.runtime.createCatalogContext ?? createCatalogContext)({
     provider,
     homeDir: input.runtime.homeDir,
     signal: new AbortController().signal,

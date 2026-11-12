@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import process from 'node:process';
+import { createLocalProviderAvailabilityReader } from '@gorenku/studio-core/server';
 import { startMovieStudioServer } from './runtime.js';
 
 interface CliOptions {
@@ -45,6 +46,7 @@ async function main() {
     const server = await startMovieStudioServer({
       distPath: options.dist,
       edition: 'local',
+      providerAvailability: createLocalProviderAvailabilityReader(),
       host: options.host,
       port: options.port,
       log: (message) => {

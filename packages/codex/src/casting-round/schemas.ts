@@ -32,7 +32,7 @@ export const castingRoundOpenSchema = z.object({
   ]),
   brief: z.array(z.string().trim().min(1).max(CASTING_ROUND_MAX_LINE)).min(1).max(CASTING_ROUND_MAX_BRIEF_LINES)
     .describe('What each candidate or sheet shows, as short display lines. Shown as written; never stored.'),
-  defaultModelList: z.string().min(1).max(4096).describe('Absolute path of the media-producer Skill\'s references/default-models.json.'),
+  defaultModelList: z.string().min(1).max(4096).describe('The media-producer Skill\'s references/default-models.json: its absolute path, or skill:media-producer/references/default-models.json for the bundled skills.'),
   references: z.array(castingIdentity).max(20).optional()
     .describe('Identity reference Asset File ids of this Cast Member, such as an earlier Look\'s cast candidate, the candidates the director kept, or a costume\'s kept sheets. Costumes default to the Look\'s cast candidate.'),
   suggested: z.array(castingRouteInputSchema).optional()

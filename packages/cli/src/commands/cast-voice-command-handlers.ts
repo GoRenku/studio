@@ -2,6 +2,7 @@ import type { CastVoiceFileAttachmentDocument } from '@gorenku/studio-core/clien
 import {
   readRequiredJsonInput,
 } from './command-io.js';
+import { readGenerationJobImport } from './generation-job-import-flags.js';
 import {
   requiredFlag,
   type CliCommandHandler,
@@ -13,6 +14,8 @@ export interface CastVoiceCommandFlags {
   project?: string;
   cast?: string;
   voice?: string;
+  job?: string;
+  receipt?: string;
 }
 
 export const castVoiceCommandHandlers = [
@@ -71,10 +74,12 @@ async function runAttach(input: CastVoiceCommandInput): Promise<unknown> {
     filePath,
     'cast voice attach',
   ) as CastVoiceFileAttachmentDocument;
+  const generationJob = await readGenerationJobImport(input.flags);
   return input.runtime.projectDataService.attachCastVoice({
     homeDir: input.runtime.homeDir,
     projectName: input.flags.project,
     document,
+    ...(generationJob ? { generationJob } : {}),
   });
 }
 

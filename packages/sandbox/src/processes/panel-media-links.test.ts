@@ -4,7 +4,7 @@ import path from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createCodexServer, type PanelMediaFile } from '@gorenku/studio-codex';
-import { initRenkuConfig } from '@gorenku/studio-core/server';
+import { createLocalProviderAvailabilityReader, initRenkuConfig } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { LinksClient } from '../links/links-client.js';
@@ -88,6 +88,7 @@ describe('cloud panel media delivery', () => {
       version: '0.0.0', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html,
       routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html,
       costEstimator: { estimate: async () => { throw new Error('Nothing is priced in this test.'); } },
+      providerAvailability: createLocalProviderAvailabilityReader({ homeDir }),
       panelStateFolder: path.join(root, 'panel-state'), panelMediaDelivery: createCloudPanelMediaDelivery(new RecordingLinks(), PUBLIC_ORIGIN), homeDir,
     });
     const client = new Client({ name: 'codex-mcp-client', version: '1.0.0' });

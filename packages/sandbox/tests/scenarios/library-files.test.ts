@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import Database from 'better-sqlite3';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CommandBatchReport } from '../../src/agent-tools/command-batch.js';
@@ -277,6 +278,45 @@ describe('B, C, D and L. Files in and out of the library', () => {
     const refused = recordingResponse();
     await route({ socket: { remoteAddress: '10.0.0.7' } } as unknown as IncomingMessage, refused.response);
     expect(refused.answer()).toEqual({ status: 403, body: { error: { code: 'SANDBOX_CONTROL_LOOPBACK_ONLY', message: expect.any(String) } } });
+  });
+
+  it('B3: a folder archive holding the project database packs SQLite\'s consistent copy, never the live file', async () => {
+    const livePath = path.join(project.projectFolder, '.renku', 'project.sqlite');
+    const live = new Database(livePath);
+    try {
+      // A committed write the live database file does not hold yet: it waits in the write-ahead log.
+      live.pragma('journal_mode = WAL');
+      live.pragma('wal_autocheckpoint = 0');
+      live.exec('CREATE TABLE scenario_pending_write (note TEXT)');
+      live.prepare('INSERT INTO scenario_pending_write VALUES (?)').run('kept');
+      const liveFileAlone = path.join(project.root, 'agent-computer', 'live-file-alone', 'project.sqlite');
+      await fs.mkdir(path.dirname(liveFileAlone), { recursive: true });
+      await fs.copyFile(livePath, liveFileAlone);
+      const alone = new Database(liveFileAlone, { readonly: true });
+      try {
+        expect(alone.prepare("SELECT name FROM sqlite_master WHERE name = 'scenario_pending_write'").all()).toEqual([]);
+      } finally {
+        alone.close();
+      }
+
+      const { folders } = await agent.call<DownloadReport>('renku_download', { folders: ['.renku'] });
+
+      const archived = folders[0]!.files.map((file) => file.path);
+      expect(archived).toContain('.renku/project.sqlite');
+      expect(archived.filter((file) => /-(wal|shm|journal)$/.test(file))).toEqual([]);
+      const unpacked = await unpackDownloadedArchive(folders[0]!.archiveUrl, 'b3-database');
+      expect([...(await readFolderFiles(unpacked)).keys()].map((file) => `.renku/${file}`)).toEqual(archived);
+      const copy = new Database(path.join(unpacked, 'project.sqlite'), { readonly: true });
+      try {
+        expect(copy.pragma('integrity_check', { simple: true })).toBe('ok');
+        expect(copy.prepare('SELECT note FROM scenario_pending_write').all()).toEqual([{ note: 'kept' }]);
+      } finally {
+        copy.close();
+      }
+    } finally {
+      live.exec('DROP TABLE scenario_pending_write');
+      live.close();
+    }
   });
 
   async function callView(input: Record<string, unknown>): Promise<CallToolResult> {

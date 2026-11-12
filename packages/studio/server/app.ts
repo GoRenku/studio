@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import { getRequestListener } from '@hono/node-server';
+import type { ProviderAvailabilityReader } from '@gorenku/studio-core/server';
 import type { Connect } from 'vite';
 import health from './routes/health.js';
 import { createStudioBootstrapRoute } from './routes/bootstrap.js';
 import { createDefaultModelsRoute } from './routes/default-models.js';
 import { createProjectsRoute } from './routes/projects.js';
+import { createProviderAvailabilityRoute } from './routes/provider-availability.js';
 import { createProviderCredentialsRoute } from './routes/provider-credentials.js';
 import { createSampleFilmRoute } from './routes/sample-film.js';
 import { createTelemetryRoute } from './routes/telemetry.js';
@@ -24,9 +26,11 @@ export interface CreateStudioServerAppOptions {
   requestShutdown?: () => void;
   /** The product server always passes this; the Vite dev middleware and tests run the local edition. */
   edition?: StudioEdition;
+  /** The edition's provider availability, composed where the server starts. */
+  providerAvailability: ProviderAvailabilityReader;
 }
 
-export function createStudioServerApp(options: CreateStudioServerAppOptions = {}) {
+export function createStudioServerApp(options: CreateStudioServerAppOptions) {
   const token = options.token ?? createStudioRuntimeToken();
   return new Hono()
     .route('/studio-api/health', health)
@@ -57,6 +61,10 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions = {}
       createProviderCredentialsRoute({ token, homeDir: options.homeDir })
     )
     .route(
+      '/studio-api/provider-availability',
+      createProviderAvailabilityRoute({ token, providerAvailability: options.providerAvailability })
+    )
+    .route(
       '/studio-api/telemetry',
       createTelemetryRoute({ token, homeDir: options.homeDir })
     )
@@ -77,7 +85,7 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions = {}
 export type StudioServerApp = ReturnType<typeof createStudioServerApp>;
 
 export function createStudioApiMiddleware(
-  options: CreateStudioServerAppOptions = {}
+  options: CreateStudioServerAppOptions
 ): Connect.NextHandleFunction {
   const listener = getRequestListener(createStudioServerApp(options).fetch);
   return async (req, res, next) => {

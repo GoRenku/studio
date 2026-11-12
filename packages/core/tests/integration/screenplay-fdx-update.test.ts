@@ -218,6 +218,45 @@ describe('reviewed external FDX updates', () => {
     expect(await screenplay()).toEqual(before);
   });
 
+  it('I5: puts an uploaded or agent-supplied export in place for the same review, without applying it', async () => {
+    const before = await screenplay();
+    await expect(service.readFdxExportFile(input)).rejects.toMatchObject({ code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND' });
+    const uploaded = fdx(scene('A', 'Wait!') + scene('B'));
+    const placed = await service.replaceFdxExportFile({ ...input, bytes: new TextEncoder().encode(uploaded) });
+    expect(placed).toMatchObject({ exportPath: 'screenplay/edit/script.fdx', sourceSha256: hash(uploaded), state: 'pending', project: { projectName: input.projectName } });
+    expect(await fs.readFile(exportPath, 'utf8')).toBe(uploaded);
+    expect(await service.readFdxExportFile(input)).toEqual({ fileName: 'script.fdx', bytes: Buffer.from(uploaded) });
+    expect(await service.readFdxUpdateStatus(input)).toMatchObject({ state: 'pending', sourceSha256: hash(uploaded) });
+    expect(await screenplay()).toEqual(before);
+    const candidate = await service.reviewFdxUpdate({ ...input, sourceSha256: placed.sourceSha256 });
+    expect(candidate.removedOrReplacedScenes).toHaveLength(1);
+
+    const fromFile = path.join(input.homeDir, 'edited.fdx');
+    await fs.writeFile(fromFile, original);
+    await expect(service.replaceFdxExportFile({ ...input, sourcePath: fromFile })).resolves.toMatchObject({ state: 'current', sourceSha256: hash(original) });
+    expect(await fs.readFile(exportPath, 'utf8')).toBe(original);
+    expect((await fs.readdir(path.dirname(exportPath))).filter((name) => name.endsWith('.writing'))).toEqual([]);
+  });
+
+  it.each([
+    ['empty', Buffer.alloc(0), 'SCREENPLAY_FDX_SOURCE_NOT_FILE'],
+    ['malformed', Buffer.from('<FinalDraft>'), undefined],
+    ['non-UTF-8', Buffer.from([0xff]), 'SCREENPLAY_FDX_INVALID_XML'],
+    ['oversize', Buffer.alloc(10 * 1024 * 1024 + 1), 'SCREENPLAY_FDX_SOURCE_TOO_LARGE'],
+  ] as const)('refuses a %s export and leaves the handoff file as it was', async (_kind, bytes, code) => {
+    await fs.writeFile(exportPath, original);
+    const failure = await service.replaceFdxExportFile({ ...input, bytes }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: code ?? expect.stringMatching(/^SCREENPLAY_FDX_/) });
+    expect(await fs.readFile(exportPath, 'utf8')).toBe(original);
+  });
+
+  it('refuses an export for a Project whose screenplay was not imported from FDX', async () => {
+    const blank = await createBlankMovieProject({ homeDir: input.homeDir, projectData: service, projectName: 'authored', title: 'Authored' });
+    await expect(service.replaceFdxExportFile({ ...input, projectName: blank!.projectName, bytes: Buffer.from(original) }))
+      .rejects.toMatchObject({ code: 'SCREENPLAY_FDX_UPDATE_NOT_APPLICABLE' });
+    await expect(fs.stat(path.join(input.homeDir, 'projects', blank!.projectName, 'screenplay', 'edit'))).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
   it('returns settling when valid XML changes between the two reads', async () => {
     await fs.writeFile(exportPath, fdx(scene('A', 'Wait!')));
     const pending = service.readFdxUpdateStatus(input);

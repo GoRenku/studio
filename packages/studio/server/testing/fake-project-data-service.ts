@@ -51,6 +51,8 @@ export function fakeProjectDataService(): NonNullable<
     async selectShotPlanClipTake() { throw new Error('No raw clip fixture.'); },
     async updateShotPlanClipTake() { throw new Error('No raw clip fixture.'); },
     async prepareFdxExportFolder() { throw new Error('No FDX export fixture.'); },
+    async readFdxExportFile() { throw new Error('No FDX export fixture.'); },
+    async replaceFdxExportFile() { throw new Error('No FDX export fixture.'); },
     async reviewFdxUpdate() { throw new Error('No FDX review fixture.'); },
     async applyFdxUpdate() { throw new Error('No FDX apply fixture.'); },
     async uploadScreenplaySupportingMaterial() {

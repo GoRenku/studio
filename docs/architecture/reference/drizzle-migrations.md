@@ -1,5 +1,10 @@
 # Drizzle Migrations
 
+Migration 0101 adds the `generation_job` table (plan 0258, recorded provider
+jobs) with Drizzle Kit's schema generation. The only custom addition advances
+`user_version` to 81, so every existing Project, Urban Basilica included, gains
+the table when it next opens. No existing data changes.
+
 Migration 0099 adds the `shot_plan_staging` table and the nullable JSON columns
 `location.set_layout`, `cast_member.stand_in` and `prop.stand_in` with Drizzle
 Kit's schema generation (ADR 0131). The only custom addition advances

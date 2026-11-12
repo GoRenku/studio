@@ -1,4 +1,4 @@
-import type { CastingRoute, CastingSettings, ImageDetailLevel } from '@gorenku/studio-core/client';
+import { CASTING_ROUND_SUBJECT_DEFAULTS, castingRoundIdentityReferences, type CastingRoute, type CastingSettings, type ImageDetailLevel } from '@gorenku/studio-core/client';
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import type { CastingRoundCostume, CastingRoundSubject, CastingRoundSubjectInput } from './contracts.js';
 import { assertNoCastingRoundIssues, castingRoundIssue } from './diagnostics.js';
@@ -21,14 +21,12 @@ export const ROUND_SUBJECT_DEFAULTS: Record<CastingRoundSubject['kind'], {
   fallbackCount: number;
 }> = {
   look: {
-    routes: (settings) => settings.candidateRoutes,
-    detail: (settings) => settings.candidateDetail,
+    ...CASTING_ROUND_SUBJECT_DEFAULTS.castLook,
     save: (candidateRoutes, candidateDetail) => ({ candidateRoutes, candidateDetail }),
     fallbackCount: FALLBACK_COUNT.look,
   },
   costumes: {
-    routes: (settings) => settings.characterSheetRoutes,
-    detail: (settings) => settings.characterSheetDetail,
+    ...CASTING_ROUND_SUBJECT_DEFAULTS.castCostume,
     save: (characterSheetRoutes, characterSheetDetail) => ({ characterSheetRoutes, characterSheetDetail }),
     fallbackCount: FALLBACK_COUNT.costumes,
   },
@@ -45,7 +43,7 @@ const SUBJECT_READERS: { [K in CastingRoundSubjectInput['kind']]: SubjectReader<
     const projectData = createProjectDataService();
     const { look } = await projectData.showCastingLook({ projectName: projectRef.name, homeDir, lookId: input.lookId });
     const { castMember } = await projectData.readCastCastingResource({ projectName: projectRef.name, homeDir, castMemberId: look.castMemberId });
-    return { subject: { kind: 'look', look: { id: look.id, name: look.name } }, castMember, defaultReferences: [] };
+    return { subject: { kind: 'look', look: { id: look.id, name: look.name } }, castMember, defaultReferences: castingRoundIdentityReferences('castLook', look) };
   },
   costumes: async (projectRef, input, homeDir) => {
     assertNoCastingRoundIssues(costumeIdIssues(input.costumeIds), 'The character sheet round panel cannot open.');
@@ -72,7 +70,7 @@ const SUBJECT_READERS: { [K in CastingRoundSubjectInput['kind']]: SubjectReader<
         })),
       },
       castMember: resource.castMember,
-      defaultReferences: look.castCandidateAssetFileId ? [look.castCandidateAssetFileId] : [],
+      defaultReferences: castingRoundIdentityReferences('castCostume', look),
     };
   },
 };

@@ -53,9 +53,20 @@ function readSceneStoryboardImagesImportBeat(
     ...(value.sourcePurpose === 'scene.storyboard-sheet'
       ? { sourcePurpose: value.sourcePurpose }
       : {}),
+    ...readSceneStoryboardImageSource(value),
+  };
+}
+
+/** Where a Beat's image came from: its provenance, or its recorded job and receipt file. */
+function readSceneStoryboardImageSource(
+  value: Record<string, unknown>
+): Pick<SceneStoryboardImagesImportDocument['beats'][number], 'generationProvenance' | 'job' | 'receipt'> {
+  return {
     ...(value.generationProvenance !== undefined
       ? { generationProvenance: parseMediaGenerationProvenance(value.generationProvenance) }
       : {}),
+    ...(typeof value.job === 'string' ? { job: value.job } : {}),
+    ...(typeof value.receipt === 'string' ? { receipt: value.receipt } : {}),
   };
 }
 

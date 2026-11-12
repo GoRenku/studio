@@ -1,9 +1,11 @@
 import { expect, it, vi } from 'vitest';
-import { createProjectDataService } from '@gorenku/studio-core/server';
+import { createProjectDataService, readRenkuEdition } from '@gorenku/studio-core/server';
 import { runShotPlanCommand } from './shot-plan-command.js';
+import { recordStagingInBrowser } from './staging-recording/browser-recording.js';
 import { recordStagingInChrome } from './staging-recording/chrome-recording.js';
 
-vi.mock('@gorenku/studio-core/server', () => ({ createProjectDataService: vi.fn() }));
+vi.mock('@gorenku/studio-core/server', () => ({ createProjectDataService: vi.fn(), readRenkuEdition: vi.fn(() => 'local') }));
+vi.mock('./staging-recording/browser-recording.js', () => ({ recordStagingInBrowser: vi.fn() }));
 vi.mock('./staging-recording/chrome-recording.js', () => ({ recordStagingInChrome: vi.fn() }));
 vi.mock('./studio-resource-event-command.js', () => ({ appendStudioResourceChangedEvent: vi.fn() }));
 
@@ -23,4 +25,23 @@ it.each([
   const io = { stdout: { log: (value: string) => output.push(value) }, stderr: { error: vi.fn() } };
   await runShotPlanCommand({ input: ['staging', 'record'], flags: { project: 'urban-basilica', shotPlan: 'shot_plan_krezghua' }, json: false, io });
   expect(output).toEqual([line]);
+});
+
+it('H1: records in the person\'s browser in Renku Cloud and in background Chrome locally', async () => {
+  vi.mocked(createProjectDataService).mockReturnValue({} as never);
+  const io = { stdout: { log: vi.fn() }, stderr: { error: vi.fn() } };
+  const record = () => runShotPlanCommand({ input: ['staging', 'record'], flags: { project: 'harbor-film', shotPlan: 'plan-1' }, json: true, io });
+  vi.mocked(recordStagingInChrome).mockClear();
+  vi.mocked(readRenkuEdition).mockReturnValue('cloud');
+  vi.mocked(recordStagingInBrowser).mockResolvedValue({} as never);
+  await record();
+  expect(recordStagingInBrowser).toHaveBeenCalledWith(expect.objectContaining({ shotPlanId: 'plan-1' }));
+  expect(recordStagingInChrome).not.toHaveBeenCalled();
+
+  vi.mocked(recordStagingInBrowser).mockClear();
+  vi.mocked(readRenkuEdition).mockReturnValue('local');
+  vi.mocked(recordStagingInChrome).mockResolvedValue({} as never);
+  await record();
+  expect(recordStagingInChrome).toHaveBeenCalledWith(expect.objectContaining({ shotPlanId: 'plan-1' }));
+  expect(recordStagingInBrowser).not.toHaveBeenCalled();
 });

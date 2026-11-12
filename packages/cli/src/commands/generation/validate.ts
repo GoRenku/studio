@@ -1,5 +1,5 @@
 import { createRenkuMediaEngine } from './provider-registry.js';
-import { createEngineContext } from './engine-context.js';
+import { createCatalogContext } from './engine-context.js';
 import { loadGenerationRequest } from './request-file.js';
 import { throwEngineError } from './engine-errors.js';
 import type { GenerationCommandInput } from './command.js';
@@ -24,7 +24,7 @@ export async function validateLoadedGenerationRequest(
     await (input.runtime.mediaEngine ?? createRenkuMediaEngine()).validate(
       loaded.document.provider,
       loaded.providerRequest,
-      await (input.runtime.createProviderContext ?? createEngineContext)({
+      await (input.runtime.createCatalogContext ?? createCatalogContext)({
         provider: loaded.document.provider,
         homeDir: input.runtime.homeDir,
         signal: controller.signal,

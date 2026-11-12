@@ -7,6 +7,7 @@ import {
   readProjectSettings,
   replaceProjectSettings,
 } from '@/services/studio-projects-api';
+import { readProviderAvailability } from '@/services/studio-provider-availability-api';
 import { readProviderCredentials, updateProviderCredentials } from '@/services/studio-provider-credentials-api';
 import { ProjectSettingsPanel } from './project-settings-panel';
 
@@ -16,6 +17,9 @@ vi.mock('@/services/studio-projects-api', () => ({
 }));
 vi.mock('@/services/studio-default-models-api', () => ({
   readDefaultModelList: vi.fn(async () => ({ state: 'notLinked' })),
+}));
+vi.mock('@/services/studio-provider-availability-api', () => ({
+  readProviderAvailability: vi.fn(),
 }));
 vi.mock('@/services/studio-provider-credentials-api', () => ({
   readProviderCredentials: vi.fn(),
@@ -40,11 +44,12 @@ describe('ProjectSettingsPanel', () => {
   beforeEach(() => {
     vi.mocked(readProjectSettings).mockReset();
     vi.mocked(replaceProjectSettings).mockReset();
+    vi.mocked(readProviderAvailability).mockReset();
     vi.mocked(readProviderCredentials).mockReset();
     vi.mocked(updateProviderCredentials).mockReset();
-    vi.mocked(readProviderCredentials).mockResolvedValue({ providers: [
-      { provider: 'fal-ai', label: 'Fal.ai', configured: true },
-      { provider: 'elevenlabs', label: 'ElevenLabs', configured: true },
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [
+      keyed('fal-ai', 'Fal.ai', true),
+      keyed('elevenlabs', 'ElevenLabs', true),
     ] });
     vi.mocked(readProjectSettings).mockResolvedValue(resource(settings()));
     vi.mocked(replaceProjectSettings).mockImplementation(async (_name, value) => ({
@@ -80,27 +85,28 @@ describe('ProjectSettingsPanel', () => {
     );
   });
 
-  it('refreshes key status when a provider menu opens without saving the Project', async () => {
+  it('refreshes provider availability when a provider menu opens without saving the Project', async () => {
     render(
       <ProjectSettingsPanel
         projectName='constantinople'
         onSaveStatusChange={() => undefined}
       />
     );
-    await waitFor(() => expect(readProviderCredentials).toHaveBeenCalledOnce());
-    vi.mocked(readProviderCredentials).mockResolvedValue({ providers: [
-      { provider: 'fal-ai', label: 'Fal.ai', configured: true },
-      { provider: 'replicate', label: 'Replicate', configured: true },
-      { provider: 'elevenlabs', label: 'ElevenLabs', configured: true },
+    await waitFor(() => expect(readProviderAvailability).toHaveBeenCalledOnce());
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [
+      keyed('fal-ai', 'Fal.ai', true),
+      keyed('replicate', 'Replicate', true),
+      keyed('elevenlabs', 'ElevenLabs', true),
     ] });
     const providerSelects = await screen.findAllByRole('combobox', { name: 'Provider' });
     fireEvent.click(providerSelects[2]!);
-    await waitFor(() => expect(readProviderCredentials).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(readProviderAvailability).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('option', { name: 'Replicate' })).toBeTruthy();
     expect(replaceProjectSettings).not.toHaveBeenCalled();
   });
 
   it('keeps autosaving pending edits while API key setup is open and returns focus on Cancel', async () => {
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [keyed('fal-ai', 'Fal.ai', false)] });
     vi.mocked(readProviderCredentials).mockResolvedValue({ providers: [
       { provider: 'fal-ai', label: 'Fal.ai', configured: false },
     ] });
@@ -131,12 +137,13 @@ describe('ProjectSettingsPanel', () => {
       { provider: 'elevenlabs', label: 'ElevenLabs', configured: false },
     ] };
     const configured = { providers: empty.providers.map((provider) => ({ ...provider, configured: true })) };
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: empty.providers.map((provider) => keyed(provider.provider, provider.label, false)) });
     vi.mocked(readProviderCredentials).mockResolvedValue(empty);
     vi.mocked(updateProviderCredentials).mockResolvedValue(configured);
     render(<ProjectSettingsPanel projectName='constantinople' onSaveStatusChange={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add API keys' }));
     fireEvent.change(await screen.findByLabelText('Fal.ai'), { target: { value: 'test-key' } });
-    vi.mocked(readProviderCredentials).mockResolvedValue(configured);
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: empty.providers.map((provider) => keyed(provider.provider, provider.label, true)) });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Provider API key setup' })).toBeNull());
@@ -148,8 +155,8 @@ describe('ProjectSettingsPanel', () => {
     expect(replaceProjectSettings).not.toHaveBeenCalled();
   });
 
-  it('reports a key-status failure while leaving other Project settings editable', async () => {
-    vi.mocked(readProviderCredentials).mockRejectedValue(new Error('Could not read saved API keys.'));
+  it('reports a provider availability failure while leaving other Project settings editable', async () => {
+    vi.mocked(readProviderAvailability).mockRejectedValue(new Error('Could not read saved API keys.'));
     render(
       <ProjectSettingsPanel
         projectName='constantinople'
@@ -163,7 +170,7 @@ describe('ProjectSettingsPanel', () => {
     expect(providerSelects[2]!.hasAttribute('disabled')).toBe(true);
     fireEvent.click(providerSelects[0]!);
     expect(screen.getByRole('option', { name: 'Codex (built-in)' })).toBeTruthy();
-    await waitFor(() => expect(readProviderCredentials).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(readProviderAvailability).toHaveBeenCalledTimes(2));
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(1));
     expect(replaceProjectSettings).not.toHaveBeenCalled();
@@ -225,6 +232,11 @@ describe('ProjectSettingsPanel', () => {
     );
   });
 });
+
+/** A provider as a person's own computer reports it: available once its key is saved. */
+function keyed(provider: string, label: string, saved: boolean) {
+  return { provider, label, available: saved, reason: saved ? 'key-saved' as const : 'key-missing' as const };
+}
 
 function resource(value: ReturnType<typeof settings>) {
   return {

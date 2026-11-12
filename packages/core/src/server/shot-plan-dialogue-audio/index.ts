@@ -11,4 +11,4 @@ export {
   clearShotPlanDialogueAudioTakeSelection,
   selectShotPlanDialogueAudioTake,
 } from './selection.js';
-export { validateDialogueTurnRange } from './validation.js';
+export { parseDialogueTurnRangeText, validateDialogueTurnRange } from './validation.js';

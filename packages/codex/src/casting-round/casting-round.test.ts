@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readDefaultModelList } from '@gorenku/studio-core/server';
 import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
-import { createCastingFixture, type CastingFixture } from '../testing/casting-fixture.js';
+import { CASTING_DEFAULT_MODELS, createCastingFixture, type CastingFixture } from '../testing/casting-fixture.js';
 import type { CastingRound, CastingRoundConsumeResult } from './contracts.js';
 
 const estimator = createFakeCostEstimator(0.05);
@@ -84,6 +87,23 @@ describe('Casting round panel', () => {
   it('fails clearly when the Default Model List file is missing', async () => {
     const failure = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], defaultModelList: `${fixture.defaultModelList}.missing` });
     expect(failure.error.code).toBe('DEFAULT_MODELS003');
+  });
+
+  it('K4: reads the Default Model List of the bundled skills from a skill: reference', async () => {
+    const skillsRoot = path.join(await fs.realpath(fixture.root), 'bundled');
+    const bundled = path.join(skillsRoot, 'skills', 'media-producer', 'references', 'default-models.json');
+    await fs.mkdir(path.dirname(bundled), { recursive: true });
+    await fs.writeFile(bundled, JSON.stringify(CASTING_DEFAULT_MODELS));
+    vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
+    try {
+      const round = await open({ defaultModelList: 'skill:media-producer/references/default-models.json' });
+      expect(round.options.map((option) => option.model.key)).toEqual(['acme-portrait', 'acme-faces', 'acme-host-image']);
+      expect(await readDefaultModelList({ homeDir: fixture.homeDir })).toMatchObject({ state: 'linked', file: bundled });
+      const outside = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], defaultModelList: 'skill:media-producer/../../../default-models.json' });
+      expect(outside.error.code).toBe('CORE_SKILL_REFERENCE_OUTSIDE_SKILL');
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('records one generate answer, saves defaults only when asked and is consumed once', async () => {

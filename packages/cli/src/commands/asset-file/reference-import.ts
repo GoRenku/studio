@@ -1,9 +1,9 @@
 import fs from 'node:fs/promises';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import { createProjectDataService } from '@gorenku/studio-core/server';
+import { createProjectDataService, parseAssetFileOwnerText } from '@gorenku/studio-core/server';
 import type { ImportReferenceFilesInput } from '@gorenku/studio-core/client';
 import type { RunAssetFileCommandOptions } from './types.js';
-import { requiredFlag, parseAssetFileOwner } from './parsing.js';
+import { requiredFlag } from './parsing.js';
 import { appendStudioResourceChangedEvent } from '../studio-resource-event-command.js';
 
 export async function importReferenceFiles(options: RunAssetFileCommandOptions): Promise<number> {
@@ -15,7 +15,7 @@ export async function importReferenceFiles(options: RunAssetFileCommandOptions):
     try { document = JSON.parse(await fs.readFile(options.flags.file, 'utf8')); }
     catch { throw new StructuredError({ code: 'CLI_REFERENCE_IMPORT_DOCUMENT_INVALID', message: 'The reference import file must contain readable JSON.' }); }
   } else {
-    const owner = parseAssetFileOwner(requiredFlag(options, 'owner'));
+    const owner = parseAssetFileOwnerText(requiredFlag(options, 'owner'));
     if (owner.kind !== 'project' && owner.kind !== 'inspirationFolder') {
       throw new StructuredError({ code: 'CLI_REFERENCE_IMPORT_OWNER_INVALID', message: 'Reference import owner must be project or inspirationFolder:<id>.' });
     }

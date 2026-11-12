@@ -1,4 +1,5 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
+import { requireCatalogKey, type CatalogRecord } from '../../shared/catalog-key.js';
 import { assertValidJsonSchema } from '../../shared/json-schema-validation.js';
 import { PROVIDER_CATALOG_MAX_AGE_MS, retrieveProviderMetadata } from '../../shared/metadata-retrieval.js';
 import { EngineError } from '../../shared/errors.js';
@@ -19,19 +20,26 @@ export interface ComfyRouterModelMetadata {
   outputKind: ComfyRouterOutputKind;
 }
 
+/** Comfy Router serves model documents and estimates only to key holders. */
+export function comfyRouterCatalogKey(model: string, record: CatalogRecord, context: ProviderCatalogContext): string {
+  return requireCatalogKey({ provider: 'comfy-router', label: 'Comfy Router', model, record, context });
+}
+
 /**
- * Reads one model's OpenAPI document. Its POST request body is the input
- * schema, and its declared output modalities say which media the result holds.
+ * Reads one model's OpenAPI document with the provider key. Its POST request
+ * body is the input schema, and its declared output modalities say which
+ * media the result holds.
  */
 export async function loadComfyRouterModelMetadata(
   model: string,
-  context: ProviderContext,
+  context: ProviderCatalogContext,
+  apiKey: string,
 ): Promise<ComfyRouterModelMetadata> {
   const modelUrl = comfyRouterModelUrl(model);
   const metadata = await retrieveProviderMetadata({
     key: { provider: 'comfy-router', model, url: `${modelUrl}/openapi.json` },
     context,
-    headers: { 'X-API-Key': context.credential },
+    headers: { 'X-API-Key': apiKey },
     defaultMaxAgeMs: PROVIDER_CATALOG_MAX_AGE_MS,
   });
   const document = metadata.body;

@@ -1,8 +1,10 @@
 import { BusyState } from './activity/busy-state.js';
 import { CommandRuns, bundledRenkuCli } from './agent-tools/command-runs.js';
 import { LinksClient } from './links/links-client.js';
+import { linkBundledDefaultModelList } from './processes/bundled-default-model-list.js';
 import { applyCloudEnvironment } from './processes/cloud-environment.js';
 import { CONTROL_PORT, readyRoute, saveRoute, startControlProcess, statusRoute } from './processes/control-process.js';
+import { PROJECT_ARCHIVES_PATH, projectArchivesRoute } from './processes/control-routes/project-archives.js';
 import { PROVIDER_INPUT_LINKS_PATH, providerInputLinksRoute } from './processes/control-routes/provider-input-links.js';
 import { startMcpProcess } from './processes/mcp-process.js';
 import { mediaFileRoute } from './processes/media-file-route.js';
@@ -27,6 +29,7 @@ const control = await startControlProcess({
   'POST /save': saveRoute(saver),
   'GET /media-file': mediaFileRoute(),
   [`POST ${PROVIDER_INPUT_LINKS_PATH}` as const]: providerInputLinksRoute({ storage, links }),
+  [`POST ${PROJECT_ARCHIVES_PATH}` as const]: projectArchivesRoute({ storage, links, busy }),
 });
 log(`Renku sandbox control on ${CONTROL_PORT}; restoring`);
 
@@ -35,6 +38,7 @@ try {
   applyCloudEnvironment(publicOrigin);
   await saver.restore();
   log(`Renku sandbox restored in ${Date.now() - startedAt} ms`);
+  await linkBundledDefaultModelList();
   const studio = await startStudioProcess({ log });
   const mcp = await startMcpProcess({
     panelMediaDelivery: createCloudPanelMediaDelivery(links, publicOrigin),

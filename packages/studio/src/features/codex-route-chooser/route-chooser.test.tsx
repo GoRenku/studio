@@ -43,12 +43,12 @@ function chooserFixture(overrides: Partial<RouteChooserSession> = {}): RouteChoo
     laneLabel: 'Image Editing',
     purpose: 'image.edit',
     providers: [
-      { provider: 'acme-cloud', label: 'Acme Cloud', available: true, models: [
+      { provider: 'acme-cloud', label: 'Acme Cloud', available: true, reason: 'key-saved', models: [
         { key: 'acme-retouch', name: 'Acme Retouch', recommended: true },
         { key: 'acme-restyle', name: 'Acme Restyle', recommended: false },
       ] },
-      { provider: 'acme-locked', label: 'Acme Locked', available: false, models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: false }] },
-      { provider: 'acme-host', label: 'Acme Host', available: true, models: [{ key: 'acme-host-edit', name: 'Acme Host Edit', recommended: true }] },
+      { provider: 'acme-locked', label: 'Acme Locked', available: false, reason: 'key-missing', models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: false }] },
+      { provider: 'acme-host', label: 'Acme Host', available: true, reason: 'built-in', models: [{ key: 'acme-host-edit', name: 'Acme Host Edit', recommended: true }] },
     ],
     preselected: { provider: 'acme-cloud', model: 'acme-retouch' },
     chooseRouteBeforeGenerating: true,
@@ -72,6 +72,20 @@ describe('Route Chooser', () => {
     fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
     expect(screen.getByRole('option', { name: 'Acme Locked (API key missing)' }).getAttribute('data-disabled')).not.toBeNull();
     expect(screen.queryByText(/\$/)).toBeNull();
+  });
+
+  it('J3: in Renku Cloud marks providers reached through the AI app and the ones the cloud does not offer', async () => {
+    await openChooser({
+      providers: [
+        { provider: 'acme-mcp', label: 'Acme MCP', available: true, reason: 'through-ai-app', models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: true }] },
+        { provider: 'acme-desk', label: 'Acme Desk', available: false, reason: 'not-in-cloud', models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: false }] },
+      ],
+      preselected: { provider: 'acme-mcp', model: 'acme-retouch' },
+    });
+    fireEvent.click(screen.getByRole('combobox', { name: 'Provider' }));
+    expect(screen.getByRole('option', { name: 'Acme MCP (through your AI app)' }).getAttribute('data-disabled')).toBeNull();
+    expect(screen.getByRole('option', { name: 'Acme Desk (not available in Renku Cloud)' }).getAttribute('data-disabled')).not.toBeNull();
+    expect(screen.queryByText(/API key/)).toBeNull();
   });
 
   it('continues with the default choice and leaves lane settings alone', async () => {

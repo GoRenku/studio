@@ -15,6 +15,7 @@ import type {
   WriteScreenplayAnalysisInput,
 } from '../../project-data-service-contracts.js';
 import { readCanonicalScreenplay } from '../../screenplay/projections/screenplay.js';
+import { selectScenesInProductionNumberRange } from '../../screenplay/scene-selection.js';
 import {
   listScreenplayAnalysisRecords,
   readActiveScreenplayAnalysisId,
@@ -29,6 +30,7 @@ import { analysisResourceKeys } from '../story-arc-resource.js';
 import { assertScreenplayAnalysis } from '../validation.js';
 import { SCREENPLAY_ANALYSIS_NEEDS_REFRESH_HELP, screenplayAnalysisFreshness } from '../freshness.js';
 import { requireSupportedScreenplayAnalysis } from '../eligibility.js';
+import { limitScreenplayAnalysisToScenes } from '../scene-range.js';
 
 export async function listScreenplayAnalyses(
   input: ScreenplayAnalysisProjectInput = {},
@@ -50,6 +52,9 @@ export async function readScreenplayAnalysis(
 ): Promise<ScreenplayAnalysisReadReport> {
   return withProject(input, ({ project, session }) => {
     const activeAnalysisId = readActiveScreenplayAnalysisId(session);
+    const sceneIds = input.scenes === undefined
+      ? null
+      : new Set(selectScenesInProductionNumberRange(readCanonicalScreenplay(session), input.scenes).map((scene) => scene.id));
     const row = input.active
       ? readActiveScreenplayAnalysisRecord(session)
       : requireScreenplayAnalysisRecord(session, requiredAnalysisId(input.analysisId));
@@ -68,12 +73,13 @@ export async function readScreenplayAnalysis(
       };
     }
     const freshness = screenplayAnalysisFreshness(session, row);
+    const analysis = readStoredScreenplayAnalysis({ row });
     return {
       valid: true,
       warnings: [],
       project,
       resourceKeys: analysisResourceKeys(row.id),
-      analysis: readStoredScreenplayAnalysis({ row }),
+      analysis: sceneIds ? limitScreenplayAnalysisToScenes(analysis, sceneIds) : analysis,
       summary: toScreenplayAnalysisSummary({ session, row, activeAnalysisId }),
       activeAnalysisId,
       freshness,
@@ -102,7 +108,6 @@ export async function validateScreenplayAnalysis(
       warnings,
       project,
       resourceKeys: analysisResourceKeys(),
-      analysis: input.analysis,
     };
   });
 }

@@ -8,6 +8,8 @@ import type {
 import { studioCoordinationWarning } from './errors.js';
 import { isStudioRuntimeDescriptorUsable, readStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { resolveStudioSelectionForProject } from './focus-validation.js';
+import { isLiveBrowserSessionActivity, recordBrowserSessionActivity } from './browser-session-activity.js';
+import { readStudioUrl } from './studio-url.js';
 import type {
   StudioBrowserSessionActiveEvent,
   StudioCurrent,
@@ -18,7 +20,6 @@ import type {
   StudioProjectRef,
 } from './events.js';
 
-const BROWSER_SESSION_STALE_AFTER_MS = 120_000;
 const FOCUS_REQUEST_STALE_AFTER_MS = 5 * 60_000;
 
 export interface ProjectStudioCurrentInput extends RenkuConfigPathOptions {
@@ -42,8 +43,8 @@ export async function projectStudioCurrent(
   let latestFocusRequest: StudioFocusRequestedEvent | null = null;
 
   for (const event of input.events) {
+    recordBrowserSessionActivity(sessionActivity, event);
     if (event.type === 'studio.browserSessionActive') {
-      sessionActivity.set(event.browserSessionId, event);
       const existingFocus = sessionFocus.get(event.browserSessionId);
       // Passive activity proves liveness without changing which session the user engaged last.
       if (
@@ -64,12 +65,6 @@ export async function projectStudioCurrent(
         ? event.source.browserSessionId
         : undefined;
       if (browserSessionId) {
-        sessionActivity.set(browserSessionId, {
-          ...event,
-          type: 'studio.browserSessionActive',
-          browserSessionId,
-          activityKind: 'focused',
-        });
         sessionFocus.set(browserSessionId, {
           browserSessionId,
           createdAt: event.createdAt,
@@ -127,7 +122,10 @@ export async function projectStudioCurrent(
   const running = runtimeActive || currentSessionId !== null;
 
   const base: StudioCurrent = {
-    studio: { running },
+    studio: {
+      running,
+      url: readStudioUrl(runtimeActive ? runtime : null),
+    },
     project: null,
     selection: null,
     context: null,
@@ -191,7 +189,7 @@ function findMostRecentLiveSessionId(
 ): string | null {
   let result: StudioBrowserSessionActiveEvent | null = null;
   for (const event of activity.values()) {
-    if (now.getTime() - Date.parse(event.createdAt) > BROWSER_SESSION_STALE_AFTER_MS) {
+    if (!isLiveBrowserSessionActivity(event, now)) {
       continue;
     }
     if (!result || Date.parse(event.createdAt) >= Date.parse(result.createdAt)) {
@@ -209,11 +207,7 @@ function findCurrentLiveSessionFocus(input: {
   let result: StudioSessionFocusCandidate | null = null;
   for (const candidate of input.focus.values()) {
     const activity = input.activity.get(candidate.browserSessionId);
-    if (
-      !activity ||
-      input.now.getTime() - Date.parse(activity.createdAt) >
-        BROWSER_SESSION_STALE_AFTER_MS
-    ) {
+    if (!activity || !isLiveBrowserSessionActivity(activity, input.now)) {
       continue;
     }
     if (

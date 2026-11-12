@@ -21,6 +21,7 @@ import {
   discardShotPlanAssetFile,
   readShotPlanAssetFiles,
   importShotPlanReference,
+  importShotPlanReferences,
 } from '../shot-plan-assets/index.js';
 
 export function createShotPlanServiceWiring(): Pick<
@@ -47,6 +48,7 @@ export function createShotPlanServiceWiring(): Pick<
   | 'discardShotImageCandidate'
   | 'readShotPlanAssetFiles'
   | 'importShotPlanReference'
+  | 'importShotPlanReferences'
   | 'discardShotPlanAssetFile'
 > {
   return {
@@ -74,6 +76,7 @@ export function createShotPlanServiceWiring(): Pick<
     discardShotImageCandidate,
     readShotPlanAssetFiles,
     importShotPlanReference,
+    importShotPlanReferences,
     discardShotPlanAssetFile,
   };
 }

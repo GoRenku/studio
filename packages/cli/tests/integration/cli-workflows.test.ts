@@ -629,10 +629,9 @@ describe('renku CLI', () => {
       validationExitCode: 0,
       stderr: [],
     });
-    expect(JSON.parse(stdout.join('\n'))).toMatchObject({
-      valid: true,
-      analysis: { structureModel: 'threeAct' },
-    });
+    const validation = JSON.parse(stdout.join('\n'));
+    expect(validation).toMatchObject({ valid: true, warnings: [] });
+    expect(validation).not.toHaveProperty('analysis');
 
     stdout = [];
     stderr = [];

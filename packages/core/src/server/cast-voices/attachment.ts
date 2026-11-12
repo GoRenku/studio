@@ -21,6 +21,9 @@ import {
   persistProjectAssetFileSync,
   rollbackProjectAssetFileWriteSetSync,
 } from '../project-asset-files/index.js';
+import type { GenerationJobImport } from '../../client/generation-jobs.js';
+import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
+import { resolveImportedMediaSource, withGenerationJobImports } from '../generation-jobs/imports.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { studioAssetFileOwnerSurfaceResourceKeys } from '../studio-coordination/resource-keys.js';
 import { toCastVoice } from './projection.js';
@@ -30,6 +33,8 @@ import { validateCastVoiceFileAttachment } from './validation.js';
 export interface CastVoiceAttachmentInput extends CastVoiceProjectInput {
   document: CastVoiceFileAttachmentDocument;
   idGenerator?: ProjectIdGenerator;
+  /** The recorded job that generated the sample, with its provider receipt, in place of the sample's provenance. */
+  generationJob?: GenerationJobImport;
 }
 
 export async function validateCastVoiceAttachment(
@@ -47,10 +52,20 @@ export async function attachCastVoice(
   return withCastVoiceProjectSession(
     input,
     async ({ currentProject, projectFolder, session }) => {
+      const source = await resolveImportedMediaSource({
+        session,
+        projectFolder,
+        source: {
+          ...(input.document?.sample?.generationProvenance === undefined
+            ? {}
+            : { generationProvenance: input.document.sample.generationProvenance }),
+          ...(input.generationJob === undefined ? {} : { generationJob: input.generationJob }),
+        },
+      });
       const validated = await validateCastVoiceFileAttachment({
         projectFolder,
         session,
-        document: input.document,
+        document: withSampleProvenance(input.document, source.generationProvenance),
       });
       const now = new Date().toISOString();
       const ids = createUniqueIdAllocator(input.idGenerator ?? createRandomIdGenerator());
@@ -59,8 +74,8 @@ export async function attachCastVoice(
       const target = { kind: 'castMember' as const, id: validated.castMember.id };
       const writeSet = createProjectAssetFileWriteSet({ projectFolder });
       try {
-        session.db.transaction((tx) => {
-          const txSession = { ...session, db: tx };
+        withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) => current.db.transaction((tx) => {
+          const txSession = { ...current, db: tx };
           persistProjectAssetFileSync({
             owner: target,
             assetFileMetadata: {
@@ -109,7 +124,7 @@ export async function attachCastVoice(
               now,
             });
           }
-        });
+        }));
         commitProjectAssetFileWriteSet(writeSet);
       } catch (error) {
         rollbackProjectAssetFileWriteSetSync(writeSet);
@@ -138,4 +153,15 @@ export async function attachCastVoice(
       };
     }
   );
+}
+
+/** The attachment document with the sample's provenance as the import resolved it. */
+function withSampleProvenance(
+  document: CastVoiceFileAttachmentDocument,
+  generationProvenance: MediaGenerationProvenance | undefined,
+): CastVoiceFileAttachmentDocument {
+  if (generationProvenance === undefined || !document?.sample) {
+    return document;
+  }
+  return { ...document, sample: { ...document.sample, generationProvenance } };
 }

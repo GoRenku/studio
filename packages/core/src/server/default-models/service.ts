@@ -10,17 +10,19 @@ import {
 } from '../../client/default-models.js';
 import type { JsonValue } from '../../client/json.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
+import { resolveSkillFileReference } from '../skills/skill-file-reference.js';
 import { parseDefaultModelList } from './document.js';
 import { readDefaultModelListSource, writeDefaultModelListSource } from './source.js';
 
 /**
  * Records where the Skill's Default Model List is, after checking it parses.
  * Renku keeps no copy: every reader parses the linked file when it reads.
+ * `file` is a path, or a `skill:<skill>/<path>` reference to the bundled file.
  */
 export async function linkDefaultModelList(
   input: RenkuConfigPathOptions & { file: string }
 ): Promise<DefaultModelListLinkReport> {
-  const file = path.resolve(input.file);
+  const file = path.resolve(await resolveSkillFileReference(input.file));
   const lanes = await readListFile(file);
   const changed = await writeDefaultModelListSource(file, input);
   return { file, changed, lanes };
@@ -35,11 +37,9 @@ export async function readDefaultModelList(
     : { state: 'linked', file, lanes: await readListFile(file) };
 }
 
-/** The native fields of one detail level for a provider route, from the linked Default Model List. */
-export async function readImageDetailFields(
-  input: RenkuConfigPathOptions & { provider: string; route: string; level: ImageDetailLevel }
-): Promise<Record<string, JsonValue>> {
-  const list = await readDefaultModelList(input);
+/** The lanes of the linked Default Model List, for readers that cannot work before one is linked. */
+export async function readLinkedDefaultModelList(options: RenkuConfigPathOptions = {}): Promise<DefaultModelListLanes> {
+  const list = await readDefaultModelList(options);
   if (list.state === 'notLinked') {
     throw new StructuredError({
       code: 'DEFAULT_MODELS004',
@@ -47,7 +47,14 @@ export async function readImageDetailFields(
       suggestion: 'Run renku generation default-models link --file <media-producer>/references/default-models.json, then try again.',
     });
   }
-  const fields = findImageDetailFields(list.lanes, input, input.level);
+  return list.lanes;
+}
+
+/** The native fields of one detail level for a provider route, from the linked Default Model List. */
+export async function readImageDetailFields(
+  input: RenkuConfigPathOptions & { provider: string; route: string; level: ImageDetailLevel }
+): Promise<Record<string, JsonValue>> {
+  const fields = findImageDetailFields(await readLinkedDefaultModelList(input), input, input.level);
   if (!fields) {
     throw new StructuredError({
       code: 'DEFAULT_MODELS005',

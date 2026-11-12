@@ -49,6 +49,27 @@ describe('AppSettingsDialog', () => {
     readProviderCredentialsMock.mockReset();
     updateProviderCredentialsMock.mockReset();
     toastSuccessMock.mockReset();
+    delete window.__RENKU_STUDIO_BOOTSTRAP__;
+  });
+
+  it('J3: in Renku Cloud shows no provider keys and saves usage statistics alone', async () => {
+    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
+    updateTelemetryChoiceMock.mockResolvedValue(telemetryStatus({ enabled: true, installId: INSTALL_ID }));
+    render(<AppSettingsDialog />);
+
+    openDialog();
+    const usageSwitch = await screen.findByRole('switch', { name: 'Share usage statistics' });
+    await waitFor(() => expect(usageSwitch).toHaveProperty('disabled', false));
+    expect(screen.queryByText('Provider API keys')).toBeNull();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(readProviderCredentialsMock).not.toHaveBeenCalled();
+
+    fireEvent.click(usageSwitch);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(updateTelemetryChoiceMock).toHaveBeenCalledWith({ enabled: true }));
+    expect(updateProviderCredentialsMock).not.toHaveBeenCalled();
+    expect(toastSuccessMock).toHaveBeenCalledWith('Settings saved.');
   });
 
   it('loads the exact provider list and saves one explicit draft', async () => {

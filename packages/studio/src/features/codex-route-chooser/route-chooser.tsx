@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { RouteChoiceProviderOption } from '@gorenku/studio-core/client';
 import type { RouteChooser as RouteChooserSession } from '@gorenku/studio-codex/route-choice';
 import { CodexPanelNotice } from '@/features/codex-panels/codex-panel-notice';
+import { providerLabelWithNote } from '@/features/provider-availability/provider-availability-note';
 import { Alert, AlertDescription } from '@/ui/alert';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
@@ -79,7 +80,7 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
             <SelectContent position='popper'>
               {chooser.providers.map((option) => (
                 <SelectItem key={option.provider} value={option.provider} disabled={!option.available}>
-                  {option.available ? option.label : `${option.label} (API key missing)`}
+                  {providerLabelWithNote(option.label, option.reason)}
                 </SelectItem>
               ))}
             </SelectContent>

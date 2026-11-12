@@ -238,6 +238,14 @@ export interface WriteShotPlanStagingInput extends ReadShotPlanStagingInput {
   filePath?: string;
 }
 
+export interface ReadShotPlanStagingRecordingReportInput extends ReadShotPlanStagingInput {
+  /**
+   * When the recorder page was handed out, as an ISO 8601 timestamp. Only a
+   * recording saved at or after it counts.
+   */
+  since: string;
+}
+
 export interface RecordShotPlanStagingInput extends ReadShotPlanStagingInput {
   /**
    * The `resolvedHash` of the report the video was rendered from. A recording

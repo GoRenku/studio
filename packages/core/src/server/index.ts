@@ -67,8 +67,13 @@ export {
 } from './default-models/index.js';
 export * from './route-choice/index.js';
 export * from './provider-credentials/index.js';
+export * from './provider-availability/index.js';
+export type * from '../client/provider-availability.js';
+export { readRenkuEdition, type RenkuEdition } from './edition.js';
+export { readRenkuAiApp, type RenkuAiApp } from './ai-app.js';
 export { attachGenerationMedia, type AttachGenerationMediaInput, type GenerationMediaAttachmentReport } from './generation/attachments.js';
 export { attachSceneStoryboardImages } from './generation/scene-storyboard-attachments.js';
+export { parseMediaTargetText, type MediaPurposeTarget } from './generation/media-target-text.js';
 export * from './cast-voices/index.js';
 export * from './shot-plan-dialogue-audio/index.js';
 export * from './image-edit-targets/index.js';
@@ -91,6 +96,13 @@ export {
   readMediaGenerationReferenceProjectFile,
   replaceLocalMediaPaths,
 } from './media-generation-review/local-media.js';
+export { resolveReviewMediaReferences } from './media-generation-review/media-references.js';
+export {
+  createProviderInputLinkClient,
+  type ProviderInputLink,
+  type ProviderInputLinkIssuer,
+} from './media-generation-review/provider-input-links.js';
+export type * from '../client/generation-jobs.js';
 export type * from '../client/media-generation-review.js';
 export type * from '../client/media-attachments.js';
 export type * from '../client/media-generation-context.js';
@@ -383,8 +395,10 @@ export {
   STUDIO_DEV_SERVER_URL,
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   STUDIO_RUNTIME_STALE_AFTER_MS,
+  STUDIO_EVENT_STORE_KEPT_EVENTS,
   StudioCoordinationError,
   claimStudioRuntimeDescriptor,
+  compactStudioEventStore,
   createStudioCliNotificationToken,
   createStudioCoordinationService,
   createStudioOperationId,
@@ -395,6 +409,7 @@ export {
   isStudioRuntimeDescriptorUsable,
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
+  readRenkuPublicOrigin,
   readStudioEventStoreSummary,
   readStudioRuntimeDescriptor,
   releaseStudioRuntimeDescriptor,
@@ -428,6 +443,8 @@ export {
   clearAssetFileSelection,
   listAssetFilePage,
   listAssetFiles,
+  parseAssetFileOwnerText,
+  parseAssetFileSelectionTargetText,
   selectAssetFile,
   updateAssetFile,
 } from './asset-files/index.js';
@@ -436,6 +453,7 @@ export type {
   ClaimStudioRuntimeDescriptorInput,
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
+  RequestStudioGenerationPreviewsInput,
   StudioBrowserSessionActiveEvent,
   StudioBrowserSessionActivityKind,
   StudioCoordinationService,
@@ -444,6 +462,7 @@ export type {
   StudioCurrentProject,
   StudioEvent,
   StudioEventReadResult,
+  StudioEventStoreCompaction,
   StudioEventStoreSummary,
   StudioEventSource,
   StudioFocus,
@@ -452,7 +471,12 @@ export type {
   StudioFocusRequestFailedEvent,
   StudioFocusRequestValidation,
   StudioFocusRequestedEvent,
+  StudioGenerationPreviewDelivery,
+  StudioGenerationPreviewsDeliveryResult,
   StudioGenerationPreviewsNotification,
+  StudioGenerationPreviewsRequestedEvent,
+  StudioGenerationPreviewsRequestResult,
+  StudioGenerationPreviewsShownEvent,
   StudioNotificationDeliveryResult,
   StudioPendingRequest,
   StudioProjectRef,
@@ -463,6 +487,7 @@ export type {
   StudioRefreshRequest,
   StudioRuntimeDescriptor,
   StudioSelectionParseResult,
+  StudioWaitingGenerationPreviews,
 } from './studio-coordination/index.js';
 export type { ProjectSupportingFile, ProjectSupportingFilePage, ProjectSupportingFileInformation } from '../client/screenplay/supporting-files.js';
 
@@ -476,9 +501,12 @@ export type { SampleFilm, SampleFilmInstallation, SampleFilmInstallationReport }
 export * from './telemetry/index.js';
 export { offerStarNote } from './star-note/star-note.js';
 export type { StarNoteOffer } from '../client/star-note.js';
-export { readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate } from './screenplay/index.js';
-export { listMediaModels, readMediaModel, importPersonalMediaModel, removePersonalMediaModel } from './media-model-library/index.js';
+export { readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate, readFdxExportFile, replaceFdxExportFile } from './screenplay/index.js';
+export type { FdxExportFile, ReplaceFdxExportFileInput } from './screenplay/index.js';
+export { listMediaModels, readMediaModel, importPersonalMediaModel, removePersonalMediaModel,
+  readPersonalModelGuide, writePersonalModelGuide } from './media-model-library/index.js';
 export type { MediaModelRoute, PersonalMediaModelLibrary, MediaModelDiscoveryRoute,
-  MediaModelLibraryQuery, MediaModelIdentity, PersonalMediaModelMutation } from './media-model-library/index.js';
+  MediaModelLibraryQuery, MediaModelIdentity, PersonalMediaModelMutation,
+  PersonalModelGuide, PersonalModelGuideWriteReport } from './media-model-library/index.js';
 
 export { importReferenceFiles } from './reference-files/index.js';

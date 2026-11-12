@@ -516,7 +516,7 @@ describe('media generation context', () => {
     expect(edit.targetContext).toEqual({ kind: 'assetFile', assetFileId: expected.id });
     expect(edit.assetFiles).toEqual([expected]);
     expect(saved).toEqual(provenance);
-    const page = await projectData.listAssetFilePage({ homeDir, projectName: 'constantinople', owner: source.owner });
+    const page = await projectData.listAssetFilePage({ homeDir, projectName: 'constantinople', owner: source.owner, includeGenerationProvenance: true });
     expect(page.items.find((assetFile) => assetFile.id === source.id)?.generationProvenance).toEqual(provenance);
     const fullLookbook = await projectData.readProductionLookbook({ homeDir });
     expect(fullLookbook.images[0]?.assetFile.generationProvenance).toEqual(provenance);

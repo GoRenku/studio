@@ -93,18 +93,51 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
       try {
         const body = await c.req.json();
         const request = readGenerationPreviewRequest(body);
-        const previews = request.previews;
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.generationPreviewsRequested',
+        const { event, delivery } = await coordination.requestGenerationPreviews({
           projectRef: request.projectRef,
-          previews,
+          previews: request.previews,
           source: request.source,
           operationId: request.operationId ?? createStudioOperationId(),
         });
-        return c.json({
-          eventId: event.id,
-          event,
+        return c.json({ eventId: event.id, delivery });
+      } catch (error) {
+        return projectErrorResponse(c, error);
+      }
+    })
+    .get('/generation-previews/waiting', async (c) => {
+      markBackgroundActivity(c);
+      try {
+        const projectId = c.req.query('projectId');
+        if (!projectId) {
+          throw createStructuredError({
+            code: 'STUDIO_SERVER036',
+            message: 'Waiting generation previews need a projectId.',
+            suggestion: 'Pass the id of the project open in this tab.',
+          });
+        }
+        return c.json(await coordination.readWaitingGenerationPreviews(projectId));
+      } catch (error) {
+        return projectErrorResponse(c, error);
+      }
+    })
+    .post('/generation-previews/shown', requireToken, async (c) => {
+      try {
+        const body = (await c.req.json()) as {
+          browserSessionId?: string;
+          projectRef?: unknown;
+          requestEventIds?: unknown;
+        };
+        const event = await coordination.appendStudioEvent({
+          type: 'studio.generationPreviewsShown',
+          projectRef: body.projectRef as StudioProjectRef,
+          requestEventIds: body.requestEventIds as string[],
+          source: {
+            kind: 'studio',
+            serverInstanceId: options.serverInstanceId,
+            browserSessionId: body.browserSessionId,
+          },
         });
+        return c.json({ event });
       } catch (error) {
         return projectErrorResponse(c, error);
       }

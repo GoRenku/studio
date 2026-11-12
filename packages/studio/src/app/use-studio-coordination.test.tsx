@@ -8,6 +8,7 @@ import type { ProjectSession } from './use-project-session';
 const api = vi.hoisted(() => ({
   readStudioEvents: vi.fn(), readStudioCurrent: vi.fn(), reportBrowserSessionActive: vi.fn(),
   reportStudioFocusChanged: vi.fn(), reportStudioFocusRequestFailed: vi.fn(), validateStudioFocusRequest: vi.fn(),
+  readWaitingGenerationPreviews: vi.fn(),
 }));
 vi.mock('@/services/studio-events-api', () => api);
 
@@ -28,6 +29,7 @@ beforeEach(() => {
   api.readStudioCurrent.mockResolvedValue({ pendingRequest: null });
   api.reportBrowserSessionActive.mockResolvedValue(undefined);
   api.reportStudioFocusChanged.mockResolvedValue(undefined);
+  api.readWaitingGenerationPreviews.mockResolvedValue({ requestEventIds: [], previews: [] });
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
   vi.spyOn(document, 'hasFocus').mockReturnValue(false);
 });
@@ -86,4 +88,57 @@ it('G5: reports focus once it reaches the server, even when the first polls fail
   expect(api.reportStudioFocusChanged).not.toHaveBeenCalled();
   await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
   expect(api.reportStudioFocusChanged).toHaveBeenCalledTimes(1);
+});
+
+function capturePreviewRequests() {
+  const requests: unknown[] = [];
+  const listener = (event: Event) => requests.push((event as CustomEvent).detail);
+  window.addEventListener('renku:generation-preview-requested', listener);
+  return { requests, stop: () => window.removeEventListener('renku:generation-preview-requested', listener) };
+}
+
+it('G4: shows the previews that waited for a tab once it connects, and asks again after the event store is replaced', async () => {
+  const waitingPreview = { kind: 'mediaGenerationPreview', documentPath: 'tmp/a.json', prompt: 'Dawn' };
+  api.readWaitingGenerationPreviews
+    .mockResolvedValueOnce({ requestEventIds: ['studio_event_a', 'studio_event_b'], previews: [waitingPreview] })
+    .mockResolvedValue({ requestEventIds: [], previews: [] });
+  api.readStudioEvents
+    .mockResolvedValueOnce({ events: [], nextCursor: '400', warnings: [], resetCursor: false })
+    .mockResolvedValueOnce({ events: [], nextCursor: '120', warnings: [], resetCursor: true })
+    .mockResolvedValue({ events: [], nextCursor: '120', warnings: [], resetCursor: false });
+  const captured = capturePreviewRequests();
+  render(<Harness />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+
+  expect(api.readWaitingGenerationPreviews).toHaveBeenCalledWith('project_one');
+  expect(captured.requests).toEqual([expect.objectContaining({
+    projectName: 'movie',
+    projectRef: { id: 'project_one', name: 'movie', storageRoot: '/movies' },
+    previews: [waitingPreview],
+    requestEventIds: ['studio_event_a', 'studio_event_b'],
+    eventId: 'studio_event_b',
+    browserSessionId: expect.stringMatching(/^studio_browser_/),
+  })]);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(api.readWaitingGenerationPreviews).toHaveBeenCalledTimes(2);
+  expect(captured.requests).toHaveLength(1);
+  captured.stop();
+});
+
+it('G4: shows a live preview request for the open project, naming its request', async () => {
+  const livePreview = { kind: 'mediaGenerationPreview', documentPath: 'tmp/b.json', prompt: 'Dusk' };
+  const projectRef = { id: 'project_one', name: 'movie', storageRoot: '/movies' };
+  api.readStudioEvents
+    .mockResolvedValueOnce({ events: [], nextCursor: '0', warnings: [], resetCursor: false })
+    .mockResolvedValueOnce({ events: [
+      { id: 'studio_event_other', type: 'studio.generationPreviewsRequested', createdAt: '2026-11-12T00:00:00.000Z', projectRef: { ...projectRef, id: 'project_two' }, previews: [livePreview] },
+      { id: 'studio_event_live', type: 'studio.generationPreviewsRequested', createdAt: '2026-11-12T00:00:00.000Z', projectRef, previews: [livePreview] },
+    ], nextCursor: '300', warnings: [], resetCursor: false })
+    .mockResolvedValue({ events: [], nextCursor: '300', warnings: [], resetCursor: false });
+  const captured = capturePreviewRequests();
+  render(<Harness />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
+
+  expect(captured.requests).toEqual([expect.objectContaining({ projectRef, previews: [livePreview], requestEventIds: ['studio_event_live'], eventId: 'studio_event_live' })]);
+  captured.stop();
 });

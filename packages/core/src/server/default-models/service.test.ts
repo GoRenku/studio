@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MODEL_LIST_MAX_BYTES } from './document.js';
 import { linkDefaultModelList, readDefaultModelList, readImageDetailFields } from './service.js';
 
@@ -14,6 +14,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await fs.rm(homeDir, { recursive: true, force: true });
   await fs.rm(sourceDir, { recursive: true, force: true });
 });
@@ -170,5 +171,26 @@ describe('Default Model List', () => {
   it('reports an unreadable source file', async () => {
     await expect(linkDefaultModelList({ homeDir, file: path.join(sourceDir, 'missing.json') }))
       .rejects.toMatchObject({ code: 'DEFAULT_MODELS003' });
+  });
+});
+
+describe('Default Model List from the bundled skills', () => {
+  it('K4: links skill:media-producer/references/default-models.json as the bundled file\'s real path', async () => {
+    const skillsRoot = await fs.realpath(sourceDir);
+    const file = path.join(skillsRoot, 'skills', 'media-producer', 'references', 'default-models.json');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, JSON.stringify(fictionalList()), 'utf8');
+    vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
+
+    await expect(linkDefaultModelList({ homeDir, file: 'skill:media-producer/references/default-models.json' }))
+      .resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
+  });
+
+  it('refuses a skill reference without bundled skills, and links nothing', async () => {
+    vi.stubEnv('RENKU_SKILLS_ROOT', undefined);
+    await expect(linkDefaultModelList({ homeDir, file: 'skill:media-producer/references/default-models.json' }))
+      .rejects.toMatchObject({ code: 'CORE_SKILL_REFERENCE_UNAVAILABLE' });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'notLinked' });
   });
 });

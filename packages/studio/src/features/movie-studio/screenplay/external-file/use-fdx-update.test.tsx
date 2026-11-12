@@ -3,11 +3,12 @@ import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FdxUpdateReview } from '@gorenku/studio-core/client';
 import { StudioApiError } from '@/services/studio-api-errors';
-import { readFdxUpdateStatus, reviewFdxUpdate, applyFdxUpdate } from '@/services/screenplay/fdx-updates';
+import { readFdxUpdateStatus, reviewFdxUpdate, applyFdxUpdate, uploadFdxExport } from '@/services/screenplay/fdx-updates';
 import { useFdxUpdate } from './use-fdx-update';
 
 vi.mock('@/services/screenplay/fdx-updates', () => ({
   readFdxUpdateStatus: vi.fn(), reviewFdxUpdate: vi.fn(), applyFdxUpdate: vi.fn(), openFdxExportFolder: vi.fn(),
+  uploadFdxExport: vi.fn(), downloadFdxExport: vi.fn(),
 }));
 const pending = (source = 'a') => ({ status: { state: 'pending' as const, exportPath: '/movie/screenplay/edit/script.fdx', acceptedSourceSha256: '0'.repeat(64), sourceSha256: source.repeat(64) }, folderActionLabel: 'Open in Finder' });
 const review: FdxUpdateReview = { sourceSha256: 'a'.repeat(64), reviewFingerprint: 'b'.repeat(64), change: 'screenplay',
@@ -112,6 +113,23 @@ describe('Project FDX update controller', () => {
     await act(async () => reject(new Error('Old verification failed')));
     expect(result.current.stale).toBe(false);
     expect(result.current.error).toBeNull();
+  });
+
+  it('I5: puts an uploaded export in place, then runs the regular review of it', async () => {
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue({ status: { state: 'missing', exportPath: '/movie/screenplay/edit/script.fdx', acceptedSourceSha256: '0'.repeat(64) }, folderActionLabel: 'Open in Finder' });
+    const { result } = renderHook(() => useFdxUpdate('movie', 'id'));
+    await waitFor(() => expect(result.current.status?.state).toBe('missing'));
+    act(() => result.current.show());
+    vi.mocked(uploadFdxExport).mockResolvedValue({ project: { id: 'id', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx', sourceSha256: 'a'.repeat(64), state: 'pending' });
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(pending());
+    const file = new File(['<FinalDraft/>'], 'script.fdx');
+
+    await act(async () => { await result.current.upload([file]); });
+
+    expect(uploadFdxExport).toHaveBeenCalledWith('movie', file);
+    await waitFor(() => expect(result.current.review).toEqual(review));
+    expect(reviewFdxUpdate).toHaveBeenCalledWith('movie', 'a'.repeat(64), expect.anything());
+    await expect(result.current.upload([file, file])).rejects.toThrow('Choose one FDX file.');
   });
 
   it('rechecks after an uncertain apply response without resubmitting', async () => {

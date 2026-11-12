@@ -6,6 +6,7 @@ import { runScreenplayAnalysisCommand } from './analysis.js';
 import { runScreenplayAuthoringCommand } from './authoring.js';
 import { runScreenplayBeatsCommand } from './beats.js';
 import { runScreenplayFdxImportCommand } from './fdx-import.js';
+import { runScreenplayFdxUpdateCommand } from './fdx-update.js';
 import { runScreenplayReadingCommand } from './reading.js';
 import { runScreenplayRevisionCommand } from './revisions.js';
 import { runScreenplaySceneNumberCommand } from './scene-numbers.js';
@@ -15,9 +16,16 @@ export interface ScreenplayCommandOptions {
   input: string[];
   flags: {
     file?: string;
+    /** The updated FDX export for `screenplay fdx update`. */
+    source?: string;
     active?: boolean;
     analysis?: string;
-    scene?: string;
+    /** Repeated for the commands that read several Scenes. */
+    scene?: string[];
+    scenes?: string;
+    character?: string;
+    outline?: boolean;
+    text?: boolean;
     revision?: string;
     includeVisualReferences?: boolean;
     number?: string;
@@ -56,6 +64,9 @@ export async function runScreenplayCommand(options: ScreenplayCommandOptions): P
   }
   if (subcommand === 'import-fdx') {
     return runScreenplayFdxImportCommand(context);
+  }
+  if (subcommand === 'fdx') {
+    return runScreenplayFdxUpdateCommand(context);
   }
   if (subcommand === 'supporting-material') {
     return runScreenplaySupportingMaterialCommand(context);
@@ -121,7 +132,7 @@ export function unknownScreenplayCommand(subcommand: string | undefined): Struct
       'CLI081',
       'Unknown screenplay command.',
       { path: ['screenplay', subcommand ?? ''] },
-      'Use status, show, structure, section, scene, create, apply, import-fdx, supporting-material, revision, analyze, beats, or scene-number.',
+      'Use status, show, structure, section, scene, create, apply, import-fdx, fdx update, supporting-material, revision, analyze, beats, or scene-number.',
     )],
     suggestion: 'Use a supported screenplay command.',
   });

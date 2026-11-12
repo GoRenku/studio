@@ -13,14 +13,19 @@ The package owns provider protocols and shared provider mechanisms:
 
 It does not depend on another workspace package. It knows nothing about Projects,
 Assets, purposes, targets, Preview, Studio UI, Project Settings, credentials on
-disk, pricing, approvals, or agent workflows. Callers pass one opaque credential
-and all runtime dependencies through `ProviderContext`.
+disk, pricing, approvals, or agent workflows. Catalog reads and validation take
+a `ProviderCatalogContext`, where the opaque credential is optional: public
+catalogs need none, and a catalog served only to key holders fails with
+`ENGINE_CATALOG_KEY_REQUIRED`. Generation and recovery take a
+`ProviderExecutionContext`, which always carries the credential.
 
 ## Public surface
 
 Create a `MediaEngine` with provider factories and call `readInputSchema`,
 `validate`, `execute`, or `recover` by provider id. Schema inspection returns
-the existing provider loader's raw live input schema. Requests contain the exact
+the route's recorded schema when one was saved with `recordInputSchema`, and
+otherwise the provider loader's raw live input schema; a recorded schema is
+also the schema validation checks against. Requests contain the exact
 provider API model id, passed unchanged to the provider, and opaque JSON input.
 A local file is represented exactly as:
 
@@ -39,6 +44,16 @@ syntax.
 
 Execution returns normalized downloaded artifact paths and an optional opaque
 provider receipt. The caller decides how those facts are stored or attached.
+
+`buildNativeRequest` returns, after validation, the exact request `execute`
+sends for the same input, for another app to send through the provider's own
+tools; its media references must already be links. Fal.ai, Replicate,
+WaveSpeed and ElevenLabs build one; Pika and Comfy Router fail with
+`ENGINE_NATIVE_REQUEST_UNSUPPORTED`. A request may carry the review's
+top-level `prompt`: when the input leaves out the route's prompt field
+(`promptField`) and the route's schema declares it, Engines writes the prompt
+there; a different value already in that field fails with
+`ENGINE_PROMPT_CONFLICT`.
 
 Production factories currently cover Fal.ai, Pika, Comfy Router, Replicate,
 WaveSpeed, and ElevenLabs. Pika uses provider id `pika`, receives one opaque

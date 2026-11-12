@@ -15,6 +15,34 @@ describe('Asset generation provenance', () => {
     await writeConfig(homeDir, path.join(homeDir, 'projects'));
   });
 
+  it('A4: asset list and cast context leave out generation provenance unless asked for it', async () => {
+    const projectData = createProjectDataService();
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
+    await fs.writeFile(path.join(created.projectPath, 'tmp', 'image.png'), 'image');
+    const owner = { kind: 'castMember' as const, id: 'cast_test0002' };
+    const generationProvenance = { provider: 'fixture', model: 'image', mediaKind: 'image' as const, prompt: 'A long opaque prompt', request: { prompt: 'A long opaque prompt' } };
+    const attached = await projectData.attachGenerationMedia({
+      projectName: 'constantinople', homeDir, purpose: 'cast.profile', target: owner,
+      sourceProjectRelativePath: 'tmp/image.png', generationProvenance,
+    });
+    const project = { projectName: 'constantinople', homeDir };
+
+    const listed = await projectData.listAssetFilePage({ ...project, owner });
+    expect(listed.items.map((assetFile) => assetFile.id)).toEqual([attached.assetFile.id]);
+    expect(listed.items[0]).not.toHaveProperty('generationProvenance');
+    const withProvenance = await projectData.listAssetFilePage({ ...project, owner, includeGenerationProvenance: true });
+    expect(withProvenance.items[0]).toEqual({ ...listed.items[0], generationProvenance });
+
+    const context = await projectData.readCastContext({ ...project, castMemberId: owner.id });
+    expect(context.assetFiles.find((assetFile) => assetFile.id === attached.assetFile.id)).not.toHaveProperty('generationProvenance');
+    const contextWithProvenance = await projectData.readCastContext({ ...project, castMemberId: owner.id, includeGenerationProvenance: true });
+    expect(contextWithProvenance.assetFiles.find((assetFile) => assetFile.id === attached.assetFile.id)?.generationProvenance).toEqual(generationProvenance);
+  });
+
   it('persists an unsigned provider output URL in the attachment receipt', async () => {
     const projectData = createProjectDataService();
     const created = await createSampleMovieProject({ projectData, homeDir });
@@ -91,7 +119,7 @@ describe('Asset generation provenance', () => {
     const reopened = await openProjectSession({ projectName: 'constantinople', homeDir });
     reopened.session.close();
     const retained = await createProjectDataService().listAssetFilePage({
-      projectName: 'constantinople', homeDir, owner: { kind: 'project' },
+      projectName: 'constantinople', homeDir, owner: { kind: 'project' }, includeGenerationProvenance: true,
     });
     const saved = retained.items.find((assetFile) => assetFile.id === attached.assetFile.id);
     expect(saved?.generationProvenance).toEqual(generationProvenance);
@@ -111,7 +139,7 @@ describe('Asset generation provenance', () => {
     });
     expect(completed.assetFile.id).not.toBe(attached.assetFile.id);
     const afterCompletion = await createProjectDataService().listAssetFilePage({
-      projectName: 'constantinople', homeDir, owner: { kind: 'project' },
+      projectName: 'constantinople', homeDir, owner: { kind: 'project' }, includeGenerationProvenance: true,
     });
     expect(afterCompletion.items.find((assetFile) => assetFile.id === attached.assetFile.id)?.generationProvenance)
       .toEqual(generationProvenance);

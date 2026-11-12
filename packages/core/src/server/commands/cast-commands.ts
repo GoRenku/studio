@@ -43,7 +43,7 @@ import {
 } from '../database/access/cast-members.js';
 import { listLocationRecords } from '../database/access/locations.js';
 import { listPropRecords } from '../database/access/props.js';
-import { listAssetFilesInSession } from '../asset-files/projection.js';
+import { listAssetFilesInSession, toListedAssetFile } from '../asset-files/projection.js';
 import {
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
@@ -68,7 +68,7 @@ export async function readCastMember(
 }
 
 export async function readCastContext(
-  input: DepartmentProjectInput & { castMemberId: string }
+  input: DepartmentProjectInput & { castMemberId: string; includeGenerationProvenance?: boolean }
 ): Promise<CastDesignContextReport> {
   return await withProject(input, ({ project, projectFolder, session }) => {
     const castMember = requireCastMember(session, input.castMemberId);
@@ -115,7 +115,7 @@ export async function readCastContext(
         session,
         projectFolder,
       }),
-      assetFiles: ownedAssetFiles,
+      assetFiles: ownedAssetFiles.map((assetFile) => toListedAssetFile(assetFile, input)),
       assetFileTypeCounts: typeCounts(assetFiles),
       generationReadiness: castGenerationReadiness(castMember, assetFiles),
     };

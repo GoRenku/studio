@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProviderContext } from '../media/contracts.js';
+import type { ProviderCatalogContext } from '../media/contracts.js';
 import { createMemoryProviderMetadataCache } from '../shared/metadata-cache.js';
 import { createFalMediaProvider } from './fal-ai/index.js';
 import { createPikaMediaProvider } from './pika/index.js';
@@ -9,7 +9,7 @@ import { loadWaveSpeedInputSchema } from './wavespeed/metadata.js';
 
 const NOW = new Date('2026-10-12T12:00:00.000Z');
 
-function context(fetch: typeof globalThis.fetch): ProviderContext {
+function context(fetch: typeof globalThis.fetch): ProviderCatalogContext {
   return {
     credential: 'test-key',
     metadataCache: createMemoryProviderMetadataCache(),

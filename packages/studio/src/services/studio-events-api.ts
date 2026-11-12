@@ -7,6 +7,7 @@ import type {
   StudioFocus,
   StudioFocusRequestValidationResponse,
   StudioProjectRef,
+  WaitingGenerationPreviewsResponse,
 } from './studio-current-contracts';
 
 export async function readStudioEvents(after?: string): Promise<StudioEventsResponse> {
@@ -24,6 +25,24 @@ export async function readStudioCurrent(): Promise<StudioCurrentResponse> {
     throw await readStudioApiError(response);
   }
   return (await response.json()) as StudioCurrentResponse;
+}
+
+export async function readWaitingGenerationPreviews(projectId: string): Promise<WaitingGenerationPreviewsResponse> {
+  const response = await studioApiFetch(
+    `/studio-api/studio/events/generation-previews/waiting?projectId=${encodeURIComponent(projectId)}`
+  );
+  if (!response.ok) {
+    throw await readStudioApiError(response);
+  }
+  return (await response.json()) as WaitingGenerationPreviewsResponse;
+}
+
+export async function reportGenerationPreviewsShown(input: {
+  browserSessionId: string;
+  projectRef: StudioProjectRef;
+  requestEventIds: string[];
+}): Promise<void> {
+  await postStudioEvent('/studio-api/studio/events/generation-previews/shown', input);
 }
 
 export async function reportBrowserSessionActive(input: {

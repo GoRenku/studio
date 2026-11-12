@@ -10,10 +10,11 @@ import {
   type GenerationLane,
   type ProjectGenerationSettings,
   type ProjectSettingsDocument,
-  type ProviderCredentialStatus,
+  type ProviderAvailability,
 } from '@gorenku/studio-core/client';
 import { KeyRound } from 'lucide-react';
 import { AppSettingsDialog } from '@/features/settings/app-settings-dialog';
+import { readStudioEdition } from '@/services/studio-edition';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/ui/accordion';
 import { Button } from '@/ui/button';
 import { GenerationLaneSection, type ProviderOption } from './generation-lane-section';
@@ -24,7 +25,7 @@ const DETAIL_OPTIONS = IMAGE_DETAIL_LEVELS.map((level) => ({ value: level, label
 export function ProjectSettingsFields({ settings, onChange, providers, providersLoading, onRefreshProviders, defaultModels }: {
   settings: ProjectSettingsDocument;
   onChange: (settings: ProjectSettingsDocument) => void;
-  providers: ProviderCredentialStatus[] | null;
+  providers: ProviderAvailability[] | null;
   providersLoading: boolean;
   onRefreshProviders: () => void;
   defaultModels: DefaultModelListResource | null;
@@ -35,18 +36,21 @@ export function ProjectSettingsFields({ settings, onChange, providers, providers
   };
   const updateGeneration = (generation: ProjectGenerationSettings) => onChange({ ...settings, generation });
   const updateCasting = (casting: Partial<CastingSettings>) => onChange({ ...settings, casting: { ...settings.casting, ...casting } });
-  const mediaProviders = providers?.filter((provider) => provider.configured && provider.provider !== 'world-labs') ?? [];
-  const generalProviders = mediaProviders.filter((provider) => provider.provider !== 'elevenlabs').map((provider) => ({ value: provider.provider, label: provider.label }));
-  const audioProviders = mediaProviders.map((provider) => ({ value: provider.provider, label: provider.label }));
-  const hostProvider = { value: HOST_GENERATION_PROVIDER.provider, label: HOST_GENERATION_PROVIDER.label };
+  // Locally a provider becomes a choice once its key is saved. Renku Cloud holds no keys: every
+  // provider is listed with why it can or cannot generate, and there are no keys to add.
+  const cloud = readStudioEdition() === 'cloud';
+  const mediaProviders = providers?.filter((provider) => (cloud || provider.available) && provider.provider !== 'world-labs') ?? [];
+  const generalProviders = mediaProviders.filter((provider) => provider.provider !== 'elevenlabs').map(providerOption);
+  const audioProviders = mediaProviders.map(providerOption);
+  const hostProvider: ProviderOption = { value: HOST_GENERATION_PROVIDER.provider, label: HOST_GENERATION_PROVIDER.label, available: true, reason: 'built-in' };
   const laneProviderOptions: Record<GenerationLane, ProviderOption[]> = {
     image: [hostProvider, ...generalProviders],
     imageEdit: [hostProvider, ...generalProviders],
     video: generalProviders,
     audio: audioProviders,
   };
-  const noApiKeys = providers !== null && !providersLoading && !providers.some((provider) => provider.configured);
-  const providerStatus = { providers, providersLoading, onRefreshProviders };
+  const noApiKeys = !cloud && providers !== null && !providersLoading && !providers.some((provider) => provider.available);
+  const providerStatus = { providers, providersLoading, noApiKeys, onRefreshProviders };
   return (
     <Accordion type='multiple' defaultValue={['screenplay-import', 'generation', ...GENERATION_LANES.map((lane) => `lane-${GENERATION_LANE_SLUGS[lane]}`), 'casting']}>
       <AccordionItem value='screenplay-import'>
@@ -87,4 +91,8 @@ export function ProjectSettingsFields({ settings, onChange, providers, providers
       </AccordionItem>
     </Accordion>
   );
+}
+
+function providerOption(provider: ProviderAvailability): ProviderOption {
+  return { value: provider.provider, label: provider.label, available: provider.available, reason: provider.reason };
 }

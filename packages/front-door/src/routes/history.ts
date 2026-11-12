@@ -18,7 +18,7 @@ export async function serveHistory(request: Request, env: Env): Promise<Response
 <p>Renku Cloud saves your projects every few minutes. Going back makes an earlier save the current one; the newer saves stay here, so you can go forward again.</p>
 ${restored ? `<p><strong>Done.</strong> Studio opens from save ${escapeHtml(restored)}. <a href="/">Open Studio</a></p>` : ''}
 ${projects.length === 0 ? '<p>No saves yet.</p>' : projects.map(renderProject).join('')}
-<p><a href="/">Back to Studio</a></p>`,
+<p><a href="/cloud/downloads">Project downloads</a> · <a href="/">Back to Studio</a></p>`,
   });
 }
 

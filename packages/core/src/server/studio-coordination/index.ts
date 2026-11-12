@@ -6,9 +6,11 @@ export {
 export {
   StudioCoordinationError,
 } from './errors.js';
+export { readRenkuPublicOrigin } from './studio-url.js';
 export {
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
+  type StudioGenerationPreviewsDeliveryResult,
   type StudioGenerationPreviewsNotification,
   type StudioNotificationDeliveryResult,
   type StudioProjectResourcesChangedNotification,
@@ -22,8 +24,11 @@ export {
   type StudioSelectionParseResult,
 } from './selection-validation.js';
 export {
+  STUDIO_EVENT_STORE_KEPT_EVENTS,
+  compactStudioEventStore,
   readStudioEventStoreSummary,
   resolveStudioEventStorePath,
+  type StudioEventStoreCompaction,
   type StudioEventStoreSummary,
 } from './event-store.js';
 export {
@@ -72,6 +77,7 @@ export type {
   AppendStudioEventInput,
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
+  RequestStudioGenerationPreviewsInput,
   StudioBrowserSessionActiveEvent,
   StudioBrowserSessionActivityKind,
   StudioCurrent,
@@ -85,12 +91,17 @@ export type {
   StudioFocusRequest,
   StudioFocusRequestFailedEvent,
   StudioFocusRequestedEvent,
+  StudioGenerationPreviewDelivery,
+  StudioGenerationPreviewsRequestedEvent,
+  StudioGenerationPreviewsRequestResult,
+  StudioGenerationPreviewsShownEvent,
   StudioPendingRequest,
   StudioProjectRef,
   StudioProjectRefreshRequestedEvent,
   StudioProjectResourcesChangedEvent,
   StudioProjectRefreshSurface,
   StudioRefreshRequest,
+  StudioWaitingGenerationPreviews,
 } from './events.js';
 export type {
   StudioSelectionResolution,

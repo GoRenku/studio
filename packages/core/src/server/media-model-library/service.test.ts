@@ -10,6 +10,7 @@ const providerIds = ['fal-ai', 'pika'];
 beforeEach(async () => { homeDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'model-library-'))); });
 afterEach(async () => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   await fs.rm(homeDir, { recursive: true, force: true });
 });
 
@@ -179,5 +180,20 @@ describe('personal media model library', () => {
     await fs.unlink(root);
     vi.spyOn(fs, 'open').mockRejectedValueOnce(Object.assign(new Error('Permission denied'), { code: 'EACCES' }));
     await expect(listMediaModels({ homeDir })).rejects.toMatchObject({ code: 'CORE_MEDIA_MODEL_LIBRARY_IO_FAILED' });
+  });
+});
+
+describe('bundled route indexes from the skills', () => {
+  it('K4: --route-index skill:<skill>/<path> lists the bundled skill\'s routes', async () => {
+    const index = path.join(homeDir, 'bundled', 'skills', 'acme-media-provider', 'references', 'supported-routes.json');
+    await fs.mkdir(path.dirname(index), { recursive: true });
+    await fs.writeFile(index, JSON.stringify({ provider: 'acme', routes: [{ apiId: 'acme/still', name: 'Acme Still' }] }));
+    vi.stubEnv('RENKU_SKILLS_ROOT', path.join(homeDir, 'bundled'));
+
+    const listed = await listMediaModels({ homeDir, bundledRouteIndexPaths: ['skill:acme-media-provider/references/supported-routes.json'] });
+
+    expect(listed.routes).toEqual([{ provider: 'acme', apiId: 'acme/still', name: 'Acme Still', source: 'bundled', hasBundledEntry: true }]);
+    await expect(listMediaModels({ homeDir, bundledRouteIndexPaths: ['skill:acme-media-provider/../../outside.json'] }))
+      .rejects.toMatchObject({ code: 'CORE_SKILL_REFERENCE_OUTSIDE_SKILL' });
   });
 });

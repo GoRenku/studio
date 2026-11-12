@@ -4,11 +4,16 @@ import path from 'node:path';
 import { constants } from 'node:fs';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { resolveRenkuConfigDir, type RenkuConfigPathOptions } from '../config/index.js';
-import type { MediaModelRoute, PersonalMediaModelMutation } from './contracts.js';
-import { libraryError, MEDIA_MODEL_LIBRARY_MAX_BYTES, parseLibraryDocument } from './document.js';
+import type { MediaModelIdentity, MediaModelRoute, PersonalMediaModelMutation } from './contracts.js';
+import { libraryError, MEDIA_MODEL_LIBRARY_MAX_BYTES, parseLibraryDocument, routeIdentity } from './document.js';
 
 export function libraryPath(options: RenkuConfigPathOptions): string {
   return path.join(resolveRenkuConfigDir(options), 'model-library', 'library.json');
+}
+
+/** Where a route's personal guide lives, beside the library and named by the route's identity. */
+export function personalGuidePath(options: RenkuConfigPathOptions, identity: MediaModelIdentity): string {
+  return path.join(path.dirname(libraryPath(options)), 'guides', `${sha256(routeIdentity(identity))}.md`);
 }
 
 export function sha256(contents: string | Buffer): string {
@@ -130,7 +135,7 @@ async function acquireLock(lockPath: string) {
   }
 }
 
-async function atomicWrite(filePath: string, contents: string): Promise<void> {
+export async function atomicWrite(filePath: string, contents: string | Uint8Array): Promise<void> {
   const temporary = `${filePath}.${crypto.randomUUID()}.tmp`;
   const handle = await fs.open(temporary, 'wx', 0o600);
   try {

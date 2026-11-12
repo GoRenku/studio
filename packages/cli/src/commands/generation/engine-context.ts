@@ -7,7 +7,7 @@ import {
 } from '@gorenku/studio-core/server';
 import {
   createFileSystemProviderMetadataCache,
-  type ProviderContext,
+  type ProviderCatalogContext,
   type ProviderExecutionContext,
 } from '@gorenku/studio-engines';
 import { StructuredError } from '@gorenku/studio-diagnostics';
@@ -15,11 +15,30 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 const REQUEST_TIMEOUT_MS = 30_000;
 const OPERATION_TIMEOUT_MS = 30 * 60_000;
 
-export async function createEngineContext(input: {
+interface ProviderContextInput {
   provider: string;
   homeDir?: string;
   signal: AbortSignal;
-}): Promise<ProviderContext> {
+}
+
+/**
+ * The context for schema, validation, estimates, previews and prices. It needs
+ * no key: the saved key, when there is one, goes with it for the catalogs a
+ * provider serves only to key holders, and Engines says clearly when such a
+ * read has none.
+ */
+export async function createCatalogContext(input: ProviderContextInput): Promise<ProviderCatalogContext> {
+  const descriptor = findProviderCredentialDescriptor(input.provider);
+  const credential = descriptor
+    ? await resolveRenkuProviderCredential(descriptor.provider as ProviderCredentialId, { homeDir: input.homeDir })
+    : undefined;
+  return { ...(credential ? { credential } : {}), ...providerRuntime(input) };
+}
+
+/** The context for generation and recovery, which always run with the provider key. */
+export async function createExecutionContext(input: ProviderContextInput & {
+  outputDirectory: string;
+}): Promise<ProviderExecutionContext> {
   const descriptor = findProviderCredentialDescriptor(input.provider);
   if (!descriptor || input.provider === 'world-labs') {
     throw new StructuredError({
@@ -40,6 +59,13 @@ export async function createEngineContext(input: {
   }
   return {
     credential,
+    ...providerRuntime(input),
+    outputDirectory: input.outputDirectory,
+  };
+}
+
+function providerRuntime(input: ProviderContextInput) {
+  return {
     metadataCache: createFileSystemProviderMetadataCache(
       path.join(resolveRenkuStateDir({ homeDir: input.homeDir }), 'cache', 'provider-metadata'),
     ),
@@ -47,17 +73,5 @@ export async function createEngineContext(input: {
     signal: input.signal,
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     operationTimeoutMs: OPERATION_TIMEOUT_MS,
-  };
-}
-
-export async function createExecutionContext(input: {
-  provider: string;
-  homeDir?: string;
-  signal: AbortSignal;
-  outputDirectory: string;
-}): Promise<ProviderExecutionContext> {
-  return {
-    ...await createEngineContext(input),
-    outputDirectory: input.outputDirectory,
   };
 }

@@ -7,8 +7,10 @@ import {
   type GenerationLane,
   type GenerationLaneModel,
   type GenerationLaneSettings,
-  type ProviderCredentialStatus,
+  type ProviderAvailability,
+  type RouteChoiceProviderReason,
 } from '@gorenku/studio-core/client';
+import { providerAvailabilityNote, providerLabelWithNote } from '@/features/provider-availability/provider-availability-note';
 import { AppSettingsDialog } from '@/features/settings/app-settings-dialog';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '@/ui/accordion';
 import { Button } from '@/ui/button';
@@ -18,15 +20,26 @@ import { SettingsSelectRow, SettingsSwitchRow } from './project-settings-rows';
 export interface ProviderOption {
   value: string;
   label: string;
+  /** False for a provider listed with its reason that cannot be chosen here. */
+  available: boolean;
+  reason: RouteChoiceProviderReason;
 }
 
 export interface ProviderStatus {
-  providers: ProviderCredentialStatus[] | null;
+  providers: ProviderAvailability[] | null;
   providersLoading: boolean;
+  /** No provider can generate yet, and saving a key would change that. */
+  noApiKeys: boolean;
   onRefreshProviders: () => void;
 }
 
 const HOST_PROVIDER = HOST_GENERATION_PROVIDER.provider;
+
+/** Why a saved provider that cannot generate here is not a choice; any other saved provider is not offered for the setting. */
+const UNAVAILABLE_PROVIDER_EXPLANATIONS: Partial<Record<RouteChoiceProviderReason, string>> = {
+  'key-missing': 'This provider has no saved API key.',
+  'not-in-cloud': 'This provider is not available in Renku Cloud.',
+};
 
 export function GenerationLaneSection({ lane, settings, providerOptions, providerStatus, defaultModels, headingRef, onChange }: {
   lane: GenerationLane;
@@ -105,14 +118,15 @@ function ProviderSelectRow({ id, title, value, options, status, onValueChange }:
   const providerTriggerRef = useRef<HTMLButtonElement>(null);
   const offersHostProvider = options.some((option) => option.value === HOST_PROVIDER);
   const savedProvider = status.providers?.find((provider) => provider.provider === value);
-  const noApiKeys = status.providers !== null && !status.providersLoading && !status.providers.some((provider) => provider.configured);
   const empty = status.providers !== null && !status.providersLoading && options.length === 0;
-  const unavailable = status.providers !== null && !status.providersLoading && !options.some((option) => option.value === value);
-  const missingKey = unavailable && !savedProvider?.configured;
-  const selectedLabel = empty ? noApiKeys ? 'No API keys added' : 'No providers available' : unavailable
-    ? `${savedProvider?.label ?? 'Saved provider'} (${missingKey ? 'API key missing' : 'unavailable here'})`
+  const unavailable = status.providers !== null && !status.providersLoading && !options.some((option) => option.value === value && option.available);
+  // A saved provider that cannot generate here says why; one that can but is not offered for this setting is unavailable here.
+  const unavailableReason = savedProvider && !savedProvider.available ? savedProvider.reason : null;
+  const missingKey = unavailable && unavailableReason === 'key-missing';
+  const selectedLabel = empty ? status.noApiKeys ? 'No API keys added' : 'No providers available' : unavailable
+    ? `${savedProvider?.label ?? 'Saved provider'} (${(unavailableReason && providerAvailabilityNote(unavailableReason)) ?? 'unavailable here'})`
     : status.providersLoading && value !== HOST_PROVIDER ? savedProvider?.label ?? 'Saved provider'
-    : status.providers === null && value !== HOST_PROVIDER ? 'Saved provider (key status unavailable)' : undefined;
+    : status.providers === null && value !== HOST_PROVIDER ? 'Saved provider (availability unknown)' : undefined;
   const visibleOptions = status.providersLoading ? options.filter((option) => option.value === HOST_PROVIDER) : options;
   return (
     <div className='flex items-center justify-between gap-6 border-b border-border/35 py-3'>
@@ -120,10 +134,10 @@ function ProviderSelectRow({ id, title, value, options, status, onValueChange }:
         <p id={`${id}-provider-label`} className='text-sm font-medium text-foreground'>Provider</p>
         <p id={`${id}-provider-description`} className='mt-1 text-xs leading-4 text-muted-foreground'>{empty ? 'Add a provider API key to choose a default.' : value === HOST_PROVIDER ? 'No provider API key required.' : `Default provider for ${title.toLowerCase()}.`}</p>
         {status.providersLoading ? (
-          <p className='mt-2 text-xs text-muted-foreground'>Checking saved API keys...</p>
-        ) : unavailable && !noApiKeys ? (
+          <p className='mt-2 text-xs text-muted-foreground'>Checking providers...</p>
+        ) : unavailable && !status.noApiKeys ? (
           <div className='mt-2 flex items-center gap-2 text-xs text-muted-foreground'>
-            <span>{missingKey ? 'This provider has no saved API key.' : 'This provider is not available for this setting.'}</span>
+            <span>{(unavailableReason && UNAVAILABLE_PROVIDER_EXPLANATIONS[unavailableReason]) ?? 'This provider is not available for this setting.'}</span>
             {missingKey ? <AppSettingsDialog trigger={<Button type='button' variant='link' size='sm' className='h-auto p-0'>Add API keys</Button>} onClose={status.onRefreshProviders} returnFocusRef={providerTriggerRef} /> : null}
           </div>
         ) : null}
@@ -131,8 +145,8 @@ function ProviderSelectRow({ id, title, value, options, status, onValueChange }:
       <Select value={value} onValueChange={onValueChange} onOpenChange={(open) => { if (open) status.onRefreshProviders(); }} disabled={empty || (status.providers === null && !offersHostProvider)}>
         <SelectTrigger ref={providerTriggerRef} size='sm' className='w-64 shrink-0 disabled:opacity-100 disabled:text-muted-foreground' aria-labelledby={`${id}-provider-label`} aria-describedby={`${id}-provider-description`}><SelectValue>{selectedLabel}</SelectValue></SelectTrigger>
         <SelectContent position='popper'>
-          {status.providersLoading ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>Checking saved API keys...</p> : visibleOptions.length === 0 ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>No providers available for this setting</p> : null}
-          {visibleOptions.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
+          {status.providersLoading ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>Checking providers...</p> : visibleOptions.length === 0 ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>No providers available for this setting</p> : null}
+          {visibleOptions.map((option) => <SelectItem key={option.value} value={option.value} disabled={!option.available}>{providerLabelWithNote(option.label, option.reason)}</SelectItem>)}
         </SelectContent>
       </Select>
     </div>

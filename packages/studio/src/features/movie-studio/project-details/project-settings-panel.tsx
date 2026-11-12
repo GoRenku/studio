@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { DefaultModelListResource, ProjectSettingsDocument, ProviderCredentialStatus } from '@gorenku/studio-core/client';
+import type { DefaultModelListResource, ProjectSettingsDocument, ProviderAvailability } from '@gorenku/studio-core/client';
 import type { DebouncedSaveStatus } from '@/hooks/use-debounced-autosave';
 import { useDebouncedAutosave } from '@/hooks/use-debounced-autosave';
 import { Button } from '@/ui/button';
@@ -11,7 +11,7 @@ import {
   readProjectSettings,
   replaceProjectSettings,
 } from '@/services/studio-projects-api';
-import { readProviderCredentials } from '@/services/studio-provider-credentials-api';
+import { readProviderAvailability } from '@/services/studio-provider-availability-api';
 import { readDefaultModelList } from '@/services/studio-default-models-api';
 import { ProjectTemporaryFilesSection } from './project-temporary-files-section';
 import { ProjectSettingsFields } from './project-settings-fields';
@@ -28,7 +28,7 @@ export function ProjectSettingsPanel({
   const [draft, setDraft] = useState<ProjectSettingsDocument | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resourceRevision, setResourceRevision] = useState(0);
-  const [providers, setProviders] = useState<ProviderCredentialStatus[] | null>(null);
+  const [providers, setProviders] = useState<ProviderAvailability[] | null>(null);
   const [providerError, setProviderError] = useState<string | null>(null);
   const [providersLoading, setProvidersLoading] = useState(true);
   const [defaultModels, setDefaultModels] = useState<DefaultModelListResource | null>(null);
@@ -42,14 +42,14 @@ export function ProjectSettingsPanel({
     setProvidersLoading(true);
     setProviderError(null);
     try {
-      const resource = await readProviderCredentials();
+      const resource = await readProviderAvailability();
       if (revision === providerReadRevision.current) {
         setProviders(resource.providers);
       }
     } catch (loadError) {
       if (revision === providerReadRevision.current) {
         setProviders(null);
-        setProviderError(loadError instanceof Error ? loadError.message : 'Unable to load provider API keys.');
+        setProviderError(loadError instanceof Error ? loadError.message : 'Unable to load providers.');
       }
     } finally {
       if (revision === providerReadRevision.current) {
@@ -61,7 +61,7 @@ export function ProjectSettingsPanel({
   useEffect(() => {
     let cancelled = false;
     const revision = ++providerReadRevision.current;
-    void readProviderCredentials()
+    void readProviderAvailability()
       .then((resource) => {
         if (!cancelled && revision === providerReadRevision.current) {
           setProviders(resource.providers);
@@ -70,7 +70,7 @@ export function ProjectSettingsPanel({
       })
       .catch((loadError) => {
         if (!cancelled && revision === providerReadRevision.current) {
-          setProviderError(loadError instanceof Error ? loadError.message : 'Unable to load provider API keys.');
+          setProviderError(loadError instanceof Error ? loadError.message : 'Unable to load providers.');
           setProvidersLoading(false);
         }
       });

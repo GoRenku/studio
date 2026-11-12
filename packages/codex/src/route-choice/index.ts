@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ProviderAvailabilityReader } from '@gorenku/studio-core/server';
 import type { PanelMediaDelivery } from '../panel-sessions/media-delivery.js';
 import { registerPanelAppResource } from '../panel-sessions/panel-resources.js';
 import { RouteChooserState } from './choice-state.js';
@@ -11,13 +12,14 @@ export interface RouteChoiceOptions {
   html: string;
   panelStateFolder: string;
   mediaDelivery: PanelMediaDelivery;
+  providerAvailability: ProviderAvailabilityReader;
   homeDir?: string;
 }
 
 export function registerRouteChoice(server: McpServer, options: RouteChoiceOptions): void {
   const state = new RouteChooserState(options.panelStateFolder);
   registerPanelAppResource(server, { uri: ROUTE_CHOOSER_URI, title: 'Choose provider and model', file: options.html, displayMode: 'inline', resourceDomains: options.mediaDelivery.resourceDomains }, routeChoiceResourceResult);
-  registerRouteChooserOpening(server, state, options.homeDir);
+  registerRouteChooserOpening(server, state, options.providerAvailability, options.homeDir);
   registerRouteChoiceTools(server, state, options.homeDir);
   registerRouteChooserResources(server, state);
 }

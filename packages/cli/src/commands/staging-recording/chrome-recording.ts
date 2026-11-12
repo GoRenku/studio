@@ -1,9 +1,7 @@
 import { chromium, type Browser } from 'playwright-core';
-import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import {
   STAGING_RECORDER_STATUS_GLOBAL,
   stagingRecorderPath,
-  stagingRecordingFrameCount,
   type ShotPlanStagingRecordingReport,
   type StagingRecorderStatus,
 } from '@gorenku/studio-core/client';
@@ -13,12 +11,11 @@ import {
   readStudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
 import type { CliCommandRuntime } from '../structured-command.js';
+import { createProviderAvailabilityReader } from '../../runtime-composition/provider-availability.js';
 import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
+import { planStagingRecording, recordingError } from './recording-plan.js';
 
 const PAGE_TIMEOUT_MS = 60_000;
-const MINIMUM_RECORDING_TIMEOUT_MS = 120_000;
-/** Generous per-frame allowance; a 1280×720 frame records in about 15 ms. */
-const RECORDING_MS_PER_FRAME = 250;
 
 export interface StudioServerHandle {
   url: string;
@@ -46,14 +43,8 @@ export async function recordStagingInChrome(input: {
   dependencies?: ChromeRecordingDependencies;
 }): Promise<ShotPlanStagingRecordingReport> {
   const dependencies = input.dependencies ?? defaultDependencies;
-  const { homeDir, projectDataService } = input.runtime;
-  const projectName = input.runtime.projectName ?? (await projectDataService.resolveStudioProjectRef({ homeDir })).name;
-  const report = await projectDataService.readShotPlanStaging({ projectName, homeDir, shotPlanId: input.shotPlanId });
-  if (!report.staging) {
-    throw recordingError('CLI_STAGING_NOT_FOUND', 'This Previs plan has no staging to record.', 'Write a staging with `renku shot-plan staging write` first.');
-  }
-  const timeoutMs = Math.max(MINIMUM_RECORDING_TIMEOUT_MS, stagingRecordingFrameCount(report.staging.staging) * RECORDING_MS_PER_FRAME);
-  const server = await dependencies.ensureStudioServer(homeDir);
+  const { projectName, timeoutMs } = await planStagingRecording(input.runtime, input.shotPlanId);
+  const server = await dependencies.ensureStudioServer(input.runtime.homeDir);
   let browser: Browser | undefined;
   try {
     browser = await dependencies.launchChrome().catch((error: unknown) => {
@@ -100,18 +91,10 @@ async function ensureStudioServer(homeDir: string | undefined): Promise<StudioSe
   const server = await startMovieStudioServer({
     distPath: resolveStudioProductLayout().webAssetFiles,
     edition: 'local',
+    providerAvailability: createProviderAvailabilityReader({ homeDir }),
     host: STUDIO_DEV_SERVER_HOST,
     port: 0,
     log: () => undefined,
   });
   return { url: server.url, stop: () => server.stop() };
-}
-
-function recordingError(code: string, message: string, suggestion: string): StructuredError {
-  return new StructuredError({
-    code,
-    message,
-    issues: [createDiagnosticError(code, message, { path: ['shot-plan', 'staging', 'record'] }, suggestion)],
-    suggestion,
-  });
 }

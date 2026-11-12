@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveRenkuStateDir, type RenkuConfigPathOptions } from '../config/index.js';
@@ -7,6 +8,25 @@ import { validateStudioEvent } from './event-validation.js';
 import type { StudioEvent, StudioEventReadResult } from './events.js';
 
 export const STUDIO_EVENTS_FILE_NAME = 'studio-events.jsonl' as const;
+
+/** The newest events a compacted store keeps. */
+export const STUDIO_EVENT_STORE_KEPT_EVENTS = 2_000;
+
+/**
+ * A store is compacted only once it holds this many events beyond the kept
+ * ones. Compacting resets the cursor of every open Studio tab, so it should
+ * happen rarely, not on every save.
+ */
+const STUDIO_EVENT_STORE_COMPACTION_SLACK = 500;
+
+/** Another process appending while a compaction runs makes it start again, at most this often. */
+const STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS = 3;
+
+export interface StudioEventStoreCompaction {
+  compacted: boolean;
+  keptEvents: number;
+  removedEvents: number;
+}
 
 export interface StudioEventStoreSummary {
   path: string;
@@ -29,6 +49,21 @@ export async function appendStudioEventToStore(
   validateStudioEvent(event);
   appendQueue = appendQueue.catch(() => undefined).then(() => appendNow(event, options));
   return appendQueue;
+}
+
+/**
+ * Keeps only the newest events, rewriting the store atomically: the kept
+ * lines go to a file beside it, which replaces it by rename. Appends in this
+ * process wait for it; when another process appends meanwhile, the
+ * compaction starts again from the grown store. Readers holding a cursor
+ * past the new end continue from it (`resetCursor`).
+ */
+export async function compactStudioEventStore(
+  options: RenkuConfigPathOptions = {}
+): Promise<StudioEventStoreCompaction> {
+  const compaction = appendQueue.catch(() => undefined).then(() => compactNow(options));
+  appendQueue = compaction.then(() => undefined);
+  return compaction;
 }
 
 export async function readStudioEventsFromStore(
@@ -123,6 +158,75 @@ async function appendNow(
     if (fileHandle) {
       await fileHandle.close();
     }
+  }
+}
+
+async function compactNow(options: RenkuConfigPathOptions): Promise<StudioEventStoreCompaction> {
+  const eventStorePath = resolveStudioEventStorePath(options);
+  for (let attempt = 0; attempt < STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS; attempt += 1) {
+    const contents = await readEventStoreBytes(eventStorePath);
+    if (!contents) {
+      return { compacted: false, keptEvents: 0, removedEvents: 0 };
+    }
+    const lines = contents.toString('utf8').split('\n');
+    const eventCount = lines.length - 1;
+    if (eventCount <= STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK) {
+      return { compacted: false, keptEvents: eventCount, removedEvents: 0 };
+    }
+    // The last element is the text after the final newline: empty, or a line still being written.
+    const kept = lines.slice(eventCount - STUDIO_EVENT_STORE_KEPT_EVENTS).join('\n');
+    if (await replaceEventStoreIfUnchanged(eventStorePath, contents.length, kept)) {
+      return {
+        compacted: true,
+        keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS,
+        removedEvents: eventCount - STUDIO_EVENT_STORE_KEPT_EVENTS,
+      };
+    }
+  }
+  throw new StudioCoordinationError(
+    'STUDIO_COORDINATION044',
+    `Studio coordination event store at ${eventStorePath} kept changing while it was compacted.`,
+    { suggestion: 'Compact the event store again when Studio and renku commands are idle.' }
+  );
+}
+
+async function readEventStoreBytes(eventStorePath: string): Promise<Buffer | null> {
+  try {
+    return await fs.readFile(eventStorePath);
+  } catch (error) {
+    if (isNodeError(error) && error.code === 'ENOENT') {
+      return null;
+    }
+    throw new StudioCoordinationError(
+      'STUDIO_COORDINATION006',
+      `Unable to open Studio coordination event store at ${eventStorePath}.`,
+      { suggestion: 'Check that the Renku config directory is readable.' }
+    );
+  }
+}
+
+/** Writes the compacted store beside the live one and renames it over, unless the live store grew since it was read. */
+async function replaceEventStoreIfUnchanged(
+  eventStorePath: string,
+  readSize: number,
+  compacted: string
+): Promise<boolean> {
+  const staging = `${eventStorePath}.${crypto.randomUUID()}.writing`;
+  try {
+    await fs.writeFile(staging, compacted);
+    if ((await fs.stat(eventStorePath)).size !== readSize) {
+      return false;
+    }
+    await fs.rename(staging, eventStorePath);
+    return true;
+  } catch (error) {
+    throw new StudioCoordinationError(
+      'STUDIO_COORDINATION044',
+      `Unable to compact Studio coordination event store at ${eventStorePath}: ${formatFileSystemCause(error)}.`,
+      { suggestion: 'Check that the Renku state directory is writable by this process.' }
+    );
+  } finally {
+    await fs.rm(staging, { force: true });
   }
 }
 

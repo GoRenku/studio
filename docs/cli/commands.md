@@ -525,6 +525,7 @@ the current authoring project when omitted.
 renku cast list --json
 renku cast show <cast-member-id> --json
 renku cast context --cast <cast-member-id> --json
+renku cast context --cast <cast-member-id> --include-generation-provenance --json
 renku cast validate --file <cast-operations-json> --json
 renku cast validate --file - --json
 renku cast apply --file <cast-operations-json> --json
@@ -535,6 +536,9 @@ Options:
 
 - `--cast`: required for `context` and accepted by `show` when the id is not
   passed positionally.
+- `--include-generation-provenance`: for `context` and `design context`, each
+  of the Cast Member's Assets carries its `generationProvenance`. Without it,
+  the field is left out.
 - `--file`: required for `validate` and `apply`. Use `-` to read stdin.
 - `--dry-run`: for `apply`, validates and reports planned changes without
   writing.
@@ -730,8 +734,8 @@ Input JSON shape:
 
 Cast Looks, the wardrobe plan and casting rounds (ADR 0127). The same person
 is one Cast Member at every age; each visible age or large physique change is
-a Look covering a list of scenes. Commands act on the current authoring
-project; `--project` only names the project for Studio resource events.
+a Look covering a list of scenes. Commands act on `--project`, or on the
+current authoring project without it.
 
 ```bash
 renku cast looks show --cast <cast-member-id> --json
@@ -739,9 +743,12 @@ renku cast looks validate|write --file <cast-looks-plan-json> --json
 renku cast wardrobe show --cast <cast-member-id> --json
 renku cast wardrobe validate|write --file <cast-wardrobe-plan-json> --json
 renku cast casting round create --file <casting-round-json> --json
+renku cast casting round create --look <look-id> --json
+renku cast casting round create --costume <costume-id> --json
 renku cast casting show --look <look-id> --json
 renku cast casting show --costume <costume-id> --json
 renku cast casting candidate status --asset-file <asset-file-id> --status candidate|hidden --json
+renku cast casting candidate status --asset-file <id> --asset-file <id> --status candidate|hidden --json
 renku asset select --project <project> --target look:<look-id> --asset-file <casting-candidate-asset-file-id> --json
 renku asset select --project <project> --target costume:<costume-id> --asset-file <character-sheet-asset-file-id> --json
 ```
@@ -767,13 +774,29 @@ renku asset select --project <project> --target costume:<costume-id> --asset-fil
   `renku media import --purpose cast.casting-candidate|cast.character-sheet --target casting-round:<round-id> --casting-model <route-model-key>`,
   naming which round route made it (`CASTING_CANDIDATE_MODEL_INVALID` otherwise).
   Importing never selects.
+- **`casting round create --look|--costume`** builds the round from the
+  Project's casting defaults instead of a document: the Look's candidate
+  models and counts (or the costume's character sheet models and counts), the
+  image lane's `maxConcurrentGenerations`, and the identity references the
+  Casting round panel starts from (a costume's Look's cast candidate; none for
+  a Look). `estimatedCost` prices one image of each route at the saved detail
+  level from saved provider prices, through the linked Default Model List
+  (`DEFAULT_MODELS004` before one is linked). The answer adds `detail`, the
+  level to generate at. No saved models fail with `CASTING_ROUND_DEFAULTS_EMPTY`;
+  saved models the list no longer offers fail with
+  `CASTING_ROUND_DEFAULT_ROUTE_NOT_LISTED`, every one reported. Pass exactly
+  one of `--file`, `--look` and `--costume` (`CLI174`); keep `--file` for
+  rounds with other models or counts.
 - **`casting show`** reads a Look's rounds (`--look`) or a costume's character
   sheet rounds (`--costume`); pass exactly one.
 - **Casting** a Look selects one candidate of its own rounds with the
   `look:<id>` target; picking a costume's sheet selects one sheet of its own
   rounds with the `costume:<id>` target (`CORE_ASSET_SELECTION_INVALID`
   otherwise). `casting candidate status` hides or restores candidates and
-  sheets alike.
+  sheets alike. One `--asset-file` answers with its `candidate`; repeated
+  `--asset-file` answers with `candidates`, in order. Every id is checked
+  first and every unknown one is reported (`CASTING_CANDIDATE_NOT_FOUND`);
+  then all change together, or none.
 - Every issue in a document is reported together with stable `CASTING_`
   codes.
 
@@ -1029,10 +1052,11 @@ Expected no-project failure:
 
 ## `renku screenplay show`
 
-Show the current screenplay document.
+Show the current screenplay document, or the screenplay as plain text.
 
 ```bash
 renku screenplay show --json
+renku screenplay show --text [--scenes <first>-<last>] [--character <NAME>] [--outline] [--json]
 ```
 
 Behavior:
@@ -1041,6 +1065,20 @@ Behavior:
 - Fails with `PROJECT_DATA202` when no current authoring project is open.
 - Prints the canonical Scene-first Screenplay with `opening`, `scenes`,
   optional `sections`, `structure`, and `references`.
+- `--text` prints the screenplay as plain text, Scene by Scene in screenplay
+  order, each heading led by its production number (`12. EXT. HARBOR - DAY`).
+  The whole screenplay also prints its opening. With `--json` the answer is
+  `{"text": "..."}`.
+  - `--scenes` takes production numbers, `<first>-<last>` or one number, and
+    keeps every Scene from the first to the last, numbered or not. A number
+    that names no current Scene, or a reversed range, fails with
+    `SCREENPLAY_SCENE_RANGE_INVALID`.
+  - `--character` keeps the Scenes where the name, exactly as the screenplay
+    writes it, speaks or appears as a whole word in a heading or action line.
+    A name no Scene features fails with `SCREENPLAY_CHARACTER_NOT_FOUND`.
+  - `--outline` prints only the numbered headings, one per line.
+  - `--scenes`, `--character` and `--outline` without `--text` fail with
+    `CLI_SCREENPLAY_TEXT_FLAGS_INVALID`.
 
 ## `renku screenplay create`
 
@@ -1225,8 +1263,10 @@ Read, validate, write, and activate durable Screenplay Analysis documents.
 
 ```bash
 renku screenplay analyze context --json
+renku screenplay analyze context --scenes <first>-<last> --json
 renku screenplay analyze list --json
 renku screenplay analyze show --active --json
+renku screenplay analyze show --active --scenes <first>-<last> --json
 renku screenplay analyze show --analysis <analysis-id> --json
 renku screenplay analyze validate --file <analysis-json> --json
 renku screenplay analyze validate --file - --json
@@ -1241,6 +1281,11 @@ Options:
 - `--analysis`: required for `show` by id and `set-active`.
 - `--active`: shows the active analysis. Returns `analysis: null` when no
   active analysis exists.
+- `--scenes`: production numbers, `<first>-<last>` or one number. For
+  `context` it limits `screenplay.scenes`; for `show` it limits
+  `sceneAnalyses`, and the Act segments and Scene groups to those holding a
+  Scene of the range, each listing only those Scenes. Key beats, criteria and
+  suggested Scenes stay whole.
 - `--json`: print machine-readable JSON.
 
 Behavior:
@@ -1249,7 +1294,9 @@ Behavior:
 - `context` returns `analysisMethod`, direct Project story metadata, opening content, canonical
   ordered Scenes and stable Blocks, Cast Member/Location/Prop references,
   default criteria, and the active analysis summary.
-- `validate` checks a hierarchy-independent Screenplay Analysis without writing.
+- `validate` checks a hierarchy-independent Screenplay Analysis without
+  writing. A valid analysis answers with `valid`, `warnings`, `project` and
+  `resourceKeys` only; an invalid one fails with every issue.
 - `write` creates a new analysis history row and makes it active.
 - Zero source Acts use analysis-owned three-act segments. Every FDX-backed
   Screenplay takes this flat path; retained Final Draft planning markers are not
@@ -1328,6 +1375,7 @@ revisions for one Scene.
 
 ```bash
 renku screenplay beats context --scene <scene-id> --json
+renku screenplay beats context --scene <scene-id> --scene <scene-id> --json
 renku screenplay beats context --scene <scene-id> --include-visual-references --json
 renku screenplay beats list --scene <scene-id> --json
 renku screenplay beats show --active --scene <scene-id> --json
@@ -1338,8 +1386,17 @@ renku screenplay beats reset --file <scene-beats-json> --json
 renku screenplay beats validate-operations --file <operations-json> --json
 renku screenplay beats apply --file <operations-json> [--dry-run] --json
 renku screenplay beats storyboard status --scene <scene-id> --revision <revision-id> --json
+renku screenplay beats storyboard status --scene <scene-id> --scene <scene-id> --json
 renku screenplay beats set-active --scene <scene-id> --revision <revision-id> --json
 ```
+
+`context` and `storyboard status` take repeated `--scene`. One `--scene`
+answers with that Scene's report; several answer `{"scenes": [...]}`, in the
+order given, read in one project session. Every id that is not a current Scene
+is reported together. `storyboard status` reads `--revision` for one Scene, and
+each Scene's active revision when `--revision` is not given; `--revision` with
+several Scenes fails with `CLI_STORYBOARD_STATUS_REVISION_INVALID`. Other
+commands take one `--scene` (`CLI154` when repeated).
 
 `create` requires no existing revision. `reset` requires an active revision and
 creates a fresh active revision whose new Core-authored Beat ids and numbers
@@ -2186,6 +2243,10 @@ Tell Renku where the Skill's Default Model List is, for Studio Settings:
 renku generation default-models link --file <media-producer>/references/default-models.json --json
 ```
 
+`--file` may also be `skill:media-producer/references/default-models.json`,
+the bundled skill's file (see [skill files](#skill-files)). Renku Cloud links
+that file when it starts.
+
 It needs no Project and no running Studio, validates the list
 (`DEFAULT_MODELS001`), records its absolute path in
 `default-model-list-source.json` in the Renku state directory, and returns
@@ -2202,7 +2263,8 @@ renku generation route options --project <name> --purpose <purpose> \
   [--provider <id> --model <key>] --json
 ```
 
-It links `--file`, and prints the Route Chooser's data: `lane`, `laneLabel`,
+It links `--file` (a path or a `skill:` reference), and prints the Route
+Chooser's data: `lane`, `laneLabel`,
 `purpose`, `providers` (each `{ provider, label, available, models: [{ key,
 name, recommended }] }`, where `available` is false without a saved key),
 `preselected` (the `--provider`/`--model` suggestion when offered, then the
@@ -2322,9 +2384,11 @@ List or update Assets, and select or clear canonical owner-scoped imagery.
 
 ```bash
 renku asset list --project <project-name> --owner <owner> --json
+renku asset list --project <project-name> --owner <owner> --include-generation-provenance --json
 renku asset update <asset-file-id> --project <project-name> --title <title> --summary <summary> --reference-name <name> --tag <tag> --tag <tag> --locale <locale-id> --json
 renku asset update <asset-file-id> --project <project-name> --clear-tags --json
 renku asset select --project <project-name> --target <selection-target> --asset-file <asset-file-id> --json
+renku asset select --project <project-name> --file <asset-selection-list.json> --json
 renku asset clear-selection --project <project-name> --target <selection-target> --json
 renku asset face-mask show --project <project-name> --asset-file <image-asset-file-id> --json
 renku asset face-mask import --project <project-name> --asset-file <image-asset-file-id> --file tmp/<painted-image> [--replace] --json
@@ -2338,7 +2402,15 @@ Options:
   `shot:<id>`, and `beat:<scene-id>:<beat-id>`.
 - `--target`: selection target for `select` and `clear-selection`. Supported
   forms are Cast, Location, Lookbook, Shot, and Scene Beat only.
-- `--asset-file`: required by `select`.
+- `--asset-file`: required by `select` without `--file`.
+- `--file`: for `select`, an Asset selection list,
+  `{"selections": [{"target": "<selection-target>", "assetFile": "<asset-file-id>"}]}`.
+  Every selection is checked as one `select` checks it, every issue is
+  reported at once (`CORE_ASSET_SELECTION_LIST_INVALID`, a target listed twice
+  included), and then all are written together, or none. It cannot be combined
+  with `--target` or `--asset-file` (`CLI_ASSET_SELECTION_FLAGS_INVALID`).
+- `--include-generation-provenance`: listing items carry their
+  `generationProvenance`. Without it, the field is left out.
 - `--type`, `--media-kind`, and `--locale`: optional listing filters.
 - `--limit`: optional listing page size. Core accepts at most 200 Assets per
   page and defaults to 60.
@@ -2574,6 +2646,16 @@ bypass a pending Studio review, and never overwrite a retained source Asset.
 
 ### Previs timeline documents
 
+`shot-plan previs show --shot-plan <id> [--revision <revision-id>|latest] --json`
+reads every revision, or only the one named; `latest` is the newest. A revision
+the plan does not have, or `latest` before the first, fails with
+`CORE_PREVIS_REVISION_NOT_FOUND`.
+
+```bash
+renku shot-plan previs register --shot-plan <id> --source-directory <project-relative-folder> \
+  --render <project-relative-video> [--title <render title>] --json
+```
+
 `shot-plan previs register` validates a supplied candidate `playback.json` before
 writing a revision. `shot-plan previs show --json` projects the same typed timeline:
 `frameRate: {numerator, denominator}`, `frameCount`, `segments: [{id, startFrame,
@@ -2607,6 +2689,22 @@ video of the same revision (copy the id from `shot-plan previs show`). A
 coverage video of another revision reports
 `CORE_SHOT_PLAN_CLIP_COVERAGE_VIDEO_INVALID`. Attach takes with
 `renku media import --clip`.
+
+### Shot Plan references
+
+```bash
+renku shot-plan reference import --shot-plan <id> --source <path> --media-kind image|video|audio --title <title> [--summary <text>] [--previs-revision <id>] --json
+renku shot-plan reference import --shot-plan <id> --file <shot-plan-reference-list.json> --json
+```
+
+A reference is a frame, excerpt or other file the agent made for the plan's
+video generation. A Previs plan needs the exact revision it was made from. The
+list form takes
+`{"references": [{"source", "mediaKind", "title", "summary"?, "previsRevision"?}]}`
+and answers with `assetFiles` in list order. Every reference is checked first,
+every issue is reported at once (`CORE_SHOT_PLAN_REFERENCE_LIST_INVALID`), and
+then all are registered together, or none. `--file` cannot be combined with
+the single-reference flags (`CLI_SHOT_PLAN_REFERENCE_FLAGS_INVALID`).
 
 ### Previs staging
 
@@ -2652,7 +2750,16 @@ renku generation models list [--route-index <bundled-index> ...] [--provider <id
 renku generation models show --provider <id> --model <exact-api-id> [--route-index <bundled-index> ...] --json
 renku generation models import --file <route.json> --if-revision <sha256-or-absent> --json
 renku generation models remove --provider <id> --model <exact-api-id> --if-revision <sha256-or-absent> --json
+renku generation models guide show --provider <id> --model <exact-api-id> --json
+renku generation models guide write --provider <id> --model <exact-api-id> --file <guide.md> --json
 ```
+
+`guide show` returns `{ provider, apiId, guidePath, markdown }`; `markdown` is
+the personal guide exactly as written, or null before one is written. `guide
+write` replaces it with the file's bytes and returns `{ provider, apiId,
+guidePath, bytes }`. The guide is opaque Markdown: Renku checks only that it
+is UTF-8 and at most 1 MiB (`CORE_MEDIA_MODEL_GUIDE_INVALID`). It lives at
+`personalGuidePath`.
 
 Import JSON contains exactly `provider`, `apiId`, and `name`. Read the library
 first and pass its revision, or `absent` for null. The installed media engine
@@ -2670,6 +2777,19 @@ null for an unlisted identity. The Markdown path does not imply a file exists.
 Mutations return `{ revision, libraryPath, provider, apiId }`. Removal affects
 only personal discovery and preserves notes. Stale revisions and busy locks fail
 with structured errors; see [library recovery](../architecture/media-model-library.md).
+
+### Skill files
+
+`--route-index`, `generation default-models link --file`,
+`generation route options --file` and the panels' `defaultModelList` take a
+path, or `skill:<skill>/<path>` for a file of the bundled skills under
+`RENKU_SKILLS_ROOT/skills/<skill>/`, such as
+`skill:<provider-skill>/references/supported-routes.json`. Without
+`RENKU_SKILLS_ROOT` a reference fails with `CORE_SKILL_REFERENCE_UNAVAILABLE`;
+a path that leaves the skill's folder (`..`, an absolute path, or a link
+outside) with `CORE_SKILL_REFERENCE_OUTSIDE_SKILL`; a missing file with
+`CORE_SKILL_REFERENCE_NOT_FOUND`; and a reference without a skill or a path
+with `CORE_SKILL_REFERENCE_INVALID`. Plain paths are read as before.
 
 ## Reference file imports
 

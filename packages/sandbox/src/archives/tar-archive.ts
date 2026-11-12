@@ -53,9 +53,28 @@ export async function unpackTarArchive(archivePath: string, destination: string)
   return members;
 }
 
-/** Packs `member`, a path relative to `root` such as `.`, into an uncompressed `.tar` at `archivePath`; members keep paths relative to `root`. */
-export async function packTarArchive(root: string, member: string, archivePath: string): Promise<void> {
-  await runTar(['-c', '-f', archivePath, '-C', root, '--', member], `pack ${member}`);
+/** Files and folders to pack, as paths relative to `root` such as `.`; members keep those paths. */
+export interface TarArchiveSource {
+  root: string;
+  members: readonly string[];
+}
+
+/**
+ * Packs the sources, in order, into a new uncompressed `.tar` at
+ * `archivePath`: the first creates it and the rest are appended. Member
+ * names go to tar in a list file, so a source may name any number of files.
+ */
+export async function packTarArchive(archivePath: string, sources: readonly TarArchiveSource[]): Promise<void> {
+  const memberList = `${archivePath}.members`;
+  try {
+    for (const [index, source] of sources.entries()) {
+      // A leading ./ keeps a name that starts with a dash from reading as an option.
+      await fs.writeFile(memberList, source.members.map((member) => `${member === '.' || member.startsWith('./') ? member : `./${member}`}\n`).join(''));
+      await runTar([index === 0 ? '-c' : '-r', '-f', archivePath, '-C', source.root, '-T', memberList], `pack ${path.basename(archivePath)}`);
+    }
+  } finally {
+    await fs.rm(memberList, { force: true });
+  }
 }
 
 function unsafeMemberReason(member: TarArchiveMember): string | null {

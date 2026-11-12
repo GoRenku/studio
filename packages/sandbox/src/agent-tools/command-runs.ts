@@ -5,12 +5,21 @@ import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath } from 'node:url';
+import type { RenkuAiApp } from '@gorenku/studio-core/server';
 import type { BusyState } from '../activity/busy-state.js';
 import type { CommandBatchReport, CommandResult } from './command-batch.js';
 import { sandboxError } from './tool-results.js';
 
 /** How long renku_command waits for a batch before answering with a run id. */
 export const COMMAND_WAIT_MS = 45_000;
+
+/** The name Codex gives itself at initialize. */
+const CODEX_CLIENT_NAME = 'codex-mcp-client';
+
+/** The AI app a session's commands run for, from the client name the session gave at initialize. */
+export function aiAppOfClient(clientName: string | undefined): RenkuAiApp {
+  return clientName === CODEX_CLIENT_NAME ? 'codex' : 'other';
+}
 
 export interface CommandRunsOptions {
   /** How long a call waits for its batch before answering with a run id; the default is COMMAND_WAIT_MS. */
@@ -45,15 +54,25 @@ export interface CommandOutput {
   stderr: CollectedOutput;
 }
 
-/** What a batch's body is given: its run id, and a way to count the commands it has finished. */
+/** Who one command runs for, and how what it prints is shown while it runs. */
+export interface CommandRunContext {
+  /** The AI app of the session that sent the command; the command reads it as RENKU_AI_APP. */
+  aiApp: RenkuAiApp;
+  /** Called as the command starts, with a way to read what it has printed so far. */
+  onStarted?(printed: () => string | null): void;
+}
+
+/** What a batch's body is given: its run id, and ways to show the command running and count the ones finished. */
 export interface BatchProgress {
   runId: string;
+  commandStarted(index: number, printed: () => string | null): void;
   commandFinished(): void;
 }
 
 interface BatchRun {
   total: number;
   finished: number;
+  running: { index: number; printed: () => string | null } | null;
   outcome: { results: CommandResult[] } | { error: unknown } | null;
   settled: Promise<void>;
 }
@@ -83,8 +102,13 @@ export class CommandRuns {
   startBatch(total: number, body: (progress: BatchProgress) => Promise<CommandResult[]>): string {
     const runId = `${this.bootId}-${++this.counter}`;
     const end = this.busy.begin('command');
-    const run: BatchRun = { total, finished: 0, outcome: null, settled: Promise.resolve() };
-    run.settled = body({ runId, commandFinished: () => { run.finished += 1; } })
+    const run: BatchRun = { total, finished: 0, running: null, outcome: null, settled: Promise.resolve() };
+    const progress: BatchProgress = {
+      runId,
+      commandStarted: (index, printed) => { run.running = { index, printed }; },
+      commandFinished: () => { run.finished += 1; run.running = null; },
+    };
+    run.settled = body(progress)
       .then((results) => { run.outcome = { results }; }, (error: unknown) => { run.outcome = { error }; })
       .finally(end);
     this.runs.set(runId, run);
@@ -101,7 +125,7 @@ export class CommandRuns {
     const state = await Promise.race([run.settled.then(() => 'done' as const), timedOut]);
     clearTimeout(timer);
     if (state === 'waiting' || !run.outcome) {
-      return { status: 'running', runId, finished: run.finished, total: run.total };
+      return { status: 'running', runId, finished: run.finished, total: run.total, ...runningCommandOutput(run) };
     }
     this.runs.delete(runId);
     if ('error' in run.outcome) {
@@ -110,10 +134,16 @@ export class CommandRuns {
     return { status: 'completed', results: run.outcome.results };
   }
 
-  /** Runs one renku command in `cwd`, collecting its output as the plan says. */
-  async runCommand(args: readonly string[], cwd: string, plan: CommandOutputPlan): Promise<CommandOutput> {
-    const child = spawn(process.execPath, [this.renkuCli, ...args], { cwd, shell: false, stdio: ['ignore', 'pipe', 'pipe'] });
+  /** Runs one renku command in `cwd` for the context's AI app, collecting its output as the plan says. */
+  async runCommand(args: readonly string[], cwd: string, plan: CommandOutputPlan, context: CommandRunContext): Promise<CommandOutput> {
+    const child = spawn(process.execPath, [this.renkuCli, ...args], {
+      cwd,
+      shell: false,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, RENKU_AI_APP: context.aiApp },
+    });
     const stdout = new OutputCollector(plan.stdout, child.stdout);
+    context.onStarted?.(() => stdout.printed());
     const stderr = new OutputCollector({ inlineCharacters: plan.stderrCharacters, answerFile: null, saveAnswer: false }, child.stderr);
     child.stdout.on('data', (chunk: Buffer) => stdout.add(chunk));
     child.stderr.on('data', (chunk: Buffer) => stderr.add(chunk));
@@ -137,6 +167,12 @@ export class CommandRuns {
     }
     throw sandboxError('SANDBOX_COMMAND_RUN_NOT_FOUND', `There is no run ${runId}; its result may already have been returned.`);
   }
+}
+
+/** What the command now running has printed, for a running report; nothing once its output goes to a file. */
+function runningCommandOutput(run: BatchRun): Pick<Extract<CommandBatchReport, { status: 'running' }>, 'runningCommand'> {
+  const stdout = run.running?.printed();
+  return run.running && stdout ? { runningCommand: { index: run.running.index, stdout } } : {};
 }
 
 /**
@@ -180,6 +216,11 @@ class OutputCollector {
     for (const buffered of this.chunks.splice(0)) {
       this.write(buffered);
     }
+  }
+
+  /** The text kept so far, while the stream is still inline. */
+  printed(): string | null {
+    return this.file || this.overLimit ? null : Buffer.concat(this.chunks).toString('utf8');
   }
 
   async finish(): Promise<CollectedOutput> {

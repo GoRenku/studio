@@ -17,6 +17,7 @@ export interface MediaModelDiscoveryRoute extends MediaModelRoute {
 }
 
 export interface MediaModelLibraryQuery extends RenkuConfigPathOptions {
+  /** Each a path, or a `skill:<skill>/<path>` reference to a bundled skill's route index. */
   bundledRouteIndexPaths?: readonly string[];
   provider?: string;
   query?: string;
@@ -29,4 +30,15 @@ export interface MediaModelIdentity {
 
 export interface PersonalMediaModelMutation extends RenkuConfigPathOptions {
   expectedRevision: string | null;
+}
+
+export interface PersonalModelGuide extends MediaModelIdentity {
+  guidePath: string;
+  /** The guide's Markdown exactly as written, or null before one is written. */
+  markdown: string | null;
+}
+
+export interface PersonalModelGuideWriteReport extends MediaModelIdentity {
+  guidePath: string;
+  bytes: number;
 }

@@ -5,6 +5,7 @@ import type { ProjectShellWithHttp } from '@/services/studio-project-contracts';
 import {
   readStudioEvents,
   readStudioCurrent,
+  readWaitingGenerationPreviews,
   reportBrowserSessionActive,
   reportStudioFocusChanged,
   reportStudioFocusRequestFailed,
@@ -24,6 +25,7 @@ import {
   matchesProjectLibraryResource,
   matchesProjectShellResource,
 } from '@/hooks/use-studio-resource-refresh';
+import type { GenerationPreviewsRequest } from '@/features/media-generation-request/media-generation-preview-dialog-host';
 
 const BROWSER_SESSION_KEY = 'renku.studio.browserSessionId';
 const POLLING_INTERVAL_MS = 2_000;
@@ -43,6 +45,8 @@ export function useStudioCoordination(input: {
   const cursorRef = useRef<string | undefined>(undefined);
   const hasInitializedEventCursorRef = useRef(false);
   const [isEventCursorReady, setIsEventCursorReady] = useState(false);
+  // Counts first connections and reconnections to a replaced or trimmed event store.
+  const [eventConnectionVersion, setEventConnectionVersion] = useState(0);
   const hasCheckedStartupPendingRequestRef = useRef(false);
   const pollInFlightRef = useRef(false);
   const pollAgainRef = useRef(false);
@@ -112,6 +116,7 @@ export function useStudioCoordination(input: {
     if (!hasInitializedEventCursorRef.current || response.resetCursor) {
       hasInitializedEventCursorRef.current = true;
       setIsEventCursorReady(true);
+      setEventConnectionVersion((version) => version + 1);
       reportFocusOnConnectRef.current();
       return;
     }
@@ -175,6 +180,22 @@ export function useStudioCoordination(input: {
       window.clearInterval(heartbeat);
     };
   }, [requestPoll, reportActivity]);
+
+  // Previews requested while no tab was on this project show once this tab
+  // connects or opens the project.
+  const currentProjectId = projectSession.project?.project.id ?? null;
+  useEffect(() => {
+    const project = currentProjectRef.current;
+    if (!isEventCursorReady || !project || project.project.id !== currentProjectId) {
+      return;
+    }
+    void showWaitingGenerationPreviews({
+      projectRef: toProjectRef(project),
+      browserSessionId,
+    }).catch(() => {
+      // Waiting previews stay waiting and are asked for again on the next connection.
+    });
+  }, [browserSessionId, currentProjectId, eventConnectionVersion, isEventCursorReady]);
 
   useEffect(() => {
     if (
@@ -322,7 +343,12 @@ async function applyStudioEventBatch(input: {
         input.currentProjectRef.current?.project.id ===
         previewEvent.projectRef.id
       ) {
-        publishGenerationPreview(previewEvent);
+        publishGenerationPreviews({
+          projectRef: previewEvent.projectRef,
+          previews: previewEvent.previews,
+          requestEventIds: [previewEvent.id],
+          browserSessionId: input.browserSessionId,
+        });
       }
     }
 
@@ -345,18 +371,25 @@ async function applyStudioEventBatch(input: {
   }
 }
 
-function publishGenerationPreview(
-  event: GenerationPreviewsResourceRequestedEvent
-): void {
+async function showWaitingGenerationPreviews(input: {
+  projectRef: StudioProjectRef;
+  browserSessionId: string;
+}): Promise<void> {
+  const waiting = await readWaitingGenerationPreviews(input.projectRef.id);
+  if (waiting.requestEventIds.length === 0) {
+    return;
+  }
+  publishGenerationPreviews({ ...input, ...waiting });
+}
+
+function publishGenerationPreviews(input: Omit<GenerationPreviewsRequest, 'projectName' | 'eventId'>): void {
+  const detail: GenerationPreviewsRequest = {
+    ...input,
+    projectName: input.projectRef.name,
+    eventId: input.requestEventIds.at(-1)!,
+  };
   window.dispatchEvent(
-    new CustomEvent('renku:generation-preview-requested', {
-      detail: {
-        projectName: event.projectRef.name,
-        previews: event.previews,
-        eventId: event.id,
-        createdAt: event.createdAt,
-      },
-    })
+    new CustomEvent('renku:generation-preview-requested', { detail })
   );
 }
 

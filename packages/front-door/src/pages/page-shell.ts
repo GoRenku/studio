@@ -1,4 +1,4 @@
-/** The front door's own small pages (sign-in problems, waking, paused, history) share this frame. */
+/** The front door's own small pages (sign-in problems, waking, paused, history, downloads) share this frame. */
 export function renderPage(options: { title: string; body: string; status?: number; headers?: HeadersInit; refreshSeconds?: number }): Response {
   const refresh = options.refreshSeconds ? `<meta http-equiv="refresh" content="${options.refreshSeconds}">` : '';
   const html = `<!doctype html>
@@ -20,6 +20,8 @@ td, th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 500; }
 form { display: inline; }
 .action { background: var(--accent); color: #141414; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 12px; }
+select { max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit; }
 </style>
 </head>
 <body><main>${options.body}</main></body>

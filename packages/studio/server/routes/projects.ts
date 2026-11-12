@@ -75,6 +75,7 @@ export type ProjectsRouteProjectData = Pick<
   | 'readStoryArcResource'
   | 'readProductionPathResource'
   | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
+  | 'readFdxExportFile' | 'replaceFdxExportFile'
   | 'readScreenplayStructure'
   | 'readScreenplaySection'
   | 'readScreenplayScene'

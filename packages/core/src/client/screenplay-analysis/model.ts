@@ -179,9 +179,8 @@ export interface ScreenplayAnalysisReadReport extends ScreenplayAnalysisCommandR
   freshnessHelp: string | null;
 }
 
-export interface ScreenplayAnalysisValidationReport extends ScreenplayAnalysisCommandReport {
-  analysis: ScreenplayAnalysis;
-}
+/** A valid analysis answers with its warnings only; an invalid one fails with every issue. */
+export type ScreenplayAnalysisValidationReport = ScreenplayAnalysisCommandReport;
 
 export type ScreenplayAnalysisChange =
   | { type: 'screenplayAnalysis.created'; analysisId: ScreenplayAnalysisId }

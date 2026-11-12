@@ -1,6 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import type { RenkuAiApp } from '@gorenku/studio-core/server';
 import { runCommandBatch, type BatchCommand, type CommandBatch, type CommandBatchDependencies, type CommandBatchReport } from './command-batch.js';
+import { aiAppOfClient } from './command-runs.js';
 import { guardedTool, sandboxError, toolResult } from './tool-results.js';
 
 const COMMAND_TOOL_DESCRIPTION = [
@@ -10,7 +12,7 @@ const COMMAND_TOOL_DESCRIPTION = [
   'Each command\'s answer comes back in order, with its exit code. A command fails when it exits non-zero; the rest are then skipped, unless you pass onFailure: "continue".',
   'Answers share 100,000 characters. An answer past that, or every answer when you pass saveAnswers: true, is saved under tmp/answers/ and comes back as a one-hour download link: fetch it with curl and read or filter it on your computer, for example with jq.',
   'One command cannot use another\'s answer: when later commands need ids from an answer, send them in a second call.',
-  'A call waits up to 45 seconds; a longer batch returns a runId, which you pass back as { runId } to keep waiting.',
+  'A call waits up to 45 seconds; a longer batch returns a runId, which you pass back as { runId } to keep waiting. While it runs, runningCommand shows what the command now running has printed so far, such as the recorder link shot-plan staging record hands out.',
   'Not available in the cloud: machine setup (init, studio start, credentials, update, codex permissions), telemetry enable|disable, --storage-root, --file -, and generation execute or recover.',
 ].join(' ');
 
@@ -37,10 +39,10 @@ export function registerCommandTool(server: McpServer, deps: CommandBatchDepende
     description: COMMAND_TOOL_DESCRIPTION,
     inputSchema: commandInput,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, (input) => guardedTool(async () => toolResult(await runCommandInput(deps, input))));
+  }, (input) => guardedTool(async () => toolResult(await runCommandInput(deps, input, aiAppOfClient(server.server.getClientVersion()?.name)))));
 }
 
-async function runCommandInput(deps: CommandBatchDependencies, input: CommandInput): Promise<CommandBatchReport> {
+async function runCommandInput(deps: CommandBatchDependencies, input: CommandInput, aiApp: RenkuAiApp): Promise<CommandBatchReport> {
   if (input.runId !== undefined) {
     if (input.commands !== undefined || input.onFailure !== undefined || input.saveAnswers !== undefined) {
       throw sandboxError('SANDBOX_COMMAND_INPUT_INVALID', 'Pass either commands (with onFailure and saveAnswers) or runId, not both.');
@@ -50,5 +52,5 @@ async function runCommandInput(deps: CommandBatchDependencies, input: CommandInp
   if (!input.commands) {
     throw sandboxError('SANDBOX_COMMAND_INPUT_INVALID', 'Pass commands, a list of renku commands such as [{ "args": ["cast", "list", "--json"] }], or a runId.');
   }
-  return await runCommandBatch(deps, { commands: input.commands, onFailure: input.onFailure ?? 'stop', saveAnswers: input.saveAnswers ?? false });
+  return await runCommandBatch(deps, { commands: input.commands, onFailure: input.onFailure ?? 'stop', saveAnswers: input.saveAnswers ?? false, aiApp });
 }

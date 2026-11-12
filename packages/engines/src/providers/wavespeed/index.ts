@@ -2,7 +2,7 @@ import { Blob } from 'node:buffer';
 import type {
   JsonValue,
   MediaProvider,
-  ProviderContext,
+  ProviderCatalogContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
@@ -11,6 +11,7 @@ import {
   replaceLocalMediaFilesWithValidationUrls,
   substituteLocalMediaFiles,
 } from '../../media/local-files.js';
+import { readRouteInputSchema } from '../../media/recorded-input-schemas.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { downloadProviderOutputs } from '../../shared/downloads.js';
 import { EngineError } from '../../shared/errors.js';
@@ -19,6 +20,7 @@ import { pollProviderJob } from '../../shared/polling.js';
 import { withProviderRetries } from '../../shared/retry.js';
 import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
 import { loadWaveSpeedInputSchema } from './metadata.js';
+import { buildWaveSpeedNativeRequest } from './native-request.js';
 import { quoteWaveSpeedCost, readWaveSpeedPrice } from './pricing.js';
 
 const BASE_URL = 'https://api.wavespeed.ai/api/v3';
@@ -32,39 +34,45 @@ interface WaveSpeedResult {
 export function createWaveSpeedMediaProvider(): MediaProvider {
   return {
     id: 'wavespeed-ai',
+    label: 'WaveSpeed',
+    cloudGeneration: 'provider-mcp',
     async readPrice(model, context) {
-      requireCredential(model, context);
       return readWaveSpeedPrice(model, context);
     },
     async quoteCost(model, request, context) {
-      requireCredential(model, context);
       return quoteWaveSpeedCost(model, request, context);
     },
     async readInputSchema(model, context) {
-      requireCredential(model, context);
       return loadWaveSpeedInputSchema(model, context);
     },
     async validate(request, context) {
-      requireCredential(request.model, context);
       validateJsonSchema({
         provider: 'wavespeed-ai',
         model: request.model,
-        schema: await loadWaveSpeedInputSchema(request.model, context),
+        schema: await readWaveSpeedRouteSchema(request.model, context),
         value: replaceLocalMediaFilesWithValidationUrls(request.input),
       });
     },
+    promptField() {
+      return 'prompt';
+    },
+    buildNativeRequest(request) {
+      return buildWaveSpeedNativeRequest(request);
+    },
     async execute(request, context) {
+      requireCredential(request.model, context);
       await this.validate(request, context);
       const input = await uploadLocalFiles(request, context);
       validateJsonSchema({
         provider: 'wavespeed-ai',
         model: request.model,
-        schema: await loadWaveSpeedInputSchema(request.model, context),
+        schema: await readWaveSpeedRouteSchema(request.model, context),
         value: input,
       });
+      const native = buildWaveSpeedNativeRequest({ model: request.model, input });
       const response = await providerRequest(
-        `${BASE_URL}/${request.model}`,
-        { method: 'POST', body: JSON.stringify(input) },
+        `${BASE_URL}/${native.model}`,
+        { method: 'POST', body: JSON.stringify(native.input) },
         request.model,
         context,
         'ENGINE_SUBMIT_FAILED',
@@ -83,6 +91,10 @@ export function createWaveSpeedMediaProvider(): MediaProvider {
       return recoverWaveSpeed(request, request.requestId, context);
     },
   };
+}
+
+function readWaveSpeedRouteSchema(model: string, context: ProviderCatalogContext): Promise<JsonValue> {
+  return readRouteInputSchema({ provider: 'wavespeed-ai', model, context, readCatalogSchema: () => loadWaveSpeedInputSchema(model, context) });
 }
 
 async function recoverWaveSpeed(
@@ -173,7 +185,7 @@ async function providerRequest(
   url: string,
   init: NonNullable<Parameters<typeof fetch>[1]>,
   model: string,
-  context: ProviderContext,
+  context: ProviderExecutionContext,
   fallback: 'ENGINE_SUBMIT_FAILED' | 'ENGINE_UPLOAD_FAILED' | 'ENGINE_POLL_FAILED',
   requestId?: string,
   safeToRetry = false,
@@ -274,7 +286,7 @@ function readTimings(value: WaveSpeedResult): JsonValue | undefined {
   return isJsonObject(value.data) ? value.data.timings : undefined;
 }
 
-function requireCredential(model: string, context: ProviderContext): void {
+function requireCredential(model: string, context: ProviderExecutionContext): void {
   if (!context.credential) {
     throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'WaveSpeed credential is required.', {
       provider: 'wavespeed-ai', model,

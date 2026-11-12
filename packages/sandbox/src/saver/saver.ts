@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveCodexPanelStateFolder } from '@gorenku/studio-cli/runtime-composition';
-import { createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot, resolveStudioEventStorePath } from '@gorenku/studio-core/server';
+import { compactStudioEventStore, createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot, resolveStudioEventStorePath } from '@gorenku/studio-core/server';
 import { resolveCurrentProjectPath } from '@gorenku/studio-core/server/project-selection';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import type { BusyState } from '../activity/busy-state.js';
@@ -119,6 +119,8 @@ export class Saver {
   }
 
   private async saveSettings(): Promise<void> {
+    // Studio's event log travels with the account, so only its newest events are kept.
+    await compactStudioEventStore();
     const { archive, digest } = await packAccountFolders(accountFolders());
     if (digest !== this.settingsDigest) {
       await this.client.putSettings(archive);

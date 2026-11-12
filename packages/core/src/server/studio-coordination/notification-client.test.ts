@@ -160,7 +160,7 @@ describe('Studio notification client', () => {
     const received: unknown[] = [];
     const server = await startNotificationServer(async (request) => {
       received.push(JSON.parse(await readRequestBody(request)));
-      return { status: 200, body: JSON.stringify({ event: { id: 'studio_event_test' } }) };
+      return { status: 200, body: JSON.stringify({ eventId: 'studio_event_test', delivery: 'delivered' }) };
     });
     servers.push(server);
     await claimStudioRuntimeDescriptor({
@@ -185,6 +185,30 @@ describe('Studio notification client', () => {
     })).resolves.toEqual({ status: 'delivered' });
 
     expect(received).toEqual([expect.objectContaining({ previews })]);
+  });
+
+  it.each([
+    ['F5: passes on that the previews wait for a tab', { eventId: 'studio_event_test', delivery: 'waiting' }, { status: 'waiting' }],
+    ['reports an answer that does not say where the previews went as failed', { eventId: 'studio_event_test' }, { status: 'deliveryFailed' }],
+  ])('%s', async (_name, answer, expected) => {
+    const server = await startNotificationServer(async () => ({ status: 200, body: JSON.stringify(answer) }));
+    servers.push(server);
+    await claimStudioRuntimeDescriptor({
+      homeDir,
+      host: '127.0.0.1',
+      port: server.port,
+      serverUrl: server.url,
+      cliNotificationToken: 'notification-token-test',
+    });
+
+    await expect(notifyStudioGenerationPreviews({
+      homeDir,
+      notification: {
+        projectRef: { name: 'constantinople', id: 'project_test0001', storageRoot: '/tmp/projects' },
+        previews: [{ references: [] }] as never,
+        source: { kind: 'cli', command: 'generation preview show' },
+      },
+    })).resolves.toMatchObject(expected);
   });
 
   it('reports deliveryFailed for server rejection', async () => {

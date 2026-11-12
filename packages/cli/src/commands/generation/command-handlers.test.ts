@@ -25,6 +25,7 @@ describe('generation CLI provider delegation', () => {
             promptMention: '@Image1',
           },
         },
+        prompt: 'A stone arch',
       });
       return {
         provider: 'atlas',
@@ -109,7 +110,7 @@ describe('generation CLI provider delegation', () => {
     const validated = await validateGenerationRequest(commandInput(fixture, { mediaEngine }));
     expect(validated.requestSha256).toBe(createHash('sha256').update(original).digest('hex'));
     const report = await executeGenerationRequest(commandInput(fixture, { mediaEngine }, {
-      expectedRequestSha256: validated.requestSha256,
+      expectedRequestSha256: [validated.requestSha256],
     }));
     expect(execute).toHaveBeenCalledOnce();
     expect(report.provenance.prompt).toBe('A stone arch');
@@ -129,7 +130,7 @@ describe('generation CLI provider delegation', () => {
     await expect(executeGenerationRequest(commandInput(fixture, {
       createProviderExecutionContext,
       mediaEngine: { execute },
-    }, { expectedRequestSha256 }))).rejects.toMatchObject({ code: 'CLI_GENERATION_REQUEST_CHANGED' });
+    }, { expectedRequestSha256: [expectedRequestSha256] }))).rejects.toMatchObject({ code: 'CLI_GENERATION_REQUEST_CHANGED' });
     expect(execute).not.toHaveBeenCalled();
     expect(createProviderExecutionContext).not.toHaveBeenCalled();
   });
@@ -139,7 +140,7 @@ describe('generation CLI provider delegation', () => {
     const execute = vi.fn();
     await expect(executeGenerationRequest(commandInput(fixture, {
       mediaEngine: { execute },
-    }, { expectedRequestSha256: 'invalid' }))).rejects.toMatchObject({ code: 'CLI_GENERATION_REQUEST_HASH_INVALID' });
+    }, { expectedRequestSha256: ['invalid'] }))).rejects.toMatchObject({ code: 'CLI_GENERATION_REQUEST_HASH_INVALID' });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -193,7 +194,7 @@ async function requestFixture() {
 function commandInput(
   fixture: Awaited<ReturnType<typeof requestFixture>>,
   overrides: Record<string, unknown>,
-  flags: { requestId?: string; provider?: string; model?: string; output?: string; expectedRequestSha256?: string } = {},
+  flags: { requestId?: string; provider?: string; model?: string; output?: string; expectedRequestSha256?: string[] } = {},
 ) {
   return {
     flags: { file: fixture.documentPath, output: 'generated', ...flags },
@@ -201,7 +202,7 @@ function commandInput(
       projectName: fixture.projectName,
       homeDir: fixture.homeDir,
       projectDataService: fixture.projectDataService,
-      createProviderContext: async ({ signal }: { signal: AbortSignal }) => providerContext(signal),
+      createCatalogContext: async ({ signal }: { signal: AbortSignal }) => providerContext(signal),
       createProviderExecutionContext: async ({ signal, outputDirectory }: { signal: AbortSignal; outputDirectory: string }) => ({ ...providerContext(signal), outputDirectory }),
       ...overrides,
     },

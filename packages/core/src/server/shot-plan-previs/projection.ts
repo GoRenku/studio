@@ -13,16 +13,18 @@ import { ProjectDataError } from '../project-data-error.js';
 import { shotPlanPrevisRevisions } from '../schema/shot-plan-previs.js';
 import { studioSceneShotPlansResourceKey } from '../studio-coordination/resource-keys.js';
 
-export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: string, shotPlanId: string): ShotPlanPrevisReport {
+/** The plan's Previs revisions, or only `revision`: its id, or `latest`. */
+export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: string, shotPlanId: string, revision?: string): ShotPlanPrevisReport {
   const plan = requireShotPlanRecord(session, shotPlanId);
   if (plan.type !== 'previs') {
     throw new ProjectDataError('CORE_SHOT_PLAN_TYPE_INVALID', 'This operation requires a Previs plan.');
   }
   const project = readProjectRecord(session)!;
   const root = requireShotPlanStorageContext(session, shotPlanId).root;
-  const rows = session.db.select().from(shotPlanPrevisRevisions)
+  const allRows = session.db.select().from(shotPlanPrevisRevisions)
     .where(eq(shotPlanPrevisRevisions.shotPlanId, shotPlanId))
     .orderBy(asc(shotPlanPrevisRevisions.number)).all();
+  const rows = revision === undefined ? allRows : [selectPrevisRevision(allRows, revision)];
   const resourceKeys = new Set([studioSceneShotPlansResourceKey(plan.sceneId)]);
   const revisions = rows.map((row) => {
     const render = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId: row.assetFileId });
@@ -44,6 +46,18 @@ export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: s
     revisions,
     resourceKeys: [...resourceKeys],
   };
+}
+
+function selectPrevisRevision<Row extends { id: string }>(rows: Row[], revision: string): Row {
+  const row = revision === 'latest' ? rows[rows.length - 1] : rows.find((candidate) => candidate.id === revision);
+  if (!row) {
+    throw new ProjectDataError('CORE_PREVIS_REVISION_NOT_FOUND', rows.length === 0
+      ? 'This Previs plan has no revisions yet.'
+      : `Previs revision ${revision} is not a revision of this plan.`, {
+      suggestion: 'Pass a revision id from `renku shot-plan previs show`, or latest.',
+    });
+  }
+  return row;
 }
 
 export function readLatestPrevisRender(session: DatabaseSession, shotPlanId: string) {

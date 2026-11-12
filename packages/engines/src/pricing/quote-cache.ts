@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { JsonValue, MediaProvider, ProviderContext, ProviderMetadataCacheKey } from '../media/contracts.js';
+import type { JsonValue, MediaProvider, ProviderCatalogContext, ProviderMetadataCacheKey } from '../media/contracts.js';
 import { isEngineError } from '../shared/errors.js';
 import { isJsonObject } from '../shared/json-object.js';
 import type { CostQuote } from './contracts.js';
@@ -22,7 +22,7 @@ export async function readSavedQuote(input: {
   provider: MediaProvider;
   model: string;
   request: JsonValue;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
 }): Promise<{ quote: CostQuote; observedAt: string } | { quote: null; note: string }> {
   const key = savedQuoteKey(input.provider.id, input.model, input.request);
   const saved = await input.context.metadataCache.read(key);

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { ANSWERS_FOLDER } from '../../../src/agent-tools/command-answers.js';
 import type { ScenarioProject } from './fixtures.js';
 import { runLocalRenku, runLocalRenkuJson, type LocalRenkuResult } from './local-renku.js';
 
@@ -27,6 +28,7 @@ export interface LocalTwin extends ProjectLocation {
 }
 
 const PROJECT_DATABASE = path.join('.renku', 'project.sqlite');
+const JSON_ID = /"id":"([^"\\]+)"/g;
 const ISO_TIME = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})/g;
 
 let twinCount = 0;
@@ -97,6 +99,7 @@ function readTables(databasePath: string): TableRows {
   }
 }
 
+/** Every row id, and every `"id"` inside a JSON document a row stores, such as a Beat's or a screenplay block's. */
 function idValues(tables: TableRows): Set<string> {
   const ids = new Set<string>();
   for (const rows of tables.values()) {
@@ -104,9 +107,14 @@ function idValues(tables: TableRows): Set<string> {
       if (typeof row.id === 'string') {
         ids.add(row.id);
       }
+      Object.values(row).flatMap(storedJsonIds).forEach((id) => ids.add(id));
     }
   }
   return ids;
+}
+
+function storedJsonIds(value: unknown): string[] {
+  return typeof value === 'string' ? [...value.matchAll(JSON_ID)].map((match) => match[1]!) : [];
 }
 
 function difference(left: Set<string>, right: Set<string>): string[] {
@@ -172,14 +180,18 @@ function multisetDifference(left: string[], right: string[], side: string, label
   });
 }
 
-/** Every file in the project except its database, by normalized path, with a digest of its normalized content. */
+/**
+ * Every file in the project except its database and the answers renku_command
+ * saved for the agent to download, by normalized path, with a digest of its
+ * normalized content.
+ */
 async function readFiles(projectFolder: string, normalize: (text: string) => string): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const entries = await fs.readdir(projectFolder, { recursive: true, withFileTypes: true });
   for (const entry of entries) {
     const absolute = path.join(entry.parentPath, entry.name);
     const relative = path.relative(projectFolder, absolute).split(path.sep).join('/');
-    if (!entry.isFile() || relative.startsWith(`${PROJECT_DATABASE.split(path.sep).join('/')}`)) {
+    if (!entry.isFile() || relative.startsWith(`${PROJECT_DATABASE.split(path.sep).join('/')}`) || relative.startsWith(`${ANSWERS_FOLDER}/`)) {
       continue;
     }
     files.set(normalize(relative), contentDigest(await fs.readFile(absolute), normalize));

@@ -112,6 +112,11 @@ export interface SceneBeatsContextReport extends SceneBeatsCommandReport {
   };
 }
 
+/** Scene Beats context for several Scenes, in the order asked for. */
+export interface SceneBeatsContextListReport {
+  scenes: SceneBeatsContextReport[];
+}
+
 export interface SceneBeatsRevisionListReport extends SceneBeatsCommandReport {
   sceneId: string;
   revisions: SceneBeatsRevisionSummary[];
@@ -163,6 +168,11 @@ export interface SceneStoryboardStatus extends SceneBeatsCommandReport {
   readyBeatIds: string[];
 }
 
+/** Storyboard status for several Scenes, each at its active Scene Beats revision, in the order asked for. */
+export interface SceneStoryboardStatusListReport {
+  scenes: SceneStoryboardStatus[];
+}
+
 export interface SceneStoryboardImageCandidateInput {
   projectName: string;
   homeDir?: string;
@@ -182,6 +192,10 @@ export interface SceneStoryboardImagesImportDocument {
     title?: string;
     sourcePurpose?: 'scene.storyboard-sheet';
     generationProvenance?: MediaGenerationProvenance;
+    /** The recorded generation job that made the sheet this image comes from, with `receipt`. */
+    job?: string;
+    /** The Project-relative receipt file of the job's provider reply, with `job`. */
+    receipt?: string;
   }>;
 }
 

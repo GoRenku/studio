@@ -1,8 +1,8 @@
-import { createProjectDataService } from '@gorenku/studio-core/server';
+import { createProjectDataService, type ProviderInputLinkIssuer } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type {
   MediaEngine,
-  ProviderContext,
+  ProviderCatalogContext,
   ProviderExecutionContext,
 } from '@gorenku/studio-engines';
 import type { RenkuCliIo } from '../../cli.js';
@@ -22,19 +22,23 @@ import { renderMediaGenerationContext } from './context-output/index.js';
 import { renderGenerationExecution } from './execution-output.js';
 import type { GenerationExecutionReport } from './execution-result.js';
 import { showGenerationSchema } from './schema.js';
+import { recordGenerationSchema } from './schema-record.js';
 import { listGenerationModels, showGenerationModel } from './models/queries.js';
 import { importGenerationModel, removeGenerationModel } from './models/mutations.js';
+import { showGenerationModelGuide, writeGenerationModelGuide } from './models/guides.js';
 import { linkGenerationDefaultModels } from './default-models-link.js';
 import { showGenerationRouteOptions } from './route-options.js';
 import { estimateGenerationRequest } from './estimate.js';
 import { recordGenerationPrice, showGenerationPrice } from './price.js';
+import { buildGenerationNativeRequests } from './native-request.js';
+import { closeGenerationJob, listGenerationJobs, recordGenerationJobs } from './jobs.js';
 
 export interface GenerationCommandFlags {
   project?: string;
   file?: string | string[];
   output?: string;
   requestId?: string;
-  expectedRequestSha256?: string;
+  expectedRequestSha256?: string[];
   purpose?: string;
   target?: string;
   revision?: string;
@@ -46,21 +50,26 @@ export interface GenerationCommandFlags {
   query?: string;
   ifRevision?: string;
   lane?: string;
+  job?: string;
+  reason?: string;
+  unfinished?: boolean;
 }
 
 export type GenerationCommandRuntime = CliCommandRuntime & {
   mediaEngine?: MediaEngine;
-  createProviderContext?: (input: {
+  createCatalogContext?: (input: {
     provider: string;
     homeDir?: string;
     signal: AbortSignal;
-  }) => Promise<ProviderContext>;
+  }) => Promise<ProviderCatalogContext>;
   createProviderExecutionContext?: (input: {
     provider: string;
     homeDir?: string;
     signal: AbortSignal;
     outputDirectory: string;
   }) => Promise<ProviderExecutionContext>;
+  /** Who links a native request's media references; unset, the edition's own issuer. */
+  providerInputLinks?: ProviderInputLinkIssuer | null;
 };
 export type GenerationCommandInput = Parameters<
   CliCommandHandler<GenerationCommandFlags, GenerationCommandRuntime>['run']
@@ -71,6 +80,8 @@ const handlers = [
   { path: ['models', 'show'], run: showGenerationModel },
   { path: ['models', 'import'], run: importGenerationModel },
   { path: ['models', 'remove'], run: removeGenerationModel },
+  { path: ['models', 'guide', 'show'], run: showGenerationModelGuide },
+  { path: ['models', 'guide', 'write'], run: writeGenerationModelGuide },
   { path: ['default-models', 'link'], run: linkGenerationDefaultModels },
   { path: ['route', 'options'], run: showGenerationRouteOptions },
   { path: ['price', 'show'], run: showGenerationPrice },
@@ -78,9 +89,14 @@ const handlers = [
   { path: ['estimate'], run: estimateGenerationRequest },
   { path: ['context'], run: showGenerationContext },
   { path: ['schema', 'show'], run: showGenerationSchema },
+  { path: ['schema', 'record'], run: recordGenerationSchema },
   { path: ['validate'], run: validateGenerationRequest },
   { path: ['prepare'], run: prepareGenerationRequest },
   { path: ['preview', 'show'], run: showGenerationPreview },
+  { path: ['native-request'], run: buildGenerationNativeRequests },
+  { path: ['job', 'record'], run: recordGenerationJobs },
+  { path: ['job', 'list'], run: listGenerationJobs },
+  { path: ['job', 'close'], run: closeGenerationJob },
   { path: ['execute'], run: executeGenerationRequest },
   { path: ['recover'], run: recoverGenerationRequest },
 ] satisfies CliCommandHandler<GenerationCommandFlags, GenerationCommandRuntime>[];
@@ -115,7 +131,7 @@ export async function runGenerationCommand(options: {
     unknownCommand: (commandPath) => new StructuredError({
       code: 'CLI019',
       message: `Unknown generation command: ${commandPath.join(' ') || '(none)'}.`,
-      suggestion: 'Use generation context, models, default-models link, route options, price show|record, estimate, schema show, prepare, validate, preview show, execute, or recover.',
+      suggestion: 'Use generation context, models, models guide show|write, default-models link, route options, price show|record, estimate, schema show|record, prepare, validate, preview show, native-request, job record|list|close, execute, or recover.',
     }),
   });
   const render = textRenderers[options.input.join(' ')];

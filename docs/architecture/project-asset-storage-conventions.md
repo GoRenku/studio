@@ -292,8 +292,9 @@ and optional `playback.json` live in `previs/revisions/rNNN/`.
 
 `readShotPlanPrevis` / `renku shot-plan previs show` returns the canonical editable
 source directory and retained revisions. `registerShotPlanPrevis` / `renku
-shot-plan previs register --shot-plan <id> --file tmp/operations/previs/register.json`
-accepts project-relative `sourceDirectory`, `renderPath` and optional `title`.
+shot-plan previs register --shot-plan <id> --source-directory <dir> --render <video>
+[--title <title>]` accepts project-relative `sourceDirectory`, `renderPath` and
+optional `title`.
 The source directory is a stable candidate snapshot prepared by the agent, not a
 frame cache. Registration copies exact bytes exclusively and records source/render
 hashes for retry identity. Changed source or video creates the next revision;

@@ -1,4 +1,4 @@
-import { resolveRenkuStorageRoot } from '@gorenku/studio-core/server';
+import { resolveRenkuStorageRoot, type RenkuAiApp } from '@gorenku/studio-core/server';
 import { readRenkuInvocation } from '@gorenku/studio-cli/runtime-composition';
 import { createDiagnosticError, isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import { ANSWERS_INLINE_BUDGET, answerFile, linkCommandAnswer, type CommandAnswer } from './command-answers.js';
@@ -25,6 +25,8 @@ export interface CommandBatch {
   onFailure: 'stop' | 'continue';
   /** Save every answer as a file, not only the ones past the inline budget. */
   saveAnswers: boolean;
+  /** The AI app of the session that sent the batch; every command reads it as RENKU_AI_APP. */
+  aiApp: RenkuAiApp;
 }
 
 export interface CommandResult {
@@ -39,7 +41,9 @@ export interface CommandResult {
 
 export type CommandBatchReport =
   | { status: 'completed'; results: CommandResult[] }
-  | { status: 'running'; runId: string; finished: number; total: number };
+  | { status: 'running'; runId: string; finished: number; total: number;
+      /** What the command now running has printed so far, such as a link it hands out before a long wait. */
+      runningCommand?: { index: number; stdout: string } };
 
 export interface CommandBatchDependencies extends DownloadLinkDependencies {
   runs: CommandRuns;
@@ -119,6 +123,9 @@ class BatchExecution {
         saveAnswer: this.batch.saveAnswers,
       },
       stderrCharacters: this.errorCharactersLeft,
+    }, {
+      aiApp: this.batch.aiApp,
+      onStarted: (printed) => this.progress.commandStarted(index, printed),
     });
     const stderr = this.inlineErrors(index, output.stderr);
     return {

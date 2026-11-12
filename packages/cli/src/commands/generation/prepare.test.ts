@@ -43,7 +43,7 @@ async function fixture(mediaKind = 'video') {
   const estimateCost = vi.fn(async () => ({ state: 'computed', amountUsd: 0.5, basis: '5 seconds × $0.1', observedAt: '2026-10-12T00:00:00.000Z', notes: [] }));
   const input = { flags: { file: documentPath }, runtime: {
     projectDataService, homeDir, projectName: 'movie',
-    mediaEngine: { validate, estimateCost }, createProviderContext: async () => ({}),
+    mediaEngine: { validate, estimateCost }, createCatalogContext: async () => ({}),
   } };
   return { input, validate, file, document, bytes };
 }
@@ -76,5 +76,11 @@ describe('generation prepare', () => {
     const { input } = await fixture();
     vi.mocked(notifyStudioGenerationPreviews).mockResolvedValue({ status: 'notRunning' });
     await expect(prepareGenerationRequest(input as never)).rejects.toMatchObject({ code: 'CLI144' });
+  });
+
+  it('F5: reports that the preview waits when no Studio tab is on the project', async () => {
+    const { input } = await fixture();
+    vi.mocked(notifyStudioGenerationPreviews).mockResolvedValue({ status: 'waiting' });
+    await expect(prepareGenerationRequest(input as never)).resolves.toMatchObject({ studio: { delivery: 'waiting' } });
   });
 });

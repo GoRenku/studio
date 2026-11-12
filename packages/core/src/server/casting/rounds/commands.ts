@@ -1,5 +1,7 @@
+import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { CASTING_CANDIDATE_STATUSES } from '../../../client/casting/model.js';
 import type {
+  CastingCandidateStatusListReport,
   CastingCandidateStatusReport,
   CastingCostumeReport,
   CastingLookReport,
@@ -19,12 +21,14 @@ import {
 import { readProjectRecord } from '../../database/access/project.js';
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
 import { createRandomIdGenerator } from '../../entity-ids.js';
+import { checkListItem, throwListIssues } from '../../list-item-issues.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { withProject } from '../../project-operation.js';
 import { assertCastingRoundCreateShape } from '../documents.js';
 import { castingIssue, costumeNotFound, lookNotFound, throwCastingIssues } from '../diagnostics.js';
 import type {
   CastingCandidateStatusInput,
+  CastingCandidateStatusesInput,
   CastingDocumentInput,
   CastingProjectInput,
 } from '../../project-data-service-contracts.js';
@@ -108,6 +112,45 @@ export async function setCastingCandidateStatus(
     return {
       ...castingReportBase(readProjectRecord(session), castMemberId),
       candidate: readCastingCandidateRecord(session, input.assetFileId)!,
+    };
+  });
+}
+
+/**
+ * Sets one status on several casting candidates: every id is checked first,
+ * every unknown one is reported at once, and then all change together, or none.
+ */
+export async function setCastingCandidateStatuses(
+  input: CastingCandidateStatusesInput
+): Promise<CastingCandidateStatusListReport> {
+  return withProject(input, async ({ session }) => {
+    if (!(CASTING_CANDIDATE_STATUSES as readonly string[]).includes(input.status)) {
+      throwCastingIssues([castingIssue('CASTING_CANDIDATE_STATUS_INVALID', `Unknown casting candidate status: ${String(input.status)}.`, ['status'], 'Use candidate or hidden.')]);
+    }
+    if (input.assetFileIds.length === 0) {
+      throwCastingIssues([castingIssue('CASTING_CANDIDATE_NOT_FOUND', 'Name at least one casting candidate.', ['assetFileIds'], 'Pass --asset-file <asset-file-id>, once per candidate.')]);
+    }
+    const issues: DiagnosticIssue[] = [];
+    const castMemberIds: string[] = [];
+    for (const [index, assetFileId] of input.assetFileIds.entries()) {
+      const result = await checkListItem(['assetFileIds', String(index)], () => requireCandidateCastMember(session, assetFileId));
+      if (result.ok) {
+        castMemberIds.push(result.value);
+      } else {
+        issues.push(...result.issues);
+      }
+    }
+    throwListIssues('CASTING_CANDIDATE_NOT_FOUND', 'The candidate list', issues);
+    session.db.transaction((tx) => {
+      for (const assetFileId of input.assetFileIds) {
+        updateCastingCandidateStatusRecord({ ...session, db: tx }, { assetFileId, status: input.status });
+      }
+    });
+    const project = readProjectRecord(session);
+    return {
+      ...castingReportBase(project, castMemberIds[0]!),
+      resourceKeys: [...new Set(castMemberIds.flatMap((castMemberId) => castingReportBase(project, castMemberId).resourceKeys))],
+      candidates: input.assetFileIds.map((assetFileId) => readCastingCandidateRecord(session, assetFileId)!),
     };
   });
 }

@@ -81,6 +81,18 @@ export function collectStudioEventIssues(value: unknown) {
         }
       }
       break;
+    case 'studio.generationPreviewsShown':
+      validateProjectRef(record.projectRef, ['projectRef'], issues);
+      if (!Array.isArray(record.requestEventIds) || record.requestEventIds.length === 0) {
+        issues.push(issue('STUDIO_COORDINATION005', 'requestEventIds must be a non-empty array.', ['requestEventIds']));
+      } else {
+        for (const [index, requestEventId] of record.requestEventIds.entries()) {
+          if (typeof requestEventId !== 'string' || !requestEventId.trim()) {
+            issues.push(issue('STUDIO_COORDINATION005', 'requestEventIds entries must be non-empty strings.', ['requestEventIds', String(index)]));
+          }
+        }
+      }
+      break;
     case 'studio.focusRequested':
       validateOptionalProjectRef(record.projectRef, ['projectRef'], issues);
       validateFocus(record.focus, ['focus'], issues);

@@ -32,7 +32,7 @@ describe('tar archives', () => {
   it('packs a folder\'s contents and unpacks them with their subfolders kept', async () => {
     const sources = path.join(root, 'project', 'previs', 'sources');
     const archive = path.join(root, 'sources.tar');
-    await packTarArchive(sources, '.', archive);
+    await packTarArchive(archive, [{ root: sources, members: ['.'] }]);
 
     const members = await listTarArchive(archive);
     await unpackTarArchive(archive, path.join(root, 'unpacked'));
@@ -40,6 +40,24 @@ describe('tar archives', () => {
     expect(members.filter((member) => member.kind === 'file').map((member) => member.path).sort()).toEqual(['./build_previs.py', './textures/wall.png']);
     expect(members.filter((member) => member.kind === 'folder').length).toBeGreaterThan(0);
     expect(await readTree(path.join(root, 'unpacked'))).toEqual(await readTree(sources));
+  });
+
+  it('packs several sources into one archive in order, each from its own folder, whatever the member names', async () => {
+    const copy = path.join(root, 'copy', '.renku');
+    await fs.mkdir(copy, { recursive: true });
+    await fs.writeFile(path.join(copy, 'project.sqlite'), 'consistent copy');
+    await fs.writeFile(path.join(root, 'project', '-dash.txt'), 'dash');
+    const archive = path.join(root, 'project.tar');
+    await packTarArchive(archive, [
+      { root: path.join(root, 'copy'), members: ['.renku/project.sqlite'] },
+      { root: path.join(root, 'project'), members: ['previs/sources/build_previs.py', '-dash.txt'] },
+      { root: path.join(root, 'project'), members: [] },
+    ]);
+
+    expect((await listTarArchive(archive)).map((member) => member.path)).toEqual(['./.renku/project.sqlite', './previs/sources/build_previs.py', './-dash.txt']);
+    await unpackTarArchive(archive, path.join(root, 'unpacked'));
+    expect(await fs.readFile(path.join(root, 'unpacked', '.renku', 'project.sqlite'), 'utf8')).toBe('consistent copy');
+    expect(await fs.readdir(root)).not.toContain('project.tar.members');
   });
 
   it('unpacks a gzip archive', async () => {

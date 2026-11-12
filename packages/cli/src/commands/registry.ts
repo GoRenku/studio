@@ -1,14 +1,14 @@
 import { channel } from 'node:diagnostics_channel';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type { MediaEngine } from '@gorenku/studio-engines';
-import type { CliFlags } from '../arguments.js';
+import { singleCommandFlagValue, type CliFlags } from '../arguments.js';
 import type { RenkuCliIo } from '../cli.js';
 
 interface CommandOptions {
   input: string[];
   flags: CliFlags;
   file: string | undefined;
-  isGenerationPreview: boolean;
+  repeatsFile: boolean;
   io: RenkuCliIo;
   homeDir: string | undefined;
   mediaEngine: MediaEngine | undefined;
@@ -76,7 +76,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         file,
         source: flags.source,
         target: flags.target,
-        assetFile: flags.assetFile,
+        assetFile: singleCommandFlagValue(flags.assetFile, '--asset-file'),
         type: flags.type,
         mediaKind: flags.mediaKind,
         title: flags.title,
@@ -88,13 +88,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         limit: flags.limit,
         cursor: flags.cursor,
         replace: flags.replace,
+        includeGenerationProvenance: flags.includeGenerationProvenance,
       },
       json: flags.json,
       io,
       homeDir: homeDir,
     });
   },
-  'cast': async ({ input, flags, file, io, homeDir }) => {
+  'cast': async ({ input, flags, file, io, homeDir, mediaEngine }) => {
     const { runCastCommand } = await loadCommand('cast', () => import('./cast-command.js'));
     return runCastCommand({
       input,
@@ -111,10 +112,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         assetFile: flags.assetFile,
         status: flags.status,
         expectedVersion: flags.expectedVersion,
+        includeGenerationProvenance: flags.includeGenerationProvenance,
+        job: flags.job,
+        receipt: flags.receipt,
       },
       json: flags.json,
       io,
       homeDir: homeDir,
+      mediaEngine,
     });
   },
   'director': async ({ input, flags, io, homeDir }) => {
@@ -232,13 +237,13 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'generation': async ({ input, flags, file, isGenerationPreview, io, homeDir, mediaEngine }) => {
+  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine }) => {
     const { runGenerationCommand } = await loadCommand('generation', () => import('./generation/command.js'));
     return runGenerationCommand({
       input,
       flags: {
         project: flags.project,
-        file: isGenerationPreview ? flags.file : file,
+        file: repeatsFile ? flags.file : file,
         output: flags.output,
         requestId: flags.requestId,
         expectedRequestSha256: flags.expectedRequestSha256,
@@ -253,6 +258,9 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         query: flags.query,
         ifRevision: flags.ifRevision,
         lane: flags.lane,
+        job: flags.job,
+        reason: flags.reason,
+        unfinished: flags.unfinished,
       },
       json: flags.json,
       io,
@@ -301,6 +309,8 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         sections: flags.sections,
         anchor: flags.anchor,
         provenance: flags.provenance,
+        job: flags.job,
+        receipt: flags.receipt,
         sourceSheet: flags.sourceSheet,
         revision: flags.revision,
         beats: flags.beats,
@@ -364,10 +374,15 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       input,
       flags: {
         file,
+        source: flags.source,
         active: flags.active,
         analysis: flags.analysis,
         revision: flags.revision,
         scene: flags.scene,
+        scenes: flags.scenes,
+        character: flags.character,
+        outline: flags.outline,
+        text: flags.text,
         number: flags.number,
         includeVisualReferences: flags.includeVisualReferences,
         dryRun: flags.dryRun,
@@ -393,12 +408,15 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         take: flags.take,
         sourceTake: flags.sourceTake,
         title: flags.title,
+        sourceDirectory: flags.sourceDirectory,
+        render: flags.render,
         number: flags.number,
         file,
-        scene: flags.scene,
+        scene: singleCommandFlagValue(flags.scene, '--scene'),
         shotPlan: flags.shotPlan,
         shot: flags.shot,
-        assetFile: flags.assetFile,
+        assetFile: singleCommandFlagValue(flags.assetFile, '--asset-file'),
+        revision: flags.revision,
         position: flags.position,
         placement: flags.placement,
         expectedVersion: flags.expectedVersion,

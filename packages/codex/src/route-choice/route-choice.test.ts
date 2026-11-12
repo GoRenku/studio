@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
@@ -109,12 +109,12 @@ describe('Route Chooser', () => {
       answer: null,
       preselected: { provider: 'fal-ai', model: 'acme-retouch' },
       providers: [
-        { provider: 'fal-ai', label: 'Fal.ai', available: true, models: [
+        { provider: 'fal-ai', label: 'Fal.ai', available: true, reason: 'key-saved', models: [
           { key: 'acme-retouch', name: 'Acme Retouch', recommended: true },
           { key: 'acme-restyle', name: 'Acme Restyle', recommended: false },
         ] },
-        { provider: 'replicate', label: 'Replicate', available: false, models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: false }] },
-        { provider: 'codex', label: 'Codex (built-in)', available: true, models: [{ key: 'acme-host-edit', name: 'Acme Host Edit', recommended: true }] },
+        { provider: 'replicate', label: 'Replicate', available: false, reason: 'key-missing', models: [{ key: 'acme-retouch', name: 'Acme Retouch', recommended: false }] },
+        { provider: 'codex', label: 'Codex (built-in)', available: true, reason: 'built-in', models: [{ key: 'acme-host-edit', name: 'Acme Host Edit', recommended: true }] },
       ],
     });
   });
@@ -167,6 +167,21 @@ describe('Route Chooser', () => {
     ] } });
     expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', defaultModelList })).error.code).toBe('ROUTE_CHOICE002');
     await writeDefaultModels(defaultModels);
+  });
+
+  it('K4: reads the Default Model List of the bundled skills from a skill: reference', async () => {
+    const skillsRoot = path.join(await fs.realpath(root), 'bundled');
+    const bundled = path.join(skillsRoot, 'skills', 'media-producer', 'references', 'default-models.json');
+    await fs.mkdir(path.dirname(bundled), { recursive: true });
+    await fs.writeFile(bundled, JSON.stringify(defaultModels));
+    try {
+      expect((await callError('generation.route.choose', { project: 'movie', purpose: 'image.edit', lane: 'imageEdit', defaultModelList: 'skill:media-producer/references/default-models.json' })).error.code)
+        .toBe('CORE_SKILL_REFERENCE_UNAVAILABLE');
+      vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
+      expect((await choose({ defaultModelList: 'skill:media-producer/references/default-models.json' })).providers.map((option) => option.provider)).toEqual(['fal-ai', 'replicate', 'codex']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('shows an edit to the list file the next time it opens', async () => {

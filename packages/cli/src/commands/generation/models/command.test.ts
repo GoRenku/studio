@@ -33,3 +33,29 @@ it('imports, lists, shows and removes personal routes without Project setup or c
   await run(['remove'], { ...identity, ifRevision: imported.revision });
   expect((await run(['list'])).routes).toEqual([]);
 });
+
+it('B5: writes a personal model guide from a Markdown file and shows it exactly as written', async () => {
+  const log = vi.fn();
+  const io = { stdout: { log }, stderr: { error: vi.fn() } };
+  const markdown = '# Acme Still\n\nLead with the subject, then the light.\n';
+  const file = path.join(homeDir, 'guide.md');
+  await fs.writeFile(file, markdown);
+  const identity = ['--provider', 'acme', '--model', 'acme/still-v2'];
+
+  expect(await runRenkuCli(['generation', 'models', 'guide', 'show', ...identity, '--json'], { homeDir, io })).toBe(0);
+  expect(JSON.parse(log.mock.calls.at(-1)![0])).toMatchObject({ provider: 'acme', apiId: 'acme/still-v2', markdown: null });
+  expect(await runRenkuCli(['generation', 'models', 'guide', 'write', ...identity, '--file', file, '--json'], { homeDir, io })).toBe(0);
+  const written = JSON.parse(log.mock.calls.at(-1)![0]);
+  expect(await runRenkuCli(['generation', 'models', 'guide', 'show', ...identity, '--json'], { homeDir, io })).toBe(0);
+
+  expect(JSON.parse(log.mock.calls.at(-1)![0])).toEqual({ provider: 'acme', apiId: 'acme/still-v2', guidePath: written.guidePath, markdown });
+  expect(written.bytes).toBe(Buffer.byteLength(markdown));
+});
+
+it('refuses a guide write without a readable --file', async () => {
+  const io = { stdout: { log: vi.fn() }, stderr: { error: vi.fn() } };
+  await expect(runGenerationCommand({ input: ['models', 'guide', 'write'], flags: { provider: 'acme', model: 'acme/still-v2' }, json: true, io, homeDir }))
+    .rejects.toMatchObject({ code: 'CLI001' });
+  await expect(runGenerationCommand({ input: ['models', 'guide', 'write'], flags: { provider: 'acme', model: 'acme/still-v2', file: path.join(homeDir, 'absent.md') }, json: true, io, homeDir }))
+    .rejects.toMatchObject({ code: 'CLI_MEDIA_MODEL_FILE_INVALID' });
+});

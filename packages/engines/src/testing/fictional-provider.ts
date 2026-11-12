@@ -3,11 +3,13 @@ import { crc32, deflateSync } from 'node:zlib';
 import type {
   JsonValue,
   MediaProvider,
+  NativeProviderRequest,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
 } from '../media/contracts.js';
 import { replaceLocalMediaFilesWithValidationUrls } from '../media/local-files.js';
+import { readRouteInputSchema } from '../media/recorded-input-schemas.js';
 import type { RoutePrice } from '../pricing/contracts.js';
 import { saveProviderOutputBytes } from '../shared/downloads.js';
 import { EngineError } from '../shared/errors.js';
@@ -27,6 +29,8 @@ interface AcmeRoute {
   mimeType: string;
   inputSchema: JsonValue;
   price: RoutePrice;
+  /** The field the route's prompt goes in; a voice route's text is spoken words, not a prompt. */
+  promptField: string | null;
 }
 
 const PRICE_SOURCE = { kind: 'providerApi', url: 'https://acme.invalid/pricing', observedAt: '2026-01-01T00:00:00.000Z' } as const;
@@ -35,6 +39,7 @@ const ACME_ROUTES: Readonly<Record<string, AcmeRoute>> = {
   'image-basic': {
     mediaKind: 'image',
     mimeType: 'image/png',
+    promptField: 'prompt',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -57,6 +62,7 @@ const ACME_ROUTES: Readonly<Record<string, AcmeRoute>> = {
   'video-basic': {
     mediaKind: 'video',
     mimeType: 'video/mp4',
+    promptField: 'prompt',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -78,6 +84,7 @@ const ACME_ROUTES: Readonly<Record<string, AcmeRoute>> = {
   'voice-basic': {
     mediaKind: 'audio',
     mimeType: 'audio/wav',
+    promptField: null,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -103,25 +110,43 @@ export const ACME_MODELS: readonly string[] = Object.freeze(Object.keys(ACME_ROU
 export function createAcmeMediaProvider(): MediaProvider {
   return {
     id: ACME_PROVIDER_ID,
+    label: 'Acme',
+    cloudGeneration: 'provider-mcp',
     async readPrice(model) {
       return requireRoute(model).price;
     },
     async readInputSchema(model) {
       return requireRoute(model).inputSchema;
     },
-    async validate(request) {
+    async validate(request, context) {
       validateJsonSchema({
         provider: ACME_PROVIDER_ID,
         model: request.model,
-        schema: requireRoute(request.model).inputSchema,
+        schema: await readRouteInputSchema({
+          provider: ACME_PROVIDER_ID,
+          model: request.model,
+          context,
+          readCatalogSchema: async () => requireRoute(request.model).inputSchema,
+        }),
         value: replaceLocalMediaFilesWithValidationUrls(request.input),
       });
+    },
+    promptField(model) {
+      return requireRoute(model).promptField;
+    },
+    buildNativeRequest(request) {
+      return buildAcmeNativeRequest(request);
     },
     async execute(request, context) {
       await this.validate(request, context);
       return await writeAcmeOutputs(request, context);
     },
   };
+}
+
+/** What the acme provider's own tools take: the route and its input. */
+function buildAcmeNativeRequest(request: ProviderRequest): NativeProviderRequest {
+  return { model: request.model, input: request.input };
 }
 
 function requireRoute(model: string): AcmeRoute {
@@ -138,7 +163,7 @@ function requireRoute(model: string): AcmeRoute {
 
 async function writeAcmeOutputs(request: ProviderRequest, context: ProviderExecutionContext): Promise<ProviderExecutionResult> {
   const route = requireRoute(request.model);
-  const digest = createHash('sha256').update(stableJson({ model: request.model, input: request.input })).digest();
+  const digest = createHash('sha256').update(stableJson(buildAcmeNativeRequest(request))).digest();
   const requestId = `acme_${digest.toString('hex').slice(0, 16)}`;
   const artifacts = [];
   for (let index = 0; index < outputCount(route, request.input); index += 1) {

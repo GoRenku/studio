@@ -9,6 +9,21 @@ export type FdxUpdateStatus = { state: 'notApplicable' } | ({
   | { state: 'current' | 'pending'; sourceSha256: string }
 ));
 
+/** The project-relative handoff file an updated FDX export goes to. */
+export const FDX_EXPORT_PATH = 'screenplay/edit/script.fdx' as const;
+
+/**
+ * An updated FDX export put in place of the handoff file. Nothing is
+ * accepted yet: `pending` waits for the person to review and apply it in
+ * Studio; `current` means it holds the accepted screenplay already.
+ */
+export interface FdxExportReplacement {
+  project: { id: string; projectName: string };
+  exportPath: typeof FDX_EXPORT_PATH;
+  sourceSha256: string;
+  state: 'pending' | 'current';
+}
+
 export interface FdxSceneUpdateLabel {
   sceneId: string;
   heading: string;

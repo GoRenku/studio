@@ -9,7 +9,7 @@ import {
   findLocalMediaFiles,
   substituteLocalMediaFiles,
   type MediaProvider,
-  type ProviderContext,
+  type ProviderExecutionContext,
 } from '../index.js';
 
 describe('standalone MediaEngine provider seam', () => {
@@ -17,7 +17,7 @@ describe('standalone MediaEngine provider seam', () => {
     const validate = vi.fn(async () => undefined);
     const execute = vi.fn(async (request) => ({ provider: 'atlas', model: request.model, requestId: 'job_1', artifacts: [] }));
     const recover = vi.fn(async (request) => ({ provider: 'atlas', model: request.model, requestId: request.requestId, artifacts: [] }));
-    const provider: MediaProvider = { id: 'atlas', validate, execute, recover };
+    const provider: MediaProvider = { id: 'atlas', label: 'Atlas', cloudGeneration: 'provider-mcp', validate, execute, recover };
     const engine = createMediaEngine([provider]);
     expect(engine.providerIds).toEqual([provider.id]);
     expect(Object.isFrozen(engine.providerIds)).toBe(true);
@@ -78,11 +78,11 @@ describe('standalone MediaEngine provider seam', () => {
       properties: { prompt: { type: 'string' } },
     });
     expect(readInputSchema).toHaveBeenCalledWith('model', expect.any(Object));
-    expect(() => createMediaEngine([atlasProvider()]).readInputSchema(
+    await expect(createMediaEngine([atlasProvider()]).readInputSchema(
       'atlas',
       'model',
       providerContext(),
-    )).toThrowError(expect.objectContaining({ code: 'ENGINE_INPUT_SCHEMA_UNAVAILABLE' }));
+    )).rejects.toMatchObject({ code: 'ENGINE_INPUT_SCHEMA_UNAVAILABLE' });
   });
 
   it('preserves cancellation and structured provider failures', async () => {
@@ -90,6 +90,8 @@ describe('standalone MediaEngine provider seam', () => {
     controller.abort('cancelled');
     const provider: MediaProvider = {
       id: 'atlas',
+      label: 'Atlas',
+      cloudGeneration: 'provider-mcp',
       async validate(_request, context) {
         if (context.signal.aborted) {
           throw new EngineError('ENGINE_CANCELLED', 'Cancelled.', { provider: 'atlas' });
@@ -106,10 +108,10 @@ describe('standalone MediaEngine provider seam', () => {
 });
 
 function atlasProvider(): MediaProvider {
-  return { id: 'atlas', async validate() {}, async execute(request) { return { provider: 'atlas', model: request.model, artifacts: [] }; } };
+  return { id: 'atlas', label: 'Atlas', cloudGeneration: 'provider-mcp', async validate() {}, async execute(request) { return { provider: 'atlas', model: request.model, artifacts: [] }; } };
 }
 
-function providerContext(signal = new AbortController().signal): ProviderContext {
+function providerContext(signal = new AbortController().signal): Omit<ProviderExecutionContext, 'outputDirectory'> {
   return {
     credential: 'secret',
     metadataCache: createMemoryProviderMetadataCache(),

@@ -78,9 +78,16 @@ export interface StudioEventsResponse {
   resetCursor: boolean;
 }
 
+/** The project's preview requests no tab has shown yet, with their previews merged. */
+export interface WaitingGenerationPreviewsResponse {
+  requestEventIds: string[];
+  previews: MediaGenerationPreviewResource[];
+}
+
 export interface StudioCurrentResponse {
   studio: {
     running: boolean;
+    url: string | null;
   };
   project: {
     name: string;

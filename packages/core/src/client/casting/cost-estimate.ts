@@ -2,7 +2,7 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { ImageDetailLevel } from '../default-models.js';
 import type { GenerationCostEstimate } from '../generation-cost-estimate.js';
 import type { GenerationLaneModel } from '../project-settings.js';
-import type { CastingRoute } from './model.js';
+import type { CastingEstimatedCost, CastingRoute } from './model.js';
 
 /** One provider's estimate for one casting candidate at each detail level; host plan routes carry plan usage. */
 export interface CastingProviderEstimate {
@@ -13,6 +13,13 @@ export interface CastingProviderEstimate {
 export interface CastingModelEstimate {
   model: GenerationLaneModel;
   providers: CastingProviderEstimate[];
+}
+
+/** One route of a round, priced for one image: its model's name, its image count and the estimate. */
+export interface CastingRouteImageEstimate {
+  name: string;
+  count: number;
+  estimate: GenerationCostEstimate;
 }
 
 export interface CastingRoundCostEstimate {
@@ -34,22 +41,28 @@ export function estimateCastingRoundCost(input: {
   roundCount: number;
 }): CastingRoundCostEstimate {
   const { options, routes, detail, roundCount } = input;
-  const breakdown: CastingRoundCostEstimate['breakdown'] = [];
-  const unpriced: string[] = [];
-  let hostCount = 0;
-  for (const route of routes) {
+  return sumCastingRouteImageEstimates(routes.map((route) => {
     const option = options.find((candidate) => candidate.model.key === route.model.key);
     const provider = option?.providers.find((candidate) => candidate.provider === route.provider);
     if (!option || !provider) {
       throw new StructuredError({ code: 'CASTING_ROUND_ESTIMATE_ROUTE_INVALID', message: 'Estimate a model and provider offered for this Casting Round.' });
     }
-    const estimate = provider.estimates[detail];
+    return { name: option.model.name, count: route.count, estimate: provider.estimates[detail] };
+  }), roundCount);
+}
+
+/** Sums one image estimate per route by its image count over `roundCount` rounds with the same routes. */
+export function sumCastingRouteImageEstimates(routes: CastingRouteImageEstimate[], roundCount: number): CastingRoundCostEstimate {
+  const breakdown: CastingRoundCostEstimate['breakdown'] = [];
+  const unpriced: string[] = [];
+  let hostCount = 0;
+  for (const { name, count, estimate } of routes) {
     if (estimate.state === 'hostPlanUsage') {
       hostCount += 1;
     } else if (estimate.amountUsd === null) {
-      unpriced.push(option.model.name);
+      unpriced.push(name);
     } else {
-      breakdown.push({ name: option.model.name, amountUsd: roundUsd(estimate.amountUsd * route.count * roundCount) });
+      breakdown.push({ name, amountUsd: roundUsd(estimate.amountUsd * count * roundCount) });
     }
   }
   return {
@@ -58,6 +71,11 @@ export function estimateCastingRoundCost(input: {
     unpriced,
     hostPlanOnly: routes.length > 0 && hostCount === routes.length,
   };
+}
+
+/** What a round stores of its estimate: the provider charge in USD, or null when it has none. */
+export function castingRoundEstimatedCost(estimate: CastingRoundCostEstimate): CastingEstimatedCost | null {
+  return estimate.amountUsd === null ? null : { amount: estimate.amountUsd, currency: 'USD' };
 }
 
 function roundUsd(amount: number): number {

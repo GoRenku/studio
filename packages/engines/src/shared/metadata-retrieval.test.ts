@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProviderContext, ProviderMetadataCacheKey } from '../media/contracts.js';
+import type { ProviderCatalogContext, ProviderMetadataCacheKey } from '../media/contracts.js';
 import { createMemoryProviderMetadataCache } from './metadata-cache.js';
 import { retrieveProviderMetadata } from './metadata-retrieval.js';
 
@@ -86,7 +86,7 @@ describe('provider metadata retrieval', () => {
   });
 });
 
-function providerContext(fetchMock: typeof fetch): ProviderContext {
+function providerContext(fetchMock: typeof fetch): ProviderCatalogContext {
   return {
     credential: 'secret',
     metadataCache: createMemoryProviderMetadataCache(),

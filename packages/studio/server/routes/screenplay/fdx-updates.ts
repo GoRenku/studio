@@ -22,6 +22,21 @@ export function createFdxUpdatesRoute({ projectData, requireToken }: CreateScree
     await openContainingFolder(result.exportPath);
     return c.json({ dispatched: true });
   });
+  route.get('/screenplay/fdx-update/download', async (c) => {
+    const file = await projectData.readFdxExportFile({ projectName: c.req.param('projectName')! });
+    return new Response(new Uint8Array(file.bytes), { headers: {
+      'Content-Type': 'application/octet-stream',
+      'Content-Disposition': `attachment; filename="${file.fileName}"`,
+      'Content-Length': String(file.bytes.byteLength),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    } });
+  });
+  route.put('/screenplay/fdx-update/file', requireToken, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    return c.json(await projectData.replaceFdxExportFile({ projectName: c.req.param('projectName')!, bytes }));
+  });
   route.post('/screenplay/fdx-update/review', requireToken, async (c) => {
     c.header('Cache-Control', 'no-store');
     const sourceSha256 = readFingerprint(await readRequest(c.req.raw), 'sourceSha256');

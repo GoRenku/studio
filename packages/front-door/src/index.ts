@@ -1,5 +1,6 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { asStructuredError, errorResponse } from './http/error-response.js';
+import { requestProjectArchive, serveProjectDownloads } from './pages/project-downloads.js';
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
 import { restoreFromHistory, serveHistory } from './routes/history.js';
 import { routeOperatorRequest } from './routes/operator.js';
@@ -29,6 +30,8 @@ const ROUTES: Readonly<Record<string, Route>> = {
   '/cloud/status': serveCloudStatus,
   '/cloud/history': serveHistory,
   '/cloud/history/restore': restoreFromHistory,
+  '/cloud/downloads': serveProjectDownloads,
+  '/cloud/downloads/archive': requestProjectArchive,
 };
 
 const STATUS_FOR_CODE: Readonly<Record<string, number>> = {

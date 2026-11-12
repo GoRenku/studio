@@ -6,6 +6,7 @@ import {
 import { describeRouteChoice } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { GenerationCommandInput } from './command.js';
+import { createProviderAvailabilityReader } from '../../runtime-composition/provider-availability.js';
 import { parseGenerationPurpose } from '../media-purpose.js';
 import { requiredFlag } from '../structured-command.js';
 
@@ -19,6 +20,7 @@ export async function showGenerationRouteOptions(input: GenerationCommandInput) 
     defaultModelList: requiredFlag(file, '--file'),
     suggested: parseSuggestion(input.flags.provider, input.flags.model),
     homeDir: input.runtime.homeDir,
+    providerAvailability: createProviderAvailabilityReader({ homeDir: input.runtime.homeDir, mediaEngine: input.runtime.mediaEngine }),
   });
   return options;
 }

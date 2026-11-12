@@ -6,9 +6,10 @@ import type {
   ShowFaceMaskedReferenceInput,
 } from '../client/face-masked-references.js';
 import type { ShotPlanClipCommands } from '../client/shot-plan-clips.js';
-import type { ReadShotPlanPrevisInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../client/shot-plan-previs.js';
+import type { ReadShotPlanPrevisRevisionsInput, RegisterShotPlanPrevisInput, ShotPlanPrevisReport } from '../client/shot-plan-previs.js';
 import type {
   ReadShotPlanStagingInput,
+  ReadShotPlanStagingRecordingReportInput,
   RecordShotPlanStagingInput,
   ShotPlanStagingRecordingReport,
   ShotPlanStagingReport,
@@ -28,7 +29,8 @@ import type {
   WritePropStandInInput,
 } from '../client/stand-ins/types.js';
 import type { CleanProjectTemporaryFilesInput, ProjectTemporaryFilesCleanupReport } from '../client/project-temporary-files.js';
-import type { FdxUpdateStatus, FdxUpdateReview } from '../client/screenplay/fdx-updates.js';
+import type { FdxExportReplacement, FdxUpdateStatus, FdxUpdateReview } from '../client/screenplay/fdx-updates.js';
+import type { FdxExportFile, ReplaceFdxExportFileInput } from './screenplay/fdx/export-file-transfer.js';
 import type {
   CastMemberCharacterArcResource,
   CharacterArcListReport,
@@ -40,22 +42,30 @@ import type {
 import type {
   CastCastingResource,
   CastingCandidateStatus,
+  CastingCandidateStatusListReport,
   CastingCandidateStatusReport,
   CastingCostumeReport,
   CastingLookReport,
+  CastingRoundFromDefaultsReport,
   CastingRoundReport,
+  CastingRoundSubject,
   CastingSettingsReport,
   CastLooksReport,
   CastWardrobeReport,
 } from '../client/casting/model.js';
+import type { GenerationCostEstimate } from '../client/generation-cost-estimate.js';
+import type { JsonValue } from '../client/json.js';
 import type {
   AssetFile,
   AssetFileLocaleContext,
   AssetFileOwner,
   AssetFilePage,
+  ListedAssetFile,
+  AssetFileSelectionListReport,
   AssetFileSelectionReport,
   AssetFileSelectionTarget,
   AssetFileUpdateReport,
+  SelectAssetFilesInput,
   CastMemberResource,
   CastOverviewResource,
   CastNavigationRow,
@@ -122,12 +132,14 @@ import type {
   ScreenplayAnalysisValidationReport,
   ScreenplayAnalysisWriteReport,
   SceneBeatsOperationsReport,
+  SceneBeatsContextListReport,
   SceneBeatsContextReport,
   SceneBeatsInput,
   SceneBeatsRevisionListReport,
   SceneBeatsOperationsInput,
   SceneBeatsRevisionReadReport,
   SceneStoryboardStatus,
+  SceneStoryboardStatusListReport,
   SceneBeatsValidationReport,
   SceneBeatsRevisionWriteReport,
   StudioSelection,
@@ -173,7 +185,9 @@ import type {
   SceneShotPlanVideoGenerations,
   ReadShotPlanAssetFilesInput,
   ImportShotPlanReferenceInput,
+  ImportShotPlanReferencesInput,
   ShotPlanReferenceImportReport,
+  ShotPlanReferenceListImportReport,
   ShotPlanAssetFiles,
   DiscardShotPlanAssetFileInput,
   SceneStoryboardImageCandidateInput,
@@ -193,6 +207,7 @@ import type {
   ScreenplaySectionResource,
   ScreenplayStatusReport,
   ScreenplayStructureResource,
+  ScreenplayTextReport,
   SceneProductionNumberListReport,
   SceneProductionNumberResolveReport,
 } from '../client/screenplay/index.js';
@@ -218,6 +233,7 @@ import type {
   ImportScreenplaySupportingMaterialInput,
   ImportScreenplaySupportingMaterialReport,
 } from './screenplay/supporting-material/contracts.js';
+import type { ScreenplayTextSelection } from './screenplay/text/screenplay-text.js';
 
 export type { ProjectDatabasePreMigrationBackupReport };
 
@@ -259,7 +275,8 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   listPropNavigation(
     input: ListNavigationInput
   ): Promise<PageResponse<PropNavigationRow>>;
-  listAssetFilePage(input: ListAssetFilePageInput): Promise<AssetFilePage>;
+  listAssetFilePage(input: ListAssetFilePageInput & { includeGenerationProvenance: true }): Promise<AssetFilePage>;
+  listAssetFilePage(input: ListAssetFilePageInput): Promise<AssetFilePage<ListedAssetFile>>;
   readSceneDesignResource(
     input: ReadSceneDesignResourceInput
   ): Promise<SceneDesignResource>;
@@ -318,6 +335,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
     target: AssetFileSelectionTarget;
     assetFileId: string;
   }): Promise<AssetFileSelectionReport>;
+  selectAssetFiles(input: RenkuConfigPathOptions & SelectAssetFilesInput): Promise<AssetFileSelectionListReport>;
   clearAssetFileSelection(input: RenkuConfigPathOptions & {
     projectName: string;
     target: AssetFileSelectionTarget;
@@ -330,11 +348,12 @@ export interface ProjectDataService extends ShotPlanClipCommands {
     input: PreviewGarbageCollectionInput
   ): Promise<GarbageCollectionPreview>;
   emptyTrash(input: EmptyTrashInput): Promise<GarbageCollectionReport>;
-  readShotPlanPrevis(input: ReadShotPlanPrevisInput): Promise<ShotPlanPrevisReport>;
+  readShotPlanPrevis(input: ReadShotPlanPrevisRevisionsInput): Promise<ShotPlanPrevisReport>;
   registerShotPlanPrevis(input: RegisterShotPlanPrevisInput): Promise<ShotPlanPrevisReport>;
   readShotPlanStaging(input: ReadShotPlanStagingInput): Promise<ShotPlanStagingReport>;
   writeShotPlanStaging(input: WriteShotPlanStagingInput): Promise<ShotPlanStagingReport>;
   recordShotPlanStaging(input: RecordShotPlanStagingInput): Promise<ShotPlanStagingRecordingReport>;
+  readShotPlanStagingRecordingReport(input: ReadShotPlanStagingRecordingReportInput): Promise<ShotPlanStagingRecordingReport | null>;
   readLocationSetLayout(input: ReadLocationSetLayoutInput): Promise<LocationSetLayoutReport>;
   writeLocationSetLayout(input: WriteLocationSetLayoutInput): Promise<LocationSetLayoutReport>;
   readCastStandIn(input: ReadCastStandInInput): Promise<CastStandInReport>;
@@ -387,6 +406,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
     input: ReadShotPlanAssetFilesInput
   ): Promise<ShotPlanAssetFiles>;
   importShotPlanReference(input: ImportShotPlanReferenceInput): Promise<ShotPlanReferenceImportReport>;
+  importShotPlanReferences(input: ImportShotPlanReferencesInput): Promise<ShotPlanReferenceListImportReport>;
   discardShotPlanAssetFile(
     input: DiscardShotPlanAssetFileInput
   ): Promise<RecoverableMutationReport>;
@@ -449,6 +469,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   setActivePropDesign(input: SetActivePropDesignInput): Promise<PropDesignWriteReport>;
   readScreenplayStatus(input: ScreenplayProjectInput): Promise<ScreenplayStatusReport>;
   readScreenplayStructure(input: ScreenplayProjectInput): Promise<ScreenplayStructureResource>;
+  readScreenplayText(input: ReadScreenplayTextInput): Promise<ScreenplayTextReport>;
   readScreenplaySection(input: ReadScreenplaySectionInput): Promise<ScreenplaySectionResource>;
   readScreenplayScene(input: ReadScreenplaySceneInput): Promise<ScreenplaySceneResource>;
   listSceneProductionNumbers(input: ScreenplayProjectInput): Promise<SceneProductionNumberListReport>;
@@ -456,6 +477,8 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   createScreenplay(input: CreateScreenplayInput): Promise<ScreenplayMutationReport>;
   readFdxUpdateStatus(input: RenkuConfigPathOptions & { projectName: string }): Promise<FdxUpdateStatus>;
   prepareFdxExportFolder(input: RenkuConfigPathOptions & { projectName: string }): Promise<{ exportPath: string }>;
+  readFdxExportFile(input: RenkuConfigPathOptions & { projectName: string }): Promise<FdxExportFile>;
+  replaceFdxExportFile(input: ReplaceFdxExportFileInput): Promise<FdxExportReplacement>;
   reviewFdxUpdate(input: RenkuConfigPathOptions & { projectName: string; sourceSha256: string }): Promise<FdxUpdateReview>;
   applyFdxUpdate(input: RenkuConfigPathOptions & { projectName: string; reviewFingerprint: string }): Promise<ImportFdxScreenplayReport>;
   importFdxScreenplay(input: ImportFdxScreenplayInput): Promise<ImportFdxScreenplayReport>;
@@ -466,7 +489,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   listScreenplayRevisions(input: ScreenplayProjectInput): Promise<ScreenplayRevisionListReport>;
   readScreenplayRevision(input: ReadScreenplayRevisionInput): Promise<ScreenplayRevisionReadReport>;
   restoreScreenplayRevision(input: RestoreScreenplayRevisionInput): Promise<ScreenplayMutationReport>;
-  readScreenplayAnalysisContext(input?: ScreenplayAnalysisProjectInput): Promise<ScreenplayAnalysisContextReport>;
+  readScreenplayAnalysisContext(input?: ReadScreenplayAnalysisContextInput): Promise<ScreenplayAnalysisContextReport>;
   validateCharacterArcs(input: ValidateCharacterArcsInput): Promise<CharacterArcsValidationReport>;
   writeCharacterArcs(input: ValidateCharacterArcsInput): Promise<CharacterArcsWriteReport>;
   listCharacterArcs(input?: CharacterArcsProjectInput): Promise<CharacterArcListReport>;
@@ -478,9 +501,11 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   validateCastWardrobePlan(input: CastingDocumentInput): Promise<CastWardrobeReport>;
   writeCastWardrobePlan(input: CastingDocumentInput): Promise<CastWardrobeReport>;
   createCastingRound(input: CastingDocumentInput): Promise<CastingRoundReport>;
+  createCastingRoundFromDefaults(input: CastingRoundFromDefaultsInput): Promise<CastingRoundFromDefaultsReport>;
   showCastingLook(input: CastingProjectInput & { lookId: string }): Promise<CastingLookReport>;
   showCastingCostume(input: CastingProjectInput & { costumeId: string }): Promise<CastingCostumeReport>;
   setCastingCandidateStatus(input: CastingCandidateStatusInput): Promise<CastingCandidateStatusReport>;
+  setCastingCandidateStatuses(input: CastingCandidateStatusesInput): Promise<CastingCandidateStatusListReport>;
   showCastingSettings(input: CastingProjectInput): Promise<CastingSettingsReport>;
   setCastingSettings(input: CastingProjectInput & { casting: unknown; filePath?: string }): Promise<CastingSettingsReport>;
   readCastCastingResource(input: ReadCastMemberResourceInput): Promise<CastCastingResource>;
@@ -490,6 +515,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   writeScreenplayAnalysis(input: WriteScreenplayAnalysisInput): Promise<ScreenplayAnalysisWriteReport>;
   setActiveScreenplayAnalysis(input: SetActiveScreenplayAnalysisInput): Promise<ScreenplayAnalysisWriteReport>;
   readSceneBeatsContext(input: ReadSceneBeatsContextInput): Promise<SceneBeatsContextReport>;
+  readSceneBeatsContexts(input: ReadSceneBeatsContextsInput): Promise<SceneBeatsContextListReport>;
   listSceneBeatsRevisions(input: ListSceneBeatsRevisionsInput): Promise<SceneBeatsRevisionListReport>;
   readSceneBeatsRevision(input: ReadSceneBeatsRevisionInput): Promise<SceneBeatsRevisionReadReport>;
   validateSceneBeats(input: ValidateSceneBeatsInput): Promise<SceneBeatsValidationReport>;
@@ -499,6 +525,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   validateSceneBeatsOperations(input: ApplySceneBeatsOperationsInput): Promise<SceneBeatsOperationsReport>;
   applySceneBeatsOperations(input: ApplySceneBeatsOperationsInput): Promise<SceneBeatsOperationsReport>;
   readSceneStoryboardStatus(input: ReadSceneStoryboardStatusInput): Promise<SceneStoryboardStatus>;
+  readSceneStoryboardStatuses(input: ReadSceneStoryboardStatusesInput): Promise<SceneStoryboardStatusListReport>;
   listInspirationFolders(input: ListInspirationFoldersInput): Promise<PageResponse<InspirationFolder>>;
   readInspirationResource(input: ListInspirationFoldersInput): Promise<InspirationResource>;
   readInspirationFolder(input: ReadInspirationFolderInput): Promise<InspirationFolderResource>;
@@ -604,6 +631,8 @@ export interface ValidateCastVoiceAttachmentInput extends RenkuConfigPathOptions
 
 export interface AttachCastVoiceInput extends ValidateCastVoiceAttachmentInput {
   idGenerator?: ProjectIdGenerator;
+  /** The recorded job that generated the sample, with its provider receipt, in place of the sample's provenance. */
+  generationJob?: import('../client/generation-jobs.js').GenerationJobImport;
 }
 
 export interface SelectDefaultCastVoiceInput extends ListCastVoicesInput {
@@ -639,6 +668,8 @@ export interface ResolveShotPlanDialogueAudioTakeFileInput
 
 export interface ReadCastContextInput extends DepartmentProjectInput {
   castMemberId: string;
+  /** Each of the Cast Member's Assets carries its generation provenance only when this is true. */
+  includeGenerationProvenance?: boolean;
 }
 
 export interface ValidateCastOperationsInput extends DepartmentProjectInput {
@@ -770,6 +801,10 @@ export interface ScreenplayProjectInput extends RenkuConfigPathOptions {
   projectName: string;
 }
 
+export interface ReadScreenplayTextInput extends RenkuConfigPathOptions, ScreenplayTextSelection {
+  projectName?: string;
+}
+
 export interface ReadScreenplaySectionInput extends ScreenplayProjectInput {
   sectionId: string;
 }
@@ -823,8 +858,30 @@ export interface CastingDocumentInput extends CastingProjectInput {
   idGenerator?: ProjectIdGenerator;
 }
 
+/** Prices one image of a provider route with a detail level's native fields; the composition root supplies it. */
+export interface CastingRoundImageEstimator {
+  estimate(input: {
+    homeDir?: string;
+    provider: string;
+    model: string;
+    fields: Record<string, JsonValue>;
+    requestSha256: null;
+  }): Promise<GenerationCostEstimate>;
+}
+
+export interface CastingRoundFromDefaultsInput extends CastingProjectInput {
+  subject: CastingRoundSubject;
+  estimator: CastingRoundImageEstimator;
+  idGenerator?: ProjectIdGenerator;
+}
+
 export interface CastingCandidateStatusInput extends CastingProjectInput {
   assetFileId: string;
+  status: CastingCandidateStatus;
+}
+
+export interface CastingCandidateStatusesInput extends CastingProjectInput {
+  assetFileIds: string[];
   status: CastingCandidateStatus;
 }
 
@@ -837,9 +894,16 @@ export interface ReadCharacterArcInput extends CharacterArcsProjectInput {
   castMemberId: string;
 }
 
+export interface ReadScreenplayAnalysisContextInput extends ScreenplayAnalysisProjectInput {
+  /** A production-number range, `<first>-<last>` or one number; limits the screenplay's Scenes. */
+  scenes?: string;
+}
+
 export interface ReadScreenplayAnalysisInput extends ScreenplayAnalysisProjectInput {
   active?: boolean;
   analysisId?: string;
+  /** A production-number range, `<first>-<last>` or one number; limits the analysis to its Scenes. */
+  scenes?: string;
 }
 
 export interface ValidateScreenplayAnalysisInput extends ScreenplayAnalysisProjectInput {
@@ -861,6 +925,11 @@ export interface SceneBeatsProjectInput extends RenkuConfigPathOptions {
 
 export interface ReadSceneBeatsContextInput extends SceneBeatsProjectInput {
   sceneId: string;
+  includeVisualReferences?: boolean;
+}
+
+export interface ReadSceneBeatsContextsInput extends SceneBeatsProjectInput {
+  sceneIds: string[];
   includeVisualReferences?: boolean;
 }
 
@@ -902,6 +971,10 @@ export interface ReadSceneStoryboardStatusInput
   extends SceneBeatsProjectInput {
   sceneId: string;
   sceneBeatsRevisionId: string;
+}
+
+export interface ReadSceneStoryboardStatusesInput extends SceneBeatsProjectInput {
+  sceneIds: string[];
 }
 
 export interface VisualLanguageProjectInput extends RenkuConfigPathOptions {
@@ -1032,6 +1105,8 @@ export interface ListAssetFilePageInput extends RenkuConfigPathOptions {
   mediaKind?: string;
   limit?: number;
   cursor?: string | null;
+  /** Each Asset carries its generation provenance only when this is true. */
+  includeGenerationProvenance?: boolean;
 }
 
 export interface ReadCastMemberResourceInput extends RenkuConfigPathOptions {

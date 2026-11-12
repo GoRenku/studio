@@ -2,7 +2,7 @@ import { channel } from 'node:diagnostics_channel';
 import type {
   CachedProviderMetadata,
   JsonValue,
-  ProviderContext,
+  ProviderCatalogContext,
   ProviderMetadataCacheKey,
 } from '../media/contracts.js';
 import { EngineError } from './errors.js';
@@ -19,7 +19,7 @@ const performanceChannel = channel('renku.performance');
 
 export async function retrieveProviderMetadata(input: {
   key: ProviderMetadataCacheKey;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
   headers?: ConstructorParameters<typeof Headers>[0];
   /** A JSON body sends the request as a POST, for provider metadata that is only served that way. */
   body?: JsonValue;
@@ -49,7 +49,7 @@ export async function retrieveProviderMetadata(input: {
 
 async function retrieve(input: {
   key: ProviderMetadataCacheKey;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
   headers?: ConstructorParameters<typeof Headers>[0];
   body?: JsonValue;
   defaultMaxAgeMs?: number;
@@ -78,7 +78,7 @@ async function retrieve(input: {
 async function refresh(
   input: {
     key: ProviderMetadataCacheKey;
-    context: ProviderContext;
+    context: ProviderCatalogContext;
     headers?: ConstructorParameters<typeof Headers>[0];
     body?: JsonValue;
     defaultMaxAgeMs?: number;
