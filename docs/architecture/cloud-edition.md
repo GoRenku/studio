@@ -8,6 +8,7 @@ Role: topic overview
 
 Decision: [ADR 0134](../decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md).
 Operations: [cloud deploy](../operations/cloud-deploy.md).
+Parity design: [Renku Cloud Parity](renku-cloud-parity.md).
 
 ## Shape
 
