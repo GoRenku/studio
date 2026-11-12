@@ -2,7 +2,7 @@
 
 Date: 2026-11-12
 
-Status: proposed design (nothing built; one decision open)
+Status: accepted design (2026-11-12); implementation plan [0258](../../plans/active/0258-renku-cloud-parity.md); nothing built yet
 
 Role: design reference
 
@@ -49,9 +49,9 @@ In Renku Cloud the library moves to the cloud and the agent stays on the laptop.
   - Studio's screens, how saves work, and the review and approval flow.
   - Engines' request building.
   - How the agent works: its programs, scripts and workbench files stay on its computer.
-- **What gets added: 33 build items, all of them additive.**
+- **What gets added: 32 build items, all of them additive.**
   - Five Renku tool items that run batches and move context and files. Everything reaches Renku Cloud through the person's signed-in AI app; there is no other way in.
-  - 15 command changes. The largest lets Renku's generation checks run without provider keys. Most others serve context in slices, show details Renku already stores, take many items in one call, or save agents from hand-building documents.
+  - 14 command changes. The largest lets Renku's generation checks run without provider keys. Most others serve context in slices, take many items in one call, record provider jobs, or save agents from hand-building documents.
   - One panel change for the panels the Codex desktop app already shows, four small Studio changes for the cloud edition, and a rewrite of the cloud guidance in all 22 skills. Panels stay where they are today; no other app gets panel work.
   - Five test items: two new test suites, a runner for agent evals in the cloud, the real-account checks, and a check that every case here has a test.
   - No new programs in the sandbox, and no image, PDF or media processing in Renku.
@@ -60,15 +60,15 @@ In Renku Cloud the library moves to the cloud and the agent stays on the laptop.
   - About a dozen read commands give answers over the 100,000-character limit, so the cloud refuses them outright.
 - **The main difference by nature: files travel.** The agent's work happens on its computer and the library is in the cloud. So the files the agent works on come down once, and its results go up once.
 - **Out of scope for the cloud version (decided 2026-11-12):** Pika, Comfy Router and World Labs, so no Location World generation in the cloud; and chat apps such as Claude and ChatGPT. Renku Cloud is for Codex and Claude Code, in their desktop apps or CLIs.
-- **One decision is open,** at the end. Five checks with real accounts are part of the build.
+- **Every decision is made.** The last one, receipts as provenance, was accepted on 2026-11-12. Five checks with real accounts are part of the build.
 
 ## 87 cases, and where each one ends up
 
 | Cases | Result |
 |---|---|
-| 16 | Works today in Renku Cloud |
-| 24 | Agent works as today on its computer; files go down and up |
-| 43 | Works after a change on the build list |
+| 17 | Works today in Renku Cloud |
+| 25 | Agent works as today on its computer; files go down and up |
+| 41 | Works after a change on the build list |
 | 3 | Same result, different route |
 | 1 | Not possible by nature (working offline) |
 
@@ -159,7 +159,7 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 |---|---|---|---|---|---|
 | B1 | The agent's workbench: request, design and import documents, saved answers, notes, its own scripts. In threads it read these with sed (268 times), cat, rg and jq. | Skills tell the agent to keep them in the project's `tmp/`, which in the cloud it cannot read back | The workbench lives on the agent's computer; it reads, searches and edits there with its usual tools. Documents go to Renku as inline files or uploads when a command reads them. | W1 | travel |
 | B2 | Reading files Renku wrote: specs, provenance, a review document after a Studio Preview prompt edit | Download links for up to 50 paths | Download, then read locally, as locally the agent rereads the file | — | works |
-| B3 | Seeing which files a library folder holds: Previs sources, files Studio wrote | Paths must be known in advance | `renku_download` on a folder lists it and gives one zip | T3 | change |
+| B3 | Seeing which files a library folder holds: Previs sources, files Studio wrote | Paths must be known in advance | `renku_download` on a folder lists it and gives one archive | T3 | change |
 | B4 | Send a document a command reads | `renku_command` `files`, under `tmp/`, up to 5 MB | No change | — | works |
 | B5 | Personal model guides, kept in Renku's settings | The agent cannot read or write them | `generation models guide show\|write` | R11 | change |
 
@@ -170,10 +170,10 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 | C1 | Files from the agent's computer: Codex images, crops, masks, renders, trims | One file per upload call | Many files per call, sent with one `curl` | T2 | change |
 | C2 | Files from the web: provider outputs, film stills | One link per call | Many links per call | T2 | change |
 | C3 | A file the person gives the agent | Locally it sits on the laptop, where the agent reads it | It still sits on the laptop. The agent uploads it with its other files in one call | T2 | travel |
-| C4 | A folder of files, such as previs sources with subfolders | Uploads land flat | Upload a zip; it is unpacked into a named folder | T2 | change |
-| C5 | Library files to the agent's computer | Links for up to 50 paths, valid one hour | Works; whole folders as one zip arrive with T3 | T3 | works |
+| C4 | A folder of files, such as previs sources with subfolders | Uploads land flat | Upload a `.tar` archive; it is unpacked into a named folder with its folders kept | T2 | change |
+| C5 | Library files to the agent's computer | Links for up to 50 paths, valid one hour | Works; whole folders as one archive arrive with T3 | T3 | works |
 | C6 | Library files to a provider as reference inputs | Requests mark references with `$file` paths a provider cannot reach | The native request carries links valid 24 hours, served with the file's real type. Links never go into provenance. | R3 T3 | change |
-| C7 | Media out to the person for editing: takes, selects, the whole project | Fifty links at a time | A zip of folders, selects or the project, from the export page | T3 S4 | change |
+| C7 | Media out to the person for editing: takes, selects, the whole project | Fifty links at a time | A project or any of its folders as one archive, from the project downloads page | T3 S4 | change |
 | C8 | Commands given a laptop path: FDX, supporting materials, voice files, face masks, references | The path does not exist in the sandbox | Upload first, then run the same command with the uploaded path | W1 | travel |
 
 ### D. Looking at and measuring media (the agent)
@@ -183,7 +183,7 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 | D1 | Quick looks at images | `renku_view` previews, 1,024 px, 8 per call | No change | — | works |
 | D2 | Fine detail: ruler marks, small faces, sheet text | Lost in previews | Download the original and look at it on the agent's computer at full size, as today | T3 | travel |
 | D3 | Video frames | `renku_view` with times | No change; the agent can also download and use ffmpeg | — | works |
-| D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Renku stores width, height and duration for every library file but its answers do not show them | Answers show what Renku already stores. Anything else, such as the agent's own trims, gets ffprobe on its computer, as today. | R15 | change |
+| D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Renku records no width, height or duration today; the values are empty | ffprobe on the agent's computer reads the library file through a download link, which serves byte ranges, so nothing is downloaded in full | T3 | travel |
 | D5 | Audio: what is said, when, by whom (local whisper) | Not possible in the sandbox | whisper on the agent's computer, or a provider's speech-to-text MCP tool given a download link. The person listens in Studio, as today. | T3 | travel |
 | D6 | PDFs: supporting materials, a screenplay PDF | Not readable through the tools | The agent reads the PDF itself on its computer, as today. Renku does no PDF parsing. | T3 | travel |
 | D7 | 3D worlds | The person reviews them in Studio's 3D tab | No change | — | works |
@@ -214,14 +214,14 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 | F7 | Reference files reach the provider | No step exists | The native request carries the links | R3 T3 | change |
 | F8 | Long jobs, and finishing them after a broken session | `recover` refused; job ids live only in the chat | `generation job record` keeps each provider job id; `generation job list` shows unfinished jobs to any later session | R4 | change |
 | F9 | Bring the outputs in | One upload and one import per file: about 36 calls for a 12-candidate round | One upload call for all output links, then one import list | T2 R8 | change |
-| F10 | Provenance, so Asset Inspection, draft completion and dialogue route takes work | Imported without provenance | `media import --request <approved document> --receipt <provider reply>`; Renku writes the provenance and checks the request against the approved one | R5 decision | change |
+| F10 | Provenance, so Asset Inspection, draft completion and dialogue route takes work | Imported without provenance | `generation job record` keeps the approved request with the provider's job id; `media import --job <id> --receipt <provider reply>` writes provenance in today's shape after checking the request is unchanged. A receipt holding secrets or signed links is refused, naming each field. | R4 R5 | change |
 | F11 | Limit on generations at once | Kept by `generation execute` locally; nothing enforces it in the cloud | The agent applies the project's limit to its own provider calls | W1 | route |
 | F12 | Codex built-in images | References sit in the library; images land on the laptop | Generated on the laptop as today: references come down, images go up, then import with the request as provenance, the same as locally | T2 T3 W2 | travel |
 | F13 | Finish a Seedance 2.5 draft later | Lost: the `draft_id` lives only in the receipt | Kept in the receipt, as locally | R5 | change |
 | F15 | Voice samples (ElevenLabs) | The skill's fetch-by-id path cannot work, and is out of date locally too | Generate with ElevenLabs' MCP server, upload, then `cast voice attach` | W2 W3 | route |
 | F16 | The skills check for keys first | `credentials status` is refused, which stops every generation | Cloud skills check that the provider's MCP server is connected | W1 | change |
-| F17 | Hand-building documents (43 scripts): copying the prompt into its second field; rebuilding casting round requests from the project's defaults; copying panel settings into requests; small documents that flags could express. | Works as today, at the same token cost | The prompt is written once. Round requests are built from the project's casting defaults, review documents from a panel's saved settings, and small documents from flags. The prompt wording stays the agent's. | R14 | change |
-| F18 | Looking up model details: agents read the skills' model files for operations and guides (24 scripts) | Works as today | `generation models list` shows each route's operations, media kind and guide, and the skills point at it | R15 W1 | change |
+| F17 | Hand-building documents (43 scripts): copying the prompt into its second field; rebuilding casting round requests from the project's defaults; copying panel settings into requests; small documents that flags could express. | Works as today, at the same token cost | The prompt is written once. Round requests are built from the project's casting defaults. `previs register` takes its source folder, render and title as flags. The prompt wording stays the agent's. | R14 | change |
+| F18 | Looking up model details: agents read the skills' model files for operations and guides (24 scripts) | Works as today | No change: the model files ship with the plugin's skills on the agent's computer, where it reads them | — | works |
 
 ### G. Panels and review
 
@@ -231,7 +231,7 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 | G3 | Apps without panels: Claude Code (desktop app and CLI) and the Codex CLI | The same chat steps as locally | Add the one missing chat step, for voice casting | W1 | works |
 | G4 | Studio Preview | Always "delivered"; previews sent before a tab opens are dropped | Delivered only to an open tab on that project; waiting previews show when one opens; `studio current` gives the Studio address | S1 | change |
 | G5 | What the person is looking at in Studio | Events lost at sleep; empty for up to a minute after waking | Events kept across sleep; Studio reports focus as it reconnects | T5 | change |
-| G6 | Sessions after a sleep | 404 after a sleep, or "server not initialized" | A session-free MCP connection | T4 | change |
+| G6 | Sessions after a sleep | 404 after a sleep, or "server not initialized" | Sessions survive a sleep: each session is saved and rebuilt when it next calls | T4 | change |
 | G7 | An open panel polls every 2 seconds | Keeps the sandbox awake and uses up its awake hours | Panel polling counts as background activity | T5 | change |
 
 ### H. Previs
@@ -240,7 +240,7 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 |---|---|---|---|---|---|
 | H1 | The agent records a staging. The recording runs in a browser page; the command only opens the page in a hidden Chrome and waits. | The command tries to start Chrome inside the sandbox | In the cloud the command hands back the recorder link; the agent opens it in the person's own browser; the page records and saves as locally and reports its result, which the command waits for | R13 | change |
 | H2 | The person records with Studio's Record button | Works | No change | — | works |
-| H3 | Blender previs | No Blender in the sandbox | Blender runs on the agent's computer, as today; sources go up as a zip and the render as a file, then `previs register` | T2 W1 | travel |
+| H3 | Blender previs | No Blender in the sandbox | Blender runs on the agent's computer, as today; sources go up as an archive and the render as a file, then `previs register` | T2 W1 | travel |
 | H4 | Previs to AI video: frames, excerpts, retimed copies | No program for the agent in the sandbox | Made on the agent's computer, as today; registered in one `shot-plan reference import` list | T2 R8 | travel |
 
 ### I. Screenplay
@@ -325,27 +325,27 @@ Size: M
 
 Covers A3 A4 A5 A6 A7 I6 I7 M2.
 
-#### T2 `renku_upload`: many files, links and folders
+#### T2 `renku_upload`: many files, links and archives
 
-Size: S
+Size: M
 
-Many `{fileName, size}` entries or links per call, text files as well as media; a chosen folder under `tmp/`, such as `tmp/media`; zips unpacked on arrival with their folders kept, for previs source folders.
+Many files and links per call, text as well as media, each into a chosen folder under `tmp/`. A `.tar` or `.tar.gz` archive can be unpacked on arrival with its folders kept, using the `tar` program the sandbox already has.
 
 Covers C1 C2 C4 E1–E8 F9 F12 H3 H4 I3 I4 L2 M1 M2.
 
-#### T3 `renku_download`: folders, zips and provider links
+#### T3 `renku_download`: folders, archives, byte ranges and provider links
 
-Size: S
+Size: M
 
-Any project file by its path already works today. Added: a folder lists its files and comes as one zip. Provider-input links serve the file's real type and last 24 hours.
+Any project file by its path already works. Added: a folder comes as one `.tar` archive with its listing; download links serve byte ranges, so ffprobe and ffmpeg read them without a full download; provider-input links serve the file's real type and last 24 hours.
 
-Covers B3 C5 C6 C7 D2 D5 D6 E1–E6 F7 F12.
+Covers B3 C5 C6 C7 D2 D4 D5 D6 E1–E6 F7 F12.
 
-#### T4 Session-free MCP connection
+#### T4 MCP sessions survive a sleep
 
-Size: S
+Size: M
 
-A sleep, or a client that drops session ids, breaks nothing.
+Each session's client details are saved with the account. A call with a saved session id after a sleep rebuilds the session, so Codex keeps its panels and nothing has to reconnect.
 
 Covers G6.
 
@@ -386,7 +386,7 @@ Covers F1.
 
 #### R3 `generation native-request`
 
-Size: M
+Size: L
 
 The exact provider request for an approved review document, from Engines' existing mapping. References become links in the cloud. `--output` writes it as a file. Accepts several files.
 
@@ -396,15 +396,15 @@ Covers C6 F6 F7.
 
 Size: S
 
-Records a provider job id against the approved request, and lists unfinished jobs.
+`generation job record` keeps the approved request and the provider's job id; `generation job list` shows unfinished jobs; `generation job close` ends one the provider failed. A new project database table.
 
 Covers F8.
 
-#### R5 Import with provenance from an outside generation
+#### R5 Import with the job and the provider's receipt
 
-Size: M, decision
+Size: M
 
-`media import --request --receipt`. Renku writes provenance in today's shape, refuses a request that does not match the approved one, and removes links and secrets from the receipt.
+`media import --job <id> --receipt <file>`. Renku writes provenance in today's shape, refuses a request that changed since it was approved, and refuses a receipt holding secrets or signed links, naming each field.
 
 Covers F10 F13, and dialogue route takes.
 
@@ -430,7 +430,7 @@ Covers I1.
 
 #### R8 List forms
 
-Size: M
+Size: L
 
 - `generation validate|estimate|prepare|native-request` take several files.
 - `generation context` takes several targets.
@@ -441,15 +441,17 @@ Size: M
 
 Covers A3 F9 H4 I6 M2.
 
-#### R9 Skill files by name; default model list linked at start
+#### R9 Skill files by reference; default model list linked at start
 
 Size: S
+
+Commands and panels accept `skill:<skill>/<path>` and read the bundled skills. The sandbox links the bundled default model list when it starts.
 
 Covers J4 K4.
 
 #### R10 `--project` honoured everywhere
 
-Size: S
+Size: L
 
 Covers A8 A9.
 
@@ -467,7 +469,7 @@ Covers I5.
 
 #### R13 Staging recording in the person's browser
 
-Size: S
+Size: M
 
 In the cloud, `shot-plan staging record` returns the recorder link and a recording id. The recorder page saves its result on the Studio server, and the command waits for it. The page itself is unchanged.
 
@@ -477,22 +479,9 @@ Covers H1.
 
 Size: M
 
-- A review document carries its prompt once; Engines puts it into the route's prompt field.
-- `cast casting round create --look|--costume` uses the project's casting defaults.
-- Review documents can be started from a panel's saved settings.
-- `shot-plan create`, `previs register` and `lookbook show` gain the flags agents rebuilt documents for.
-
-The prompt wording and every creative choice stay with the agent.
+A review document may carry its prompt once; Engines puts it into the route's prompt field. `cast casting round create --look|--costume` builds the round from the project's casting defaults. `shot-plan previs register` takes `--source-directory`, `--render` and `--title`.
 
 Covers F17.
-
-#### R15 Details Renku already stores, shown in answers
-
-Size: S
-
-Width, height and duration of library files in asset answers; each model route's operations, media kind and guide in `generation models list`.
-
-Covers D4 F18.
 
 ### Panels
 
@@ -512,7 +501,7 @@ Packages: packages/studio · packages/front-door
 
 #### S1 Studio Preview delivered only to an open tab
 
-Size: S
+Size: M
 
 Waiting previews show when a tab opens. `studio current` gives the Studio address.
 
@@ -530,9 +519,11 @@ Size: S
 
 Covers J3.
 
-#### S4 Export page
+#### S4 Project downloads page
 
-Size: S
+Size: M
+
+A front door page that hands the person a whole project, or any of its folders, as one archive.
 
 Covers C7.
 
@@ -616,7 +607,7 @@ Reads the case ids from this document in `docs/` and fails when an id has no tes
 
 Keeps this list and the tests in step.
 
-Totals: 5 tool items, 15 command items, 1 panel item, 4 Studio items, 3 skill items and 5 test items (33 in all). By size: 20 S, 8 M, 5 L.
+Totals: 5 tool items, 14 command items, 1 panel item, 4 Studio items, 3 skill items and 5 test items (32 in all). By size: 11 S, 13 M, 8 L.
 
 ## Generation, provider by provider
 
@@ -690,7 +681,7 @@ Every case in this document has at least one automated test or eval, named with 
 - Exist today; fast.
 - Each build item's own tests in its package.
 - The sandbox tools with the fake `renku` program, the front door with in-memory storage, Engines' simulation, Studio and Codex panels with fictional routes, node checks in studio-skills.
-- 30 cases.
+- 28 cases.
 
 ### Cloud scenarios (Q1)
 
@@ -712,7 +703,7 @@ Every case in this document has at least one automated test or eval, named with 
 - New runner; uses model time, so run on demand and before release.
 - Claude Code and Codex with the cloud plugin.
 - The agent's own work on its computer, and the skills' cloud sections.
-- 24 cases.
+- 26 cases.
 
 ### Real accounts (Q4)
 
@@ -740,21 +731,21 @@ The fixtures are made by the tests themselves, not taken from real films:
 | A9 | info without --project uses whatever Studio has open | Package | `info` with no Studio tab open uses the current project. |
 | B1 | The agent's workbench: request, design and import documents, saved answers, notes, its own scripts. In threads it read these with sed (268 times), cat, rg and jq. | Agent evals, Scenarios | The agent keeps its documents on its computer and sends them inline or by upload; inline files land under `tmp/` and are read. |
 | B2 | Reading files Renku wrote: specs, provenance, a review document after a Studio Preview prompt edit | Scenarios | A spec, a provenance file and a review document edited in Studio Preview download byte-identical. |
-| B3 | Seeing which files a library folder holds: Previs sources, files Studio wrote | Scenarios | A folder download lists its files, and its zip matches the folder. |
+| B3 | Seeing which files a library folder holds: Previs sources, files Studio wrote | Scenarios | A folder download lists its files, and its archive matches the folder. |
 | B4 | Send a document a command reads | Scenarios | An inline document under `tmp/` is read by the command. |
 | B5 | Personal model guides, kept in Renku's settings | Package, Scenarios | `generation models guide write` then `show` round-trips, locally and in the cloud. |
 | C1 | Files from the agent's computer: Codex images, crops, masks, renders, trims | Scenarios | One upload call with seven files lands all seven, with matching sizes and hashes. |
 | C2 | Files from the web: provider outputs, film stills | Scenarios | One upload call with five links from the fake provider fetches all five. |
 | C3 | A file the person gives the agent | Scenarios, Agent evals | The person names a file on the laptop; the agent uploads it with its other files and imports it. |
-| C4 | A folder of files, such as previs sources with subfolders | Scenarios | A zip with subfolders unpacks with its folders kept, and `previs register` reads it. |
-| C5 | Library files to the agent's computer | Scenarios | Three files and one folder zip download with matching bytes. |
+| C4 | A folder of files, such as previs sources with subfolders | Scenarios | A `.tar` archive with subfolders unpacks with its folders kept, and `previs register` reads it. |
+| C5 | Library files to the agent's computer | Scenarios | Three files and one folder archive download with matching bytes. |
 | C6 | Library files to a provider as reference inputs | Scenarios | `generation native-request` carries links, not `$file` paths. The fake provider fetches each link and gets the right bytes and type. Provenance holds no links. |
-| C7 | Media out to the person for editing: takes, selects, the whole project | End-to-end | The export page builds a zip of selects and of the whole project; the downloaded listing matches. |
+| C7 | Media out to the person for editing: takes, selects, the whole project | End-to-end | The project downloads page hands over a project and a folder as archives whose listings match. |
 | C8 | Commands given a laptop path: FDX, supporting materials, voice files, face masks, references | Scenarios, Agent evals | FDX, voice-file, face-mask and reference commands succeed with uploaded paths; the agent uploads first. |
 | D1 | Quick looks at images | Scenarios | `renku_view` returns up to 8 previews at 1,024 px. |
 | D2 | Fine detail: ruler marks, small faces, sheet text | Scenarios | Originals download byte-identical, for the agent to inspect at full size. |
 | D3 | Video frames | Scenarios | `renku_view` with times returns those frames. |
-| D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Package, Scenarios | Asset answers show width, height and duration after fixture media are imported. |
+| D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Scenarios, Agent evals | A download link serves the byte range asked for; in the eval, ffprobe reads width, height and duration through the link. |
 | D5 | Audio: what is said, when, by whom (local whisper) | Agent evals | The agent transcribes a downloaded dialogue take on its computer. |
 | D6 | PDFs: supporting materials, a screenplay PDF | Agent evals | The agent reads a fixture PDF on its computer and imports what it wrote. |
 | D7 | 3D worlds | End-to-end | Studio's 3D tab shows a fixture world in the cloud. |
@@ -775,23 +766,23 @@ The fixtures are made by the tests themselves, not taken from real films:
 | F7 | Reference files reach the provider | Scenarios | Proved with C6. |
 | F8 | Long jobs, and finishing them after a broken session | Scenarios, End-to-end | Job ids are recorded; after a sandbox restart, a new session lists the unfinished jobs and finishes them. |
 | F9 | Bring the outputs in | Scenarios | Twelve outputs come in with one upload call and one import list: two Renku calls. |
-| F10 | Provenance, so Asset Inspection, draft completion and dialogue route takes work | Package, Scenarios | Import with request and receipt writes today's provenance shape; a request that differs from the approved one is refused; links and secrets are removed. Asset Inspection data for a cloud import equals a local `generation execute` import with the same simulated reply. |
+| F10 | Provenance, so Asset Inspection, draft completion and dialogue route takes work | Package, Scenarios | Import with a recorded job and a receipt writes today's provenance shape; a changed request is refused; a receipt with a secret or a signed link is refused, naming the field. Asset Inspection data for a cloud import equals a local import of the same request and receipt. |
 | F11 | Limit on generations at once | Agent evals | The fake provider records how many jobs ran at once; it never exceeds the project's limit. |
 | F12 | Codex built-in images | Agent evals | Codex only: references come down, images go up, and they import with the request as provenance. |
 | F13 | Finish a Seedance 2.5 draft later | Package | With a fictional route, a draft id kept in the receipt is used to finish the draft later. |
 | F15 | Voice samples (ElevenLabs) | Scenarios, Real accounts | With a fake voice provider: generate, upload, `cast voice attach`. ElevenLabs itself in V3. |
 | F16 | The skills check for keys first | Package, Agent evals | No cloud section calls `credentials status`; the agent checks the provider's MCP server is connected first. |
 | F17 | Hand-building documents (43 scripts) | Package | The prompt written once reaches the route's prompt field; round requests come from the casting defaults; documents start from a panel's saved settings; the new flags work. |
-| F18 | Looking up model details: agents read the skills' model files for operations and guides (24 scripts) | Package | `generation models list` shows each route's operations, media kind and guide. |
+| F18 | Looking up model details: agents read the skills' model files for operations and guides (24 scripts) | Agent evals | The agent reads model files from the plugin's skills on its computer. |
 | G1 | Panels in the Codex desktop app, where they open today | Package, Real accounts | With fictional routes, panel references arrive as links and an expired link is fetched again. The real Codex desktop app in V1. |
 | G3 | Apps without panels: Claude Code (desktop app and CLI) and the Codex CLI | Package, Agent evals | A client that isn't Codex gets the chat steps, with no panel; Claude Code runs the voice-casting chat step. |
 | G4 | Studio Preview | Package, End-to-end | Previews reach only an open tab; a preview sent before the tab opens shows when it does. |
 | G5 | What the person is looking at in Studio | End-to-end | After a forced sleep and wake, Studio events are kept and focus is reported. |
-| G6 | Sessions after a sleep | End-to-end | An MCP client keeps working across a forced sleep without starting a new session. |
+| G6 | Sessions after a sleep | End-to-end | An MCP client keeps working across a forced sleep with the same session, and Codex panels still open. |
 | G7 | An open panel polls every 2 seconds | Package, End-to-end | Panel polling counts as background activity, so an open panel does not keep the sandbox awake. |
 | H1 | The agent records a staging. The recording runs in a browser page; the command only opens the page in a hidden Chrome and waits. | End-to-end | The command returns the recorder link; Playwright opens it; the video lands in the project and the command finishes. |
-| H2 | The person records with Studio's Record button | End-to-end | Studio's existing record test, run through the front door. |
-| H3 | Blender previs | Scenarios, Agent evals | A source zip and a render register as a previs revision. The eval runs only where Blender is installed. |
+| H2 | The person records with Studio's Record button | End-to-end | A new Playwright test: the person records with Studio's Record button through the front door, and the recording lands in the project. |
+| H3 | Blender previs | Scenarios, Agent evals | A source archive and a render register as a previs revision. The eval runs only where Blender is installed. |
 | H4 | Previs to AI video: frames, excerpts, retimed copies | Scenarios | Fixture frames and excerpts register in one `shot-plan reference import` list. |
 | I1 | Read the screenplay (30 scripts turned its JSON into text) | Package | On the 200-scene fixture, `screenplay show --text` with `--scenes`, `--character` and `--outline` each stay under the limit. |
 | I2 | Analyse a feature (analyze context 696k) | Package, Scenarios | Analysis by scene range stays under the limit; validate returns only the issues. |
@@ -807,7 +798,7 @@ The fixtures are made by the tests themselves, not taken from real films:
 | J5 | History and going back to an earlier save | Package | The front door's history tests, kept. |
 | J6 | Working offline | None | Offline work is the local edition, covered by its own suites. |
 | K1 | Skill text reaches the agent | Package | The cloud plugin build contains every committed skill file, as its test does today. |
-| K2 | Skills and Renku in step | Package | A deploy check: the image bundles the same studio-skills release the plugin publishes. |
+| K2 | Skills and Renku in step | Package | The image records which skills commit and release it bundles, and `info` shows it. |
 | K3 | 366 instructions in 22 skills written for one computer | Package, Agent evals | Every skill has a cloud section; the evals follow them. |
 | K4 | Skill files given to commands: --route-index, the default model list | Package, Scenarios | `<skill>/<path>` finds the bundled file; `--route-index` and the default model list work in the sandbox. |
 | K5 | Out-of-date skill text: the ElevenLabs sample attachment, a nonexistent generation preview | Package | Every `renku` command a skill names exists, checked with `--help`, which catches out-of-date text in both editions. |
@@ -827,13 +818,13 @@ These facts could not be confirmed from documentation. Each is checked during th
 4. **V4** Replicate's remote tool list.
 5. **V5** A casting round across a sandbox sleep: jobs recorded, results finished in a new session.
 
-## Open decision
+## Accepted decision
 
 ### Receipts reported by the agent become provenance
 
 Without this, cloud media has no recipe in Asset Inspection, drafts cannot be finished later, and dialogue takes never match their route. Renku checks the request against the approved one and stores the receipt as reported. Codex built-in images already import with agent-written provenance.
 
-Recommended: yes.
+Accepted on 2026-11-12.
 
 ## Sources
 
