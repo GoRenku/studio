@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveCodexPanelStateFolder } from '@gorenku/studio-cli/runtime-composition';
-import { createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot } from '@gorenku/studio-core/server';
+import { createProjectDataService, initializeRenkuSetup, resolveProjectDatabasePath, resolveRenkuConfigDir, resolveRenkuStorageRoot, resolveStudioEventStorePath } from '@gorenku/studio-core/server';
 import { resolveCurrentProjectPath } from '@gorenku/studio-core/server/project-selection';
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import type { BusyState } from '../activity/busy-state.js';
+import { resolveSavedMcpSessionsFolder } from '../processes/mcp-sessions.js';
 import { FileHashCache } from './file-scan.js';
 import { emptyProjectSaveState, type ProjectSaveState } from './project-save-state.js';
 import { restoreAccountFolders, restoreProjects } from './restore.js';
@@ -143,7 +144,13 @@ export class Saver {
 }
 
 function accountFolders(): AccountFolders {
-  return { settings: resolveRenkuConfigDir(), panelState: resolveCodexPanelStateFolder(), currentProject: resolveCurrentProjectPath() };
+  return {
+    settings: resolveRenkuConfigDir(),
+    panelState: resolveCodexPanelStateFolder(),
+    mcpSessions: resolveSavedMcpSessionsFolder(),
+    currentProject: resolveCurrentProjectPath(),
+    studioEvents: resolveStudioEventStorePath(),
+  };
 }
 
 async function listProjectFolders(storageRoot: string): Promise<string[]> {

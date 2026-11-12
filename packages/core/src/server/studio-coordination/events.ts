@@ -176,6 +176,12 @@ export interface StudioEventReadResult {
   events: StudioEvent[];
   nextCursor: string;
   warnings: DiagnosticIssue[];
+  /**
+   * True when the `after` cursor pointed past the end of the event store, for
+   * example after the store was restored from an earlier save. The reader
+   * continues from `nextCursor`, the store's end, and re-reports its state.
+   */
+  resetCursor: boolean;
 }
 
 export interface StudioCurrentProject {

@@ -4,7 +4,7 @@ import { createStudioEventsRoute } from './studio-events.js';
 
 function eventsRoute() {
   const coordination = {
-    readStudioEvents: vi.fn(async () => ({ events: [], cursor: '0', resetRequired: false })),
+    readStudioEvents: vi.fn(async () => ({ events: [], nextCursor: '0', warnings: [], resetCursor: false })),
     appendStudioEvent: vi.fn(async (event: object) => ({ id: '1', ...event })),
   } as unknown as StudioCoordinationService;
   return createStudioEventsRoute({ coordination, projectData: {} as never, token: { value: 'token' } });

@@ -41,7 +41,9 @@ export async function readStudioEventsFromStore(
     fileHandle = await fs.open(eventStorePath, 'r');
   } catch (error) {
     if (isNodeError(error) && error.code === 'ENOENT') {
-      return { events: [], nextCursor: '0', warnings: [] };
+      return offset > 0
+        ? resetCursorAt(0)
+        : { events: [], nextCursor: '0', warnings: [], resetCursor: false };
     }
     throw new StudioCoordinationError(
       'STUDIO_COORDINATION006',
@@ -53,13 +55,7 @@ export async function readStudioEventsFromStore(
   try {
     const stats = await fileHandle.stat();
     if (offset > stats.size) {
-      throw new StudioCoordinationError(
-        'STUDIO_COORDINATION002',
-        'Studio event cursor is beyond the end of the event store.',
-        {
-          suggestion: 'Start polling again without an after cursor.',
-        }
-      );
+      return resetCursorAt(stats.size);
     }
     const buffer = Buffer.alloc(stats.size - offset);
     await fileHandle.read(buffer, 0, buffer.length, offset);
@@ -130,6 +126,20 @@ async function appendNow(
   }
 }
 
+/**
+ * A cursor past the end of the store belongs to a store that has since been
+ * replaced, for example restored from an earlier save after a restart. The
+ * reader continues from the store's end instead of failing on every poll.
+ */
+function resetCursorAt(end: number): StudioEventReadResult {
+  return {
+    events: [],
+    nextCursor: formatStudioEventCursor(end),
+    warnings: [],
+    resetCursor: true,
+  };
+}
+
 function parseEventLines(contents: string, offset: number): StudioEventReadResult {
   const events: StudioEvent[] = [];
   const invalidLines: InvalidStudioEventLine[] = [];
@@ -154,6 +164,7 @@ function parseEventLines(contents: string, offset: number): StudioEventReadResul
     events,
     nextCursor: formatStudioEventCursor(cursor),
     warnings: summarizeInvalidEventLines(invalidLines),
+    resetCursor: false,
   };
 }
 

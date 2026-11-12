@@ -59,6 +59,12 @@ export function useStudioCoordination(input: {
   const requestFocusReportRef = useRef(() => {
     setFocusReportVersion((version) => version + 1);
   });
+  // Starting, or resuming after the server's event store was replaced, means
+  // the server may not know this tab's focus: report it even if unchanged.
+  const reportFocusOnConnectRef = useRef(() => {
+    lastReportedFocusKeyRef.current = null;
+    setFocusReportVersion((version) => version + 1);
+  });
 
   useEffect(() => {
     projectSessionRef.current = projectSession;
@@ -103,9 +109,10 @@ export function useStudioCoordination(input: {
   const processEventBatch = useCallback(async () => {
     const response = await readStudioEvents(cursorRef.current);
     cursorRef.current = response.nextCursor;
-    if (!hasInitializedEventCursorRef.current) {
+    if (!hasInitializedEventCursorRef.current || response.resetCursor) {
       hasInitializedEventCursorRef.current = true;
       setIsEventCursorReady(true);
+      reportFocusOnConnectRef.current();
       return;
     }
     await applyStudioEventBatch({
@@ -194,6 +201,7 @@ export function useStudioCoordination(input: {
 
   useEffect(() => {
     if (
+      !isEventCursorReady ||
       projectSession.isLoadingProjectRoute ||
       focusRequestInProgressRef.current
     ) {
@@ -231,6 +239,7 @@ export function useStudioCoordination(input: {
     });
   }, [
     browserSessionId,
+    isEventCursorReady,
     projectSession.isLoadingProjectRoute,
     selection,
     projectSession.project,

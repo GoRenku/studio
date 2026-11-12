@@ -74,6 +74,8 @@ export interface StudioEventsResponse {
   events: StudioEvent[];
   nextCursor: string;
   warnings: unknown[];
+  /** The poll's cursor was past the end of the event store; continue from nextCursor. */
+  resetCursor: boolean;
 }
 
 export interface StudioCurrentResponse {

@@ -10,12 +10,15 @@ const gunzipAsync = promisify(gunzip);
 
 /**
  * What each account keeps besides its projects: Renku's settings folder, the
- * folder where open Codex panels keep their state, and the current project pointer.
+ * folder where open Codex panels keep their state, the saved MCP sessions,
+ * the current project pointer and Studio's event log.
  */
 export interface AccountFolders {
   settings: string;
   panelState: string;
+  mcpSessions: string;
   currentProject: string;
+  studioEvents: string;
 }
 
 type AccountEntryName = keyof AccountFolders;
@@ -25,8 +28,8 @@ interface AccountArchive {
   files: { entry: AccountEntryName; path: string; content: string }[];
 }
 
-const FOLDER_ENTRIES: readonly AccountEntryName[] = ['settings', 'panelState'];
-const FILE_ENTRIES: readonly AccountEntryName[] = ['currentProject'];
+const FOLDER_ENTRIES: readonly AccountEntryName[] = ['settings', 'panelState', 'mcpSessions'];
+const FILE_ENTRIES: readonly AccountEntryName[] = ['currentProject', 'studioEvents'];
 const ENTRY_NAMES: readonly AccountEntryName[] = [...FOLDER_ENTRIES, ...FILE_ENTRIES];
 
 /** Everything kept, as one small gzipped archive, plus a digest of its contents. */

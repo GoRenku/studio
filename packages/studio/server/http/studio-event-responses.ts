@@ -8,6 +8,7 @@ export function toStudioEventReadResponse(result: StudioEventReadResult) {
     events: result.events,
     nextCursor: result.nextCursor,
     warnings: result.warnings,
+    resetCursor: result.resetCursor,
   };
 }
 

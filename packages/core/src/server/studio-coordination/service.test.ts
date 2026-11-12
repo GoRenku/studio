@@ -51,6 +51,45 @@ describe('StudioCoordinationService', () => {
       after: firstRead.nextCursor,
     });
     expect(secondRead.events.map((event) => event.id)).toEqual([second.id]);
+    expect(secondRead.resetCursor).toBe(false);
+  });
+
+  it('G5: tells a reader whose cursor is past the end of a restored event store to continue from its end', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+    await coordination.appendStudioEvent({
+      type: 'studio.browserSessionActive',
+      browserSessionId: 'studio_browser_one',
+      source: { kind: 'studio', browserSessionId: 'studio_browser_one' },
+    });
+    const end = String((await fs.stat(resolveStudioEventStorePath({ homeDir }))).size);
+    const staleCursor = String(Number(end) + 500);
+
+    await expect(coordination.readStudioEvents({ after: staleCursor })).resolves.toEqual({
+      events: [],
+      nextCursor: end,
+      warnings: [],
+      resetCursor: true,
+    });
+    await expect(coordination.readStudioEvents({ after: end })).resolves.toMatchObject({
+      events: [],
+      nextCursor: end,
+      resetCursor: false,
+    });
+  });
+
+  it('G5: resets a cursor to the start when the event store is gone', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+
+    await expect(coordination.readStudioEvents({ after: '120' })).resolves.toEqual({
+      events: [],
+      nextCursor: '0',
+      warnings: [],
+      resetCursor: true,
+    });
+    await expect(coordination.readStudioEvents({ after: '0' })).resolves.toMatchObject({
+      nextCursor: '0',
+      resetCursor: false,
+    });
   });
 
   it('rejects generation Preview events without at least one ordinary Preview', async () => {

@@ -131,23 +131,58 @@ describe('restore', () => {
     await expect(restoreProjects(storage.client(), path.join(root, 'again'), new FileHashCache())).rejects.toMatchObject({ code: 'SANDBOX_RESTORE_HASH_MISMATCH' });
   });
 
-  it('round-trips the settings, panel state and current project', async () => {
-    const folders = { settings: path.join(root, 'settings'), panelState: path.join(root, 'panel-state'), currentProject: path.join(root, 'state', 'current-project.json') };
+  it('round-trips the settings, panel state, saved MCP sessions, current project and Studio events', async () => {
+    const folders = {
+      settings: path.join(root, 'settings'),
+      panelState: path.join(root, 'panel-state'),
+      mcpSessions: path.join(root, 'state', 'mcp-sessions'),
+      currentProject: path.join(root, 'state', 'current-project.json'),
+      studioEvents: path.join(root, 'state', 'studio-events.jsonl'),
+    };
     await fs.mkdir(path.join(root, 'state'), { recursive: true });
     await fs.writeFile(folders.currentProject, '{"projectName":"film"}');
+    await fs.writeFile(folders.studioEvents, '{"id":"studio_event_1"}\n');
     await fs.mkdir(path.join(folders.settings, 'model-library'), { recursive: true });
     await fs.writeFile(path.join(folders.settings, 'config.yaml'), 'storageRoot: /home/renku/Videos/Renku\n');
     await fs.writeFile(path.join(folders.settings, 'model-library', 'list.json'), '{}');
     await fs.mkdir(path.join(folders.panelState, 'casting-board'), { recursive: true });
     await fs.writeFile(path.join(folders.panelState, 'casting-board', 'session-1.v8'), 'state');
+    await fs.mkdir(folders.mcpSessions, { recursive: true });
+    await fs.writeFile(path.join(folders.mcpSessions, 'session-1.json'), '{"sessionId":"session-1"}');
+    await fs.writeFile(path.join(folders.mcpSessions, 'session-2.json.123.writing'), 'half');
     const { archive, digest } = await packAccountFolders(folders);
-    const copy = { settings: path.join(root, 'copy-settings'), panelState: path.join(root, 'copy-panel-state'), currentProject: path.join(root, 'copy-state', 'current-project.json') };
+    const copy = {
+      settings: path.join(root, 'copy-settings'),
+      panelState: path.join(root, 'copy-panel-state'),
+      mcpSessions: path.join(root, 'copy-state', 'mcp-sessions'),
+      currentProject: path.join(root, 'copy-state', 'current-project.json'),
+      studioEvents: path.join(root, 'copy-state', 'studio-events.jsonl'),
+    };
     await unpackAccountFolders(copy, archive);
     expect(await fs.readFile(path.join(copy.settings, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
     expect(await fs.readFile(path.join(copy.panelState, 'casting-board', 'session-1.v8'), 'utf8')).toBe('state');
+    expect(await fs.readdir(copy.mcpSessions)).toEqual(['session-1.json']);
+    expect(await fs.readFile(path.join(copy.mcpSessions, 'session-1.json'), 'utf8')).toBe('{"sessionId":"session-1"}');
     expect(await fs.readFile(copy.currentProject, 'utf8')).toBe('{"projectName":"film"}');
+    expect(await fs.readFile(copy.studioEvents, 'utf8')).toBe('{"id":"studio_event_1"}\n');
     expect((await packAccountFolders(copy)).digest).toBe(digest);
     await expect(unpackAccountFolders(copy, gzipSync(JSON.stringify({ version: 1, files: [{ entry: 'settings', path: '../escape', content: '' }] })))).rejects.toMatchObject({ code: 'SANDBOX_SETTINGS_ARCHIVE_INVALID' });
+  });
+
+  it('packs an account that has no Studio events or MCP sessions yet', async () => {
+    const folders = {
+      settings: path.join(root, 'settings'),
+      panelState: path.join(root, 'panel-state'),
+      mcpSessions: path.join(root, 'state', 'mcp-sessions'),
+      currentProject: path.join(root, 'state', 'current-project.json'),
+      studioEvents: path.join(root, 'state', 'studio-events.jsonl'),
+    };
+    await fs.mkdir(folders.settings, { recursive: true });
+    await fs.writeFile(path.join(folders.settings, 'config.yaml'), 'storageRoot: /home/renku/Videos/Renku\n');
+    const copy = { ...folders, settings: path.join(root, 'copy-settings'), studioEvents: path.join(root, 'copy-state', 'studio-events.jsonl') };
+    await unpackAccountFolders(copy, (await packAccountFolders(folders)).archive);
+    expect(await fs.readFile(path.join(copy.settings, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
+    await expect(fs.stat(copy.studioEvents)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
 

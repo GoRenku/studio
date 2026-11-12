@@ -57,3 +57,33 @@ it('does not report project library during route loading and reports the resolve
     focus: { screen: 'movieStudio', selection: { type: 'projectInformation' } },
   }));
 });
+
+it('G5: continues from the end the server gives after a restart and reports the unchanged focus again', async () => {
+  api.readStudioEvents
+    .mockResolvedValueOnce({ events: [], nextCursor: '400', warnings: [], resetCursor: false })
+    .mockResolvedValueOnce({ events: [], nextCursor: '120', warnings: [], resetCursor: true })
+    .mockResolvedValue({ events: [], nextCursor: '120', warnings: [], resetCursor: false });
+  render(<Harness />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+  expect(api.reportStudioFocusChanged).toHaveBeenCalledTimes(1);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(api.reportStudioFocusChanged).toHaveBeenCalledTimes(2);
+  await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+  expect(api.readStudioEvents.mock.calls.slice(0, 3)).toEqual([[undefined], ['400'], ['120']]);
+  expect(api.reportStudioFocusChanged).toHaveBeenCalledTimes(2);
+  for (const [report] of api.reportStudioFocusChanged.mock.calls) {
+    expect(report).toMatchObject({ projectRef: { id: 'project_one' }, focus: { screen: 'movieStudio', selection: { type: 'projectInformation' } } });
+  }
+});
+
+it('G5: reports focus once it reaches the server, even when the first polls fail', async () => {
+  api.readStudioEvents
+    .mockRejectedValueOnce(new Error('Studio is waking'))
+    .mockRejectedValueOnce(new Error('Studio is waking'))
+    .mockResolvedValue({ events: [], nextCursor: '0', warnings: [], resetCursor: false });
+  render(<Harness />);
+  await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });
+  expect(api.reportStudioFocusChanged).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+  expect(api.reportStudioFocusChanged).toHaveBeenCalledTimes(1);
+});
