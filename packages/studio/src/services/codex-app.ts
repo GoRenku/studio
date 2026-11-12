@@ -1,7 +1,7 @@
 import { App, applyDocumentTheme, applyHostStyleVariables, type McpUiDisplayMode, type McpUiHostContext } from '@modelcontextprotocol/ext-apps';
 import { OpenAIExtensions } from '@openai/mcp-extensions/app';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import type { GenerationReviewReceipt, PanelMediaLinkMimeType } from '@gorenku/studio-codex/client';
+import type { GenerationReviewReceipt, PanelMediaLinkExpiryMeta, PanelMediaLinkMimeType } from '@gorenku/studio-codex/client';
 import type { CodexGenerationReviewDisplayMode } from '@gorenku/studio-core/client';
 
 export function createCodexApp(name: string, availableDisplayModes: McpUiDisplayMode[]) {
@@ -27,21 +27,19 @@ export async function connectCodexApp(bridge: CodexApp, requireMessaging: boolea
   return context.displayMode;
 }
 
-/** Panel media arrives as bytes, or as a link the panel loads directly when the server delivers media by link. */
-export type CodexAppMedia = { kind: 'bytes'; blob: Blob } | { kind: 'link'; url: string };
+/**
+ * Panel media and review references arrive as bytes, or as a link the panel
+ * loads directly until `expiresAt` when the server delivers media by link.
+ */
+export type CodexAppMedia = { kind: 'bytes'; blob: Blob } | { kind: 'link'; url: string; expiresAt: string };
 
 const PANEL_MEDIA_LINK_MIME_TYPE: PanelMediaLinkMimeType = 'text/uri-list';
+const PANEL_MEDIA_LINK_EXPIRY_META: PanelMediaLinkExpiryMeta = 'renku/mediaExpiresAt';
 
 export async function readCodexAppMedia(bridge: CodexApp, uri: string): Promise<CodexAppMedia> {
   const content = await readCodexAppResourceContent(bridge, uri);
-  if (content.mimeType === PANEL_MEDIA_LINK_MIME_TYPE && 'text' in content && /^https?:\/\//.test(content.text)) {
-    return { kind: 'link', url: content.text };
-  }
+  if (content.mimeType === PANEL_MEDIA_LINK_MIME_TYPE) return linkOf(content);
   return { kind: 'bytes', blob: blobOf(content) };
-}
-
-export async function readCodexAppMediaBlob(bridge: CodexApp, uri: string): Promise<Blob> {
-  return blobOf(await readCodexAppResourceContent(bridge, uri));
 }
 
 async function readCodexAppResourceContent(bridge: CodexApp, uri: string) {
@@ -55,6 +53,14 @@ async function readCodexAppResourceContent(bridge: CodexApp, uri: string) {
   const content = result.contents.find((content) => content.uri === uri);
   if (!content) throw new StructuredError({ code: 'CODEX_REFERENCE_BYTES_MISSING', message: 'The host returned a reference without its media bytes.' });
   return content;
+}
+
+function linkOf(content: Awaited<ReturnType<typeof readCodexAppResourceContent>>): CodexAppMedia {
+  const expiresAt = content._meta?.[PANEL_MEDIA_LINK_EXPIRY_META];
+  if (!('text' in content) || !/^https?:\/\//.test(content.text) || typeof expiresAt !== 'string' || Number.isNaN(Date.parse(expiresAt))) {
+    throw new StructuredError({ code: 'CODEX_MEDIA_LINK_INVALID', message: 'The host returned a media link without a usable address and expiry.' });
+  }
+  return { kind: 'link', url: content.text, expiresAt };
 }
 
 function blobOf(content: Awaited<ReturnType<typeof readCodexAppResourceContent>>): Blob {

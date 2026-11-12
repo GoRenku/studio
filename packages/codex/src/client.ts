@@ -84,3 +84,5 @@ export interface GenerationReviewAction extends GenerationReviewReceipt {
 export type PanelMediaLinkMimeType = 'text/uri-list';
 /** The `_meta` key that holds the linked media's own MIME type. */
 export type PanelMediaLinkTypeMeta = 'renku/mediaMimeType';
+/** The `_meta` key that holds when the link stops working, as an ISO date. */
+export type PanelMediaLinkExpiryMeta = 'renku/mediaExpiresAt';

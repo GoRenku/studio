@@ -8,7 +8,7 @@ import { DialogueLineRail } from './dialogue-line-rail';
 
 afterEach(cleanup);
 
-const media = { load: vi.fn(() => new Promise<string>(() => {})) };
+const media = { load: vi.fn(() => new Promise<string>(() => {})), onLinkDropped: () => () => {} };
 
 function RailHarness({ initial, takes = [], rangeSelectable = true }: { initial: DialogueLineRange; takes?: DialogueDirectionTake[]; rangeSelectable?: boolean }) {
   const [selection, setSelection] = useState(initial);

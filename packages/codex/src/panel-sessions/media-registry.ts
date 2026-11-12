@@ -65,5 +65,5 @@ export async function readPanelMedia(input: {
     expectedProjectId: projectRef.id,
     homeDir: input.homeDir,
   });
-  return await input.delivery.deliver({ uri: input.uri, absolutePath: file.absolutePath, mimeType: file.mimeType, projectRef, projectRelativePath }, input.notFound);
+  return await input.delivery.deliver({ uri: input.uri, absolutePath: file.absolutePath, mimeType: file.mimeType, projectName: projectRef.name, projectRelativePath }, input.notFound);
 }

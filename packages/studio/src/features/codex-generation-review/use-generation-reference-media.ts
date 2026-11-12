@@ -1,52 +1,39 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { GenerationReviewReference } from '@gorenku/studio-codex/client';
-import { readCodexAppMediaBlob, type CodexApp } from '@/services/codex-app';
+import { readCodexAppMedia, type CodexApp } from '@/services/codex-app';
+import { PanelMediaCache, watchFailedPanelMediaLinks } from '@/features/codex-panels/panel-media-cache';
 
 export function useGenerationReferenceMedia(bridge: CodexApp, reference: GenerationReviewReference, container: RefObject<HTMLDivElement | null>) {
-  const resources = useRef(new Map<string, string>());
-  const pending = useRef(new Map<string, Promise<string>>());
-  const disposed = useRef(false);
+  const [cache] = useState(() => new PanelMediaCache());
   const scope = useMemo(() => ({ bridge, container, available: reference.available, kind: reference.kind, resourceUri: reference.resourceUri, thumbnailUri: reference.thumbnailUri }), [bridge, container, reference.available, reference.kind, reference.resourceUri, reference.thumbnailUri]);
   const [media, setMedia] = useState<{ scope: object; browserUrl?: string; loading: boolean; error?: string }>({ scope, loading: false });
 
-  const load = useCallback((uri: string) => {
-    if (disposed.current) return Promise.reject(new Error('The reference is no longer visible.'));
-    const existing = resources.current.get(uri);
-    if (existing) return Promise.resolve(existing);
-    const loading = pending.current.get(uri);
-    if (loading) return loading;
-    const request = readCodexAppMediaBlob(bridge, uri).then((blob) => {
-      if (disposed.current) throw new Error('The reference is no longer visible.');
-      const url = URL.createObjectURL(blob);
-      resources.current.set(uri, url);
-      return url;
-    }).finally(() => { pending.current.delete(uri); });
-    pending.current.set(uri, request);
-    return request;
-  }, [bridge]);
+  const load = useCallback((uri: string) => cache.load(uri, () => readCodexAppMedia(bridge, uri)), [bridge, cache]);
 
   useEffect(() => {
-    disposed.current = false;
+    cache.open();
     let active = true;
     const displayResourceUri = reference.kind === 'audio' ? reference.resourceUri : reference.thumbnailUri;
     const failureMessage = reference.kind === 'audio' ? 'Reference audio could not be loaded.' : 'Reference thumbnail could not be loaded.';
-    const urls = resources.current;
+    const show = (uri: string) => referenceMediaQueue.run(() => load(uri)).then((browserUrl) => { if (active) setMedia({ scope, browserUrl, loading: false }); }).catch((failure) => { if (active) setMedia({ scope, loading: false, error: failure instanceof StructuredError ? failure.message : failureMessage }); });
     const observer = new IntersectionObserver((entries) => {
       if (!entries.some((entry) => entry.isIntersecting) || !displayResourceUri || !reference.available) return;
       observer.disconnect();
       setMedia({ scope, loading: true });
-      void referenceMediaQueue.run(() => load(displayResourceUri)).then((browserUrl) => { if (active) setMedia({ scope, browserUrl, loading: false }); }).catch((failure) => { if (active) setMedia({ scope, loading: false, error: failure instanceof StructuredError ? failure.message : failureMessage }); });
+      void show(displayResourceUri);
     });
     if (container.current) observer.observe(container.current);
+    const stopListening = cache.onLinkDropped((uri) => { if (uri === displayResourceUri) void show(uri); });
+    const stopWatching = watchFailedPanelMediaLinks(cache);
     return () => {
-      disposed.current = true;
       active = false;
       observer.disconnect();
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
+      stopListening();
+      stopWatching();
+      cache.close();
     };
-  }, [container, load, reference.available, reference.kind, reference.resourceUri, reference.thumbnailUri, scope]);
+  }, [cache, container, load, reference.available, reference.kind, reference.resourceUri, reference.thumbnailUri, scope]);
 
   const visibleMedia = media.scope === scope ? media : { loading: false, browserUrl: undefined, error: undefined };
   return { error: visibleMedia.error, loading: visibleMedia.loading, source: { browserUrl: visibleMedia.browserUrl, loadPreview: () => { setMedia((current) => current.scope === scope ? { ...current, error: undefined } : { scope, loading: false }); return load(reference.resourceUri); } } };

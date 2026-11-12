@@ -66,8 +66,17 @@ describe('Codex panel media', () => {
     expect(media.kind).toBe('bytes');
   });
 
-  it('returns a delivered link as it is', async () => {
-    integration.app.readServerResource.mockResolvedValue({ contents: [{ uri: 'renku-x://s/media/v', mimeType: 'text/uri-list', text: 'https://app.gorenku.com/cloud/links/media/token', _meta: { 'renku/mediaMimeType': 'video/mp4' } }] });
-    await expect(readCodexAppMedia(createCodexApp('Panel', ['inline']), 'renku-x://s/media/v')).resolves.toEqual({ kind: 'link', url: 'https://app.gorenku.com/cloud/links/media/token' });
+  it('G1: returns a delivered link as it is, with when it expires', async () => {
+    integration.app.readServerResource.mockResolvedValue({ contents: [{ uri: 'renku-x://s/media/v', mimeType: 'text/uri-list', text: 'https://links.renku.test/cloud/links/media/token', _meta: { 'renku/mediaMimeType': 'video/mp4', 'renku/mediaExpiresAt': '2026-11-12T13:00:00.000Z' } }] });
+    await expect(readCodexAppMedia(createCodexApp('Panel', ['inline']), 'renku-x://s/media/v')).resolves.toEqual({ kind: 'link', url: 'https://links.renku.test/cloud/links/media/token', expiresAt: '2026-11-12T13:00:00.000Z' });
+  });
+
+  it.each([
+    ['no expiry', { text: 'https://links.renku.test/cloud/links/media/token', _meta: { 'renku/mediaMimeType': 'image/png' } }],
+    ['an unreadable expiry', { text: 'https://links.renku.test/cloud/links/media/token', _meta: { 'renku/mediaExpiresAt': 'soon' } }],
+    ['a non-web address', { text: 'file:///Users/example/still.png', _meta: { 'renku/mediaExpiresAt': '2026-11-12T13:00:00.000Z' } }],
+  ])('rejects a link with %s instead of showing it', async (_case, link) => {
+    integration.app.readServerResource.mockResolvedValue({ contents: [{ uri: 'renku-x://s/media/i', mimeType: 'text/uri-list', ...link }] });
+    await expect(readCodexAppMedia(createCodexApp('Panel', ['inline']), 'renku-x://s/media/i')).rejects.toMatchObject({ code: 'CODEX_MEDIA_LINK_INVALID' });
   });
 });

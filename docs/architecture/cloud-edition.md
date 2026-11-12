@@ -138,8 +138,11 @@ reason).
 - Panel and review records are files in Renku's state folder
   (`panel-sessions/`), kept with the account archive, so a panel opened before
   a sleep still answers after waking.
-- Videos over 8 MB reach panels as `/cloud/links/media/<token>` links; panel
-  CSP `resourceDomains` include the front door's origin.
+- All panel media and review references reach panels as one-hour
+  `/cloud/links/media/<token>` links that carry their expiry; a panel reads a
+  link again five minutes before it expires, or once when it fails to load.
+  Review thumbnails stay small inline images. Panel CSP `resourceDomains`
+  include the front door's origin.
 
 ## Known Limits Of The First Version
 

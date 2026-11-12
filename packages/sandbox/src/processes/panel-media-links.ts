@@ -1,25 +1,24 @@
 import fs from 'node:fs/promises';
-import { createResourceBlobMediaDelivery, panelMediaLinkResult, type PanelMediaDelivery } from '@gorenku/studio-codex';
+import { createResourceBlobMediaDelivery, panelMediaLinkResult, type PanelMediaDelivery, type PanelMediaFile } from '@gorenku/studio-codex';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { LinksClient } from '../links/links-client.js';
 
-/** Videos larger than this reach Codex panels as signed links instead of inline bytes. */
-export const PANEL_VIDEO_LINK_THRESHOLD_BYTES = 8 * 1024 ** 2;
-
-/** Panel media for the cloud: small files inline, large videos by a one-hour link the front door serves. */
+/**
+ * Panel media for the cloud: every file and review reference by a one-hour
+ * link the front door serves. The link carries its expiry, so a panel reads
+ * the resource again before it stops working. Review thumbnails stay small
+ * inline images, as locally, so review tiles never load full-size media.
+ */
 export function createCloudPanelMediaDelivery(links: LinksClient, publicOrigin: string): PanelMediaDelivery {
-  const inline = createResourceBlobMediaDelivery();
+  const deliver = async (file: PanelMediaFile, notFound: () => StructuredError) => {
+    const isFile = await fs.stat(file.absolutePath).then((stats) => stats.isFile(), () => false);
+    if (!isFile) throw notFound();
+    return panelMediaLinkResult(file, await links.createMediaLink(file.projectName, file.projectRelativePath));
+  };
   return {
     resourceDomains: [publicOrigin],
-    async deliver(file, notFound) {
-      const size = await fs.stat(file.absolutePath).then((stats) => stats.size, () => -1);
-      if (size < 0) throw notFound();
-      if (!file.mimeType.startsWith('video/') || size <= PANEL_VIDEO_LINK_THRESHOLD_BYTES) {
-        return await inline.deliver(file, notFound);
-      }
-      const link = await links.createMediaLink(file.projectRef.name, file.projectRelativePath);
-      return panelMediaLinkResult(file, link.url);
-    },
+    deliver,
+    deliverThumbnail: createResourceBlobMediaDelivery().deliverThumbnail,
   };
 }
 

@@ -51,7 +51,7 @@ export function createCodexServer(options: CodexServerOptions): McpServer {
   const panels = { panelStateFolder: options.panelStateFolder, mediaDelivery: options.panelMediaDelivery, homeDir: options.homeDir };
   registerHtmlResource(server, REVIEW_URI, 'Generation review', options.generationReviewHtml, { connectDomains: ['blob:'], resourceDomains: ['blob:', ...options.panelMediaDelivery.resourceDomains] }, options.homeDir);
   registerReviewTools(server, state, options.costEstimator, options.homeDir);
-  registerReviewResources(server, state, options.homeDir);
+  registerReviewResources(server, state, options.panelMediaDelivery, options.homeDir);
   registerDialogueDirection(server, { html: options.dialogueDirectionHtml, ...panels });
   registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, ...panels });
   registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, ...panels });
@@ -102,12 +102,12 @@ function registerReviewTools(server: McpServer, state: GenerationReviewState, es
   }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await consumeGenerationReview(state, input, homeDir)) } })));
 }
 
-function registerReviewResources(server: McpServer, state: GenerationReviewState, homeDir?: string): void {
+function registerReviewResources(server: McpServer, state: GenerationReviewState, delivery: PanelMediaDelivery, homeDir?: string): void {
   server.registerResource('Review state', new ResourceTemplate('renku-review://{reviewId}', { list: undefined }), { mimeType: 'application/json' }, (uri, variables) => guardedResource(async () => ({
     contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(state.read(String(variables.reviewId))) }],
   })));
-  server.registerResource('Review reference', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}', { list: undefined }), {}, (uri) => guardedResource(() => readGenerationReference(state, uri.href, homeDir)));
-  server.registerResource('Review thumbnail', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}/thumbnail', { list: undefined }), { mimeType: 'image/webp' }, (uri) => guardedResource(() => readGenerationReference(state, uri.href, homeDir)));
+  server.registerResource('Review reference', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}', { list: undefined }), {}, (uri) => guardedResource(() => readGenerationReference(state, uri.href, delivery, homeDir)));
+  server.registerResource('Review thumbnail', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}/thumbnail', { list: undefined }), { mimeType: 'image/webp' }, (uri) => guardedResource(() => readGenerationReference(state, uri.href, delivery, homeDir)));
 }
 
 function registerHtmlResource(server: McpServer, uri: string, title: string, file: string, csp: { connectDomains: string[]; resourceDomains: string[] }, homeDir?: string): void {

@@ -834,6 +834,20 @@ case ids, before it is marked done.
   refreshes before expiry.
 - Tests: package tests with fictional routes. Q4 V1 checks the real Codex
   desktop app.
+- Note (2026-11-12, during slice 10):
+  - `PanelMediaDelivery` gains `deliverThumbnail`, and `PanelMediaFile`
+    carries `projectName` instead of `projectRef`, because review bindings hold
+    only the project name and id.
+  - In the cloud, a reference thumbnail stays a small inline WebP image, as
+    locally; only full media goes as links. (The lead changed this from a
+    full-image link, so review tiles never load full-size media.)
+  - Link results carry `_meta['renku/mediaExpiresAt']`.
+  - The Studio link handling lives in a new
+    `studio/src/features/codex-panels/panel-media-cache.ts`, shared by
+    `use-panel-media.ts` and `use-generation-reference-media.ts`. It drops a link
+    five minutes before it expires, or once after the browser fails to load it.
+    It hears failures through a capture-phase `error` listener on the panel
+    document, so no panel component needs wiring.
 
 ### Slice 11: Skills (W1–W3) in studio-skills
 
