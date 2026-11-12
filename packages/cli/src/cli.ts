@@ -33,7 +33,7 @@ export interface RunRenkuCliOptions {
 const performanceChannel = channel('renku.performance');
 
 /** Generation commands that read several --file values, in order. */
-const GENERATION_COMMANDS_WITH_FILES = new Set(['preview show', 'native-request']);
+const GENERATION_COMMANDS_WITH_FILES = new Set(['validate', 'estimate', 'prepare', 'preview show', 'native-request']);
 
 const defaultIo: RenkuCliIo = {
   stdout: {

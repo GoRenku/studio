@@ -18,7 +18,7 @@ import { showGenerationPreview } from './preview.js';
 import { validateGenerationRequest } from './validate.js';
 import { prepareGenerationRequest } from './prepare.js';
 import { showGenerationContext } from './context.js';
-import { renderMediaGenerationContext } from './context-output/index.js';
+import { renderGenerationContextAnswer } from './context-output/index.js';
 import { renderGenerationExecution } from './execution-output.js';
 import type { GenerationExecutionReport } from './execution-result.js';
 import { showGenerationSchema } from './schema.js';
@@ -40,7 +40,9 @@ export interface GenerationCommandFlags {
   requestId?: string;
   expectedRequestSha256?: string[];
   purpose?: string;
-  target?: string;
+  target?: string[];
+  section?: string[];
+  listSections?: boolean;
   revision?: string;
   beat?: string | string[];
   provider?: string;
@@ -102,7 +104,7 @@ const handlers = [
 ] satisfies CliCommandHandler<GenerationCommandFlags, GenerationCommandRuntime>[];
 
 const textRenderers: Record<string, (report: unknown) => string> = {
-  context: (report) => renderMediaGenerationContext(report as Awaited<ReturnType<typeof showGenerationContext>>),
+  context: (report) => renderGenerationContextAnswer(report as Awaited<ReturnType<typeof showGenerationContext>>),
   execute: (report) => renderGenerationExecution(report as GenerationExecutionReport),
   recover: (report) => renderGenerationExecution(report as GenerationExecutionReport),
 };

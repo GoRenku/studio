@@ -24,7 +24,7 @@ import {
   requireShotPlanDialogueAudioTakeFile,
   selectShotPlanDialogueAudioTake,
 } from '../shot-plan-dialogue-audio/index.js';
-import { readMediaGenerationContext } from '../media-generation-context/index.js';
+import { readMediaGenerationContext, readMediaGenerationContexts } from '../media-generation-context/index.js';
 import { readImageEditLineage, readImageEditTargets } from '../image-edit-targets/index.js';
 import { resolveStudioProjectRef } from '../studio-coordination/project-reference.js';
 import { recordGenerationCompleted } from '../telemetry/service.js';
@@ -38,6 +38,7 @@ export function createGenerationServiceWiring() {
     updateMediaGenerationPreviewPrompt,
     readAssetFileMediaGenerationRequest,
     readMediaGenerationContext,
+    readMediaGenerationContexts,
     async readShotPlanDialogueAudio(input: ProjectInput & { shotPlanId: string }) {
       return withProject(input, ({ session }) =>
         readShotPlanDialogueAudio({ session, shotPlanId: input.shotPlanId })

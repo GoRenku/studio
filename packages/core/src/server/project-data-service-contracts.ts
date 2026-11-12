@@ -154,8 +154,10 @@ import type {
   ProjectSettingsMutationReport,
   UpdateGenerationLaneSettingsChange,
   ProjectSettingsResource,
+  MediaGenerationContextListReport,
   MediaGenerationContextReport,
   ReadMediaGenerationContextInput,
+  ReadMediaGenerationContextsInput,
   ProjectLibrary,
   ProjectShell,
   UpdateAssetFileInput,
@@ -262,6 +264,9 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   readMediaGenerationContext(
     input: ReadMediaGenerationContextInput
   ): Promise<MediaGenerationContextReport>;
+  readMediaGenerationContexts(
+    input: ReadMediaGenerationContextsInput
+  ): Promise<MediaGenerationContextListReport>;
   replaceProjectSettings(
     input: ReadProjectInput & { settings: unknown }
   ): Promise<ProjectSettingsMutationReport>;

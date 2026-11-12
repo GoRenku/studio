@@ -193,6 +193,69 @@ describe('media generation context', () => {
     ]));
   });
 
+  it('A3: several targets of one purpose read in one call, in order, each as its own read answers', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const targets = [
+      { kind: 'castMember', id: 'cast_test0002' },
+      { kind: 'castMember', id: 'cast_test0001' },
+    ] as const;
+
+    const { contexts } = await projectData.readMediaGenerationContexts({ homeDir, purpose: 'cast.profile', targets: [...targets] });
+
+    expect(contexts).toEqual([
+      await projectData.readMediaGenerationContext({ homeDir, purpose: 'cast.profile', target: targets[0] }),
+      await projectData.readMediaGenerationContext({ homeDir, purpose: 'cast.profile', target: targets[1] }),
+    ]);
+  });
+
+  it('A4: chosen sections keep the envelope and those sections\' keys only', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const target = { kind: 'location', id: 'location_test0001' } as const;
+    const full = await projectData.readMediaGenerationContext({ homeDir, purpose: 'location.sheet', target });
+
+    const { contexts: [slice] } = await projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'location.sheet', targets: [target], sections: ['target-context', 'workflow-policy'],
+    });
+
+    expect(slice).toEqual({
+      valid: true,
+      project: full.project,
+      purpose: 'location.sheet',
+      target,
+      workflowPolicy: full.workflowPolicy,
+      targetContext: full.targetContext,
+      warnings: full.warnings,
+    });
+  });
+
+  it('refuses a Scene Beats revision or Beat scope with several targets, and a read with no target', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const screenplay = await projectData.readScreenplayStructure({ projectName: 'constantinople', homeDir });
+    const targets = screenplay.screenplay.scenes.slice(0, 2).map((scene) => ({ kind: 'scene' as const, id: scene.id }));
+
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { beatIds: ['beat_test0001'] },
+    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID' });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { sceneBeatsRevisionId: 'scene_beats_revision_1', beatIds: [] },
+    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID' });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { beatIds: [] },
+    })).resolves.toMatchObject({ contexts: targets.map((target) => ({ target })) });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'cast.profile', targets: [],
+    })).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
+  });
+
   it('keeps Shot and Shot Plan evidence scoped to the exact owning plan', async () => {
     const created = await createSampleMovieProject({ projectData, homeDir });
     if (!created) {

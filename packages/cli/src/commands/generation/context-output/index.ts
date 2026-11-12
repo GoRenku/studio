@@ -1,1 +1,1 @@
-export { renderMediaGenerationContext } from './sections.js';
+export { renderGenerationContextAnswer, renderMediaGenerationContext } from './sections.js';

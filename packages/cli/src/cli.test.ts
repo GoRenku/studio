@@ -116,8 +116,34 @@ describe('Renku CLI command surfaces', () => {
     }));
   });
 
-  it('refuses a repeated --asset-file or --scene on a command that takes one, before running it', async () => {
-    for (const args of [['asset', 'select', '--asset-file', 'a', '--asset-file', 'b'], ['shot-plan', 'create', '--scene', 'a', '--scene', 'b']]) {
+  it.each([['validate'], ['estimate'], ['prepare']])('passes repeated generation %s files in command-line order', async (command) => {
+    const { io } = createIo();
+    await expect(runRenkuCli(['generation', command, '--file', 'first.json', '--file', 'second.json', '--json'], { io })).resolves.toBe(0);
+    expect(runGenerationCommand).toHaveBeenCalledWith(expect.objectContaining({
+      input: [command],
+      flags: expect.objectContaining({ file: ['first.json', 'second.json'] }),
+    }));
+  });
+
+  it('passes repeated generation context targets and sections in command-line order', async () => {
+    const { io } = createIo();
+    await expect(runRenkuCli([
+      'generation', 'context', '--purpose', 'cast.profile',
+      '--target', 'cast:cast_b', '--target', 'cast:cast_a',
+      '--section', 'media', '--section', 'target-context',
+    ], { io })).resolves.toBe(0);
+    expect(runGenerationCommand).toHaveBeenCalledWith(expect.objectContaining({
+      input: ['context'],
+      flags: expect.objectContaining({ target: ['cast:cast_b', 'cast:cast_a'], section: ['media', 'target-context'], listSections: false }),
+    }));
+  });
+
+  it('refuses a repeated --asset-file, --scene or --target on a command that takes one, before running it', async () => {
+    for (const args of [
+      ['asset', 'select', '--asset-file', 'a', '--asset-file', 'b'],
+      ['shot-plan', 'create', '--scene', 'a', '--scene', 'b'],
+      ['asset', 'select', '--target', 'look:a', '--target', 'look:b'],
+    ]) {
       const { io, stderr } = createIo();
       await expect(runRenkuCli([...args, '--json'], { io })).resolves.toBe(1);
       expect(JSON.parse(stderr.mock.calls[0]![0])).toMatchObject({ error: { code: 'CLI154' } });

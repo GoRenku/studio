@@ -29,6 +29,9 @@ Commands
   credentials status   Show which provider API keys are saved
   inspiration          Manage Inspiration folders and analysis
   generation           Discover models, read or write personal model guides, link default models, list route options, read context, read or record schemas, price, estimate, validate, preview, execute, or recover
+  generation context   One purpose's context: --purpose plus --target (repeatable); --section <name> (repeatable)
+                            keeps only those sections; --list-sections lists the names
+  generation validate|estimate|prepare  One request --file, or several (repeat --file) answering {results: [...]}
   generation native-request  The exact provider request for approved reviews: --file <review> --expected-request-sha256 <sha>, repeated in pairs
   generation job record     Record provider jobs started from approved reviews: --file {"jobs": [{review, expectedRequestSha256, providerJobId, draftId?}]}
   generation job list       List recorded provider jobs; --unfinished keeps the ones never imported and not closed
@@ -80,7 +83,7 @@ Commands
   trash                List, restore, preview, and empty Trash
 
 Options
-  --file               Input document
+  --file               Input document; repeat for generation validate, estimate, prepare, preview show and native-request
   --storage-root       Override configured storage root for this command
   --project            Project to act on; most commands default to the current project
   --owner              Asset owner for Asset listing
@@ -88,7 +91,9 @@ Options
                        Include each Asset's generation provenance in asset list and cast context
   --limit              Maximum Asset rows to return in one page
   --cursor             Opaque cursor from the previous Asset listing page
-  --target             Generation target or Asset selection target
+  --target             Generation target or Asset selection target; repeat for generation context
+  --section            Generation context section to keep (repeatable); see --list-sections
+  --list-sections      List the generation context sections and the report keys each keeps
   --purpose            Media purpose key
   --reference-name     Asset reference name
   --tag                 Repeatable Asset intended-use tag
@@ -250,6 +255,15 @@ function createCliFlags() {
     },
     target: {
       type: 'string',
+      isMultiple: true,
+    },
+    section: {
+      type: 'string',
+      isMultiple: true,
+    },
+    listSections: {
+      type: 'boolean',
+      default: false,
     },
     purpose: {
       type: 'string',
@@ -619,7 +633,7 @@ export type CliFlags = ReturnType<typeof parseCliArguments>['cli']['flags'];
 /** A repeatable flag's single value, for the commands that take one; repeating it fails with CLI154. */
 export function singleCommandFlagValue(
   values: readonly string[] | undefined,
-  flagName: '--file' | '--scene' | '--asset-file' | '--expected-request-sha256'
+  flagName: '--file' | '--scene' | '--asset-file' | '--expected-request-sha256' | '--target'
 ): string | undefined {
   if (!values) {
     return undefined;

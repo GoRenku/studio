@@ -1992,6 +1992,44 @@ inventory. Add `--json` when parsing fields or constructing a request in code;
 it returns the same Core facts. Choose the format for the next operation, without
 routinely requesting both. Text is presentation, not a machine parsing contract.
 
+Repeat `--target` to read several targets of one purpose in one command. The
+answer is `{ contexts: [...] }`, one context per target in the order given; one
+`--target` keeps the single context. `--revision` and `--beat` name one Scene,
+so they take one `--target` (`CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID`
+otherwise).
+
+Repeat `--section <name>` to keep only some sections. Each context then holds
+its envelope (`valid`, `project`, `purpose`, `target`, `warnings`) plus the
+report keys of the chosen sections, and readable output shows only those
+sections. `--list-sections` lists the names and the report keys each keeps; it
+takes no other context flag.
+
+```bash
+renku generation context --list-sections --json
+
+renku generation context \
+  --purpose cast.profile \
+  --target cast:<id> \
+  --target cast:<id> \
+  --section target-context \
+  --section media \
+  --json
+```
+
+| Section | Report keys |
+| --- | --- |
+| `workflow-policy` | `workflowPolicy` |
+| `output-guidance` | `outputMediaKind`, `outputGuidance` |
+| `target-context` | `targetContext` |
+| `visual-language` | `visualLanguage` |
+| `reference-suggestions` | `suggestedReferences` |
+| `media` | `assetFiles` |
+| `resource-keys` | `resourceKeys` |
+
+Reference suggestions name each candidate's `assetFileId`; add `media` for the
+candidates' titles and paths. An unknown name fails with
+`CORE_MEDIA_GENERATION_CONTEXT_SECTION_UNKNOWN`, listing the valid names.
+
 Examples of direct reading across workflows:
 
 ```bash
@@ -2128,6 +2166,25 @@ renku generation validate \\
 
 The result includes `requestSha256`, the SHA-256 digest of the exact file bytes
 validated. Retain it for the prepared-request execution below.
+
+`validate`, `estimate` and `prepare` take several request files by repeating
+`--file`:
+
+```bash
+renku generation validate \
+  --file tmp/operations/media-generation/candidate-1.json \
+  --file tmp/operations/media-generation/candidate-2.json \
+  --json
+```
+
+The answer is `{ results: [...] }`: one result per file, in the order given,
+each naming its file as `review` beside that command's single answer. One
+`--file` keeps the single answer. Every file is tried; when any fails, the
+command fails once with `CLI_GENERATION_REQUESTS_FAILED` and one issue per
+failing file, carrying that file's own error code, path (`files.<index>`) and
+file. `prepare` with several files delivers every preview to Studio in one
+notification and answers `{ results, studio: { delivery } }`; when any file
+fails, it delivers nothing.
 
 Show one or more review files in Studio in command-line order:
 

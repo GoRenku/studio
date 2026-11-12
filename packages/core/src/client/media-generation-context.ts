@@ -31,6 +31,13 @@ export interface ReadMediaGenerationContextInput {
   };
 }
 
+/** Several targets of one purpose read together, each answer kept to the chosen sections. */
+export interface ReadMediaGenerationContextsInput extends Omit<ReadMediaGenerationContextInput, 'target'> {
+  targets: MediaTarget[];
+  /** The sections each answer keeps beside the envelope; unset keeps them all. */
+  sections?: MediaGenerationContextSectionName[];
+}
+
 export interface MediaGenerationProjectContext {
   projectName: string;
   id: string;
@@ -177,4 +184,37 @@ export interface MediaGenerationContextReport {
   suggestedReferences: MediaGenerationReferenceSuggestion[];
   warnings: DiagnosticIssue[];
   resourceKeys: string[];
+}
+
+/** The report keys every context answer keeps, whichever sections are chosen. */
+export const MEDIA_GENERATION_CONTEXT_ENVELOPE_KEYS = ['valid', 'project', 'purpose', 'target', 'warnings'] as const;
+
+export type MediaGenerationContextEnvelope = Pick<
+  MediaGenerationContextReport,
+  (typeof MEDIA_GENERATION_CONTEXT_ENVELOPE_KEYS)[number]
+>;
+
+/**
+ * The context's sections, each with the report keys it keeps beside the
+ * envelope, in reading order. JSON slicing and the readable output both use
+ * this list; every report key outside the envelope belongs to one section.
+ */
+export const MEDIA_GENERATION_CONTEXT_SECTIONS = {
+  'workflow-policy': ['workflowPolicy'],
+  'output-guidance': ['outputMediaKind', 'outputGuidance'],
+  'target-context': ['targetContext'],
+  'visual-language': ['visualLanguage'],
+  'reference-suggestions': ['suggestedReferences'],
+  media: ['assetFiles'],
+  'resource-keys': ['resourceKeys'],
+} as const satisfies Record<string, readonly Exclude<keyof MediaGenerationContextReport, keyof MediaGenerationContextEnvelope>[]>;
+
+export type MediaGenerationContextSectionName = keyof typeof MEDIA_GENERATION_CONTEXT_SECTIONS;
+
+/** A context answer: the envelope, plus the keys of the sections chosen. */
+export type MediaGenerationContextSlice = MediaGenerationContextEnvelope
+  & Partial<Omit<MediaGenerationContextReport, keyof MediaGenerationContextEnvelope>>;
+
+export interface MediaGenerationContextListReport {
+  contexts: MediaGenerationContextSlice[];
 }

@@ -107,7 +107,8 @@ describe('generation CLI provider delegation', () => {
       return { provider: 'atlas', model: 'atlas/image-v1', artifacts: [] };
     });
     const mediaEngine = { providerIds: [], readInputSchema: vi.fn(), validate: vi.fn(), execute, recover: vi.fn() };
-    const validated = await validateGenerationRequest(commandInput(fixture, { mediaEngine }));
+    // One --file answers its single validation.
+    const validated = await validateGenerationRequest(commandInput(fixture, { mediaEngine })) as { requestSha256: string };
     expect(validated.requestSha256).toBe(createHash('sha256').update(original).digest('hex'));
     const report = await executeGenerationRequest(commandInput(fixture, { mediaEngine }, {
       expectedRequestSha256: [validated.requestSha256],

@@ -927,6 +927,26 @@ case ids, before it is marked done.
     hold a Scene of the range.
   - The Q1 parity check now also treats ids inside stored JSON (Beats, blocks)
     as ids, and skips the answers `renku_command` saved under `tmp/answers/`.
+- Note (2026-11-13, generation commands built): choices where the contract
+  above left room.
+  - **Sections** are `workflow-policy`, `output-guidance` (`outputMediaKind`,
+    `outputGuidance`), `target-context`, `visual-language`,
+    `reference-suggestions`, `media` (`assetFiles`) and `resource-keys`. Every
+    report key outside the envelope is in exactly one section. Core checks the
+    names (`CORE_MEDIA_GENERATION_CONTEXT_SECTION_UNKNOWN`, naming every
+    unknown one) and slices; Core's `readMediaGenerationContexts` reads every
+    target in one Project session. Readable output now shows
+    `outputMediaKind` under Output Guidance and Warnings last.
+  - `--revision` and `--beat` name one Scene, so several `--target` refuse
+    them (`CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID`), as storyboard status
+    does with `--revision`.
+  - `--target` is now repeatable for the parser; `asset` and `media` take one
+    and refuse a repeat with `CLI154`.
+  - With several `--file`, `validate`, `estimate` and `prepare` try every file
+    and, when any fails, fail once with `CLI_GENERATION_REQUESTS_FAILED`,
+    one issue per failing file carrying its own code. Each result names its
+    file as `review`, as `native-request` does. `prepare` answers
+    `{results, studio}`: its one Studio delivery covers every preview.
 
 ### Slice 8: Skill files, guides, fewer hand-built documents (R9, R11, R14)
 

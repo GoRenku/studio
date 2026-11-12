@@ -110,7 +110,8 @@ it('executes a validated request, imports its saved provenance, and exposes it t
       createProviderExecutionContext: async ({ signal, outputDirectory }) => ({ ...context(signal), outputDirectory }),
     },
   };
-  const validated = await validateGenerationRequest(input);
+  // One --file answers its single validation.
+  const validated = await validateGenerationRequest(input) as { requestSha256: string };
   input.flags.expectedRequestSha256 = [validated.requestSha256];
   const result = await executeGenerationRequest(input);
   stdout.length = 0;
@@ -134,7 +135,7 @@ it('executes a validated request, imports its saved provenance, and exposes it t
   const edited = JSON.parse(await fs.readFile(path.join(projectFolder, file), 'utf8'));
   edited.request.prompt = 'Native: Edited in Preview';
   await fs.writeFile(path.join(projectFolder, file), JSON.stringify(edited));
-  const revalidated = await validateGenerationRequest(input);
+  const revalidated = await validateGenerationRequest(input) as { requestSha256: string };
   expect(revalidated.requestSha256).not.toBe(validated.requestSha256);
   input.flags.expectedRequestSha256 = [revalidated.requestSha256];
   const revised = await executeGenerationRequest(input);

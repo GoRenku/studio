@@ -85,7 +85,11 @@ export { readMediaGenerationPreview, projectMediaGenerationPreview } from './med
 export { readMediaGenerationReview } from './media-generation-review/review-file.js';
 export { updateMediaGenerationPreviewPrompt } from './media-generation-review/prompt.js';
 export { readAssetFileMediaGenerationRequest } from './media-generation-review/inspection.js';
-export { readMediaGenerationContext } from './media-generation-context/index.js';
+export {
+  parseMediaGenerationContextSectionNames,
+  readMediaGenerationContext,
+  readMediaGenerationContexts,
+} from './media-generation-context/index.js';
 export { validateMediaGenerationProvenance } from './asset-files/generation-provenance.js';
 export { assertSafeMediaGenerationRequest } from './media-generation-review/safety.js';
 export {
