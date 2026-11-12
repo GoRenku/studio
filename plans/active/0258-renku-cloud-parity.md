@@ -482,7 +482,7 @@ report: {
 **New commands:**
 
 ```text
-renku generation native-request --file <review> [--file …] --expected-request-sha256 <sha> [--output <path>]
+renku generation native-request --file <review> --expected-request-sha256 <sha> [--file <review> --expected-request-sha256 <sha> …] [--output <path>]
 renku generation schema record --provider <p> --model <m> --file <schema.json>
 renku generation job record --file <jobs document>
 renku generation job list [--unfinished]
@@ -505,14 +505,22 @@ The jobs document is `generationJobs`:
 
 **Changed commands:**
 
+- Every import path that accepts provenance today accepts a job and a
+  receipt instead (corrected 2026-11-12 during slice 11):
+  - `media import --job <id> --receipt <file>`, beside the existing
+    `--provenance`. Mixing them is refused. This covers every purpose,
+    including dialogue audio.
+  - Scene storyboard list entries take `job` and `receipt` beside
+    `generationProvenance`.
+  - `cast voice attach` takes `--job <id> --receipt <file>`.
+  - A receipt is always a file path, in flags and in list documents.
 - `media import`:
-  - `--job <id> --receipt <file>`, beside the existing `--provenance`. Mixing
-    them is refused.
   - `--file <mediaImportList>`, which works for every purpose:
     `{imports: [{purpose, target, source, title?, summary?, referenceName?, select?, job?, receipt?, provenance?}]}`.
     The existing scene storyboard list keeps its own shape.
 - `generation validate|estimate|prepare|native-request`: `--file` may repeat;
-  the answer is `{results: [...]}`.
+  the answer is `{results: [...]}`. For `native-request`, each `--file` is
+  paired, in order, with a repeated `--expected-request-sha256`.
 - `generation context`:
   - `--target` may repeat; the answer is `{contexts: [...]}`.
   - `--section <name>` may repeat, and `--list-sections` lists the names.
@@ -532,7 +540,8 @@ The jobs document is `generationJobs`:
 - `asset list` and `cast context --include-generation-provenance`.
 - `cast casting candidate status --asset-file` may repeat.
 - `cast casting round create --look <id> | --costume <id>`, which uses the
-  casting defaults, in place of `--file`.
+  casting defaults, beside `--file`. `--file` stays for rounds where the
+  director changes models or counts. (Corrected 2026-11-12 during slice 11.)
 - `--route-index`, `generation default-models link --file` and the panels'
   `defaultModelList` accept `skill:<skill>/<path>`.
 - `--project` is honoured by `cast`, `location`, `prop`, `production-design`,
@@ -559,8 +568,12 @@ drizzle-kit):
 | `draft_id` | text, nullable |
 | `status` | `submitted`, `imported` or `closed` |
 | `close_reason` | text, nullable |
-| `imported_asset_file_id` | text, nullable |
 | `created_at`, `updated_at` | |
+
+A job can bring in several outputs. It becomes `imported` at its first
+import and keeps accepting imports until it is closed. Imports from a closed
+job are refused (`CORE_GENERATION_JOB_CLOSED`). (Corrected 2026-11-12 during
+slice 11.)
 
 ### Engines
 
