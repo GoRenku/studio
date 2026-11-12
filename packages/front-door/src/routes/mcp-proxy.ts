@@ -24,15 +24,17 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
 }
 
 /**
- * A request whose JSON-RPC messages are all panel polls reaches the sandbox
- * only while it is awake, so a panel left open gets 503 from a sleeping
- * sandbox instead of waking it. Everything else is the agent at work and
- * wakes it, including a body that is not JSON. The body is read from a clone,
- * so the request is forwarded unchanged.
+ * Only the agent at work wakes the sandbox: a POST carrying anything other
+ * than panel polls, including a body that is not JSON. A request whose
+ * JSON-RPC messages are all panel polls reaches the sandbox only while it is
+ * awake, so a panel left open gets 503 from a sleeping sandbox instead of
+ * waking it. So does the client's standing GET stream, which MCP clients
+ * reopen on their own after a sleep, and a DELETE ending a session. The body
+ * is read from a clone, so the request is forwarded unchanged.
  */
 export async function mcpForwardPolicy(request: Request): Promise<ForwardPolicy> {
   if (request.method !== 'POST') {
-    return 'wake';
+    return 'only-if-awake';
   }
   let body: unknown;
   try {

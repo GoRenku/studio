@@ -208,6 +208,10 @@ describe('MCP activity', () => {
     [[], false],
     [undefined, false],
   ])('classifies %j as background: %s', (body, background) => {
-    expect(isBackgroundMcpRequest(body)).toBe(background);
+    expect(isBackgroundMcpRequest('POST', body)).toBe(background);
+  });
+
+  it('G7: classifies the client\'s standing GET stream as background', () => {
+    expect(isBackgroundMcpRequest('GET', undefined)).toBe(true);
   });
 });

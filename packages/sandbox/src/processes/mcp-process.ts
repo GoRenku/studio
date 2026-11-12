@@ -60,7 +60,7 @@ async function handleMcpRequest(connections: McpConnections, request: IncomingMe
     writeJsonError(response, 400, 'SANDBOX_MCP_REQUEST_INVALID', 'The MCP request body is not valid JSON.');
     return;
   }
-  if (isBackgroundMcpRequest(body.json)) {
+  if (isBackgroundMcpRequest(request.method, body.json)) {
     response.setHeader(ACTIVITY_HEADER, BACKGROUND_ACTIVITY);
   }
   const sessionId = request.headers[SESSION_HEADER];

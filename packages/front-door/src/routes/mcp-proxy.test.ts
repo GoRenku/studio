@@ -28,7 +28,7 @@ const read = (id: number) => ({ jsonrpc: '2.0', id, method: 'resources/read', pa
 const call = { jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'renku_command', arguments: {} } };
 
 describe('agent requests to the sandbox', () => {
-  it('G7: forwards panel polls only while the sandbox is awake, and wakes it for everything else', async () => {
+  it('G7: forwards panel polls only while the sandbox is awake, and wakes it for the agent\'s other requests', async () => {
     const { env, forwarded } = sandboxEnv();
     const bodies = {
       poll: JSON.stringify(read(1)),
@@ -43,8 +43,9 @@ describe('agent requests to the sandbox', () => {
       expect((await routeAgentRequest(mcpRequest(body), env)).status).toBe(202);
     }
     await routeAgentRequest(mcpRequest('', 'GET'), env);
+    await routeAgentRequest(mcpRequest('', 'DELETE'), env);
 
-    expect(forwarded.map(({ policy }) => policy)).toEqual(['only-if-awake', 'only-if-awake', 'wake', 'wake', 'wake', 'wake', 'wake']);
+    expect(forwarded.map(({ policy }) => policy)).toEqual(['only-if-awake', 'only-if-awake', 'wake', 'wake', 'wake', 'wake', 'only-if-awake', 'only-if-awake']);
     expect(forwarded.slice(0, 6).map(({ body }) => body)).toEqual(Object.values(bodies));
     expect(new Set(forwarded.map(({ accountId, port }) => `${accountId}:${port}`))).toEqual(new Set(['acct-a:mcp']));
   });
