@@ -314,6 +314,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         job: flags.job,
         receipt: flags.receipt,
         sourceSheet: flags.sourceSheet,
+        dryRun: flags.dryRun,
         revision: flags.revision,
         beats: flags.beats,
         take: flags.take,

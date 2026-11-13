@@ -28,6 +28,7 @@ export interface MediaCommandFlags {
   castingModel?: string;
   sourceSheet?: string;
   revision?: string;
+  dryRun?: boolean;
   beats?: string;
   take?: string;
   kind?: string;

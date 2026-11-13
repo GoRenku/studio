@@ -25,6 +25,21 @@ export interface FetchedProviderInput {
 }
 
 /**
+ * The fictional acme provider behind its MCP tools: its jobs, the files they
+ * make (served on loopback), every request and the most jobs it had running
+ * at once. `createServer` gives one MCP server over this shared state for each
+ * connection.
+ */
+export interface FakeProvider {
+  requests: readonly FakeProviderRequest[];
+  /** Every link the provider fetched from submitted requests, in order. */
+  fetchedInputs: readonly FetchedProviderInput[];
+  peakRunningJobs(): number;
+  createServer(): McpServer;
+  close(): Promise<void>;
+}
+
+/**
  * A provider's own MCP server, as the agent's AI app connects to it in the
  * cloud, for the fictional acme routes. Results are the acme provider's
  * deterministic files, served on loopback. It records every request and the
@@ -62,6 +77,32 @@ const acme = createAcmeMediaProvider();
 
 /** `jobDurationMs` is how long each job stays running after it is submitted. */
 export async function startFakeProviderMcp(options: { jobDurationMs?: number } = {}): Promise<FakeProviderMcp> {
+  const provider = await startFakeProvider(options);
+  const client = new Client({ name: 'scenario-agent', version: '1.0.0' });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await provider.createServer().connect(serverTransport);
+  await client.connect(clientTransport);
+  return {
+    client,
+    requests: provider.requests,
+    fetchedInputs: provider.fetchedInputs,
+    peakRunningJobs: provider.peakRunningJobs,
+    async call<T>(tool: FakeProviderRequest['tool'], input: Record<string, unknown>): Promise<T> {
+      const result = (await client.callTool({ name: tool, arguments: input })) as CallToolResult;
+      if (result.isError) {
+        throw new Error(`acme ${tool} failed: ${JSON.stringify(result.structuredContent)}`);
+      }
+      return result.structuredContent as T;
+    },
+    async close() {
+      await client.close();
+      await provider.close();
+    },
+  };
+}
+
+/** `jobDurationMs` is how long each job stays running after it is submitted. */
+export async function startFakeProvider(options: { jobDurationMs?: number } = {}): Promise<FakeProvider> {
   const state: ProviderState = {
     jobs: new Map(), requests: [], fetchedInputs: [], peak: 0, results: null, timers: new Set(),
     outputRoot: await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fake-provider-')),
@@ -76,26 +117,13 @@ export async function startFakeProviderMcp(options: { jobDurationMs?: number } =
     }
     sendBytes(request, response, file.bytes, { 'Content-Type': file.contentType });
   });
-  const server = createFakeProviderServer(state);
-  const client = new Client({ name: 'scenario-agent', version: '1.0.0' });
-  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
-  await client.connect(clientTransport);
   return {
-    client,
     requests: state.requests,
     fetchedInputs: state.fetchedInputs,
     peakRunningJobs: () => state.peak,
-    async call<T>(tool: FakeProviderRequest['tool'], input: Record<string, unknown>): Promise<T> {
-      const result = (await client.callTool({ name: tool, arguments: input })) as CallToolResult;
-      if (result.isError) {
-        throw new Error(`acme ${tool} failed: ${JSON.stringify(result.structuredContent)}`);
-      }
-      return result.structuredContent as T;
-    },
+    createServer: () => createFakeProviderServer(state),
     async close() {
       state.timers.forEach((timer) => clearTimeout(timer));
-      await client.close();
       await state.results?.close();
       await fs.rm(state.outputRoot, { recursive: true, force: true });
     },
