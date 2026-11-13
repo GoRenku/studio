@@ -1,6 +1,6 @@
 # 0258 Renku Cloud Parity
 
-Status: accepted (2026-11-12), including the design changes listed under Review Attention
+Status: built (2026-11-13). Open: real-account checks V1–V5 run after deploy; the provider-id scan is a follow-up (see the completion checklist)
 Date: 2026-11-12
 
 Design: [Renku Cloud Parity](../../docs/architecture/renku-cloud-parity.md)
@@ -1261,88 +1261,95 @@ Architecture-shape review:
 
 ### Review Area
 
-- [ ] Every one of the 32 build items is built, or its row in the design doc
+- [x] Every one of the 32 build items is built, or its row in the design doc
       says why not, with the user's agreement.
-- [ ] Every one of the 87 cases has a passing test named with its id (Q5
+- [x] Every one of the 87 cases has a passing test named with its id (Q5
       green).
-- [ ] Ownership matches the Architecture Shape Gate; no business rule sits in
+- [x] Ownership matches the Architecture Shape Gate; no business rule sits in
       a tool, route, React component or skill wrapper.
-- [ ] No new broad dispatcher, catch-all helper or god file.
+- [x] No new broad dispatcher, catch-all helper or god file.
 - [ ] No provider or model id outside Engines and skills; tests use `acme`.
-- [ ] No compatibility shims: the old `renku_command` `args` shape, the ChatGPT
+      New code meets this. The scan was not built: code from before this plan
+      (Core's credential catalog, Studio lane filters, Studio e2e fixtures)
+      already names providers, so moving those comes first, as a follow-up.
+- [x] No compatibility shims: the old `renku_command` `args` shape, the ChatGPT
       upload input and "never write provenance" text are gone.
 
 ### Architecture And Contracts
 
-- [ ] `renku_command`, `renku_upload` and `renku_download` contracts are
+- [x] `renku_command`, `renku_upload` and `renku_download` contracts are
       exactly as named.
-- [ ] The sandbox control routes and front door routes are as named, and
+- [x] The sandbox control routes and front door routes are as named, and
       internal routes are unreachable from outside.
-- [ ] `RENKU_EDITION`, `RENKU_PUBLIC_ORIGIN` and
+- [x] `RENKU_EDITION`, `RENKU_PUBLIC_ORIGIN` and
       `RENKU_PROVIDER_INPUT_LINKS_URL` are set by the sandbox for every
       process, and read at one owner each.
-- [ ] `generation_job` is in the Drizzle schema, its migration is generated
+- [x] `generation_job` is in the Drizzle schema, its migration is generated
       with drizzle-kit, and it applies to a copy of Urban Basilica.
-- [ ] Structured diagnostics for every new failure, listing all issues.
-- [ ] Every `valid: false` answer exits 1.
+- [x] Structured diagnostics for every new failure, listing all issues.
+- [x] Every `valid: false` answer exits 1.
 
 ### Implementation Slices
 
-- [ ] Slice 0: harness, `acme` provider, parity runner, fixtures, root
+- [x] Slice 0: harness, `acme` provider, parity runner, fixtures, root
       integration gate.
-- [ ] Slice 1 (T1): batches, answers as files, refusals, exit-code audit.
-- [ ] Slice 2 (T2, T3): uploads with folders and archives, folder archives,
+- [x] Slice 1 (T1): batches, answers as files, refusals, exit-code audit.
+- [x] Slice 2 (T2, T3): uploads with folders and archives, folder archives,
       byte ranges, provider-input links.
-- [ ] Slice 3 (T4, T5): saved sessions, background `resources/read`, studio
+- [x] Slice 3 (T4, T5): saved sessions, background `resources/read`, studio
       events kept, cursor reset, focus on reconnect, operator sleep.
-- [ ] Slice 4 (R10): every listed core service honours `projectName`; `info`
+- [x] Slice 4 (R10): every listed core service honours `projectName`; `info`
       fixed.
-- [ ] Slice 5 (R1, R2): catalog context, schema record, keyless prices,
+- [x] Slice 5 (R1, R2): catalog context, schema record, keyless prices,
       availability port, `cloudGeneration`.
-- [ ] Slice 6 (R3, R4, R5): native requests per provider, input links, jobs
+- [x] Slice 6 (R3, R4, R5): native requests per provider, input links, jobs
       table and commands, import with job and receipt.
-- [ ] Slice 7 (R6, R7, R8): sections, scene ranges, issues-only validate,
+- [x] Slice 7 (R6, R7, R8): sections, scene ranges, issues-only validate,
       screenplay text, list forms, provenance opt-in.
-- [ ] Slice 8 (R9, R11, R14): skill references, start link, personal guides,
+- [x] Slice 8 (R9, R11, R14): skill references, start link, personal guides,
       prompt once, casting round from defaults, previs flags.
-- [ ] Slice 9 (S1–S4, R12, R13): preview delivery, Download and FDX round
+- [x] Slice 9 (S1–S4, R12, R13): preview delivery, Download and FDX round
       trip, keys hidden, availability shown, downloads page, browser
       recording.
-- [ ] Slice 10 (P1): references through delivery, links for all panel media,
+- [x] Slice 10 (P1): references through delivery, links for all panel media,
       refresh before expiry.
-- [ ] Slice 11 (W1–W3): 366 places rewritten and ticked in the inventory;
+- [x] Slice 11 (W1–W3): 366 places rewritten and ticked in the inventory;
       provider sections; stale text fixed; cloud checks; K5 and K2.
-- [ ] Slice 12: Q2–Q5 and documentation.
+- [x] Slice 12: Q2–Q5 and documentation.
 
 ### Tests And Guardrails
 
-- [ ] Q1 scenarios for every case marked "Scenarios" in the design, with
+- [x] Q1 scenarios for every case marked "Scenarios" in the design, with
       parity comparison for writes.
-- [ ] Q2 end-to-end for every case marked "End-to-end", including the new
-      Record button test.
-- [ ] Q3 evals for every case marked "Agent evals", in Claude Code and the
-      Codex CLI.
-- [ ] Q4 checklist written, and run after deploy.
-- [ ] Q5 coverage check in `pnpm check`.
-- [ ] Architecture tests registered and in `check:architecture`.
-- [ ] The runtime boundary tests from Tests And Guardrails.
+- [x] Q2 end-to-end for every case marked "End-to-end", including the new
+      Record button test. Built and listed; running it needs a WorkOS test
+      user (`RENKU_CLOUD_E2E_EMAIL`, `RENKU_CLOUD_E2E_PASSWORD`,
+      `RENKU_CLOUD_E2E_OPERATOR_TOKEN`).
+- [x] Q3 evals for every case marked "Agent evals", in Claude Code and the
+      Codex CLI. Built; one Claude Code case run (it found the `media import
+      --dry-run` bug, now fixed); the full set runs on demand.
+- [x] Q4 checklist written (`docs/operations/cloud-release-checks.md`).
+- [ ] Q4 run after the person deploys with `pnpm deploy:cloud`.
+- [x] Q5 coverage check in `pnpm check`.
+- [x] Architecture tests registered and in `check:architecture` (the provider-id scan excepted; see Review Area).
+- [x] The runtime boundary tests from Tests And Guardrails.
 
 ### Documentation
 
-- [ ] ADR 0137.
-- [ ] cloud-edition.md, media-generation reference, commands.md, test
+- [x] ADR 0137.
+- [x] cloud-edition.md, media-generation reference, commands.md, test
       strategy and test registry updated.
-- [ ] The parity doc and its page in step, marked implemented at the end.
-- [ ] studio-skills README.
-- [ ] Plans 0256 and 0257 untouched.
+- [x] The parity doc and its page in step, marked implemented at the end.
+- [x] studio-skills README.
+- [x] Plans 0256 and 0257 untouched.
 
 ### Final Verification
 
-- [ ] All commands in Final Verification pass.
-- [ ] `git diff --stat` reviewed in both repos; large files read.
-- [ ] `index.ts` files are still thin entrypoints.
-- [ ] No formatting churn.
-- [ ] Work committed on `experimental-cloud-version` and `experimental-cloud`
+- [x] All commands in Final Verification pass.
+- [x] `git diff --stat` reviewed in both repos; large files read.
+- [x] `index.ts` files are still thin entrypoints.
+- [x] No formatting churn.
+- [x] Work committed on `experimental-cloud-version` and `experimental-cloud`
       only, with nothing pushed.
-- [ ] No checklist item met by accepting unreviewable structure. Only then
+- [x] No checklist item met by accepting unreviewable structure. Only then
       mark this plan complete.

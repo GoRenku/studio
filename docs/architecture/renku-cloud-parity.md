@@ -2,7 +2,7 @@
 
 Date: 2026-11-12
 
-Status: accepted design (2026-11-12); implementation plan [0258](../../plans/active/0258-renku-cloud-parity.md); nothing built yet
+Status: built (2026-11-13) by plan [0258](../../plans/active/0258-renku-cloud-parity.md); decisions in [ADR 0137](../decisions/0137-reach-renku-cloud-only-through-the-ai-apps-tools.md). The real-account checks V1–V5 run after deploy.
 
 Role: design reference
 
