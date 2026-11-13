@@ -48,26 +48,28 @@ describe('Project Settings service', () => {
     ).resolves.toMatchObject({ settings });
   });
 
-  it('updates one generation lane and clears its model when the provider changes', async () => {
+  it('updates one generation type and clears its model when the provider changes', async () => {
     const fixture = await createFixture();
     const target = { projectName: fixture.projectName, homeDir: fixture.homeDir };
-    const modelled = await fixture.service.updateGenerationLaneSettings({
+    const modelled = await fixture.service.updateGenerationTypeSettings({
       ...target,
-      lane: 'imageEdit',
+      generationType: 'imageEdit',
+      provider: 'acme',
       model: { key: 'fictional-edit', name: 'Fictional Edit' },
       chooseRouteBeforeGenerating: false,
     });
     expect(modelled.resourceKeys).toEqual(['project-settings']);
     expect(modelled.resource.settings.generation.imageEdit).toEqual({
       ...DEFAULT_PROJECT_SETTINGS.generation.imageEdit,
+      provider: 'acme',
       model: { key: 'fictional-edit', name: 'Fictional Edit' },
       chooseRouteBeforeGenerating: false,
     });
     expect(modelled.resource.settings.generation.image).toEqual(DEFAULT_PROJECT_SETTINGS.generation.image);
 
-    const switched = await fixture.service.updateGenerationLaneSettings({
+    const switched = await fixture.service.updateGenerationTypeSettings({
       ...target,
-      lane: 'imageEdit',
+      generationType: 'imageEdit',
       provider: 'fictional-provider',
     });
     expect(switched.resource.settings.generation.imageEdit).toMatchObject({
@@ -76,33 +78,48 @@ describe('Project Settings service', () => {
       chooseRouteBeforeGenerating: false,
     });
 
-    const named = await fixture.service.updateGenerationLaneSettings({
+    const named = await fixture.service.updateGenerationTypeSettings({
       ...target,
-      lane: 'imageEdit',
-      provider: 'fal-ai',
+      generationType: 'imageEdit',
+      provider: 'acme',
       model: { key: 'fictional-edit', name: 'Fictional Edit' },
     });
     expect(named.resource.settings.generation.imageEdit.model).toEqual({ key: 'fictional-edit', name: 'Fictional Edit' });
   });
 
   it.each([
-    ['an unknown lane', { lane: 'imageEditing' as 'imageEdit', askBeforeGenerating: false }],
-    ['an empty change', { lane: 'video' as const }],
+    ['an unknown generation type', { generationType: 'imageEditing' as 'imageEdit', askBeforeGenerating: false }],
+    ['an empty change', { generationType: 'video' as const }],
   ])('rejects %s without writing', async (_name, change) => {
     const fixture = await createFixture();
     const target = { projectName: fixture.projectName, homeDir: fixture.homeDir };
-    await expect(fixture.service.updateGenerationLaneSettings({ ...target, ...change }))
+    await expect(fixture.service.updateGenerationTypeSettings({ ...target, ...change }))
       .rejects.toMatchObject({ code: 'PROJECT_SETTINGS003' });
     await expect(fixture.service.readProjectSettings(target))
       .resolves.toMatchObject({ settings: DEFAULT_PROJECT_SETTINGS });
   });
 
-  it('rejects an invalid lane value through the document contract', async () => {
+  it('refuses to stop asking for a route while a generation type has no provider, without writing', async () => {
     const fixture = await createFixture();
-    await expect(fixture.service.updateGenerationLaneSettings({
+    const target = { projectName: fixture.projectName, homeDir: fixture.homeDir };
+    await expect(fixture.service.updateGenerationTypeSettings({
+      ...target,
+      generationType: 'video',
+      chooseRouteBeforeGenerating: false,
+    })).rejects.toMatchObject({
+      code: 'PROJECT_SETTINGS003',
+      issues: [expect.objectContaining({ code: 'PROJECT_SETTINGS003', location: expect.objectContaining({ path: ['chooseRouteBeforeGenerating'] }) })],
+    });
+    await expect(fixture.service.readProjectSettings(target))
+      .resolves.toMatchObject({ settings: DEFAULT_PROJECT_SETTINGS });
+  });
+
+  it('rejects an invalid generation type value through the document contract', async () => {
+    const fixture = await createFixture();
+    await expect(fixture.service.updateGenerationTypeSettings({
       projectName: fixture.projectName,
       homeDir: fixture.homeDir,
-      lane: 'audio',
+      generationType: 'audio',
       provider: 'Not Kebab',
     })).rejects.toMatchObject({ code: 'PROJECT_SETTINGS002' });
   });

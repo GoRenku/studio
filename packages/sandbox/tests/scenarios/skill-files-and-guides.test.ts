@@ -49,7 +49,7 @@ describe('B, F, J and K. Skill files, personal guides and rounds from the castin
     await linkBundledDefaultModelList();
 
     expect(await readDefaultModelList({ homeDir: project.homeDir })).toMatchObject({
-      state: 'linked', file: bundled, lanes: { image: [{ model: 'acme-still', name: 'Acme Still' }] },
+      state: 'linked', file: bundled, generationTypes: { image: [{ model: 'acme-still', name: 'Acme Still' }] },
     });
     const [estimate] = await runInCloud(agent, [{ args: ['generation', 'estimate', '--provider', 'acme', '--model', 'image-basic', '--detail', 'mid', '--json'] }]);
     expect(estimate).toMatchObject({ outcome: 'succeeded', exitCode: 0 });
@@ -139,8 +139,8 @@ async function runInCloud(agent: CloudAgent, commands: RenkuCommandStep[], onFai
 async function writeBundledSkills(root: string): Promise<string> {
   const files: Record<string, unknown> = {
     'skills/media-producer/references/default-models.json': {
-      formatVersion: 1,
-      lanes: {
+      formatVersion: 2,
+      generationTypes: {
         image: [{ model: 'acme-still', name: 'Acme Still', providers: [{ provider: 'acme', route: 'image-basic', detail: DETAIL }], recommendedFor: ['acme'] }],
         imageEdit: [],
         video: [],

@@ -17,7 +17,7 @@ describe('Project Settings command', () => {
   const settings = projectSettings();
   const readProjectSettings = vi.fn();
   const replaceProjectSettings = vi.fn();
-  const updateGenerationLaneSettings = vi.fn();
+  const updateGenerationTypeSettings = vi.fn();
   const resolveStudioProjectRef = vi.fn();
 
   beforeEach(() => {
@@ -42,9 +42,9 @@ describe('Project Settings command', () => {
       resolveStudioProjectRef,
       readProjectSettings,
       replaceProjectSettings,
-      updateGenerationLaneSettings,
+      updateGenerationTypeSettings,
     } as never);
-    updateGenerationLaneSettings.mockResolvedValue({
+    updateGenerationTypeSettings.mockResolvedValue({
       resource: {
         project: { id: 'project_test', name: 'constantinople' },
         settings,
@@ -104,26 +104,26 @@ describe('Project Settings command', () => {
     });
   });
 
-  it('shows one generation lane by its CLI name', async () => {
+  it('shows one generation type by its CLI name', async () => {
     const stdout: string[] = [];
     await runProjectSettingsCommand({
       input: ['generation', 'show'],
-      flags: { lane: 'image-edit' },
+      flags: { generationType: 'image-edit' },
       json: true,
       io: captureIo(stdout),
     });
     expect(JSON.parse(stdout[0]!)).toEqual({
       enableProviderPromptExpansion: true,
-      lanes: { imageEdit: settings.generation.imageEdit },
+      generationTypes: { imageEdit: settings.generation.imageEdit },
     });
   });
 
-  it('delegates one focused lane change and emits one notification', async () => {
+  it('delegates one focused generation type change and emits one notification', async () => {
     await runProjectSettingsCommand({
       input: ['generation', 'set'],
       flags: {
-        lane: 'image-edit',
-        provider: 'fal-ai',
+        generationType: 'image-edit',
+        provider: 'acme',
         model: 'fictional-edit',
         modelName: 'Fictional Edit',
         chooseRoute: 'off',
@@ -132,11 +132,11 @@ describe('Project Settings command', () => {
       json: true,
       io: captureIo([]),
     });
-    expect(updateGenerationLaneSettings).toHaveBeenCalledWith({
+    expect(updateGenerationTypeSettings).toHaveBeenCalledWith({
       projectName: 'constantinople',
       homeDir: undefined,
-      lane: 'imageEdit',
-      provider: 'fal-ai',
+      generationType: 'imageEdit',
+      provider: 'acme',
       model: { key: 'fictional-edit', name: 'Fictional Edit' },
       chooseRouteBeforeGenerating: false,
       askBeforeGenerating: true,
@@ -144,30 +144,30 @@ describe('Project Settings command', () => {
     expect(appendStudioResourceChangedEvent).toHaveBeenCalledOnce();
   });
 
-  it('clears a lane model back to the recommendation', async () => {
+  it('clears a generation type model back to the recommendation', async () => {
     await runProjectSettingsCommand({
       input: ['generation', 'set'],
-      flags: { lane: 'video', clearModel: true },
+      flags: { generationType: 'video', clearModel: true },
       json: true,
       io: captureIo([]),
     });
-    expect(updateGenerationLaneSettings).toHaveBeenCalledWith(expect.objectContaining({ lane: 'video', model: null }));
+    expect(updateGenerationTypeSettings).toHaveBeenCalledWith(expect.objectContaining({ generationType: 'video', model: null }));
   });
 
   it.each([
-    [{ lane: 'imageEdit', askBeforeGenerating: 'off' }],
-    [{ lane: 'video', chooseRoute: 'yes' }],
-    [{ lane: 'video', model: 'fictional-video' }],
-    [{ lane: 'video', clearModel: true, model: 'fictional-video', modelName: 'Fictional Video' }],
+    [{ generationType: 'imageEdit', askBeforeGenerating: 'off' }],
+    [{ generationType: 'video', chooseRoute: 'yes' }],
+    [{ generationType: 'video', model: 'fictional-video' }],
+    [{ generationType: 'video', clearModel: true, model: 'fictional-video', modelName: 'Fictional Video' }],
     [{ askBeforeGenerating: 'off' }],
-  ])('rejects invalid lane flags before writing: %j', async (flags) => {
+  ])('rejects invalid generation type flags before writing: %j', async (flags) => {
     await expect(runProjectSettingsCommand({
       input: ['generation', 'set'],
       flags,
       json: true,
       io: captureIo([]),
     })).rejects.toMatchObject({ code: 'CLI167' });
-    expect(updateGenerationLaneSettings).not.toHaveBeenCalled();
+    expect(updateGenerationTypeSettings).not.toHaveBeenCalled();
   });
 
   it('reports malformed JSON through the shared structured input boundary', async () => {
@@ -227,15 +227,15 @@ function projectSettings() {
     },
     generation: {
       enableProviderPromptExpansion: true,
-      image: lane('codex', false, true, 5),
-      imageEdit: lane('fal-ai', true, false, 1),
-      video: lane('fal-ai', true, false, 1),
-      audio: lane('elevenlabs', true, false, 1),
+      image: generationType('codex', false, true, 5),
+      imageEdit: generationType('acme', true, false, 1),
+      video: generationType('acme', true, false, 1),
+      audio: generationType('acme', true, false, 1),
     },
   };
 }
 
-function lane(provider: string, askBeforeGenerating: boolean, runGenerationsConcurrently: boolean, maxConcurrentGenerations: number) {
+function generationType(provider: string, askBeforeGenerating: boolean, runGenerationsConcurrently: boolean, maxConcurrentGenerations: number) {
   return {
     provider,
     model: null,

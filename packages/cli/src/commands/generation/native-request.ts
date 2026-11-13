@@ -8,6 +8,7 @@ import { throwEngineError } from './engine-errors.js';
 import { writeGenerationJsonOutput } from './json-output.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
 import { loadGenerationRequest } from './request-file.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 interface ApprovedReview {
   file: string;
@@ -54,6 +55,7 @@ async function buildNativeRequest(
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     projectDataService: input.runtime.projectDataService,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
     expectedRequestSha256: review.expectedRequestSha256,
   });
   const { provider, model, prompt } = loaded.document;
@@ -62,6 +64,7 @@ async function buildNativeRequest(
   try {
     const native = await engine.buildNativeRequest(provider, { model, input: request, prompt }, await (input.runtime.createCatalogContext ?? createCatalogContext)({
       provider,
+      providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
       homeDir: input.runtime.homeDir,
       signal: controller.signal,
     }));

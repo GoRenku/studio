@@ -2,7 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectSettingsDocument } from '@gorenku/studio-core/client';
+import type { ProjectSettingsDocument, ProviderMediaKind } from '@gorenku/studio-core/client';
 import {
   readProjectSettings,
   replaceProjectSettings,
@@ -48,8 +48,8 @@ describe('ProjectSettingsPanel', () => {
     vi.mocked(readProviderCredentials).mockReset();
     vi.mocked(updateProviderCredentials).mockReset();
     vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [
-      keyed('fal-ai', 'Fal.ai', true),
-      keyed('elevenlabs', 'ElevenLabs', true),
+      keyed('acme', 'Acme', true),
+      keyed('vandelay', 'Vandelay', true),
     ] });
     vi.mocked(readProjectSettings).mockResolvedValue(resource(settings()));
     vi.mocked(replaceProjectSettings).mockImplementation(async (_name, value) => ({
@@ -94,21 +94,21 @@ describe('ProjectSettingsPanel', () => {
     );
     await waitFor(() => expect(readProviderAvailability).toHaveBeenCalledOnce());
     vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [
-      keyed('fal-ai', 'Fal.ai', true),
-      keyed('replicate', 'Replicate', true),
-      keyed('elevenlabs', 'ElevenLabs', true),
+      keyed('acme', 'Acme', true),
+      keyed('initech', 'Initech', true),
+      keyed('vandelay', 'Vandelay', true),
     ] });
     const providerSelects = await screen.findAllByRole('combobox', { name: 'Provider' });
     fireEvent.click(providerSelects[2]!);
     await waitFor(() => expect(readProviderAvailability).toHaveBeenCalledTimes(2));
-    expect(await screen.findByRole('option', { name: 'Replicate' })).toBeTruthy();
+    expect(await screen.findByRole('option', { name: 'Initech' })).toBeTruthy();
     expect(replaceProjectSettings).not.toHaveBeenCalled();
   });
 
   it('keeps autosaving pending edits while API key setup is open and returns focus on Cancel', async () => {
-    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [keyed('fal-ai', 'Fal.ai', false)] });
+    vi.mocked(readProviderAvailability).mockResolvedValue({ providers: [keyed('acme', 'Acme', false)] });
     vi.mocked(readProviderCredentials).mockResolvedValue({ providers: [
-      { provider: 'fal-ai', label: 'Fal.ai', configured: false },
+      { provider: 'acme', label: 'Acme', configured: false },
     ] });
     render(<ProjectSettingsPanel projectName='constantinople' onSaveStatusChange={() => undefined} />);
     const control = await screen.findByRole('switch', { name: 'Analyze the screenplay' });
@@ -133,8 +133,8 @@ describe('ProjectSettingsPanel', () => {
 
   it('refreshes choices after adding a key without changing the saved provider defaults', async () => {
     const empty = { providers: [
-      { provider: 'fal-ai', label: 'Fal.ai', configured: false },
-      { provider: 'elevenlabs', label: 'ElevenLabs', configured: false },
+      { provider: 'acme', label: 'Acme', configured: false },
+      { provider: 'vandelay', label: 'Vandelay', configured: false },
     ] };
     const configured = { providers: empty.providers.map((provider) => ({ ...provider, configured: true })) };
     vi.mocked(readProviderAvailability).mockResolvedValue({ providers: empty.providers.map((provider) => keyed(provider.provider, provider.label, false)) });
@@ -142,7 +142,7 @@ describe('ProjectSettingsPanel', () => {
     vi.mocked(updateProviderCredentials).mockResolvedValue(configured);
     render(<ProjectSettingsPanel projectName='constantinople' onSaveStatusChange={() => undefined} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Add API keys' }));
-    fireEvent.change(await screen.findByLabelText('Fal.ai'), { target: { value: 'test-key' } });
+    fireEvent.change(await screen.findByLabelText('Acme'), { target: { value: 'test-key' } });
     vi.mocked(readProviderAvailability).mockResolvedValue({ providers: empty.providers.map((provider) => keyed(provider.provider, provider.label, true)) });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -150,8 +150,8 @@ describe('ProjectSettingsPanel', () => {
     const selects = screen.getAllByRole('combobox', { name: 'Provider' });
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Image Generation' })));
     expect(selects[2]).toHaveProperty('disabled', false);
-    expect(selects[2]!.textContent).toContain('Fal.ai');
-    expect(selects[3]!.textContent).toContain('ElevenLabs');
+    expect(selects[2]!.textContent).toContain('Acme');
+    expect(selects[3]!.textContent).toContain('Vandelay');
     expect(replaceProjectSettings).not.toHaveBeenCalled();
   });
 
@@ -233,9 +233,16 @@ describe('ProjectSettingsPanel', () => {
   });
 });
 
+/** What each fictional provider makes. */
+const PROVIDER_MEDIA_KINDS: Record<string, ProviderMediaKind[]> = {
+  acme: ['image', 'video', 'audio'],
+  initech: ['image', 'video'],
+  vandelay: ['audio'],
+};
+
 /** A provider as a person's own computer reports it: available once its key is saved. */
 function keyed(provider: string, label: string, saved: boolean) {
-  return { provider, label, available: saved, reason: saved ? 'key-saved' as const : 'key-missing' as const };
+  return { provider, label, mediaKinds: PROVIDER_MEDIA_KINDS[provider]!, available: saved, reason: saved ? 'key-saved' as const : 'key-missing' as const };
 }
 
 function resource(value: ReturnType<typeof settings>) {
@@ -266,7 +273,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 5,
       },
       imageEdit: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -274,7 +281,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 1,
       },
       video: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -282,7 +289,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 1,
       },
       audio: {
-        provider: 'elevenlabs',
+        provider: 'vandelay',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,

@@ -7,6 +7,7 @@ import {
 } from '../media-import-documents.js';
 import { requiredFlag } from '../structured-command.js';
 import type { MediaImportCommandInput } from './command.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function importSceneStoryboard(input: MediaImportCommandInput & {
   purpose: 'scene.storyboard-sheet';
@@ -39,6 +40,7 @@ export async function importSceneStoryboard(input: MediaImportCommandInput & {
     sceneId: target.id,
     sceneBeatsRevisionId,
     document,
+    providerCatalog: resolveProviderCatalog(runtime.providerCatalog),
   });
   await appendStudioResourceChangedEvent({
     runtime,

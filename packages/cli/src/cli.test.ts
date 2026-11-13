@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
 import { createMediaEngine } from '@gorenku/studio-engines';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runAssetFileCommand } from './commands/asset-file/commands.js';
 import { runGenerationCommand } from './commands/generation/command.js';
@@ -60,12 +61,12 @@ describe('Renku CLI command surfaces', () => {
   it('passes repeated bundled indexes and revision preconditions without a Project', async () => {
     const { io } = createIo();
     await expect(runRenkuCli([
-      'generation', 'models', 'list', '--route-index', 'fal.json',
-      '--route-index', 'pika.json', '--json',
+      'generation', 'models', 'list', '--route-index', 'acme.json',
+      '--route-index', 'globex.json', '--json',
     ], { io })).resolves.toBe(0);
     expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({
       input: ['models', 'list'],
-      flags: expect.objectContaining({ routeIndex: ['fal.json', 'pika.json'] }),
+      flags: expect.objectContaining({ routeIndex: ['acme.json', 'globex.json'] }),
     }));
     await runRenkuCli(['generation', 'models', 'import', '--file', 'route.json',
       '--if-revision', 'absent', '--json'], { io });
@@ -75,23 +76,26 @@ describe('Renku CLI command surfaces', () => {
     }));
   });
 
-  it('hands a runtime-composed media engine to the generation commands', async () => {
+  it('hands a runtime-composed media engine and provider catalog to the generation commands', async () => {
     const { io } = createIo();
     const mediaEngine = createMediaEngine([]);
-    await expect(runRenkuCli(['generation', 'models', 'list'], { io, mediaEngine })).resolves.toBe(0);
-    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine }));
+    const providerCatalog = FICTIONAL_PROVIDER_DESCRIPTORS;
+    await expect(runRenkuCli(['generation', 'models', 'list'], { io, mediaEngine, providerCatalog })).resolves.toBe(0);
+    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine, providerCatalog }));
     await expect(runRenkuCli(['generation', 'models', 'list'], { io })).resolves.toBe(0);
-    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine: undefined }));
+    expect(runGenerationCommand).toHaveBeenLastCalledWith(expect.objectContaining({ mediaEngine: undefined, providerCatalog: undefined }));
   });
 
   it('reads empty credential status through the top-level CLI without a Project', async () => {
     const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-credentials-cli-'));
     try {
       const { io, stdout } = createIo();
-      await expect(runRenkuCli(['credentials', 'status', '--json'], { io, homeDir })).resolves.toBe(0);
+      await expect(runRenkuCli(['credentials', 'status', '--json'], {
+        io, homeDir, providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
+      })).resolves.toBe(0);
       const status = JSON.parse(stdout.mock.calls[0]![0]);
-      expect(status.providers).toHaveLength(7);
-      expect(status.providers.every((provider: { configured: boolean }) => !provider.configured)).toBe(true);
+      expect(status.providers.map(({ provider, configured }: { provider: string; configured: boolean }) => ({ provider, configured })))
+        .toEqual([{ provider: 'acme', configured: false }, { provider: 'globex', configured: false }]);
     } finally {
       await fs.rm(homeDir, { recursive: true, force: true });
     }

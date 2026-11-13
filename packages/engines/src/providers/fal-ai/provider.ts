@@ -26,13 +26,22 @@ import { loadFalInputSchema } from './metadata.js';
 import { buildFalNativeRequest } from './native-request.js';
 import { normalizeFalOutput } from './outputs.js';
 import { readFalPrice } from './pricing.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
 
 const performanceChannel = channel('renku.performance');
 
+export const FAL_AI_PROVIDER: ProviderDescriptor = {
+  id: 'fal-ai',
+  label: 'Fal.ai',
+  environmentVariable: 'FAL_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: ['fal.media'],
+};
+
 export function createFalMediaProvider(): MediaProvider {
   return {
-    id: 'fal-ai',
-    label: 'Fal.ai',
+    id: FAL_AI_PROVIDER.id,
+    label: FAL_AI_PROVIDER.label,
     cloudGeneration: 'provider-mcp',
     async readPrice(model, context) {
       return readFalPrice(model, context);

@@ -17,8 +17,8 @@ beforeAll(async () => {
   await createProjectDataService().createMovieProject({ homeDir, projectName: 'movie', title: 'Route options fixture' });
   // A fictional model family on the built-in host provider, which needs no API key.
   await fs.writeFile(file, JSON.stringify({
-    formatVersion: 1,
-    lanes: {
+    formatVersion: 2,
+    generationTypes: {
       image: [{ model: 'acme-still', name: 'Acme Still', providers: [{ provider: 'codex', route: 'route/acme-still', detail: { lowest: {}, mid: {}, highest: {} } }], recommendedFor: ['codex'] }],
       imageEdit: [],
       video: [],
@@ -39,12 +39,12 @@ async function run(flags: GenerationCommandFlags) {
   return { code, output: JSON.parse(log.mock.calls[0]![0]) };
 }
 
-it('prints the choices of one lane with the preselected route', async () => {
-  const { code, output } = await run({ project: 'movie', purpose: 'image.create', lane: 'image', file });
+it('prints the choices of one generation type with the preselected route', async () => {
+  const { code, output } = await run({ project: 'movie', purpose: 'image.create', generationType: 'image', file });
   expect(code).toBe(0);
   expect(output).toEqual({
-    lane: 'image',
-    laneLabel: 'Image Generation',
+    generationType: 'image',
+    generationTypeLabel: 'Image Generation',
     purpose: 'image.create',
     providers: [{ provider: 'codex', label: 'Codex (built-in)', available: true, reason: 'built-in', models: [{ key: 'acme-still', name: 'Acme Still', recommended: true }] }],
     preselected: { provider: 'codex', model: 'acme-still' },
@@ -53,8 +53,8 @@ it('prints the choices of one lane with the preselected route', async () => {
 });
 
 it.each([
-  ['an unknown lane', { lane: 'stills' }, 'CLI175'],
-  ['half a suggestion', { lane: 'image', provider: 'codex' }, 'CLI176'],
+  ['an unknown generation type', { generationType: 'stills' }, 'CLI175'],
+  ['half a suggestion', { generationType: 'image', provider: 'codex' }, 'CLI176'],
 ])('rejects %s', async (_name, flags, code) => {
   await expect(run({ project: 'movie', purpose: 'image.create', file, ...flags })).rejects.toMatchObject({ code });
 });

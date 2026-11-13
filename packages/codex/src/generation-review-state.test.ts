@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { GenerationReviewState, type GenerationReviewSource } from './generation-review-state.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
 import { agePanelRecords, temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
-const route = { provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'image-route', label: 'Image model', mediaKind: 'image' as const };
+const route = { provider: 'acme', providerLabel: 'Acme', model: 'image-route', label: 'Image model', mediaKind: 'image' as const };
 const alternative = { ...route, model: 'other-image-route', label: 'Other image model' };
 
 function fixture(project = 'movie', reviewId = 'review', requestId = 'request') {
@@ -25,7 +26,7 @@ describe('connection-scoped generation review', () => {
     const { state, response } = fixture();
     response.drafts[0]!.prompt = 'Étude\nα\n@Image1';
     response.drafts[0]!.values['/resolution'] = '4K';
-    const action = state.respond(response);
+    const action = state.respond(response, FICTIONAL_PROVIDER_CATALOG);
     expect(state.read('review').phase).toBe('submitted');
     expect(action.drafts[0]).toEqual(response.drafts[0]);
     expect(state.consume('review', 'response', 2)).toEqual(action);
@@ -35,22 +36,22 @@ describe('connection-scoped generation review', () => {
 
   it('repeats an identical response idempotently and rejects conflicting reuse', () => {
     const { state, response } = fixture();
-    const action = state.respond(response);
-    expect(state.respond(structuredClone(response))).toEqual(action);
+    const action = state.respond(response, FICTIONAL_PROVIDER_CATALOG);
+    expect(state.respond(structuredClone(response), FICTIONAL_PROVIDER_CATALOG)).toEqual(action);
     expect(state.read('review').revision).toBe(2);
-    expect(() => state.respond({ ...response, action: 'cancel' })).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
+    expect(() => state.respond({ ...response, action: 'cancel' }, FICTIONAL_PROVIDER_CATALOG)).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
   });
 
   it('rejects late responses without changing accepted choices', () => {
     const { state, response } = fixture();
-    expect(() => state.respond({ ...response, expectedRevision: 2 })).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
+    expect(() => state.respond({ ...response, expectedRevision: 2 }, FICTIONAL_PROVIDER_CATALOG)).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
     expect(state.read('review').phase).toBe('ready');
     expect(state.read('review').revision).toBe(1);
   });
 
   it('locks reconfiguration until its action is consumed and binds the authorized replacement bytes', () => {
     const { state, response, request, source } = fixture();
-    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } });
+    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
     const replacement = { ...request, requestSha256: 'b'.repeat(64), preview: { ...request.preview, ...alternative }, controls: { groups: [] } };
     const replacedSource = { ...source, reviewFile: 'tmp/operations/media-generation/replacement.json', requestSha256: replacement.requestSha256 };
     expect(() => state.update('review', 2, 'movie', 'movie-id', [replacement], [replacedSource])).toThrow();
@@ -64,7 +65,7 @@ describe('connection-scoped generation review', () => {
 
   it('rejects overwriting the bound request during preparation', () => {
     const { state, response, request, source } = fixture();
-    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } });
+    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
     state.consume('review', 'response', 2);
     const replacement = { ...request, requestSha256: 'b'.repeat(64), preview: { ...request.preview, ...alternative } };
     expect(() => state.update('review', 2, 'movie', 'movie-id', [replacement], [{ ...source, requestSha256: replacement.requestSha256 }])).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
@@ -77,7 +78,7 @@ describe('connection-scoped generation review', () => {
     const other = { ...request, requestId: 'other-request' };
     const otherSource = { ...source, requestId: other.requestId, reviewFile: 'tmp/operations/media-generation/other.json' };
     const review = state.create('batch', 'movie', 'movie-id', 'image', [request, other], [source, otherSource]);
-    state.respond({ reviewId: 'batch', expectedRevision: 1, responseId: 'switch', action: 'reconfigure', drafts: review.drafts, selectedRoute: { requestId: request.requestId, route: alternative } });
+    state.respond({ reviewId: 'batch', expectedRevision: 1, responseId: 'switch', action: 'reconfigure', drafts: review.drafts, selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
     state.consume('batch', 'switch', 2);
     const replacement = { ...request, requestSha256: 'b'.repeat(64), preview: { ...request.preview, ...alternative } };
     const stagedSource = { ...source, reviewFile: 'tmp/operations/media-generation/replacement.json', requestSha256: replacement.requestSha256 };
@@ -90,27 +91,27 @@ describe('connection-scoped generation review', () => {
   it('rejects another model selection while preparation is pending', () => {
     const { state, response, request } = fixture();
     const reconfigure = { ...response, action: 'reconfigure' as const, selectedRoute: { requestId: request.requestId, route: alternative } };
-    state.respond(reconfigure);
-    expect(() => state.respond({ ...reconfigure, responseId: 'second', expectedRevision: 2 })).toThrow();
+    state.respond(reconfigure, FICTIONAL_PROVIDER_CATALOG);
+    expect(() => state.respond({ ...reconfigure, responseId: 'second', expectedRevision: 2 }, FICTIONAL_PROVIDER_CATALOG)).toThrow();
     expect(state.read('review').pendingRoute?.route.model).toBe(alternative.model);
   });
 
   it('retains the previous draft and pending choice when preparation fails', () => {
     const { state, response, request } = fixture();
-    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } });
+    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
     state.consume('review', 'response', 2);
     const failed = state.preparationFailure('review', 2, [{ code: 'CREDENTIAL_MISSING', message: 'Configure the selected provider.', severity: 'error', location: { path: [] } }]);
     expect(failed.phase).toBe('preparationFailed');
     expect(failed.requests[0]!.preview.model).toBe(route.model);
     expect(failed.pendingRoute?.route.model).toBe(alternative.model);
     expect(failed.drafts).toEqual(response.drafts);
-    expect(() => state.respond({ ...response, responseId: 'submit', expectedRevision: 3 })).toThrow();
+    expect(() => state.respond({ ...response, responseId: 'submit', expectedRevision: 3 }, FICTIONAL_PROVIDER_CATALOG)).toThrow();
   });
 
   it('cancels pending preparation and rejects its superseded action', () => {
     const { state, response, request } = fixture();
-    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } });
-    state.respond({ ...response, responseId: 'cancel', expectedRevision: 2, action: 'cancel' });
+    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
+    state.respond({ ...response, responseId: 'cancel', expectedRevision: 2, action: 'cancel' }, FICTIONAL_PROVIDER_CATALOG);
     expect(() => state.consume('review', 'response', 3)).toThrow(expect.objectContaining({ code: 'CODEX_REVIEW_STALE' }));
     expect(state.consume('review', 'cancel', 3)?.action).toBe('cancel');
     expect(state.read('review').phase).toBe('cancelled');
@@ -118,9 +119,9 @@ describe('connection-scoped generation review', () => {
 
   it('rejects undeclared requests, fields and route identities before accepting a response', () => {
     const { state, response } = fixture();
-    expect(() => state.respond({ ...response, drafts: [{ ...response.drafts[0]!, requestId: 'another-request' }] })).toThrow();
-    expect(() => state.respond({ ...response, drafts: [{ ...response.drafts[0]!, values: { arbitrary: 'value' } }] })).toThrow();
-    expect(() => state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: 'request', route: { ...route, model: 'undeclared' } } })).toThrow();
+    expect(() => state.respond({ ...response, drafts: [{ ...response.drafts[0]!, requestId: 'another-request' }] }, FICTIONAL_PROVIDER_CATALOG)).toThrow();
+    expect(() => state.respond({ ...response, drafts: [{ ...response.drafts[0]!, values: { arbitrary: 'value' } }] }, FICTIONAL_PROVIDER_CATALOG)).toThrow();
+    expect(() => state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: 'request', route: { ...route, model: 'undeclared' } } }, FICTIONAL_PROVIDER_CATALOG)).toThrow();
     expect(state.read('review').phase).toBe('ready');
   });
 
@@ -133,7 +134,7 @@ describe('connection-scoped generation review', () => {
     exposed.drafts[0]!.prompt = 'External mutation';
     expect(state.read('review').drafts[0]!.prompt).toBe(request.preview.prompt);
 
-    state.respond(response);
+    state.respond(response, FICTIONAL_PROVIDER_CATALOG);
     const restarted = new GenerationReviewState(folder);
     expect(restarted.read('review').phase).toBe('submitted');
     expect(restarted.consume('review', 'response', 2)).toMatchObject({ action: 'submit' });
@@ -145,7 +146,7 @@ describe('connection-scoped generation review', () => {
 
   it('cannot replace another request or Project during preparation', () => {
     const { state, response, request, source } = fixture();
-    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } });
+    state.respond({ ...response, action: 'reconfigure', selectedRoute: { requestId: request.requestId, route: alternative } }, FICTIONAL_PROVIDER_CATALOG);
     state.consume('review', 'response', 2);
     expect(() => state.update('review', 2, 'other', 'other-id', [request], [source])).toThrow();
     expect(() => state.update('review', 2, 'movie', 'movie-id', [request], [{ ...source, requestId: 'another-request' }])).toThrow();

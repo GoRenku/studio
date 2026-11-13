@@ -133,29 +133,29 @@ with Skill provider ids and model guide keys; either route list may be empty.
 `characterSheetRoutes` counts are per costume. Each
 detail is `lowest`, `mid` or `highest` (defaults `lowest` and `highest`); the
 Default Model List says what each level means for each image route.
-Concurrency comes from the image lane's `maxConcurrentGenerations`.
+Concurrency comes from the image generation type's `maxConcurrentGenerations`.
 
 ## `renku settings generation`
 
-Show or change the generation lanes of Project Settings without replacing the
+Show or change the generation types of Project Settings without replacing the
 whole document. Agents change them only at the user's direct request.
 
 ```bash
-renku settings generation show [--lane image|image-edit|video|audio] --json
-renku settings generation set --lane image-edit --provider fal-ai
-renku settings generation set --lane video --model <model-guide-key> --model-name <name>
-renku settings generation set --lane video --clear-model
-renku settings generation set --lane image-edit --choose-route off --ask-before-generating on
+renku settings generation show [--type image|image-edit|video|audio] --json
+renku settings generation set --type image-edit --provider fal-ai
+renku settings generation set --type video --model <model-guide-key> --model-name <name>
+renku settings generation set --type video --clear-model
+renku settings generation set --type image-edit --choose-route off --ask-before-generating on
 ```
 
-`show` prints `{ "enableProviderPromptExpansion", "lanes": { "<lane>": {
+`show` prints `{ "enableProviderPromptExpansion", "generationTypes": { "<generation type>": {
 "provider", "model", "chooseRouteBeforeGenerating", "askBeforeGenerating",
 "runGenerationsConcurrently", "maxConcurrentGenerations" } } }`. `model` is null
 for the Skill's recommendation, or `{ "key", "name" }` from the Default Model
-List. `set` calls Core's focused lane command: `--model` requires
+List. `set` calls Core's focused generation type command: `--model` requires
 `--model-name`, `--clear-model` returns to the recommendation, and changing
 `--provider` without a model clears the model. Invalid flags fail with
-`CLI167`; an empty change or unknown lane fails with `PROJECT_SETTINGS003`.
+`CLI167`; an empty change or unknown generation type fails with `PROJECT_SETTINGS003`.
 `set` notifies Studio like `settings set`.
 
 ## `renku init`
@@ -793,7 +793,7 @@ renku asset select --project <project> --target costume:<costume-id> --asset-fil
 - **`casting round create --look|--costume`** builds the round from the
   Project's casting defaults instead of a document: the Look's candidate
   models and counts (or the costume's character sheet models and counts), the
-  image lane's `maxConcurrentGenerations`, and the identity references the
+  image generation type's `maxConcurrentGenerations`, and the identity references the
   Casting round panel starts from (a costume's Look's cast candidate; none for
   a Look). `estimatedCost` prices one image of each route at the saved detail
   level from saved provider prices, through the linked Default Model List
@@ -2091,11 +2091,11 @@ Candidate roles, availability, display/workflow selection and dialogue ranges
 remain separate relationship facts. Readable output also shows candidate title
 and path for direct use. Other generation subcommand outputs are unchanged.
 
-`workflowPolicy` resolves the purpose's generation lane: `lane`, `provider`,
+`workflowPolicy` resolves the purpose's generation type: `generationType`, `provider`,
 `model` (null for the Skill recommendation, or `{ key, name }`),
 `chooseRouteBeforeGenerating`, `askBeforeGenerating`, `concurrencyLimit` and
-`enableProviderPromptExpansion`. `image.edit` uses the Image Editing lane; every
-other purpose uses the lane of its output media kind.
+`enableProviderPromptExpansion`. `image.edit` uses the Image Editing generation type; every
+other purpose uses the generation type of its output media kind.
 `workflowPolicy.codexPluginInstalled` returns the verified installation flag from
 `codex-plugin.json` beside the global config. Missing installation state means
 false; invalid state uses `CONFIG017`.
@@ -2436,26 +2436,27 @@ It needs no Project and no running Studio, validates the list
 `{ file, changed }`; Renku keeps no copy and reads the file in place. A linked
 file that has gone missing fails with `DEFAULT_MODELS003`.
 
-List the provider and model choices of one lane, for hosts that ask the user
+List the provider and model choices of one generation type, for hosts that ask the user
 without a panel (the Claude Code model question):
 
 ```bash
 renku generation route options --project <name> --purpose <purpose> \
-  --lane <image|image-edit|video|audio> \
+  --type <image|image-edit|video|audio> \
   --file <media-producer>/references/default-models.json \
   [--provider <id> --model <key>] --json
 ```
 
 It links `--file` (a path or a `skill:` reference), and prints the Route
-Chooser's data: `lane`, `laneLabel`,
+Chooser's data: `generationType`, `generationTypeLabel`,
 `purpose`, `providers` (each `{ provider, label, available, reason, models:
 [{ key, name, recommended }] }`; `reason` is `key-saved` or `key-missing`
 locally, `through-ai-app` or `not-in-cloud` in Renku Cloud, and `built-in`
 for Codex built-in, which is offered only when the AI app is Codex or not
 known),
 `preselected` (the `--provider`/`--model` suggestion when offered, then the
-lane default, then the recommendation; `null` when nothing is available) and
-`chooseRouteBeforeGenerating`. A purpose outside the lane fails with
+Project's saved choice when its provider is available here; otherwise `null`:
+Renku picks no provider itself, the skill suggests one) and
+`chooseRouteBeforeGenerating`. A purpose outside the generation type fails with
 `ROUTE_CHOICE001`; a list provider this runtime does not know, with
 `ROUTE_CHOICE002`.
 

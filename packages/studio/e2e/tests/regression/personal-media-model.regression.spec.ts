@@ -2,13 +2,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createProjectDataService, importPersonalMediaModel, listMediaModels, readMediaModel } from '@gorenku/studio-core/server';
 import { showStudioE2eGenerationPreviews } from '../../fixtures/studio-e2e-generation-preview';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../../server/testing/fictional-provider-catalog';
 import { test, expect } from '../../fixtures/studio-e2e-test';
 
 test('shows an unguided personal route in desktop generation Preview', async ({
   page, minimalMovieProject, studioE2eRuntime,
 }) => {
   const homeDir = studioE2eRuntime.isolatedHomeDirectory;
-  const provider = 'fal-ai';
+  const provider = 'acme';
   const apiId = 'fixture/personal-image';
   const library = await listMediaModels({ homeDir });
   await importPersonalMediaModel({ homeDir, expectedRevision: library.revision,
@@ -23,7 +24,7 @@ test('shows an unguided personal route in desktop generation Preview', async ({
     request: { prompt: 'An empty stone courtyard.', size: 'landscape' },
   }));
   const preview = await createProjectDataService().readMediaGenerationPreview({
-    homeDir, projectName: minimalMovieProject.projectName, documentPath,
+    homeDir, projectName: minimalMovieProject.projectName, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
   });
   expect(preview.diagnostics).toEqual([]);
   await page.goto(`/projects/${encodeURIComponent(minimalMovieProject.projectName)}`);

@@ -5,6 +5,7 @@ import { validateMediaGenerationProvenance } from '../asset-files/generation-pro
 import type { GenerationJobRecord } from '../database/access/generation-jobs.js';
 import { readReviewDocumentFile } from '../media-generation-review/review-file.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 /**
  * The provenance of media a recorded job made: its approved review document,
@@ -15,11 +16,13 @@ export async function buildGenerationJobProvenance(input: {
   projectFolder: string;
   job: GenerationJobRecord;
   receipt: JsonValue;
+  providerCatalog: ProviderCatalog;
 }): Promise<MediaGenerationProvenance> {
   const review = await readReviewDocumentFile({
     projectFolder: input.projectFolder,
     documentPath: input.job.reviewPath,
     expectedRequestSha256: input.job.requestSha256,
+    providerCatalog: input.providerCatalog,
   }).catch((error: unknown) => {
     if (isStructuredError(error) && error.code === 'CORE_MEDIA_GENERATION_REVIEW_CHANGED') {
       throw new ProjectDataError(
@@ -30,5 +33,5 @@ export async function buildGenerationJobProvenance(input: {
     }
     throw error;
   });
-  return validateMediaGenerationProvenance({ ...review.document, receipt: input.receipt });
+  return validateMediaGenerationProvenance({ ...review.document, receipt: input.receipt }, input.providerCatalog);
 }

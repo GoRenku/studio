@@ -36,7 +36,7 @@ export type * from './media-generation-review.js';
 export type * from './generation-jobs.js';
 export type * from './json.js';
 export * from './media-attachments.js';
-export * from './generation-lanes.js';
+export * from './generation-types.js';
 export * from './default-models.js';
 export type * from './route-choice.js';
 export * from './generation-cost-estimate.js';

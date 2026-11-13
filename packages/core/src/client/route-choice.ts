@@ -1,8 +1,8 @@
 /**
- * The choices of one generation lane, built from the Skill's Default Model List.
+ * The choices of one generation type, built from the Skill's Default Model List.
  * Provider ids and model keys are opaque Skill data echoed back on a choice.
  */
-import type { GenerationLane } from './generation-lanes.js';
+import type { GenerationType } from './generation-types.js';
 import type { MediaPurpose } from './media-attachments.js';
 import type { ProviderAvailabilityReason } from './provider-availability.js';
 
@@ -31,11 +31,11 @@ export interface RouteChoiceSelection {
 }
 
 export interface RouteChoiceOptions {
-  lane: GenerationLane;
-  laneLabel: string;
+  generationType: GenerationType;
+  generationTypeLabel: string;
   purpose: MediaPurpose;
   providers: RouteChoiceProviderOption[];
-  /** The agent's suggestion, the lane default, or the recommendation; null when nothing is available. */
+  /** The agent's suggestion or the Project's saved choice; null when neither is offered here. */
   preselected: RouteChoiceSelection | null;
   chooseRouteBeforeGenerating: boolean;
 }

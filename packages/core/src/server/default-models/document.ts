@@ -1,15 +1,15 @@
 import { createDiagnosticError, StructuredError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import { GENERATION_LANES, type GenerationLane } from '../../client/generation-lanes.js';
+import { GENERATION_TYPES, type GenerationType } from '../../client/generation-types.js';
 import {
-  IMAGE_DETAIL_LANES,
+  IMAGE_DETAIL_GENERATION_TYPES,
   IMAGE_DETAIL_LEVELS,
   type DefaultModelListEntry,
-  type DefaultModelListLanes,
+  type DefaultModelListGenerationTypes,
   type DefaultModelListProvider,
 } from '../../client/default-models.js';
 import type { JsonValue } from '../../client/json.js';
 
-export const DEFAULT_MODEL_LIST_FORMAT_VERSION = 1 as const;
+export const DEFAULT_MODEL_LIST_FORMAT_VERSION = 2 as const;
 export const DEFAULT_MODEL_LIST_MAX_BYTES = 256 * 1024;
 
 const KEBAB_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -17,11 +17,11 @@ const MODEL_KEY = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 const ROUTE_MAX_LENGTH = 256;
 
 /**
- * Validates only the envelope Studio owns: lane names, entry shape, unique
+ * Validates only the envelope Studio owns: generation type names, entry shape, unique
  * model keys and one recommendation per provider. Model keys and names stay
  * opaque Skill data.
  */
-export function parseDefaultModelList(contents: string, source: string): DefaultModelListLanes {
+export function parseDefaultModelList(contents: string, source: string): DefaultModelListGenerationTypes {
   if (Buffer.byteLength(contents, 'utf8') > DEFAULT_MODEL_LIST_MAX_BYTES) {
     throw invalidList(source, [issue([], `The Default Model List is larger than ${DEFAULT_MODEL_LIST_MAX_BYTES} bytes.`)]);
   }
@@ -41,42 +41,42 @@ function parseJsonObject(contents: string, source: string): Record<string, unkno
   return value;
 }
 
-function validateDefaultModelList(value: Record<string, unknown>, source: string): DefaultModelListLanes {
+function validateDefaultModelList(value: Record<string, unknown>, source: string): DefaultModelListGenerationTypes {
   const issues: DiagnosticIssue[] = [];
   if (value.formatVersion !== DEFAULT_MODEL_LIST_FORMAT_VERSION) {
     issues.push(issue(['formatVersion'], `formatVersion must be ${DEFAULT_MODEL_LIST_FORMAT_VERSION}.`));
   }
-  const lanes = readLanes(value.lanes, issues);
+  const generationTypes = readGenerationTypes(value.generationTypes, issues);
   if (issues.length > 0) {
     throw invalidList(source, issues);
   }
-  return lanes;
+  return generationTypes;
 }
 
-function readLanes(value: unknown, issues: DiagnosticIssue[]): DefaultModelListLanes {
-  const lanes = Object.fromEntries(GENERATION_LANES.map((lane) => [lane, []])) as unknown as DefaultModelListLanes;
+function readGenerationTypes(value: unknown, issues: DiagnosticIssue[]): DefaultModelListGenerationTypes {
+  const generationTypes = Object.fromEntries(GENERATION_TYPES.map((generationType) => [generationType, []])) as unknown as DefaultModelListGenerationTypes;
   if (!isRecord(value)) {
-    issues.push(issue(['lanes'], 'lanes must be an object keyed by generation lane.'));
-    return lanes;
+    issues.push(issue(['generationTypes'], 'generationTypes must be an object keyed by generation type.'));
+    return generationTypes;
   }
   for (const key of Object.keys(value)) {
-    if (!(GENERATION_LANES as readonly string[]).includes(key)) {
-      issues.push(issue(['lanes', key], `Unknown generation lane: ${key}.`));
+    if (!(GENERATION_TYPES as readonly string[]).includes(key)) {
+      issues.push(issue(['generationTypes', key], `Unknown generation type: ${key}.`));
     }
   }
-  for (const lane of GENERATION_LANES) {
-    const entries = value[lane];
+  for (const generationType of GENERATION_TYPES) {
+    const entries = value[generationType];
     if (!Array.isArray(entries)) {
-      issues.push(issue(['lanes', lane], `${lane} must be an array of model entries.`));
+      issues.push(issue(['generationTypes', generationType], `${generationType} must be an array of model entries.`));
       continue;
     }
-    lanes[lane] = entries.flatMap((entry, index) => readEntry(entry, lane, ['lanes', lane, String(index)], issues));
-    checkLaneUniqueness(lanes[lane], ['lanes', lane], issues);
+    generationTypes[generationType] = entries.flatMap((entry, index) => readEntry(entry, generationType, ['generationTypes', generationType, String(index)], issues));
+    checkGenerationTypeUniqueness(generationTypes[generationType], ['generationTypes', generationType], issues);
   }
-  return lanes;
+  return generationTypes;
 }
 
-function readEntry(value: unknown, lane: GenerationLane, path: string[], issues: DiagnosticIssue[]): DefaultModelListEntry[] {
+function readEntry(value: unknown, generationType: GenerationType, path: string[], issues: DiagnosticIssue[]): DefaultModelListEntry[] {
   if (!isRecord(value)) {
     issues.push(issue(path, 'Each model entry must be an object.'));
     return [];
@@ -88,7 +88,7 @@ function readEntry(value: unknown, lane: GenerationLane, path: string[], issues:
   if (typeof value.name !== 'string' || value.name.trim() === '' || value.name.length > 128) {
     issues.push(issue([...path, 'name'], 'name must be a non-empty display name of at most 128 characters.'));
   }
-  const providers = readProviders(value.providers, lane, [...path, 'providers'], issues);
+  const providers = readProviders(value.providers, generationType, [...path, 'providers'], issues);
   const recommendedFor = readProviderList(value.recommendedFor, [...path, 'recommendedFor'], issues);
   for (const provider of recommendedFor) {
     if (!providers.some((entry) => entry.provider === provider)) {
@@ -101,7 +101,7 @@ function readEntry(value: unknown, lane: GenerationLane, path: string[], issues:
   return [{ model: value.model as string, name: value.name as string, providers, recommendedFor }];
 }
 
-function readProviders(value: unknown, lane: GenerationLane, path: string[], issues: DiagnosticIssue[]): DefaultModelListProvider[] {
+function readProviders(value: unknown, generationType: GenerationType, path: string[], issues: DiagnosticIssue[]): DefaultModelListProvider[] {
   if (!Array.isArray(value) || value.length === 0) {
     issues.push(issue(path, 'Must be a non-empty array of { provider, route } entries.'));
     return [];
@@ -117,9 +117,9 @@ function readProviders(value: unknown, lane: GenerationLane, path: string[], iss
       return [];
     }
     const route = { provider: entry.provider, route: entry.route };
-    if (!(IMAGE_DETAIL_LANES as readonly string[]).includes(lane)) {
+    if (!(IMAGE_DETAIL_GENERATION_TYPES as readonly string[]).includes(generationType)) {
       if (entry.detail !== undefined) {
-        issues.push(issue([...entryPath, 'detail'], 'detail is only for image and image edit lanes.'));
+        issues.push(issue([...entryPath, 'detail'], 'detail is only for image and image edit generationTypes.'));
       }
       return [route];
     }
@@ -157,7 +157,7 @@ function readProviderList(value: unknown, path: string[], issues: DiagnosticIssu
   return providers;
 }
 
-function checkLaneUniqueness(entries: DefaultModelListEntry[], path: string[], issues: DiagnosticIssue[]): void {
+function checkGenerationTypeUniqueness(entries: DefaultModelListEntry[], path: string[], issues: DiagnosticIssue[]): void {
   const models = new Set<string>();
   const recommended = new Set<string>();
   for (const entry of entries) {

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createWaveSpeedMediaProvider } from '@gorenku/studio-engines';
+import { createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const describeIf = isPaidProviderTestEnabled('RUN_WAVESPEED_TEST') ? describe : describe.skip;
@@ -12,7 +12,8 @@ describeIf('WaveSpeed paid provider smoke test', () => {
   it('validates against live metadata and generates one image', async () => {
     const test = await createProviderTestContext('wavespeed-ai');
     cleanup = test.cleanup;
-    const result = await createWaveSpeedMediaProvider().execute({
+    const waveSpeed = createMediaProviders().find((provider) => provider.id === 'wavespeed-ai')!;
+    const result = await waveSpeed.execute({
       model: 'wavespeed-ai/z-image/turbo',
       input: { prompt: 'A single small blue circle on a plain white background.' },
     }, test.context);

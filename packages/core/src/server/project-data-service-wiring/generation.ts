@@ -28,6 +28,7 @@ import { readMediaGenerationContext, readMediaGenerationContexts } from '../medi
 import { readImageEditLineage, readImageEditTargets } from '../image-edit-targets/index.js';
 import { resolveStudioProjectRef } from '../studio-coordination/project-reference.js';
 import { recordGenerationCompleted } from '../telemetry/service.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 type ProjectInput = RenkuConfigPathOptions & { projectName?: string };
 
@@ -61,6 +62,7 @@ export function createGenerationServiceWiring() {
       generationProvenance?: MediaGenerationProvenance;
       title?: string;
       assetFileMetadata?: AssetFileMetadataInput;
+      providerCatalog: ProviderCatalog;
     }) {
       const report = await withProject(input, ({ session, projectFolder }) =>
         attachShotPlanDialogueAudio({
@@ -137,6 +139,7 @@ export function createGenerationServiceWiring() {
       takeTitle?: string;
       sourceTakeId?: string;
       castingModelKey?: string;
+      providerCatalog: ProviderCatalog;
     }) {
       const { generationProvenance, generationJob, ...attachment } = input;
       const report = await withProject(input, async ({ session, projectFolder }) => {
@@ -147,6 +150,7 @@ export function createGenerationServiceWiring() {
             ...(generationProvenance === undefined ? {} : { generationProvenance }),
             ...(generationJob === undefined ? {} : { generationJob }),
           },
+          providerCatalog: input.providerCatalog,
         });
         return withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) =>
           attachGenerationMedia({
@@ -162,7 +166,7 @@ export function createGenerationServiceWiring() {
       return report;
     },
     /** Attaches every file of a `mediaImportList`, all or none. */
-    async importMediaList(input: ProjectInput & { document: unknown }) {
+    async importMediaList(input: ProjectInput & { document: unknown; providerCatalog: ProviderCatalog }) {
       const report = await importMediaList({ ...input, idGenerator: createRandomIdGenerator() });
       recordGenerationCompleted(report.imports.map((item) => item.assetFile), input);
       return report;
@@ -171,9 +175,10 @@ export function createGenerationServiceWiring() {
       sceneId: string;
       sceneBeatsRevisionId: string;
       document: SceneStoryboardImagesImportDocument;
+      providerCatalog: ProviderCatalog;
     }) {
       const report = await withProject(input, async ({ session, projectFolder }) => {
-        const sources = await resolveSceneStoryboardSources({ session, projectFolder, document: input.document });
+        const sources = await resolveSceneStoryboardSources({ session, projectFolder, document: input.document, providerCatalog: input.providerCatalog });
         return withGenerationJobImports(session, sources.jobIds, (current) =>
           attachSceneStoryboardImages({
             ...input,

@@ -29,7 +29,7 @@ type FixtureBuilder = () => Promise<EvalFixture>;
  * - `small-film-library`: `small-film` plus a Shot List plan with one Shot, a
  *   Previs plan, and library media: a four-panel Harbor sheet, Ada's profile,
  *   a video take on the Shot List plan and a dialogue recording as its reference;
- * - `small-film-acme`: `small-film-library` whose image lane uses the fictional
+ * - `small-film-acme`: `small-film-library` whose image generation type uses the fictional
  *   acme provider, at most two generations at once, without a route choice or
  *   asking first.
  */

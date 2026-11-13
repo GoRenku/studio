@@ -4,6 +4,7 @@ import type { GenerationCommandInput } from './command.js';
 import type { StudioGenerationPreviewDelivery, StudioGenerationPreviewsNotification } from '@gorenku/studio-core/server';
 import type { MediaGenerationPreviewResource } from '@gorenku/studio-core/client';
 import { estimateGenerationDocument } from './estimate.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function showGenerationPreview(input: GenerationCommandInput) {
   const files = flagValues(input.flags.file);
@@ -19,6 +20,7 @@ export async function showGenerationPreview(input: GenerationCommandInput) {
       projectName: projectRef.name,
       homeDir: input.runtime.homeDir,
       documentPath,
+      providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
     }),
   )));
   const delivery = await deliverGenerationPreviews(input.runtime.homeDir, {
@@ -43,6 +45,7 @@ async function withEstimate(
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     documentPath,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return { ...preview, estimate: await estimateGenerationDocument(input, read) };
 }

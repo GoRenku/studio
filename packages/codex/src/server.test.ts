@@ -45,7 +45,7 @@ afterAll(async () => {
 
 const opening = {
   project: 'movie',
-  lane: 'image',
+  generationType: 'image',
   requests: [{
     reviewFile: 'tmp/operations/media-generation/request.json',
     routes: [{ provider: 'acme-images', providerLabel: 'Acme Images', model: 'image-model', label: 'Image model', mediaKind: 'image' }],

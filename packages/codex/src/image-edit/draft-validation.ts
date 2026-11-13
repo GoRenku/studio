@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { nativeRequestControlList, nativeRequestValuesIssues } from '../native-request-controls/validation.js';
 import type { ImageEditDraft, ImageEditRoute } from './contracts.js';
@@ -10,6 +11,7 @@ export interface ImageEditDraftContext {
   route: ImageEditRoute;
   editBaseAssetFileId: string | null;
   styleReferenceAssetFileIds: string[];
+  providerCatalog: ProviderCatalog;
 }
 
 /** Validates a panel draft against the session route, collecting every issue. Instructions stay opaque. */
@@ -24,7 +26,7 @@ export function validateImageEditDraft(input: unknown, context: ImageEditDraftCo
     ...styleReferenceIssues(draft, context),
     ...(draft.regions.length > 0 || draft.wholeImageInstruction.trim() ? [] : [imageEditIssue(['draft'], 'Describe a change or mark a region.')]),
     ...regionIssues(draft, context.route),
-    ...valueIssues(draft, context.route),
+    ...valueIssues(draft, context.route, context.providerCatalog),
   ], 'The panel draft is invalid.');
   return draft;
 }
@@ -45,11 +47,11 @@ function regionIssues(draft: ImageEditDraft, route: ImageEditRoute): DiagnosticI
 }
 
 /** Exactly the route's control keys, each valid. */
-function valueIssues(draft: ImageEditDraft, route: ImageEditRoute): DiagnosticIssue[] {
+function valueIssues(draft: ImageEditDraft, route: ImageEditRoute, providerCatalog: ProviderCatalog): DiagnosticIssue[] {
   return [
     ...nativeRequestControlList(route.controls)
       .filter((control) => !Object.hasOwn(draft.values, control.key))
       .map((control) => imageEditIssue(['draft', 'values', control.key], `${control.label} needs a value.`)),
-    ...nativeRequestValuesIssues(route.controls, draft.values, imageEditIssue, ['draft', 'values']),
+    ...nativeRequestValuesIssues(route.controls, draft.values, imageEditIssue, providerCatalog, ['draft', 'values']),
   ];
 }

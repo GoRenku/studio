@@ -13,7 +13,7 @@ export const ROUTE_CHOOSER_URI = 'ui://renku/route-chooser';
 export function registerRouteChooserOpening(server: McpServer, state: RouteChooserState, providerAvailability: ProviderAvailabilityReader, homeDir?: string): void {
   registerAppTool(server, 'generation.route.choose', {
     title: 'Ask which provider and model to use',
-    description: 'Show the Route Chooser inline, preselected from the lane default, so the user confirms or changes the provider and model for this generation. Pass the Skill\'s default-models.json path; the chooser reads it as it opens. Return immediately and end the turn; the choice arrives as a message.',
+    description: 'Show the Route Chooser inline, preselected from the generation type default, so the user confirms or changes the provider and model for this generation. Pass the Skill\'s default-models.json path; the chooser reads it as it opens. Return immediately and end the turn; the choice arrives as a message.',
     inputSchema: routeChooseSchema,
     annotations: { readOnlyHint: true, openWorldHint: false },
     _meta: { ui: { resourceUri: ROUTE_CHOOSER_URI, visibility: ['model'] } },
@@ -31,7 +31,7 @@ export async function openRouteChooser(state: RouteChooserState, input: RouteCho
   const { projectRef, options } = await describeRouteChoice({
     projectName: input.project,
     purpose: input.purpose,
-    lane: input.lane,
+    generationType: input.generationType,
     defaultModelList: input.defaultModelList,
     suggested: input.suggested,
     providerAvailability,

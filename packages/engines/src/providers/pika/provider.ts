@@ -17,11 +17,20 @@ import {
 } from './metadata.js';
 import { preflightPikaLocalMedia, uploadPikaLocalMedia } from './uploads.js';
 import { quotePikaCost, readPikaPrice } from './pricing.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
+
+export const PIKA_PROVIDER: ProviderDescriptor = {
+  id: 'pika',
+  label: 'Pika',
+  environmentVariable: 'PIKA_API_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: [],
+};
 
 export function createPikaMediaProvider(): MediaProvider {
   return {
-    id: 'pika',
-    label: 'Pika',
+    id: PIKA_PROVIDER.id,
+    label: PIKA_PROVIDER.label,
     cloudGeneration: 'unavailable',
     readPrice: readPikaPrice,
     quoteCost: quotePikaCost,

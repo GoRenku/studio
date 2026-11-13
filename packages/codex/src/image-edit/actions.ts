@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type {
   ImageEditConsumeInput,
   ImageEditConsumeResult,
@@ -13,6 +14,7 @@ import type { ImageEditState } from './session-state.js';
 export async function generateImageEdit(
   state: ImageEditState,
   input: { sessionId: string; draft: unknown },
+  providerCatalog: ProviderCatalog,
   homeDir?: string,
 ): Promise<ImageEditGenerateReceipt> {
   const record = state.record(input.sessionId);
@@ -24,6 +26,7 @@ export async function generateImageEdit(
     route: record.route,
     editBaseAssetFileId: current.editBaseAssetFileId,
     styleReferenceAssetFileIds: current.styleReferences.map((reference) => reference.assetFileId),
+    providerCatalog,
   });
   await readImageEditTargetsFor(record.projectRef, [...new Set([draft.baseAssetFileId, ...(draft.styleReferenceAssetFileId ? [draft.styleReferenceAssetFileId] : [])])], homeDir);
   const action = state.startAction(input.sessionId, draft, { baseAssetFileId: draft.baseAssetFileId });

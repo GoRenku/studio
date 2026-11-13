@@ -846,8 +846,8 @@ function generationPreviewResource(): MediaGenerationPreviewResource {
   return {
     kind: 'mediaGenerationPreview',
     documentPath: 'tmp/operations/media-generation/request.json' as ProjectRelativePath,
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'image-basic',
     mediaKind: 'image',
     prompt: 'Create a lean character sheet.',
     references: [],

@@ -3,7 +3,7 @@ import {
   type CastingRoute,
   type DefaultModelListProvider,
   type DefaultModelListEntry,
-  type GenerationLaneSettings,
+  type GenerationTypeSettings,
 } from '@gorenku/studio-core/client';
 import type { ProviderAvailability } from '@gorenku/studio-core/server';
 import { castingRoundError } from './diagnostics.js';
@@ -13,7 +13,7 @@ export interface CastingRoundProviderRecord {
   provider: string;
   providerLabel: string;
   recommended: boolean;
-  /** The Skill's image lane route on this provider, priced at its defaults. */
+  /** The Skill's image generation type route on this provider, priced at its defaults. */
   route: string;
   /** The native fields of each detail level on this route, from the Default Model List. */
   detail: NonNullable<DefaultModelListProvider['detail']>;
@@ -28,16 +28,16 @@ export interface CastingRoundOptionRecord {
 /**
  * One option per model with at least one available provider, in the Default
  * Model List order. Providers are ordered so the card opens on the image
- * lane's provider, then the Skill's recommendation. The edition's provider
+ * generation type's provider, then the Skill's recommendation. The edition's provider
  * availability supplies provider labels and whether each is available.
  */
 export function castingRoundOptions(
   entries: DefaultModelListEntry[],
   availability: ProviderAvailability[],
-  laneProvider: string,
+  generationTypeProvider: string | null,
 ): CastingRoundOptionRecord[] {
   return entries.flatMap((entry) => {
-    // Core requires detail levels on every image lane provider entry.
+    // Core requires detail levels on every image generation type provider entry.
     const providers = entry.providers.flatMap(({ provider, route, detail }) => {
       const identity = providerIdentity(provider, availability);
       return identity.available
@@ -45,7 +45,7 @@ export function castingRoundOptions(
         : [];
     });
     const rank = (record: CastingRoundProviderRecord) => {
-      if (record.provider === laneProvider) return 0;
+      if (record.provider === generationTypeProvider) return 0;
       return record.recommended ? 1 : 2;
     };
     const ordered = providers.map((record, index) => ({ record, index }))
@@ -67,20 +67,23 @@ export function findCastingRoundProvider<T extends { model: { key: string }; pro
   return option && provider ? { option, provider } : undefined;
 }
 
-/** The agent's suggestion, then the saved defaults, then the image lane default with the fallback count. */
+/** The agent's suggestion, then the saved defaults, then the image generation type default with the fallback count. */
 export function preselectCastingRoutes(
   options: CastingRoundOptionRecord[],
-  input: { suggested?: CastingRoute[]; saved: CastingRoute[]; lane: GenerationLaneSettings; fallbackCount: number },
+  input: { suggested?: CastingRoute[]; saved: CastingRoute[]; generationType: GenerationTypeSettings; fallbackCount: number },
 ): CastingRoute[] {
   const suggested = offeredRoutes(options, input.suggested ?? []);
   if (suggested.length > 0) return suggested;
   const saved = offeredRoutes(options, input.saved);
   if (saved.length > 0) return saved;
-  const onLane = options.filter((option) => option.providers[0]?.provider === input.lane.provider);
-  const laneOption = (input.lane.model && onLane.find((option) => option.model.key === input.lane.model?.key))
-    || onLane.find((option) => option.providers[0]?.recommended)
-    || onLane[0];
-  return laneOption ? [{ provider: input.lane.provider, model: laneOption.model, count: input.fallbackCount }] : [];
+  const { provider } = input.generationType;
+  // A generation type with no provider chosen has no default to preselect.
+  if (provider === null) return [];
+  const onGenerationType = options.filter((option) => option.providers[0]?.provider === provider);
+  const generationTypeOption = (input.generationType.model && onGenerationType.find((option) => option.model.key === input.generationType.model?.key))
+    || onGenerationType.find((option) => option.providers[0]?.recommended)
+    || onGenerationType[0];
+  return generationTypeOption ? [{ provider, model: generationTypeOption.model, count: input.fallbackCount }] : [];
 }
 
 /** Keeps the offered routes, with the option's display name, and one route per model. */

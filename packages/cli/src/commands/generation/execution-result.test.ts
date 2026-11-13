@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseMediaGenerationReviewDocument, type MediaGenerationReviewDocument } from '@gorenku/studio-core/server';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { readProvenance } from '../media-import-documents.js';
 import { saveGenerationExecutionResult } from './execution-result.js';
 import { renderGenerationExecution } from './execution-output.js';
@@ -20,7 +21,7 @@ describe('generation execution handoff', () => {
     const request = { ...document, mediaKind, model: 'unlisted/exact-route' };
     const report = await saveGenerationExecutionResult(request, {
       provider: request.provider, model: request.model, artifacts: [],
-    }, outputDirectory);
+    }, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS);
     expect(await readProvenance(report.provenancePath)).toEqual(request);
     expect(report).not.toHaveProperty('requestId');
   });
@@ -35,7 +36,7 @@ describe('generation execution handoff', () => {
       ],
       receipt: { opaque: 'long provider text '.repeat(5000), nested: [null, false, 0] },
     };
-    const report = await saveGenerationExecutionResult(document, result, outputDirectory);
+    const report = await saveGenerationExecutionResult(document, result, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS);
     expect(await readProvenance(report.provenancePath)).toEqual({ ...document, receipt: result.receipt });
     expect((await fs.stat(report.provenancePath)).mode & 0o777).toBe(0o600);
     expect(await fs.readdir(outputDirectory)).toEqual([path.basename(report.provenancePath)]);
@@ -48,7 +49,7 @@ describe('generation execution handoff', () => {
     expect(JSON.parse(rendered.slice(rendered.indexOf('\n') + 1))).toEqual({
       requestId: result.requestId, artifacts: result.artifacts, provenancePath: report.provenancePath,
     });
-    const second = await saveGenerationExecutionResult(document, result, outputDirectory);
+    const second = await saveGenerationExecutionResult(document, result, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS);
     expect(second.provenancePath).not.toBe(report.provenancePath);
     expect(await readProvenance(report.provenancePath)).toEqual(report.provenance);
   });
@@ -62,7 +63,7 @@ describe('generation execution handoff', () => {
       provider: document.provider, model: document.model, requestId: 'job_1',
       artifacts: [{ path: mediaPath, mimeType: 'video/mp4', byteLength: 15 }],
       receipt: { text: 'Private large receipt' },
-    }, outputDirectory)).rejects.toMatchObject({
+    }, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS)).rejects.toMatchObject({
       code: 'CLI_GENERATION_PROVENANCE_WRITE_FAILED',
       message: expect.stringContaining('Provider generation completed'),
       suggestion: expect.stringContaining(mediaPath),
@@ -82,7 +83,7 @@ describe('generation execution handoff', () => {
       artifacts: [{ path: mediaPath, mimeType: 'video/mp4', byteLength: 15 }],
       receipt: { text: 'y'.repeat(210_000) },
     };
-    const error = await saveGenerationExecutionResult(request, result, outputDirectory).catch((error) => error);
+    const error = await saveGenerationExecutionResult(request, result, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS).catch((error) => error);
     expect(error).toMatchObject({
       code: 'CORE_MEDIA_GENERATION_PROVENANCE_INVALID',
       message: expect.stringContaining('Provider generation completed'),
@@ -100,12 +101,12 @@ describe('generation execution handoff', () => {
     const outputDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-result-'));
     const mediaPath = path.join(outputDirectory, 'video.mp4');
     await fs.writeFile(mediaPath, 'completed media');
-    const signedUrl = 'https://fal.media/output.mp4?x-amz-signature=signed';
+    const signedUrl = 'https://files.acme.test/output.mp4?x-amz-signature=signed';
     const error = await saveGenerationExecutionResult(document, {
       provider: document.provider, model: document.model, requestId: 'job_completed',
       artifacts: [{ path: mediaPath, mimeType: 'video/mp4', byteLength: 15 }],
       receipt: { output: { url: signedUrl } },
-    }, outputDirectory).catch((error) => error);
+    }, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS).catch((error) => error);
     expect(error).toMatchObject({
       code: 'CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE',
       message: expect.stringContaining('Provider generation completed'),
@@ -121,7 +122,7 @@ describe('generation execution handoff', () => {
     vi.spyOn(fs, 'rename').mockRejectedValueOnce(new Error('Publication failed'));
     await expect(saveGenerationExecutionResult(document, {
       provider: document.provider, model: document.model, artifacts: [],
-    }, outputDirectory)).rejects.toMatchObject({
+    }, outputDirectory, FICTIONAL_PROVIDER_DESCRIPTORS)).rejects.toMatchObject({
       code: 'CLI_GENERATION_PROVENANCE_WRITE_FAILED',
       suggestion: expect.stringContaining('Complete provenance is retained at'),
     });

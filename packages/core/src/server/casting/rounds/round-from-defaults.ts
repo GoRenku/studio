@@ -2,7 +2,7 @@ import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { sumCastingRouteImageEstimates, castingRoundEstimatedCost } from '../../../client/casting/cost-estimate.js';
 import type { CastingEstimatedCost, CastingRoundCreateDocument, CastingRoundFromDefaultsReport, CastingRoute } from '../../../client/casting/model.js';
 import { CASTING_ROUND_SUBJECT_DEFAULTS, castingRoundIdentityReferences } from '../../../client/casting/round-defaults.js';
-import type { DefaultModelListLanes, ImageDetailLevel } from '../../../client/default-models.js';
+import type { DefaultModelListGenerationTypes, ImageDetailLevel } from '../../../client/default-models.js';
 import { readLinkedDefaultModelList } from '../../default-models/index.js';
 import { withProject } from '../../project-operation.js';
 import type { CastingRoundFromDefaultsInput } from '../../project-data-service-contracts.js';
@@ -17,7 +17,7 @@ type CastingRoundDefaults = Omit<CastingRoundCreateDocument, 'estimatedCost'> & 
 /**
  * Creates a round from the Project's casting defaults, as the Casting round
  * panel opens with them: the subject's saved models, counts and detail, the
- * image lane's concurrency and the identity references the subject starts
+ * image generation type's concurrency and the identity references the subject starts
  * from. Its estimate prices one image of each route at that detail from saved
  * provider prices, through the Default Model List the panel reads.
  */
@@ -60,10 +60,10 @@ async function estimateDefaultRoutes(
   routes: CastingRoute[],
   detail: ImageDetailLevel,
 ): Promise<CastingEstimatedCost | null> {
-  const lanes = await readLinkedDefaultModelList(input);
+  const generationTypes = await readLinkedDefaultModelList(input);
   const issues: DiagnosticIssue[] = [];
   const listed = routes.map((route, index) => {
-    const fields = listedImageRoute(lanes, route, detail);
+    const fields = listedImageRoute(generationTypes, route, detail);
     if (!fields) {
       issues.push(castingIssue('CASTING_ROUND_DEFAULT_ROUTE_NOT_LISTED', `${route.model.key} on ${route.provider} is not an image model of the Default Model List.`, ['casting', 'routes', String(index)],
         'Save casting defaults from models the Default Model List offers, or write the round with `renku cast casting round create --file`.'));
@@ -81,9 +81,9 @@ async function estimateDefaultRoutes(
   return castingRoundEstimatedCost(sumCastingRouteImageEstimates(estimates, 1));
 }
 
-/** The provider route and the detail level's native fields a saved route has in the image lane. */
-function listedImageRoute(lanes: DefaultModelListLanes, route: CastingRoute, detail: ImageDetailLevel) {
-  const provider = lanes.image
+/** The provider route and the detail level's native fields a saved route has in the image generation type. */
+function listedImageRoute(generationTypes: DefaultModelListGenerationTypes, route: CastingRoute, detail: ImageDetailLevel) {
+  const provider = generationTypes.image
     .find((entry) => entry.model === route.model.key)
     ?.providers.find((offered) => offered.provider === route.provider);
   const fields = provider?.detail?.[detail];

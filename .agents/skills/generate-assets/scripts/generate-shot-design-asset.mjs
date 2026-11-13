@@ -13,7 +13,8 @@ const outputRoot = path.join(
   'packages/studio/src/features/movie-studio/shot-design/generated',
 );
 const consistencyPath = path.join(outputRoot, 'reference/consistency-sheet.png');
-const manifestPath = path.join(outputRoot, 'manifest.json');
+// The record of prompts, models and request ids stays with this skill, outside Studio's source.
+const manifestPath = path.join(skillDir, 'records', 'shot-design.json');
 
 const consistencyModel = 'fal-ai/nano-banana-pro';
 const sheetModel = 'fal-ai/nano-banana-pro/edit';

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createCostumeSheetRound, createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('continuity image attachment selection', () => {
   const projectData = createProjectDataService();
@@ -78,13 +79,14 @@ describe('continuity image attachment selection', () => {
       select,
       ...(generated ? {
         generationProvenance: {
-          provider: 'codex',
-          model: 'gpt-image-2',
+          provider: 'acme',
+          model: 'acme/image-basic',
           mediaKind: 'image' as const,
           prompt: 'A continuity image',
           request: { prompt: 'A continuity image' },
         },
       } : {}),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     it.each([false, true])('selects the first image for details and overview (generated: %s)', async (generated) => {
@@ -94,6 +96,7 @@ describe('continuity image attachment selection', () => {
         target: subject.sheetTarget(),
         sourceProjectRelativePath: 'tmp/image.png',
         ...('sheetOptions' in subject ? subject.sheetOptions() : {}),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect((await projectData.listAssetFilePage({ ...project, owner: subject.owner })).selectedAssetFileId)
         .toBeNull();
@@ -140,6 +143,7 @@ describe('continuity image attachment selection', () => {
       purpose: 'project.cover',
       target: { kind: 'project', id: 'project' },
       sourceProjectRelativePath: 'tmp/image.png',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect((await projectData.listAssetFilePage({ ...project, owner: { kind: 'project' }, type: 'project_cover' })).selectedAssetFileId)
       .toBeNull();

@@ -24,13 +24,22 @@ import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
 import { loadReplicateInputSchema } from './metadata.js';
 import { buildReplicateNativeRequest } from './native-request.js';
 import { normalizeReplicateOutput } from './outputs.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
 
 const performanceChannel = channel('renku.performance');
 
+export const REPLICATE_PROVIDER: ProviderDescriptor = {
+  id: 'replicate',
+  label: 'Replicate',
+  environmentVariable: 'REPLICATE_API_TOKEN',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: ['replicate.delivery'],
+};
+
 export function createReplicateMediaProvider(): MediaProvider {
   return {
-    id: 'replicate',
-    label: 'Replicate',
+    id: REPLICATE_PROVIDER.id,
+    label: REPLICATE_PROVIDER.label,
     cloudGeneration: 'provider-mcp',
     async readInputSchema(model, context) {
       return loadReplicateInputSchema(model, context);

@@ -152,7 +152,7 @@ import type {
   ProjectInformationResource,
   ProjectInformationPatch,
   ProjectSettingsMutationReport,
-  UpdateGenerationLaneSettingsChange,
+  UpdateGenerationTypeSettingsChange,
   ProjectSettingsResource,
   MediaGenerationContextListReport,
   MediaGenerationContextReport,
@@ -236,6 +236,7 @@ import type {
   ImportScreenplaySupportingMaterialReport,
 } from './screenplay/supporting-material/contracts.js';
 import type { ScreenplayTextSelection } from './screenplay/text/screenplay-text.js';
+import type { ProviderCatalog } from './provider-catalog/contracts.js';
 
 export type { ProjectDatabasePreMigrationBackupReport };
 
@@ -270,8 +271,8 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   replaceProjectSettings(
     input: ReadProjectInput & { settings: unknown }
   ): Promise<ProjectSettingsMutationReport>;
-  updateGenerationLaneSettings(
-    input: ReadProjectInput & UpdateGenerationLaneSettingsChange
+  updateGenerationTypeSettings(
+    input: ReadProjectInput & UpdateGenerationTypeSettingsChange
   ): Promise<ProjectSettingsMutationReport>;
   listCastNavigation(input: ListNavigationInput): Promise<PageResponse<CastNavigationRow>>;
   listLocationNavigation(
@@ -632,6 +633,7 @@ export interface ReadCastVoiceInput extends ListCastVoicesInput {
 export interface ValidateCastVoiceAttachmentInput extends RenkuConfigPathOptions {
   projectName?: string;
   document: CastVoiceFileAttachmentDocument;
+  providerCatalog: ProviderCatalog;
 }
 
 export interface AttachCastVoiceInput extends ValidateCastVoiceAttachmentInput {
@@ -659,6 +661,7 @@ export interface AttachShotPlanDialogueAudioProjectInput
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
   idGenerator?: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }
 
 export interface MutateShotPlanDialogueAudioTakeInput
@@ -1132,7 +1135,8 @@ export interface PrepareLocationWorldGenerationInput extends RenkuConfigPathOpti
 export interface PersistLocationWorldGenerationInput
   extends PrepareLocationWorldGenerationInput {
   sourceProjectRelativePath: string;
-  provider: { operationId: string; worldId: string };
+  /** The provider id and model that made the World, as the provider reported them. */
+  provider: { name: string; model: string; operationId: string; worldId: string };
 }
 
 export interface ReadLocationWorldResourceInput extends RenkuConfigPathOptions {

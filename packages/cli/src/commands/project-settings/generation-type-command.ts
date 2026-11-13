@@ -1,18 +1,18 @@
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
 import {
-  GENERATION_LANES,
-  GENERATION_LANE_SLUGS,
-  type GenerationLane,
-  type GenerationLaneModel,
-  type UpdateGenerationLaneSettingsChange,
+  GENERATION_TYPES,
+  GENERATION_TYPE_SLUGS,
+  type GenerationType,
+  type GenerationTypeModel,
+  type UpdateGenerationTypeSettingsChange,
 } from '@gorenku/studio-core/client';
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import type { RenkuCliIo } from '../../cli.js';
 import { appendStudioResourceChangedEvent } from '../studio-resource-event-command.js';
 
-export interface GenerationLaneCommandFlags {
+export interface GenerationTypeCommandFlags {
   project?: string;
-  lane?: string;
+  generationType?: string;
   provider?: string;
   model?: string;
   modelName?: string;
@@ -21,9 +21,9 @@ export interface GenerationLaneCommandFlags {
   askBeforeGenerating?: string;
 }
 
-export interface RunGenerationLaneCommandOptions {
+export interface RunGenerationTypeCommandOptions {
   input: string[];
-  flags: GenerationLaneCommandFlags;
+  flags: GenerationTypeCommandFlags;
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
@@ -31,13 +31,13 @@ export interface RunGenerationLaneCommandOptions {
 
 type ProjectDataService = ReturnType<typeof createProjectDataService>;
 
-const subcommands: Record<string, (options: RunGenerationLaneCommandOptions) => Promise<number>> = {
-  show: showGenerationLanes,
-  set: setGenerationLane,
+const subcommands: Record<string, (options: RunGenerationTypeCommandOptions) => Promise<number>> = {
+  show: showGenerationTypes,
+  set: setGenerationType,
 };
 
-export async function runGenerationLaneCommand(
-  options: RunGenerationLaneCommandOptions
+export async function runGenerationTypeCommand(
+  options: RunGenerationTypeCommandOptions
 ): Promise<number> {
   const run = subcommands[options.input[0] ?? ''];
   if (!run) {
@@ -46,14 +46,14 @@ export async function runGenerationLaneCommand(
   return run(options);
 }
 
-async function showGenerationLanes(options: RunGenerationLaneCommandOptions): Promise<number> {
+async function showGenerationTypes(options: RunGenerationTypeCommandOptions): Promise<number> {
   const service = createProjectDataService();
   const projectName = await resolveProjectName(service, options);
   const resource = await service.readProjectSettings({ projectName, homeDir: options.homeDir });
-  const lanes = options.flags.lane ? [parseLane(options.flags.lane)] : [...GENERATION_LANES];
+  const generationTypes = options.flags.generationType ? [parseGenerationType(options.flags.generationType)] : [...GENERATION_TYPES];
   const report = {
     enableProviderPromptExpansion: resource.settings.generation.enableProviderPromptExpansion,
-    lanes: Object.fromEntries(lanes.map((lane) => [lane, resource.settings.generation[lane]])),
+    generationTypes: Object.fromEntries(generationTypes.map((generationType) => [generationType, resource.settings.generation[generationType]])),
   };
   if (!options.json) {
     options.io.stdout.log(`Generation Settings: ${resource.project.name}`);
@@ -62,11 +62,11 @@ async function showGenerationLanes(options: RunGenerationLaneCommandOptions): Pr
   return 0;
 }
 
-async function setGenerationLane(options: RunGenerationLaneCommandOptions): Promise<number> {
-  const change = parseLaneChange(options.flags);
+async function setGenerationType(options: RunGenerationTypeCommandOptions): Promise<number> {
+  const change = parseGenerationTypeChange(options.flags);
   const service = createProjectDataService();
   const projectName = await resolveProjectName(service, options);
-  const report = await service.updateGenerationLaneSettings({
+  const report = await service.updateGenerationTypeSettings({
     projectName,
     homeDir: options.homeDir,
     ...change,
@@ -91,17 +91,17 @@ async function setGenerationLane(options: RunGenerationLaneCommandOptions): Prom
   if (options.json) {
     options.io.stdout.log(JSON.stringify(report, null, 2));
   } else {
-    options.io.stdout.log(`Generation lane updated: ${GENERATION_LANE_SLUGS[change.lane]}`);
-    options.io.stdout.log(JSON.stringify(report.resource.settings.generation[change.lane], null, 2));
+    options.io.stdout.log(`Generation type updated: ${GENERATION_TYPE_SLUGS[change.generationType]}`);
+    options.io.stdout.log(JSON.stringify(report.resource.settings.generation[change.generationType], null, 2));
   }
   return 0;
 }
 
-function parseLaneChange(flags: GenerationLaneCommandFlags): UpdateGenerationLaneSettingsChange {
-  if (!flags.lane) {
-    throw invalidFlag('lane', 'Missing required flag: --lane.');
+function parseGenerationTypeChange(flags: GenerationTypeCommandFlags): UpdateGenerationTypeSettingsChange {
+  if (!flags.generationType) {
+    throw invalidFlag('type', 'Missing required flag: --type.');
   }
-  const change: UpdateGenerationLaneSettingsChange = { lane: parseLane(flags.lane) };
+  const change: UpdateGenerationTypeSettingsChange = { generationType: parseGenerationType(flags.generationType) };
   if (flags.provider !== undefined) {
     change.provider = flags.provider;
   }
@@ -118,16 +118,16 @@ function parseLaneChange(flags: GenerationLaneCommandFlags): UpdateGenerationLan
   return change;
 }
 
-function parseLane(value: string): GenerationLane {
-  const lane = GENERATION_LANES.find((candidate) => GENERATION_LANE_SLUGS[candidate] === value);
-  if (!lane) {
-    const accepted = GENERATION_LANES.map((candidate) => GENERATION_LANE_SLUGS[candidate]).join(', ');
-    throw invalidFlag('lane', `Unknown generation lane: ${value}. Use one of: ${accepted}.`);
+function parseGenerationType(value: string): GenerationType {
+  const generationType = GENERATION_TYPES.find((candidate) => GENERATION_TYPE_SLUGS[candidate] === value);
+  if (!generationType) {
+    const accepted = GENERATION_TYPES.map((candidate) => GENERATION_TYPE_SLUGS[candidate]).join(', ');
+    throw invalidFlag('type', `Unknown generation type: ${value}. Use one of: ${accepted}.`);
   }
-  return lane;
+  return generationType;
 }
 
-function parseModel(flags: GenerationLaneCommandFlags): GenerationLaneModel | null | undefined {
+function parseModel(flags: GenerationTypeCommandFlags): GenerationTypeModel | null | undefined {
   if (flags.clearModel) {
     if (flags.model !== undefined || flags.modelName !== undefined) {
       throw invalidFlag('clear-model', 'Use either --clear-model or --model with --model-name, not both.');
@@ -155,7 +155,7 @@ function parseOnOff(value: string, flag: string): boolean {
 
 async function resolveProjectName(
   service: ProjectDataService,
-  options: RunGenerationLaneCommandOptions
+  options: RunGenerationTypeCommandOptions
 ): Promise<string> {
   const project = await service.resolveStudioProjectRef({
     projectName: options.flags.project,
@@ -173,7 +173,7 @@ function invalidFlag(flag: string, message: string): StructuredError {
         'CLI167',
         message,
         { path: [flag], context: 'renku settings generation' },
-        'Run renku settings generation set --lane image|image-edit|video|audio with --provider, --model and --model-name, --clear-model, --choose-route on|off or --ask-before-generating on|off.'
+        'Run renku settings generation set --type image|image-edit|video|audio with --provider, --model and --model-name, --clear-model, --choose-route on|off or --ask-before-generating on|off.'
       ),
     ],
   });

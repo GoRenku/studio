@@ -5,6 +5,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 const REVIEW = 'tmp/operations/media-generation/harbor.json';
 const REVIEW_DOCUMENT = {
@@ -50,7 +51,7 @@ type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 async function recordJob(f: Fixture, providerJobId = 'provider-job-1', draftId?: string) {
   const report = await f.service.recordGenerationJobs({
-    ...f.project,
+    ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     document: { jobs: [{ review: REVIEW, expectedRequestSha256: f.requestSha256, providerJobId, ...(draftId ? { draftId } : {}) }] },
   });
   return report.jobs[0]!;
@@ -60,7 +61,7 @@ describe('recorded generation jobs', () => {
   it('records each job with its approved review and lists the unfinished ones', async () => {
     const f = await fixture();
     const report = await f.service.recordGenerationJobs({
-      ...f.project,
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       document: { jobs: [
         { review: REVIEW, expectedRequestSha256: f.requestSha256, providerJobId: 'provider-job-1' },
         { review: REVIEW, expectedRequestSha256: f.requestSha256, providerJobId: 'provider-job-2', draftId: 'draft-7' },
@@ -81,7 +82,7 @@ describe('recorded generation jobs', () => {
     const f = await fixture();
     await recordJob(f);
     const error = await f.service.recordGenerationJobs({
-      ...f.project,
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       document: { jobs: [
         { review: REVIEW, expectedRequestSha256: '0'.repeat(64), providerJobId: 'provider-job-9' },
         { review: REVIEW, expectedRequestSha256: f.requestSha256, providerJobId: 'provider-job-1' },
@@ -113,7 +114,7 @@ describe('imports with a recorded job and the provider receipt', () => {
     const f = await fixture();
     const job = await recordJob(f);
     const report = await f.service.attachGenerationMedia({
-      ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
       generationJob: { jobId: job.id, receipt: { requestId: 'provider-job-1' } },
     });
 
@@ -128,11 +129,11 @@ describe('imports with a recorded job and the provider receipt', () => {
     const job = await recordJob(f);
     const generationJob = { jobId: job.id, receipt: { requestId: 'provider-job-1' } };
     for (const source of ['tmp/media/harbor-1.png', 'tmp/media/harbor-2.png']) {
-      await f.service.attachGenerationMedia({ ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: source, title: 'Harbor sheet', generationJob });
+      await f.service.attachGenerationMedia({ ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: source, title: 'Harbor sheet', generationJob });
     }
     await f.service.closeGenerationJob({ ...f.project, jobId: job.id, reason: 'cancelled' });
 
-    await expect(f.service.attachGenerationMedia({ ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet', generationJob }))
+    await expect(f.service.attachGenerationMedia({ ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet', generationJob }))
       .rejects.toMatchObject({ code: 'CORE_GENERATION_JOB_CLOSED' });
     const sheets = (await f.service.listAssetFiles({ ...f.project, owner: { kind: 'location', id: f.location.id } }))
       .filter((assetFile) => assetFile.origin === 'generated');
@@ -145,7 +146,7 @@ describe('imports with a recorded job and the provider receipt', () => {
     await f.write(REVIEW, JSON.stringify({ ...REVIEW_DOCUMENT, request: { prompt: 'A different harbor' } }));
 
     await expect(f.service.attachGenerationMedia({
-      ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
       generationJob: { jobId: job.id, receipt: { requestId: 'provider-job-1' } },
     })).rejects.toMatchObject({ code: 'CORE_GENERATION_JOB_REQUEST_CHANGED' });
     expect((await f.service.listGenerationJobs(f.project)).jobs).toMatchObject([{ status: 'submitted' }]);
@@ -155,7 +156,7 @@ describe('imports with a recorded job and the provider receipt', () => {
     const f = await fixture();
     const job = await recordJob(f);
     const error = await f.service.attachGenerationMedia({
-      ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
       generationJob: { jobId: job.id, receipt: { requestId: 'provider-job-1', token: 'secret', outputs: ['https://outputs.example/a.png?signature=abc'] } },
     }).catch((failure: unknown) => failure);
 
@@ -169,7 +170,7 @@ describe('imports with a recorded job and the provider receipt', () => {
     const f = await fixture();
     const job = await recordJob(f, 'provider-job-1', 'draft-42');
     const report = await f.service.attachGenerationMedia({
-      ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png', title: 'Harbor sheet',
       generationJob: { jobId: job.id, receipt: { requestId: 'provider-job-1', draft_id: 'draft-42' } },
     });
 
@@ -184,7 +185,7 @@ describe('imports with a recorded job and the provider receipt', () => {
     const f = await fixture();
     const job = await recordJob(f);
     await expect(f.service.attachGenerationMedia({
-      ...f.project, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png',
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'location.sheet', target: f.location, sourceProjectRelativePath: 'tmp/media/harbor-1.png',
       generationProvenance: { ...REVIEW_DOCUMENT, mediaKind: 'image' },
       generationJob: { jobId: job.id, receipt: { requestId: 'provider-job-1' } },
     })).rejects.toMatchObject({ code: 'CORE_GENERATION_IMPORT_SOURCE_CONFLICT' });
@@ -196,7 +197,7 @@ describe('media import lists', () => {
     const f = await fixture();
     const job = await recordJob(f);
     const report = await f.service.importMediaList({
-      ...f.project,
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       document: { imports: [
         { purpose: 'location.sheet', target: `location:${f.location.id}`, source: 'tmp/media/harbor-1.png', title: 'Harbor 1', job: job.id, receipt: 'tmp/operations/media-generation/harbor-receipt.json' },
         { purpose: 'location.sheet', target: `location:${f.location.id}`, source: 'tmp/media/harbor-2.png', title: 'Harbor 2', summary: 'The second take', job: job.id, receipt: 'tmp/operations/media-generation/harbor-receipt.json' },
@@ -214,7 +215,7 @@ describe('media import lists', () => {
     await f.service.closeGenerationJob({ ...f.project, jobId: job.id, reason: 'failed' });
     const before = await f.service.listAssetFiles({ ...f.project, owner: { kind: 'location', id: f.location.id } });
     const error = await f.service.importMediaList({
-      ...f.project,
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       document: { imports: [
         { purpose: 'location.sheet', target: `location:${f.location.id}`, source: 'tmp/media/harbor-1.png' },
         { purpose: 'location.sheet', target: 'cast:nobody', source: 'tmp/media/harbor-2.png' },
@@ -244,7 +245,7 @@ describe('media import lists', () => {
 
     // The second sheet has no title, which a generated location file needs for its name, so its write fails.
     await expect(f.service.importMediaList({
-      ...f.project,
+      ...f.project, providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       document: { imports: [
         { purpose: 'location.sheet', target: `location:${f.location.id}`, source: 'tmp/media/harbor-1.png', title: 'Harbor 1', job: job.id, receipt: 'tmp/operations/media-generation/harbor-receipt.json' },
         { purpose: 'location.sheet', target: `location:${f.location.id}`, source: 'tmp/media/harbor-2.png', job: job.id, receipt: 'tmp/operations/media-generation/harbor-receipt.json' },

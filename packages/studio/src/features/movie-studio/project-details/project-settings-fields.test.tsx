@@ -14,7 +14,7 @@ afterEach(() => {
 });
 
 describe('ProjectSettingsFields', () => {
-  it('shows keyed general providers, Audio-only ElevenLabs, and Image-only Codex', () => {
+  it('offers each generation type the keyed providers that make its media, with Image-only Codex and no model-only provider', () => {
     const onRefreshProviders = vi.fn();
     render(<ProjectSettingsFields settings={settings()} onChange={() => undefined} providers={providers()} providersLoading={false} onRefreshProviders={onRefreshProviders} defaultModels={null} />);
     expect(screen.getByRole('button', { name: 'Generation' })).toBeTruthy();
@@ -22,58 +22,49 @@ describe('ProjectSettingsFields', () => {
     expect(screen.getByRole('button', { name: 'Video Generation' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Audio Generation' })).toBeTruthy();
     expect(screen.getByText('Codex (built-in)')).toBeTruthy();
-    expect(screen.getByText('ElevenLabs')).toBeTruthy();
+    expect(screen.getByText('Vandelay')).toBeTruthy();
     expect((screen.getByRole('switch', {
       name: 'Enable prompt expansion at the provider level when available for a model',
     }) as HTMLButtonElement).getAttribute('data-state')).toBe('checked');
     const providerSelects = screen.getAllByRole('combobox', { name: 'Provider' });
     fireEvent.click(providerSelects[0]!);
-    expect(screen.getByRole('option', { name: 'Codex (built-in)' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Fal.ai' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Replicate' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: 'ElevenLabs' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'World Labs' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'Pika' })).toBeNull();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Codex (built-in)', 'Acme', 'Initech']);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(providerSelects[1]!);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Codex (built-in)', 'Acme', 'Initech']);
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(providerSelects[2]!);
-    expect(screen.getByRole('option', { name: 'Fal.ai' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Replicate' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: 'ElevenLabs' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'World Labs' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'Codex (built-in)' })).toBeNull();
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Acme', 'Initech']);
     fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(providerSelects[3]!);
-    expect(screen.getByRole('option', { name: 'Fal.ai' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'Replicate' })).toBeTruthy();
-    expect(screen.getByRole('option', { name: 'ElevenLabs' })).toBeTruthy();
-    expect(screen.queryByRole('option', { name: 'World Labs' })).toBeNull();
-    expect(screen.queryByRole('option', { name: 'Pika' })).toBeNull();
-    expect(onRefreshProviders).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Acme', 'Vandelay']);
+    expect(screen.queryByRole('option', { name: 'Globex' })).toBeNull();
+    expect(onRefreshProviders).toHaveBeenCalledTimes(4);
   });
 
   it('keeps an unkeyed saved provider without offering it as a choice', () => {
     const value = settings();
-    value.generation.audio.provider = 'pika';
+    value.generation.audio.provider = 'hooli';
     render(<ProjectSettingsFields settings={value} onChange={() => undefined} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
-    expect(screen.getByText('Pika (API key missing)')).toBeTruthy();
+    expect(screen.getByText('Hooli (API key missing)')).toBeTruthy();
     expect(screen.getByText('This provider has no saved API key.')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('combobox', { name: 'Provider' })[3]!);
-    expect(screen.queryByRole('option', { name: 'Pika' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Hooli' })).toBeNull();
   });
 
-  it('keeps a keyed special provider saved in the wrong media setting without claiming its key is missing', () => {
+  it('keeps a keyed provider saved for media it does not make without claiming its key is missing', () => {
     const value = settings();
-    value.generation.image.provider = 'elevenlabs';
-    value.generation.video.provider = 'world-labs';
+    value.generation.image.provider = 'vandelay';
+    value.generation.video.provider = 'globex';
     render(<ProjectSettingsFields settings={value} onChange={() => undefined} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
-    expect(screen.getByText('ElevenLabs (unavailable here)')).toBeTruthy();
-    expect(screen.getByText('World Labs (unavailable here)')).toBeTruthy();
+    expect(screen.getByText('Vandelay (unavailable here)')).toBeTruthy();
+    expect(screen.getByText('Globex (unavailable here)')).toBeTruthy();
     expect(screen.getAllByText('This provider is not available for this setting.')).toHaveLength(2);
     expect(screen.queryByText('This provider has no saved API key.')).toBeNull();
   });
 
-  it('leaves Video unavailable when ElevenLabs is the only configured provider', () => {
-    const keyedAudio = providers().map((provider) => keyed(provider, provider.provider === 'elevenlabs'));
+  it('leaves Video unavailable when an audio-only provider is the only configured provider', () => {
+    const keyedAudio = providers().map((provider) => keyed(provider, provider.provider === 'vandelay'));
     render(<ProjectSettingsFields settings={settings()} onChange={() => undefined} providers={keyedAudio} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
     const providerSelects = screen.getAllByRole('combobox', { name: 'Provider' });
     expect(providerSelects[2]).toHaveProperty('disabled', true);
@@ -114,7 +105,7 @@ describe('ProjectSettingsFields', () => {
     await waitFor(() => expect(document.activeElement).toBe(trigger));
   });
 
-  it('shows four lanes with Image Editing, route choice, and no preview toggle', () => {
+  it('shows four generation types with Image Editing, route choice, and no preview toggle', () => {
     const onChange = vi.fn();
     render(<ProjectSettingsFields settings={settings()} onChange={onChange} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={null} />);
     expect(screen.getByRole('button', { name: 'Image Editing' })).toBeTruthy();
@@ -130,6 +121,24 @@ describe('ProjectSettingsFields', () => {
         image: expect.objectContaining({ chooseRouteBeforeGenerating: true }),
       }),
     }));
+  });
+
+  it('shows Not chosen and keeps route choice on while a generation type has no provider', () => {
+    const onChange = vi.fn();
+    const value = settings();
+    value.generation.video.provider = null;
+    render(<ProjectSettingsFields settings={value} onChange={onChange} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={defaultModels()} />);
+    expect(screen.getAllByRole('combobox', { name: 'Provider' })[2]!.textContent).toBe('Not chosen');
+    const model = screen.getAllByRole('combobox', { name: 'Model' })[2]!;
+    expect(model).toHaveProperty('disabled', true);
+    expect(model.textContent).toBe('Choose a provider first');
+    const chooseRoute = screen.getAllByRole('switch', { name: 'Choose Provider and Model Each Time' })[2]!;
+    expect(chooseRoute).toHaveProperty('disabled', true);
+    expect(chooseRoute.getAttribute('data-state')).toBe('checked');
+    expect(document.getElementById(chooseRoute.getAttribute('aria-describedby')!)?.textContent).toBe('Stays on until a provider is chosen.');
+    fireEvent.click(chooseRoute);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('switch', { name: 'Choose Provider and Model Each Time' })[1]).toHaveProperty('disabled', false);
   });
 
   it('sets the casting candidate and character sheet detail levels', async () => {
@@ -177,10 +186,10 @@ describe('ProjectSettingsFields', () => {
     render(<ProjectSettingsFields settings={value} onChange={onChange} providers={providers()} providersLoading={false} onRefreshProviders={() => undefined} defaultModels={defaultModels()} />);
     expect(screen.getByText('Retired Edit (not in current Renku skills)')).toBeTruthy();
     fireEvent.click(screen.getAllByRole('combobox', { name: 'Provider' })[1]!);
-    fireEvent.click(screen.getByRole('option', { name: 'Replicate' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Initech' }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({
       generation: expect.objectContaining({
-        imageEdit: expect.objectContaining({ provider: 'replicate', model: null }),
+        imageEdit: expect.objectContaining({ provider: 'initech', model: null }),
       }),
     }));
   });
@@ -201,10 +210,10 @@ describe('ProjectSettingsFields', () => {
 });
 
 describe('ProjectSettingsFields in Renku Cloud', () => {
-  // Fictional providers: the lanes show whatever the cloud's provider availability answers.
+  // Fictional providers: the generation types show whatever the cloud's provider availability answers.
   const cloudProviders: ProviderAvailability[] = [
-    { provider: 'acme-mcp', label: 'Acme MCP', available: true, reason: 'through-ai-app' },
-    { provider: 'acme-desk', label: 'Acme Desk', available: false, reason: 'not-in-cloud' },
+    { provider: 'acme-mcp', label: 'Acme MCP', mediaKinds: ['image', 'video', 'audio'], available: true, reason: 'through-ai-app' },
+    { provider: 'acme-desk', label: 'Acme Desk', mediaKinds: ['image', 'video', 'audio'], available: false, reason: 'not-in-cloud' },
   ];
 
   function renderCloud(value = settings()) {
@@ -242,11 +251,11 @@ function defaultModels(): DefaultModelListResource {
   return {
     state: 'linked',
     file: '/fictional/skills/media-producer/references/default-models.json',
-    lanes: {
+    generationTypes: {
       image: [],
       imageEdit: [
-        { model: 'fictional-edit', name: 'Fictional Edit', providers: [{ provider: 'fal-ai', route: 'route/fictional-edit' }], recommendedFor: ['fal-ai'] },
-        { model: 'fictional-edit-plus', name: 'Fictional Edit Plus', providers: [{ provider: 'fal-ai', route: 'route/fictional-edit-plus' }, { provider: 'replicate', route: 'route/fictional-edit-plus' }], recommendedFor: [] },
+        { model: 'fictional-edit', name: 'Fictional Edit', providers: [{ provider: 'acme', route: 'route/fictional-edit' }], recommendedFor: ['acme'] },
+        { model: 'fictional-edit-plus', name: 'Fictional Edit Plus', providers: [{ provider: 'acme', route: 'route/fictional-edit-plus' }, { provider: 'initech', route: 'route/fictional-edit-plus' }], recommendedFor: [] },
         { model: 'fictional-host-edit', name: 'Fictional Host Edit', providers: [{ provider: 'codex', route: 'route/fictional-host-edit' }], recommendedFor: ['codex'] },
       ],
       video: [],
@@ -257,18 +266,17 @@ function defaultModels(): DefaultModelListResource {
 
 function providers(): ProviderAvailability[] {
   return [
-    keyed({ provider: 'fal-ai', label: 'Fal.ai' }, true),
-    keyed({ provider: 'pika', label: 'Pika' }, false),
-    keyed({ provider: 'replicate', label: 'Replicate' }, true),
-    keyed({ provider: 'wavespeed-ai', label: 'WaveSpeed' }, false),
-    keyed({ provider: 'elevenlabs', label: 'ElevenLabs' }, true),
-    keyed({ provider: 'world-labs', label: 'World Labs' }, true),
+    keyed({ provider: 'acme', label: 'Acme', mediaKinds: ['image', 'video', 'audio'] }, true),
+    keyed({ provider: 'hooli', label: 'Hooli', mediaKinds: ['image', 'video', 'audio'] }, false),
+    keyed({ provider: 'initech', label: 'Initech', mediaKinds: ['image', 'video'] }, true),
+    keyed({ provider: 'vandelay', label: 'Vandelay', mediaKinds: ['audio'] }, true),
+    keyed({ provider: 'globex', label: 'Globex', mediaKinds: ['model'] }, true),
   ];
 }
 
 /** A provider as a person's own computer reports it: available once its key is saved. */
-function keyed(provider: Pick<ProviderAvailability, 'provider' | 'label'>, saved: boolean): ProviderAvailability {
-  return { provider: provider.provider, label: provider.label, available: saved, reason: saved ? 'key-saved' : 'key-missing' };
+function keyed(provider: Pick<ProviderAvailability, 'provider' | 'label' | 'mediaKinds'>, saved: boolean): ProviderAvailability {
+  return { provider: provider.provider, label: provider.label, mediaKinds: provider.mediaKinds, available: saved, reason: saved ? 'key-saved' : 'key-missing' };
 }
 
 function settings(): ProjectSettingsDocument {
@@ -292,7 +300,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 5,
       },
       imageEdit: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -300,7 +308,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 1,
       },
       video: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -308,7 +316,7 @@ function settings(): ProjectSettingsDocument {
         maxConcurrentGenerations: 1,
       },
       audio: {
-        provider: 'elevenlabs',
+        provider: 'vandelay',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,

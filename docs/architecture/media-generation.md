@@ -19,13 +19,14 @@ define the current media-generation architecture.
   JSON.
 - `packages/engines` owns standalone provider protocols: live metadata/schema
   validation, uploads, retry/poll/recovery, output normalization, and downloads.
-- `packages/cli` composes providers, resolves one Core-owned credential, replaces
+- `packages/cli` composes providers (the Engines descriptors become Core's
+  provider catalog), resolves one saved key through Core, replaces
   local-file paths, delegates once to Engines, and serializes artifacts plus safe
   provenance. Execute/recover save import-ready provenance beside downloaded
   media and return its path. Validate returns the loaded request's byte hash;
   Execute can check that hash before provider work. These are file/serialization
   operations, not provider rules or creative interpretation.
-- `packages/core` owns Project paths, credentials, deterministic generation
+- `packages/core` owns Project paths, the key file, deterministic generation
   context, the small review/provenance envelope, safety, per-media Settings,
   focused attachment, Asset provenance, copies, Inspection, and database
   migration.
@@ -63,14 +64,14 @@ focused Core attachment ---> Asset.generationProvenance
                            Studio read-only Inspection
 ```
 
-## Generation lanes and stages
+## Generation types and stages
 
 Project Settings are the single source of truth for generation defaults and
 interruptions ([ADR 0115](../decisions/0115-use-project-generation-lanes-as-agent-defaults.md)).
-A generation lane groups the defaults for generating new or editing existing
+A generation type groups the defaults for generating new or editing existing
 media: Image Generation, Image Editing, Video Generation and Audio Generation.
-Core maps each purpose to its lane (`image.edit` to Image Editing; every other
-purpose by output media kind) and projects the lane's `provider`, `model`,
+Core maps each purpose to its generation type (`image.edit` to Image Editing; every other
+purpose by output media kind) and projects the generation type's `provider`, `model`,
 `chooseRouteBeforeGenerating`, `askBeforeGenerating` and concurrency limit
 through `generation context` `workflowPolicy`.
 
@@ -79,13 +80,13 @@ Every generation goes through the same stages:
 1. **Target**: the image target chooser resolves an ambiguous image edit.
 2. **Route choice**: when "Choose Provider and Model Each Time" is on, Codex
    shows the inline Route Chooser (`generation.route.choose`) preselected from
-   the lane default; Claude Code asks with its question box from
+   the generation type default; Claude Code asks with its question box from
    `renku generation route options`, and other harnesses ask in text. A missing
    default opens the chooser even when the setting is off. The chooser reads
    the Skill's Default Model List in place
    ([ADR 0130](../decisions/0130-read-the-skill-default-model-list-in-place.md)),
    marks providers without a key, and applies "Save as Project default" and
-   "Don't ask again" only on Continue, through Core's focused lane command.
+   "Don't ask again" only on Continue, through Core's focused generation type command.
 3. **Authoring**: the purpose desk (image edit or dialogue direction) when the
    route has a `## Codex panel` block; otherwise conversational authoring.
    Generate here is an authoring step, never approval.
@@ -219,8 +220,8 @@ retryable independently of errors from other panel operations.
 
 ## Codex image edit panels
 
-The Image Editing lane decides the default `image.edit` route; an unset model
-uses the Skill's recommendation for the lane provider. The Codex built-in image
+The Image Editing generation type decides the default `image.edit` route; an unset model
+uses the Skill's recommendation for the generation type provider. The Codex built-in image
 tool is one route option (plan usage, no regions, a style
 reference): the agent runs it with the built-in tool and imports the result with
 `codex` provenance. For a route that appears
@@ -463,24 +464,29 @@ generation remains under the focused `renku location world` command.
 
 ## Providers and Settings
 
-Core owns credentials for Fal.ai, Pika, Comfy Router, Replicate, WaveSpeed,
-ElevenLabs, and World Labs. Engines receives only one opaque credential string.
-The generation CLI registers Fal.ai, Pika, Comfy Router, Replicate, WaveSpeed,
-and ElevenLabs. Pika resolves exact operation ids through its live catalog and
+Engines owns the provider descriptors (ADR 0138): each provider's id, label,
+key variable, the kinds of media it makes and its temporary file hosts. Core
+keeps the key file and reads it for the catalog its caller passes; Engines
+receives only one opaque credential string. The generation CLI registers every
+media provider `createMediaProviders()` lists (Fal.ai, Pika, Comfy Router,
+Replicate, WaveSpeed and ElevenLabs today). Pika resolves exact operation ids through its live catalog and
 has no Engines allowlist; Media Producer's Pika Skill curates the initial
 operation set. Comfy Router resolves exact `{provider}/{model}` ids through each
 model's live OpenAPI document, which also declares the output kind Engines
-keeps from Router's model-native result. World Labs is exposed by its focused
-location-world Engines API.
+keeps from Router's model-native result. World Labs is the Location World
+provider `createLocationWorldProvider()` returns.
 
-Project Settings version 6 has global Preview and provider prompt-expansion
-preferences plus independent Image, Video, and Audio sections. The sanitized
-credential status resource supplies keyed Fal.ai, Pika, Comfy Router,
-Replicate, and WaveSpeed choices to all three menus. Keyed ElevenLabs appears
-only in Audio; World Labs appears in none of these menus because it serves Location World
-generation. Image also always lists keyless ChatGPT Images 2.5 (Codex) first;
-new Projects default to Codex for Image. These provider roles are the only
-menu exceptions: Studio does not check media routes or models. A saved provider
+Project Settings has a global provider prompt-expansion preference plus one
+section per generation type: Image Generation, Image Editing, Video
+Generation and Audio Generation. Each section offers the available providers
+whose descriptors list the type's kind of media, so an audio-only provider
+appears only in Audio and the Location World provider in none. Image
+Generation and Image Editing also list the keyless host built-in (Codex)
+first; new Projects default to Codex for Image Generation and leave Image
+Editing, Video and Audio "Not chosen". A generation type with no provider
+keeps Choose Provider and Model Each Time on, so its first generation asks;
+the skill suggests a provider from its Default Model List. Studio does not
+check media routes or models. A saved provider
 value remains an opaque agent default even when its key is removed or its
 provider is not offered in that menu; Studio explains the state without
 rewriting the Project. The agent checks the selected request through Skills
@@ -488,8 +494,8 @@ and asks the user when the preferred provider cannot fulfill it.
 Media Producer applies the expansion preference only when the selected live
 schema unambiguously exposes such a control; runtime code has no native-field
 map.
-Each media kind owns Ask Before Generating, concurrent scheduling, and a retained
-maximum. Effective concurrency is one while concurrent scheduling is off.
+Each generation type owns Ask Before Generating, concurrent scheduling, and a
+retained maximum. Effective concurrency is one while concurrent scheduling is off.
 Replicate and WaveSpeed may be Project preferences when keyed; their presence
 in a menu does not claim they support that media kind.
 
@@ -510,13 +516,13 @@ execution. No compatibility reader or alias recognizes those concepts.
 
 ## Provider extension rule
 
-A normal provider addition changes the standalone Engines provider module, CLI
-registration, provider Skill guide/index, deterministic tests, and release
-metadata. It does not change Core, Studio, the database, Preview, or a shared
+A normal provider addition changes the standalone Engines provider module and
+its descriptor, the Engines provider lists, provider Skill guide/index,
+deterministic tests, and release metadata. It does not change Core, Studio, the database, Preview, or a shared
 request schema. Codex panel support is Skill data: a `## Codex panel` block in
 the model's guide, with no code change, when the route fits the existing
-interaction vocabulary. Credentials and Project Settings choices require
-separate product decisions. See
+interaction vocabulary. Its key and Settings choices follow from its
+descriptor. See
 [`packages/engines/docs/adding-a-provider.md`](../../packages/engines/docs/adding-a-provider.md).
 
 ## Personal model discovery

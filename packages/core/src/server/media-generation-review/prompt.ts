@@ -8,12 +8,14 @@ import { normalizeReviewDocumentPath, resolveReviewDocumentPath } from './review
 import { parseMediaGenerationReviewDocument } from './document.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { readMediaGenerationPreview } from './preview.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export async function updateMediaGenerationPreviewPrompt(
   input: RenkuConfigPathOptions & {
     projectName?: string;
     documentPath: string;
     prompt: string;
+    providerCatalog: ProviderCatalog;
   },
 ): Promise<MediaGenerationPreviewResource> {
   await withProject(input, async ({ projectFolder }) => {

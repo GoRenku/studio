@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type {
   DialogueDirectionConsumeInput,
   DialogueDirectionConsumeResult,
@@ -13,10 +14,11 @@ import type { DialogueDirectionState } from './session-state.js';
 export async function generateDirectionTake(
   state: DialogueDirectionState,
   input: { sessionId: string; draft: unknown },
+  providerCatalog: ProviderCatalog,
   homeDir?: string,
 ): Promise<DialogueDirectionGenerateReceipt> {
   const record = state.record(input.sessionId);
-  const draft = validateDirectionDraft(input.draft, { route: record.route, lines: record.lines, voices: record.voices });
+  const draft = validateDirectionDraft(input.draft, { route: record.route, lines: record.lines, voices: record.voices, providerCatalog });
   const action = state.startAction(input.sessionId, draft, { turnRange: { ...draft.turnRange } });
   return {
     sessionId: input.sessionId,

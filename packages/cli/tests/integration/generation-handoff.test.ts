@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import { createMemoryProviderMetadataCache } from '@gorenku/studio-engines';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runRenkuCli } from '../../src/cli.js';
 import { executeGenerationRequest } from '../../src/commands/generation/execute.js';
@@ -125,7 +126,8 @@ it('executes a validated request, imports its saved provenance, and exposes it t
   expect(execute).toHaveBeenCalledOnce();
   expect(recover).not.toHaveBeenCalled();
 
-  await service.updateMediaGenerationPreviewPrompt({ homeDir, projectName: 'handoff', documentPath: file, prompt: 'Edited in Preview' });
+  await service.updateMediaGenerationPreviewPrompt({ homeDir, projectName: 'handoff', documentPath: file, prompt: 'Edited in Preview',
+    providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS });
   stdout.length = 0;
   expect(await runRenkuCli(['generation', 'execute', '--project', 'handoff', '--file', file,
     '--output', 'tmp/media/changed', '--expected-request-sha256', validated.requestSha256, '--json'], { homeDir, io })).toBe(1);

@@ -1,4 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { PanelMediaDelivery } from '../panel-sessions/media-delivery.js';
 import { registerPanelAppResource } from '../panel-sessions/panel-resources.js';
 import { imageEditResourceResult } from './diagnostics.js';
@@ -16,6 +17,7 @@ export interface ImageEditOptions {
   targetChooserHtml: string;
   panelStateFolder: string;
   mediaDelivery: PanelMediaDelivery;
+  providerCatalog: ProviderCatalog;
   homeDir?: string;
 }
 
@@ -24,8 +26,8 @@ export function registerImageEdit(server: McpServer, options: ImageEditOptions):
   const choosers = new ImageEditTargetChooserState(options.panelStateFolder);
   registerPanelAppResource(server, { uri: IMAGE_EDIT_URI, title: 'Image edit', file: options.editHtml, displayMode: 'fullscreen', resourceDomains: options.mediaDelivery.resourceDomains }, imageEditResourceResult);
   registerPanelAppResource(server, { uri: IMAGE_EDIT_TARGET_CHOOSER_URI, title: 'Choose an image to edit', file: options.targetChooserHtml, displayMode: 'inline', resourceDomains: options.mediaDelivery.resourceDomains }, imageEditResourceResult);
-  registerImageEditOpening(server, sessions, options.homeDir);
-  registerImageEditTools(server, sessions, options.homeDir);
+  registerImageEditOpening(server, sessions, options.providerCatalog, options.homeDir);
+  registerImageEditTools(server, sessions, options.providerCatalog, options.homeDir);
   registerImageEditSessionResources(server, sessions, options.mediaDelivery, options.homeDir);
   registerImageEditTargetChooserOpening(server, choosers, options.homeDir);
   registerImageEditTargetChoiceTools(server, choosers);

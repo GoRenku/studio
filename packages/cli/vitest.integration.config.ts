@@ -28,6 +28,10 @@ export default defineConfig({
         replacement: new URL('../core/src/client/index.ts', import.meta.url).pathname,
       },
       {
+        find: '@gorenku/studio-engines/testing',
+        replacement: new URL('../engines/src/testing/fictional-provider.ts', import.meta.url).pathname,
+      },
+      {
         find: '@gorenku/studio-engines',
         replacement: new URL('../engines/src/index.ts', import.meta.url).pathname,
       },

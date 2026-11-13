@@ -1,1 +1,1 @@
-export { createPikaMediaProvider } from './provider.js';
+export { PIKA_PROVIDER, createPikaMediaProvider } from './provider.js';

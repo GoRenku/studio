@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { NativeRequestControlKind, NativeRequestControls } from '../native-request-controls/contracts.js';
 import { nativeRequestControlIssues, type NativeRequestIssueFactory } from '../native-request-controls/validation.js';
@@ -8,9 +9,9 @@ const PANEL_CONTROL_KINDS: ReadonlySet<NativeRequestControlKind> = new Set(['tex
  * Native Request Controls a panel can present compactly: scalar kinds only, each with an
  * initial value and never nullable. Adds the panel profile to the shared structural rules.
  */
-export function panelControlIssues(controls: NativeRequestControls, issue: NativeRequestIssueFactory, path: Array<string | number>): DiagnosticIssue[] {
+export function panelControlIssues(controls: NativeRequestControls, issue: NativeRequestIssueFactory, providerCatalog: ProviderCatalog, path: Array<string | number>): DiagnosticIssue[] {
   return [
-    ...nativeRequestControlIssues(controls, issue, path),
+    ...nativeRequestControlIssues(controls, issue, providerCatalog, path),
     ...controls.groups.flatMap((group, groupIndex) => group.fields.flatMap((control, index) => {
       const at = [...path, 'groups', groupIndex, 'fields', index];
       return [

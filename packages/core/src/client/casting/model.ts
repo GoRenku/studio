@@ -2,7 +2,7 @@ import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { AssetFile } from '../asset-files.js';
 import type { CastMemberId } from '../cast-members.js';
 import type { ImageDetailLevel } from '../default-models.js';
-import type { GenerationLaneModel } from '../project-settings.js';
+import type { GenerationTypeModel } from '../project-settings.js';
 import type { SceneId } from '../screenplay/organization.js';
 
 /**
@@ -37,7 +37,7 @@ export interface CastCostume {
 export interface CastingRoute {
   /** Opaque Skill provider id, echoed back. */
   provider: string;
-  model: GenerationLaneModel;
+  model: GenerationTypeModel;
   count: number;
 }
 
@@ -129,7 +129,7 @@ export interface CastingSettings {
 export interface CastingRoundView extends CastingRound {
   /** Sum of route counts. */
   expectedCount: number;
-  candidates: Array<CastingCandidate & { assetFile: AssetFile; model: GenerationLaneModel }>;
+  candidates: Array<CastingCandidate & { assetFile: AssetFile; model: GenerationTypeModel }>;
 }
 
 /** Everything the Casting tab and the casting board show for one Cast Member. */

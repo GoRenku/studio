@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, it } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 async function fixture() {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-clips-'));
@@ -32,6 +33,7 @@ async function fixture() {
     ...project, purpose: 'shot-plan.video-generation', target: clipId ? undefined : { kind: 'shotPlan', id: input.shotPlanId },
     sourceProjectRelativePath: 'raw.mp4', clipId, sourceTakeId, previsRevisionId: clipId ? undefined : revision.id,
     generationProvenance: { provider: 'fixture', model: 'video', mediaKind: 'video', prompt: 'Opaque', request: {} },
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
   });
   return { service, project, input, scope, register, attach, projectPath: created.projectPath, sceneId: scene.id };
 }

@@ -359,7 +359,7 @@ choice at the feature that owns it.
   path; `screenplay fdx update --source` does the same for the agent. The
   review that follows is unchanged.
 - **No provider keys.** The Settings key section, the onboarding key step and
-  the "Add API keys" banner are not shown. Generation lanes list every
+  the "Add API keys" banner are not shown. Generation types list every
   provider with its availability reason, and providers not offered in the
   cloud cannot be chosen.
 - **Staging recording in the person's browser.** `shot-plan staging record`

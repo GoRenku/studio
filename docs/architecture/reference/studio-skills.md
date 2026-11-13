@@ -150,15 +150,15 @@ operational companions that teach agents how to use those contracts.
 - Treats the returned current facts and relationship-derived references as
   advisory evidence. It may ignore, supplement, or replace suggestions and
   never interprets their order or display selection as a creative choice.
-- Reads the purpose's generation lane from that report: provider, model,
+- Reads the purpose's generation type from that report: provider, model,
   "Choose Provider and Model Each Time", "Ask Before Generating" and the
   concurrency limit. An unset model uses the Default Model List recommendation
-  for the lane provider; Settings change only at the user's direct request
+  for the generation type provider; Settings change only at the user's direct request
   through `renku settings generation set`.
 - Links `references/default-models.json` with `renku generation
   default-models link` beside its credentials check, and hands that path to
   every panel that lists models.
-- When the lane asks for a route, opens the Codex Route Chooser (in Claude
+- When the generation type asks for a route, opens the Codex Route Chooser (in Claude
   Code, asks one question built from `renku generation route options`) after
   the target and before authoring; a missing default opens it even when the
   setting is off.
@@ -169,7 +169,7 @@ operational companions that teach agents how to use those contracts.
 - Researches and records a price with `renku generation price record` only when
   a review estimate is `missingPrice` for a route without API pricing; recorded
   prices do not expire.
-- Uses the Codex image lane only when the active harness exposes the built-in
+- Uses the Codex image generation type only when the active harness exposes the built-in
   image-generation capability; otherwise it reports unavailability and asks
   before choosing Fal.ai or Pika.
 - Writes one temporary review document under

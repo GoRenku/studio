@@ -1,6 +1,7 @@
 import {
   readProviderCredentials,
   updateProviderCredentials,
+  type ProviderCatalog,
 } from '@gorenku/studio-core/server';
 import type {
   ProviderCredentialsResource,
@@ -22,16 +23,18 @@ export interface ProviderCredentialsRouteService {
 export interface CreateProviderCredentialsRouteOptions {
   token?: StudioRuntimeToken;
   homeDir?: string;
+  /** The runtime's providers, whose keys Renku Settings shows and saves. */
+  providerCatalog: ProviderCatalog;
   service?: ProviderCredentialsRouteService;
 }
 
 export function createProviderCredentialsRoute(
-  options: CreateProviderCredentialsRouteOptions = {}
+  options: CreateProviderCredentialsRouteOptions
 ) {
   const service = options.service ?? {
-    read: () => readProviderCredentials({ homeDir: options.homeDir }),
+    read: () => readProviderCredentials({ homeDir: options.homeDir, providerCatalog: options.providerCatalog }),
     update: ({ update }: { update: ProviderCredentialsUpdate }) =>
-      updateProviderCredentials({ homeDir: options.homeDir, update }),
+      updateProviderCredentials({ homeDir: options.homeDir, update, providerCatalog: options.providerCatalog }),
   };
   const requireToken: MiddlewareHandler = options.token
     ? createStudioApiTokenMiddleware(options.token)

@@ -8,6 +8,7 @@ import { estimateReviewDraft } from './generation-review-estimate.js';
 import { respondToGenerationReview } from './generation-review-responses.js';
 import { GenerationReviewState } from './generation-review-state.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
 import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 // Fictional routes: estimates depend only on the injected estimator.
@@ -36,22 +37,22 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await service.updateGenerationLaneSettings({ homeDir, projectName: 'movie', lane: 'video', askBeforeGenerating: true });
+  await service.updateGenerationTypeSettings({ homeDir, projectName: 'movie', generationType: 'video', askBeforeGenerating: true });
 });
 
 async function open(estimator = createFakeCostEstimator()) {
   const state = new GenerationReviewState(temporaryPanelStateFolder());
   const review = await openGenerationReview(state, {
-    project: 'movie', lane: 'video',
+    project: 'movie', generationType: 'video',
     requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
-  }, estimator, homeDir);
+  }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
   return { state, review, estimator };
 }
 
 describe('generation review estimates', () => {
   it('attaches a server-computed estimate for the prepared request', async () => {
     const { review, estimator } = await open();
-    expect(review.lane).toBe('video');
+    expect(review.generationType).toBe('video');
     expect(review.requests[0]!.preview.estimate).toMatchObject({ state: 'computed', amountUsd: 0.42, requestSha256: review.requests[0]!.requestSha256 });
     expect(estimator.calls).toEqual([expect.objectContaining({ provider: charged.provider, model: charged.model, request: { prompt: 'Rain', duration: 5 } })]);
   });
@@ -59,33 +60,33 @@ describe('generation review estimates', () => {
   it('leaves the billing decision to the estimator for every route', async () => {
     const estimator = createFakeCostEstimator();
     await openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
-      project: 'movie', lane: 'image',
+      project: 'movie', generationType: 'image',
       requests: [{ reviewFile: 'tmp/operations/media-generation/image.json', routes: [hosted], controls: { groups: [] } }],
-    }, estimator, homeDir);
+    }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
     expect(estimator.calls).toEqual([expect.objectContaining({ provider: hosted.provider, model: hosted.model })]);
   });
 
   it('re-estimates edited control values without changing the request file', async () => {
     const { state, review, estimator } = await open();
-    const estimate = await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/duration': 10 } }, estimator, homeDir);
+    const estimate = await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/duration': 10 } }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
     expect(estimate.state).toBe('computed');
     expect(estimator.calls.at(-1)!.request).toEqual({ prompt: 'Rain', duration: 10 });
-    await expect(estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/undeclared': 1 } }, estimator, homeDir))
+    await expect(estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/undeclared': 1 } }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir))
       .rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
   });
 
-  it('a new review requires the lane', async () => {
+  it('a new review requires the generation type', async () => {
     await expect(openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
       project: 'movie',
       requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
-    }, createFakeCostEstimator(), homeDir)).rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
+    }, createFakeCostEstimator(), FICTIONAL_PROVIDER_CATALOG, homeDir)).rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
   });
 
   it('omits a cleared optional control while preserving unrepresented native fields and source bytes', async () => {
     const { state, review, estimator } = await open();
     const file = path.join(projectFolder, 'tmp/operations/media-generation/video.json');
     const original = await fs.readFile(file, 'utf8');
-    await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: {} }, estimator, homeDir);
+    await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: {} }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
     expect(estimator.calls.at(-1)!.request).toEqual({ prompt: 'Rain' });
     expect(await fs.readFile(file, 'utf8')).toBe(original);
   });
@@ -99,22 +100,22 @@ describe('generation review estimates', () => {
     const state = new GenerationReviewState(temporaryPanelStateFolder());
     const estimator = createFakeCostEstimator();
     const review = await openGenerationReview(state, {
-      project: 'movie', lane: 'video', requests: [{ reviewFile, routes: [charged], controls: {
+      project: 'movie', generationType: 'video', requests: [{ reviewFile, routes: [charged], controls: {
         groups: [{ label: 'Settings', fields: [
           ...controls.groups[0]!.fields,
           { key: '/options/count~1~0', label: 'Count', kind: 'integer', initialValue: 4 },
         ] }],
       } }],
-    }, estimator, homeDir);
-    await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/duration': 10 } }, estimator, homeDir);
+    }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
+    await estimateReviewDraft(state, { reviewId: review.reviewId, requestId: review.requests[0]!.requestId, values: { '/duration': 10 } }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
     expect(estimator.calls.at(-1)!.request).toEqual({ prompt: 'Rain', duration: 10, options: { seed: 42 } });
   });
 });
 
 describe('Generate without asking next time', () => {
-  it('turns off Ask Before Generating for the review lane only on submit', async () => {
+  it('turns off Ask Before Generating for the review generation type only on submit', async () => {
     const { state, review } = await open();
-    await respondToGenerationReview(state, { reviewId: review.reviewId, expectedRevision: review.revision, responseId: 'submit', action: 'submit', drafts: review.drafts, askBeforeGeneratingNextTime: false }, homeDir);
+    await respondToGenerationReview(state, { reviewId: review.reviewId, expectedRevision: review.revision, responseId: 'submit', action: 'submit', drafts: review.drafts, askBeforeGeneratingNextTime: false }, FICTIONAL_PROVIDER_CATALOG, homeDir);
     const settings = (await service.readProjectSettings({ homeDir, projectName: 'movie' })).settings.generation;
     expect(settings.video.askBeforeGenerating).toBe(false);
     expect(settings.image.askBeforeGenerating).toBe(false);
@@ -123,7 +124,7 @@ describe('Generate without asking next time', () => {
 
   it('rejects the toggle with any other action and leaves settings unchanged', async () => {
     const { state, review } = await open();
-    await expect(respondToGenerationReview(state, { reviewId: review.reviewId, expectedRevision: review.revision, responseId: 'cancel', action: 'cancel', drafts: review.drafts, askBeforeGeneratingNextTime: false }, homeDir))
+    await expect(respondToGenerationReview(state, { reviewId: review.reviewId, expectedRevision: review.revision, responseId: 'cancel', action: 'cancel', drafts: review.drafts, askBeforeGeneratingNextTime: false }, FICTIONAL_PROVIDER_CATALOG, homeDir))
       .rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
     expect((await service.readProjectSettings({ homeDir, projectName: 'movie' })).settings.generation.video.askBeforeGenerating).toBe(true);
   });

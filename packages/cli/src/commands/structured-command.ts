@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import type { ProjectDataService } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { RenkuCliIo } from '../cli.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface CliCommandRuntime {
   projectName?: string;
@@ -9,6 +10,8 @@ export interface CliCommandRuntime {
   json: boolean;
   io: RenkuCliIo;
   projectDataService: ProjectDataService;
+  /** The runtime's providers; unset, Renku's providers from Engines. */
+  providerCatalog?: ProviderCatalog;
 }
 
 export interface CliCommandHandler<

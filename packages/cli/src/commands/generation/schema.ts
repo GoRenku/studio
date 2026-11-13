@@ -5,6 +5,7 @@ import { throwEngineError } from './engine-errors.js';
 import type { GenerationCommandInput } from './command.js';
 import { requiredFlag } from '../structured-command.js';
 import { writeGenerationJsonOutput } from './json-output.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function showGenerationSchema(input: GenerationCommandInput) {
   const provider = requiredFlag(input.flags.provider, '--provider');
@@ -16,6 +17,7 @@ export async function showGenerationSchema(input: GenerationCommandInput) {
       model,
       await (input.runtime.createCatalogContext ?? createCatalogContext)({
         provider,
+        providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
         homeDir: input.runtime.homeDir,
         signal: controller.signal,
       }),

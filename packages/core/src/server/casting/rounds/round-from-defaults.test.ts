@@ -9,6 +9,7 @@ import { createProjectDataService } from '../../project-data-service.js';
 import type { CastingRoundImageEstimator } from '../../project-data-service-contracts.js';
 import { openCurrentProject } from '../../project-selection/index.js';
 import { createSampleMovieProject, writeConfig } from '../../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../testing/fictional-provider-catalog.js';
 
 const MEHMED = 'cast_test0002';
 const DETAIL = { lowest: { image_size: 'square' }, mid: { image_size: 'landscape' }, highest: { image_size: 'portrait' } };
@@ -54,8 +55,8 @@ describe('casting rounds from the casting defaults', () => {
   async function linkModelList() {
     const file = path.join(homeDir, 'default-models.json');
     await fs.writeFile(file, JSON.stringify({
-      formatVersion: 1,
-      lanes: {
+      formatVersion: 2,
+      generationTypes: {
         image: [
           { model: 'acme-still', name: 'Acme Still', providers: [{ provider: 'acme', route: 'still-route', detail: DETAIL }], recommendedFor: ['acme'] },
           { model: 'acme-sketch', name: 'Acme Sketch', providers: [{ provider: 'acme', route: 'sketch-route', detail: DETAIL }], recommendedFor: [] },
@@ -138,6 +139,7 @@ describe('casting rounds from the casting defaults', () => {
     const candidate = await projectData.attachGenerationMedia({
       homeDir, purpose: 'cast.casting-candidate', target: { kind: 'castingRound', id: lookRound.id },
       sourceProjectRelativePath: 'tmp/image.png', castingModelKey: 'acme-still',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     await projectData.selectAssetFile({ projectName: 'constantinople', homeDir, target: { kind: 'castLook', id: look.id }, assetFileId: candidate.assetFile.id });
 

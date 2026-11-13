@@ -8,6 +8,7 @@ import { closeProjectStore, openProjectStore } from '../database/lifecycle/store
 import { insertAssetFileRecord } from '../database/access/asset-files.js';
 import { assetFiles } from '../schema/index.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { readMediaGenerationReferenceProjectFile } from '../media-generation-review/local-media.js';
 
 const temporaryRoots: string[] = [];
@@ -125,6 +126,7 @@ describe('face-masked reference copies', () => {
     }));
     const preview = await fixture.service.readMediaGenerationPreview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(preview.references.map(({ faceMasked, available }) => ({ faceMasked, available }))).toEqual([
       { faceMasked: true, available: true },
@@ -160,14 +162,14 @@ describe('face-masked reference copies', () => {
     await fixture.service.importFaceMaskedReference({
       ...input, assetFileId: 'asset_sheet', sourceProjectRelativePath: 'tmp/media/painted.png',
     });
-    const before = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
-    const unchanged = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
+    const before = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const unchanged = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(unchanged.references[0]!.browserUrl).toBe(before.references[0]!.browserUrl);
     await fixture.write('tmp/media/painted.png', 'other mask');
     await fixture.service.importFaceMaskedReference({
       ...input, assetFileId: 'asset_sheet', sourceProjectRelativePath: 'tmp/media/painted.png', replace: true,
     });
-    const after = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
+    const after = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(after.references[0]!.browserUrl).toContain('&v=');
     expect(after.references[0]!.browserUrl).not.toBe(before.references[0]!.browserUrl);
     expect(after.references[1]!.browserUrl).toBe(before.references[1]!.browserUrl);

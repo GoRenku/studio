@@ -35,7 +35,7 @@ export async function persistLocationWorldGeneration(
   input: ProjectInput & {
     document: LocationWorldGenerationDocument;
     sourceProjectRelativePath: string;
-    provider: { operationId: string; worldId: string };
+    provider: LocationWorldGenerationReport['provider'];
   },
   dependencies: { idGenerator?: ProjectIdGenerator; now?: () => string } = {},
 ): Promise<LocationWorldGenerationReport> {
@@ -52,11 +52,11 @@ export async function persistLocationWorldGeneration(
     } catch {
       throw new ProjectDataError(
         'LOCATION_WORLD_OUTPUT_MISSING',
-        'World Labs output is not an existing Project temporary file.',
+        'The Location World output is not an existing Project temporary file.',
       );
     }
     if (!sourceStats.isFile() || sourceStats.size === 0) {
-      throw new ProjectDataError('LOCATION_WORLD_OUTPUT_MISSING', 'World Labs returned an empty full-resolution SPZ.');
+      throw new ProjectDataError('LOCATION_WORLD_OUTPUT_MISSING', 'The Location World provider returned an empty SPZ file.');
     }
     const project = readProjectRecord(session);
     if (!project) {
@@ -75,7 +75,7 @@ export async function persistLocationWorldGeneration(
           assetFileMetadata: {
             type: 'location_world',
             title: locationWorldTitle(validated.location),
-            origin: 'world-labs'
+            origin: input.provider.name
           },
           session: txSession,
           projectFolder,
@@ -113,12 +113,7 @@ export async function persistLocationWorldGeneration(
       location: validated.location,
       assetFile,
       selectedAssetFileId: assetFile.id,
-      provider: {
-        name: 'world-labs',
-        model: 'marble-1.1',
-        operationId: input.provider.operationId,
-        worldId: input.provider.worldId,
-      },
+      provider: input.provider,
       resourceKeys: assetFileOwnerResourceKeys(session, owner),
     };
   });

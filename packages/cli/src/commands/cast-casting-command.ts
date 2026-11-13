@@ -8,6 +8,7 @@ import {
   appendStudioResourceChangedEvent,
   type StudioResourceChangedReport,
 } from './studio-resource-event-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface CastCastingCommandFlags {
   file?: string;
@@ -25,6 +26,7 @@ interface CastCastingCommandContext {
   io: RenkuCliIo;
   homeDir?: string;
   mediaEngine?: MediaEngine;
+  providerCatalog?: ProviderCatalog;
   service: ReturnType<typeof createProjectDataService>;
 }
 
@@ -59,6 +61,7 @@ export async function runCastCastingCommand(options: {
   io: RenkuCliIo;
   homeDir?: string;
   mediaEngine?: MediaEngine;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const handler = CAST_CASTING_COMMANDS[options.input.slice(0, 3).join(' ')]
     ?? CAST_CASTING_COMMANDS[options.input.slice(0, 2).join(' ')];
@@ -97,7 +100,7 @@ async function createRound(context: CastCastingCommandContext) {
   return context.service.createCastingRoundFromDefaults({
     ...projectInput(context),
     subject: look !== undefined ? { kind: 'castLook', id: look } : { kind: 'castCostume', id: costume! },
-    estimator: createGenerationCostEstimator({ mediaEngine: context.mediaEngine }),
+    estimator: createGenerationCostEstimator({ mediaEngine: context.mediaEngine, providerCatalog: context.providerCatalog }),
   });
 }
 

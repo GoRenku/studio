@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createProjectDataService } from '@gorenku/studio-core/server';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../../server/testing/fictional-provider-catalog';
 import { expect, test } from '../../fixtures/studio-e2e-test';
 
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -23,7 +24,7 @@ test('reviews raw clip boundaries, alternatives, source attribution and independ
   let sourceTakeId: string | undefined;
   for (const duration of [2, 3, 4]) {
     const clip = (await service.createShotPlanClip(revisionScope)).clips.at(-1)!;
-    await service.attachGenerationMedia({ ...project, purpose: 'shot-plan.video-generation', target: { kind: 'shotPlan', id: plan.shotPlan.id },
+    await service.attachGenerationMedia({ ...project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'shot-plan.video-generation', target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: `${duration}s.webm`, clipId: clip.id, takeTitle: duration === 2 ? 'Initial' : undefined, sourceTakeId,
       generationProvenance: { provider: 'fixture', model: 'video', mediaKind: 'video', prompt: null, request: {} } });
     const take = (await service.readShotPlanClips(revisionScope)).clips.at(-1)!.takes[0]!;
@@ -31,7 +32,7 @@ test('reviews raw clip boundaries, alternatives, source attribution and independ
     sourceTakeId = take.id;
   }
   const clips = (await service.readShotPlanClips(revisionScope)).clips;
-  await service.attachGenerationMedia({ ...project, purpose: 'shot-plan.video-generation', target: { kind: 'shotPlan', id: plan.shotPlan.id },
+  await service.attachGenerationMedia({ ...project, providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'shot-plan.video-generation', target: { kind: 'shotPlan', id: plan.shotPlan.id },
     sourceProjectRelativePath: '3s.webm', clipId: clips[0]!.id, takeTitle: 'Corrected speakers and drawing',
     generationProvenance: { provider: 'fixture', model: 'video', mediaKind: 'video', prompt: null, request: {} } });
   await page.goto(`/projects/${movieProject.projectName}/scenes/${movieProject.sceneId}?sceneTab=shotPlans&shotPlan=${plan.shotPlan.id}`);

@@ -33,10 +33,10 @@ beforeEach(() => {
   interaction.estimateRefreshing.mockImplementation(() => false);
   interaction.estimateOutdated.mockImplementation(() => false);
   interaction.review = {
-    reviewId: 'review', revision: 1, lane: 'video', phase: 'ready', diagnostics: [],
+    reviewId: 'review', revision: 1, generationType: 'video', phase: 'ready', diagnostics: [],
     requests: [{
       requestId: 'request', requestSha256: 'a'.repeat(64),
-      routes: [{ provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'video-model', label: 'Video model', mediaKind: 'video' }],
+      routes: [{ provider: 'acme', providerLabel: 'Acme', model: 'video-model', label: 'Video model', mediaKind: 'video' }],
       controls: { groups: [{ label: 'Video settings', fields: [
         { key: '/resolution', label: 'Resolution', kind: 'enum', options: [{ value: '768P', label: '768P' }, { value: '1080P', label: '1080P' }] },
         { key: '/duration', label: 'Duration (seconds)', kind: 'integer' },
@@ -44,7 +44,7 @@ beforeEach(() => {
         { key: '/prompt_expansion_mode', label: 'Prompt expansion', kind: 'text' },
       ] }] },
       preview: {
-        kind: 'mediaGenerationPreview', provider: 'fal-ai', model: 'video-model', mediaKind: 'video', prompt: 'Café', editable: true, diagnostics: [],
+        kind: 'mediaGenerationPreview', provider: 'acme', model: 'video-model', mediaKind: 'video', prompt: 'Café', editable: true, diagnostics: [],
         configuration: { reference_image_urls: [], resolution: '768P', duration: 15, aspect_ratio: '16:9', prompt_expansion_mode: 'quality' },
         references: [{ requestPointer: '/reference_image_urls/0', referenceId: 'image', resourceUri: 'renku-reference://review/image', kind: 'image', reviewLabel: 'Opening frame', available: true }],
         requestSha256: 'a'.repeat(64), estimate: null,
@@ -76,7 +76,7 @@ describe('combined generation review configuration', () => {
     expect((screen.getByRole('button', { name: 'Submit and generate' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.keyDown(selector, { key: 'Enter' });
     const route = choice === 'retry' ? failed : other;
-    fireEvent.click(screen.getByRole('option', { name: `Fal.ai · ${route.label}` }));
+    fireEvent.click(screen.getByRole('option', { name: `Acme · ${route.label}` }));
     expect(interaction.respond).toHaveBeenCalledWith('reconfigure', { requestId: request.requestId, route });
   });
 

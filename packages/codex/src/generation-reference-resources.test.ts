@@ -9,6 +9,7 @@ import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import { createLocalProviderAvailabilityReader, createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
 import type { GenerationReview, GenerationReviewReference } from './client.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
 import { createCodexServer } from './server.js';
 import { createResourceBlobMediaDelivery, panelMediaLinkResult, type PanelMediaDelivery, type PanelMediaFile } from './panel-sessions/media-delivery.js';
 
@@ -67,7 +68,7 @@ async function connect(panelMediaDelivery: PanelMediaDelivery): Promise<Client> 
   const server = createCodexServer({
     version: '0.1.24', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html,
     routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html,
-    costEstimator: createFakeCostEstimator(), providerAvailability: createLocalProviderAvailabilityReader({ homeDir }), homeDir, panelStateFolder: await fs.mkdtemp(path.join(root, 'panel-state-')), panelMediaDelivery,
+    costEstimator: createFakeCostEstimator(), providerCatalog: FICTIONAL_PROVIDER_CATALOG, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), homeDir, panelStateFolder: await fs.mkdtemp(path.join(root, 'panel-state-')), panelMediaDelivery,
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0', title: 'Codex' }, {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } },
@@ -82,7 +83,7 @@ async function connect(panelMediaDelivery: PanelMediaDelivery): Promise<Client> 
 async function openReference(client: Client): Promise<GenerationReviewReference> {
   const opened = await client.callTool({ name: 'generation.review', arguments: {
     project: 'movie',
-    lane: 'image',
+    generationType: 'image',
     requests: [{
       reviewFile: REVIEW_FILE,
       routes: [{ provider: 'acme-images', providerLabel: 'Acme Images', model: 'image-model', label: 'Image model', mediaKind: 'image' }],

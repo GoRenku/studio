@@ -1,12 +1,14 @@
 import path from 'node:path';
-import { createLocalProviderAvailabilityReader } from '@gorenku/studio-core/server';
+import { createLocalProviderAvailabilityReader, type ProviderCatalog } from '@gorenku/studio-core/server';
 import { createResourceBlobMediaDelivery } from '../panel-sessions/media-delivery.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './fictional-provider-catalog.js';
 
-/** The local edition's panel wiring for tests: records under the test's own folder, media as bytes, availability from keys saved under `root`. */
-export function testPanelRuntime(root: string) {
+/** The local edition's panel wiring for tests: records under the test's own folder, media as bytes, fictional providers whose availability comes from keys saved under `root`. */
+export function testPanelRuntime(root: string, providerCatalog: ProviderCatalog = FICTIONAL_PROVIDER_CATALOG) {
   return {
     panelStateFolder: path.join(root, 'panel-state'),
     panelMediaDelivery: createResourceBlobMediaDelivery(),
-    providerAvailability: createLocalProviderAvailabilityReader({ homeDir: root }),
+    providerCatalog,
+    providerAvailability: createLocalProviderAvailabilityReader({ homeDir: root, providerCatalog }),
   };
 }

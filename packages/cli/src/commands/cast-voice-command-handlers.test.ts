@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { readRequiredJsonInput } from './command-io.js';
 import { castVoiceCommandHandlers } from './cast-voice-command-handlers.js';
 
@@ -15,7 +16,7 @@ describe('Cast Voice CLI attachment boundary', () => {
       name: 'normal',
       purpose: 'Dialogue',
       voiceIdentity: {
-        provider: 'elevenlabs',
+        provider: 'acme',
         voiceId: 'voice_1',
         providerOwnedField: { exact: true },
       },
@@ -36,6 +37,7 @@ describe('Cast Voice CLI attachment boundary', () => {
       homeDir: '/tmp/home',
       projectName: undefined,
       document,
+      providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
     });
   });
 
@@ -72,5 +74,6 @@ function runtime(projectDataService: object) {
     json: true,
     io: { stdout: { log: vi.fn() }, stderr: { log: vi.fn() } },
     projectDataService,
+    providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
   } as never;
 }

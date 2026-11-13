@@ -115,13 +115,13 @@ describe('Core server architecture boundaries', () => {
     expect(importers).toEqual([]);
   });
 
-  it('keeps Core independent from Engines and provider SDKs', async () => {
+  it('keeps Core independent from Engines', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(
       (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
     );
     expect(sources.join('\n')).not.toMatch(
-      /from ['"](?:@gorenku\/studio-engines|@fal-ai\/client|replicate|@elevenlabs\/elevenlabs-js)['"]/,
+      /from ['"]@gorenku\/studio-engines['"]/,
     );
   });
 

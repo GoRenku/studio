@@ -16,8 +16,8 @@ afterEach(async () => {
 });
 
 const fictionalList = {
-  formatVersion: 1,
-  lanes: {
+  formatVersion: 2,
+  generationTypes: {
     image: [],
     imageEdit: [{ model: 'fictional-edit', name: 'Fictional Edit', providers: [{ provider: 'provider-one', route: 'provider-one/fictional-edit', detail: { lowest: {}, mid: {}, highest: {} } }], recommendedFor: ['provider-one'] }],
     video: [],

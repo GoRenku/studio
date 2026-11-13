@@ -1,4 +1,5 @@
-import type { GenerationLane } from '@gorenku/studio-core/client';
+import type { GenerationType } from '@gorenku/studio-core/client';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { GenerationReview, GenerationReviewAction, GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { initialReviewDraft, validateReviewDraftIdentities, validateReviewDrafts } from './generation-review-contracts.js';
@@ -29,9 +30,9 @@ export class GenerationReviewState {
     this.sessions = new PanelStateFiles(stateFolder, 'generation-review');
   }
 
-  create(reviewId: string, project: string, projectId: string, lane: GenerationLane, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {
+  create(reviewId: string, project: string, projectId: string, generationType: GenerationType, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {
     const review: GenerationReview = {
-      reviewId, revision: 1, lane, phase: 'ready', requests,
+      reviewId, revision: 1, generationType, phase: 'ready', requests,
       drafts: requests.map(initialReviewDraft), diagnostics: [],
     };
     this.sessions.write(review.reviewId, { project, projectId, review, sources, responses: new Map() });
@@ -42,9 +43,9 @@ export class GenerationReviewState {
     return structuredClone(this.session(reviewId).review);
   }
 
-  binding(reviewId: string): { project: string; projectId: string; lane: GenerationLane; sources: GenerationReviewSource[] } {
+  binding(reviewId: string): { project: string; projectId: string; generationType: GenerationType; sources: GenerationReviewSource[] } {
     const session = this.session(reviewId);
-    return { project: session.project, projectId: session.projectId, lane: session.review.lane, sources: structuredClone(session.sources) };
+    return { project: session.project, projectId: session.projectId, generationType: session.review.generationType, sources: structuredClone(session.sources) };
   }
 
   assertRevision(reviewId: string, expectedRevision: number): void {
@@ -93,14 +94,14 @@ export class GenerationReviewState {
     return structuredClone(previous.action);
   }
 
-  respond(response: GenerationReviewResponse): GenerationReviewAction {
+  respond(response: GenerationReviewResponse, providerCatalog: ProviderCatalog): GenerationReviewAction {
     const previous = this.repeatedResponse(response);
     if (previous) return previous;
     this.assertRevision(response.reviewId, response.expectedRevision);
     const session = this.session(response.reviewId);
     this.assertResponse(session, response);
     if (response.action === 'cancel') validateReviewDraftIdentities(session.review.requests, response.drafts);
-    else validateReviewDrafts(session.review.requests, response.drafts);
+    else validateReviewDrafts(session.review.requests, response.drafts, providerCatalog);
     session.review.drafts = structuredClone(response.drafts);
     session.review.revision += 1;
     session.review.phase = responsePhases[response.action];

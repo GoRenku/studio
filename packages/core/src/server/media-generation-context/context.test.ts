@@ -10,6 +10,7 @@ import { resolveRenkuConfigPath } from '../config/paths.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createCostumeSheetRound, createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { mediaGenerationOutputGuidance } from './purpose-registry.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('media generation context', () => {
   let homeDir: string;
@@ -26,7 +27,7 @@ describe('media generation context', () => {
     const input = { homeDir, projectName: 'review-policy', purpose: 'project.cover', target: { kind: 'project', id: 'project' } } as const;
     const first = await projectData.readMediaGenerationContext(input);
     expect(first.workflowPolicy.codexGenerationReviewDisplayMode).toBe('inline');
-    expect(first.workflowPolicy.lane).toBe('image');
+    expect(first.workflowPolicy.generationType).toBe('image');
     expect(first.workflowPolicy.codexPluginInstalled).toBe(false);
     await recordCodexPluginInstallation(true, { homeDir });
     const configPath = resolveRenkuConfigPath({ homeDir });
@@ -292,7 +293,7 @@ describe('media generation context', () => {
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'other.png'), 'other');
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'shot.png'), 'shot');
     const provenance = {
-      provider: 'fal-ai',
+      provider: 'acme',
       model: 'provider/model',
       mediaKind: 'image' as const,
       prompt: 'Exact authored prompt.',
@@ -305,6 +306,7 @@ describe('media generation context', () => {
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: 'tmp/first.png',
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const otherFrame = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -313,6 +315,7 @@ describe('media generation context', () => {
       target: { kind: 'shotPlan', id: otherPlan.shotPlan.id },
       sourceProjectRelativePath: 'tmp/other.png',
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const selectedShotImage = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -322,6 +325,7 @@ describe('media generation context', () => {
       sourceProjectRelativePath: 'tmp/shot.png',
       select: true,
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     const lastFrameContext = await projectData.readMediaGenerationContext({
@@ -511,6 +515,7 @@ describe('media generation context', () => {
         generationProvenance: provenance,
         ...(purpose === 'lookbook.image' ? { select: true } : {}),
         ...(purpose === 'cast.character-sheet' ? { castingModelKey: casting.modelKey } : {}),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       }));
     }
     const voiceIdentity = { provider: 'external-provider', voiceId: 'voice-1', generationProvenance: 'opaque identity field' };
@@ -521,6 +526,7 @@ describe('media generation context', () => {
         voiceIdentity,
         sample: { sourceProjectRelativePath: 'tmp/sample.mp3' as ProjectRelativePath, title: 'Sample', generationProvenance: { ...provenance, mediaKind: 'audio' } },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     for (const [purpose, target] of targets) {
       const report = await projectData.readMediaGenerationContext({ homeDir, purpose, target });

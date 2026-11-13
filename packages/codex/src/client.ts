@@ -1,4 +1,4 @@
-import type { GenerationLane, JsonValue, MediaGenerationPreviewResource, MediaGenerationReferenceView } from '@gorenku/studio-core/client';
+import type { GenerationType, JsonValue, MediaGenerationPreviewResource, MediaGenerationReferenceView } from '@gorenku/studio-core/client';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { NativeRequestControls } from './native-request-controls/contracts.js';
 
@@ -42,7 +42,7 @@ export interface GenerationReviewDraft {
 export interface GenerationReview {
   reviewId: string;
   revision: number;
-  lane: GenerationLane;
+  generationType: GenerationType;
   phase: 'ready' | 'preparing' | 'preparationFailed' | 'submitted' | 'cancelled';
   requests: GenerationReviewRequest[];
   drafts: GenerationReviewDraft[];
@@ -57,7 +57,7 @@ export interface GenerationReviewResponse {
   action: 'reconfigure' | 'submit' | 'cancel';
   drafts: GenerationReviewDraft[];
   selectedRoute?: { requestId: string; route: GenerationReviewRoute };
-  /** Applied to the lane's "Ask Before Generating" only with a submit action. */
+  /** Applied to the generation type's "Ask Before Generating" only with a submit action. */
   askBeforeGeneratingNextTime?: boolean;
 }
 

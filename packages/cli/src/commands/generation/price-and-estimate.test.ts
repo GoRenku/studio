@@ -93,7 +93,7 @@ describe('generation estimate', () => {
     const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-estimate-detail-'));
     const list = path.join(homeDir, 'default-models.json');
     const detail = { lowest: { resolution: '1K' }, mid: { resolution: '2K' }, highest: { resolution: '4K' } };
-    await fs.writeFile(list, JSON.stringify({ formatVersion: 1, lanes: { image: [{ model: 'atlas-image', name: 'Atlas Image', providers: [{ provider: 'atlas', route: 'atlas/image', detail }], recommendedFor: [] }], imageEdit: [], video: [], audio: [] } }));
+    await fs.writeFile(list, JSON.stringify({ formatVersion: 2, generationTypes: { image: [{ model: 'atlas-image', name: 'Atlas Image', providers: [{ provider: 'atlas', route: 'atlas/image', detail }], recommendedFor: [] }], imageEdit: [], video: [], audio: [] } }));
     await linkDefaultModelList({ homeDir, file: list });
     const engine = fictionalEngine({
       readPrice: async () => ({

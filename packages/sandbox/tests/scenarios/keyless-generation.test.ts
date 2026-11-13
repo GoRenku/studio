@@ -106,7 +106,7 @@ describe('F. Generation without provider keys', () => {
     const twin = await createLocalTwin(project);
     const list = 'tmp/default-models.json';
     const steps: RenkuCommandStep[] = [{
-      args: ['generation', 'route', 'options', '--project', project.projectName, '--purpose', 'project.cover', '--lane', 'image', '--file', list, '--json'],
+      args: ['generation', 'route', 'options', '--project', project.projectName, '--purpose', 'project.cover', '--type', 'image', '--file', list, '--json'],
       files: { [list]: JSON.stringify(defaultModelList()) },
     }];
     const codex = await connectCloudAgentInCloud(project, 'codex-mcp-client');
@@ -118,20 +118,24 @@ describe('F. Generation without provider keys', () => {
 
       expect(claude).toMatchObject({ outcome: 'succeeded', exitCode: 0 });
       expect(JSON.parse(claude!.stdout!)).toMatchObject({
-        lane: 'image',
+        generationType: 'image',
         providers: [{ provider: 'acme', label: 'Acme', available: true, reason: 'through-ai-app', models: [{ key: 'acme-still' }] }],
-        preselected: { provider: 'acme', model: 'acme-still' },
+        // The Project's saved image provider is Codex built-in, which Claude Code cannot use; Renku picks no other provider itself.
+        preselected: null,
       });
       expect(JSON.parse(claude!.stdout!).providers).toHaveLength(1);
       expect(JSON.parse(codexOptions!.stdout!)).toMatchObject({
-        lane: 'image',
+        generationType: 'image',
         providers: [
           { provider: 'acme', label: 'Acme', available: true, reason: 'through-ai-app' },
           { provider: 'codex', available: true, reason: 'built-in' },
         ],
       });
-      expect(local!.exitCode).toBe(1);
-      expect(JSON.parse(local!.stderr)).toMatchObject({ error: { code: 'ROUTE_CHOICE002' } });
+      expect(local).toMatchObject({ exitCode: 0 });
+      expect(JSON.parse(local!.stdout)).toMatchObject({
+        generationType: 'image',
+        providers: [{ provider: 'acme', available: false, reason: 'key-missing' }, { provider: 'codex', available: true, reason: 'built-in' }],
+      });
     } finally {
       await codex.close();
     }
@@ -149,7 +153,7 @@ describe('F. Generation without provider keys', () => {
     try {
       const opened = await codex.call<{ review: { phase: string; requests: { requestSha256: string; preview: { model: string } }[] } }>('generation.review', {
         project: project.projectName,
-        lane: 'image',
+        generationType: 'image',
         requests: [{
           reviewFile: REVIEW,
           expectedRequestSha256: answer.requestSha256,
@@ -217,8 +221,8 @@ async function startStudioStandIn(project: ScenarioProject): Promise<StudioStand
 function defaultModelList() {
   const detail = { lowest: { image_size: 'square' }, mid: { image_size: 'landscape' }, highest: { image_size: 'portrait' } };
   return {
-    formatVersion: 1,
-    lanes: {
+    formatVersion: 2,
+    generationTypes: {
       image: [
         { model: 'acme-still', name: 'Acme Still', providers: [{ provider: 'acme', route: 'image-basic', detail }], recommendedFor: ['acme'] },
         { model: 'host-image', name: 'Host Image', providers: [{ provider: 'codex', route: 'host-image', detail }], recommendedFor: ['codex'] },

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('Asset selection lists', () => {
   const projectData = createProjectDataService();
@@ -22,7 +23,7 @@ describe('Asset selection lists', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'image.png'), 'image');
     const attach = async (purpose: 'cast.profile' | 'location.hero', target: { kind: 'castMember' | 'location'; id: string }) =>
-      (await projectData.attachGenerationMedia({ ...project, purpose, target, sourceProjectRelativePath: 'tmp/image.png' })).assetFile.id;
+      (await projectData.attachGenerationMedia({ ...project, purpose, target, sourceProjectRelativePath: 'tmp/image.png', providerCatalog: FICTIONAL_PROVIDER_CATALOG })).assetFile.id;
     profiles = [
       await attach('cast.profile', { kind: 'castMember', id: 'cast_test0002' }),
       await attach('cast.profile', { kind: 'castMember', id: 'cast_test0002' }),

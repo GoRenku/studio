@@ -44,22 +44,15 @@ export {
   createFileSystemProviderMetadataCache,
   createMemoryProviderMetadataCache,
 } from './shared/metadata-cache.js';
-export { createFalMediaProvider } from './providers/fal-ai/index.js';
-export { createReplicateMediaProvider } from './providers/replicate/index.js';
-export { createWaveSpeedMediaProvider } from './providers/wavespeed/index.js';
-export { createPikaMediaProvider } from './providers/pika/index.js';
-export { createComfyRouterMediaProvider } from './providers/comfy-router/index.js';
-export {
-  createElevenLabsMediaProvider,
-  fetchElevenLabsVoiceSampleAudio,
-  type ElevenLabsVoiceSampleAudio,
-  type ElevenLabsVoiceSampleAudioRequest,
-} from './providers/elevenlabs/index.js';
-export {
-  generateWorldLabsLocationWorld,
-  type GenerateWorldLabsLocationWorldInput,
-  type WorldLabsImageExtension,
-  type WorldLabsLocationWorldImage,
-  type WorldLabsLocationWorldResult,
-  type WorldLabsLocationWorldSource,
-} from './providers/world-labs/index.js';
+export { listProviderDescriptors } from './provider-catalog/catalog.js';
+export type { ProviderDescriptor, ProviderMediaKind } from './provider-catalog/contracts.js';
+export { createMediaProviders } from './providers/media-providers.js';
+export { createLocationWorldProvider } from './providers/world-labs/index.js';
+export type {
+  LocationWorldImage,
+  LocationWorldImageExtension,
+  LocationWorldProvider,
+  LocationWorldRequest,
+  LocationWorldResult,
+  LocationWorldSource,
+} from './location-worlds/contracts.js';

@@ -8,7 +8,7 @@ export interface RouteChooserRecord {
   projectRef: StudioProjectRef;
   revision: number;
   answer: RouteChoiceAnswer | null;
-  laneSettingsChanged: boolean;
+  generationTypeSettingsChanged: boolean;
   consumed: boolean;
 }
 
@@ -21,7 +21,7 @@ export class RouteChooserState {
   }
 
   create(chooser: RouteChooserRecord['chooser'], projectRef: StudioProjectRef): RouteChooser {
-    this.choosers.write(chooser.choiceId, { chooser, projectRef, revision: 1, answer: null, laneSettingsChanged: false, consumed: false });
+    this.choosers.write(chooser.choiceId, { chooser, projectRef, revision: 1, answer: null, generationTypeSettingsChanged: false, consumed: false });
     return this.chooser(chooser.choiceId);
   }
 
@@ -38,10 +38,10 @@ export class RouteChooserState {
     return structuredClone({ ...record.chooser, revision: record.revision, answer: record.answer });
   }
 
-  answer(choiceId: string, answer: RouteChoiceAnswer, laneSettingsChanged: boolean): RouteChooser {
+  answer(choiceId: string, answer: RouteChoiceAnswer, generationTypeSettingsChanged: boolean): RouteChooser {
     const record = this.record(choiceId);
     record.answer = structuredClone(answer);
-    record.laneSettingsChanged = laneSettingsChanged;
+    record.generationTypeSettingsChanged = generationTypeSettingsChanged;
     record.revision += 1;
     this.choosers.write(choiceId, record);
     return this.chooser(choiceId);

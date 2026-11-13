@@ -1,5 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { MediaEngine } from '@gorenku/studio-engines';
 import { singleCommandFlagValue, type CliFlags } from '../arguments.js';
 import type { RenkuCliIo } from '../cli.js';
@@ -12,6 +13,7 @@ interface CommandOptions {
   io: RenkuCliIo;
   homeDir: string | undefined;
   mediaEngine: MediaEngine | undefined;
+  providerCatalog: ProviderCatalog | undefined;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -95,7 +97,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'cast': async ({ input, flags, file, io, homeDir, mediaEngine }) => {
+  'cast': async ({ input, flags, file, io, homeDir, mediaEngine, providerCatalog }) => {
     const { runCastCommand } = await loadCommand('cast', () => import('./cast-command.js'));
     return runCastCommand({
       input,
@@ -119,6 +121,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
       mediaEngine,
     });
   },
@@ -183,7 +186,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       flags: {
         project: flags.project,
         file,
-        lane: flags.lane,
+        generationType: flags.type,
         provider: flags.provider,
         model: flags.model,
         modelName: flags.modelName,
@@ -196,13 +199,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'credentials': async ({ input, flags, io, homeDir }) => {
+  'credentials': async ({ input, flags, io, homeDir, providerCatalog }) => {
     const { runCredentialsCommand } = await loadCommand('credentials', () => import('./credentials-command.js'));
     return runCredentialsCommand({
       input,
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
   'production-design': async ({ input, flags, file, io, homeDir }) => {
@@ -237,7 +241,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine }) => {
+  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine, providerCatalog }) => {
     const { runGenerationCommand } = await loadCommand('generation', () => import('./generation/command.js'));
     return runGenerationCommand({
       input,
@@ -259,7 +263,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         routeIndex: flags.routeIndex,
         query: flags.query,
         ifRevision: flags.ifRevision,
-        lane: flags.lane,
+        generationType: flags.type,
         job: flags.job,
         reason: flags.reason,
         unfinished: flags.unfinished,
@@ -267,6 +271,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
       mediaEngine,
     });
   },
@@ -288,7 +293,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'media': async ({ input, flags, file, io, homeDir }) => {
+  'media': async ({ input, flags, file, io, homeDir, providerCatalog }) => {
     const { runMediaCommand } = await loadCommand('media', () => import('./media-command.js'));
     return runMediaCommand({
       input,
@@ -326,9 +331,10 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
-  'location': async ({ input, flags, file, io, homeDir }) => {
+  'location': async ({ input, flags, file, io, homeDir, providerCatalog }) => {
     const { runLocationCommand } = await loadCommand('location', () => import('./location-command.js'));
     return runLocationCommand({
       input,
@@ -342,6 +348,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
   'prop': async ({ input, flags, file, io, homeDir }) => {

@@ -10,10 +10,11 @@ import { withProject } from '../project-operation.js';
 import type { StudioProjectRef } from '../studio-coordination/events.js';
 import { parseMediaGenerationReviewDocument } from './document.js';
 import { normalizeReviewDocumentPath, resolveReviewDocumentPath } from './review-path.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import { assertSafeMediaGenerationRequest } from './safety.js';
 
 export async function readMediaGenerationReview(
-  input: RenkuConfigPathOptions & { projectName?: string; documentPath: string; expectedRequestSha256?: string },
+  input: RenkuConfigPathOptions & { projectName?: string; documentPath: string; expectedRequestSha256?: string; providerCatalog: ProviderCatalog },
 ): Promise<{
   document: MediaGenerationReviewDocument;
   requestSha256: string;
@@ -30,6 +31,7 @@ export async function readMediaGenerationReview(
       projectFolder,
       documentPath,
       expectedRequestSha256: input.expectedRequestSha256,
+      providerCatalog: input.providerCatalog,
     });
     return {
       document,
@@ -45,6 +47,7 @@ export async function readReviewDocumentFile(input: {
   projectFolder: string;
   documentPath: string;
   expectedRequestSha256?: string;
+  providerCatalog: ProviderCatalog;
 }): Promise<{ document: MediaGenerationReviewDocument; requestSha256: string; documentPath: ProjectRelativePath }> {
   const documentPath = normalizeReviewDocumentPath(input.documentPath);
   const bytes = await readReviewBytes(input.projectFolder, documentPath);
@@ -60,7 +63,7 @@ export async function readReviewDocumentFile(input: {
     );
   }
   const document = parseMediaGenerationReviewDocument(value);
-  assertSafeMediaGenerationRequest(document.request, 'review');
+  assertSafeMediaGenerationRequest(document.request, 'review', input.providerCatalog);
   return { document, requestSha256, documentPath };
 }
 

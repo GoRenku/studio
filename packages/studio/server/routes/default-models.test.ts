@@ -23,11 +23,11 @@ describe('Default Model List route', () => {
     }
   });
 
-  it('serializes the linked lanes unchanged', async () => {
+  it('serializes the linked generationTypes unchanged', async () => {
     const resource = {
       state: 'linked' as const,
       file: '/fictional/skills/media-producer/references/default-models.json',
-      lanes: {
+      generationTypes: {
         image: [],
         imageEdit: [{ model: 'fictional-edit', name: 'Fictional Edit', providers: [{ provider: 'provider-one', route: 'route/fictional-edit' }], recommendedFor: ['provider-one'] }],
         video: [],

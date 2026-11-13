@@ -5,20 +5,27 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { RESOURCE_MIME_TYPE } from '@modelcontextprotocol/ext-apps/server';
 import type { AssetFile, CastingRoundSubject, CastLook } from '@gorenku/studio-core/client';
-import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
+import { createProjectDataService, initRenkuConfig, type ProviderCatalog } from '@gorenku/studio-core/server';
 import { openCurrentProject } from '@gorenku/studio-core/server/project-selection';
 import { createCodexServer } from '../server.js';
 import type { GenerationCostEstimator } from '../generation-review-estimate.js';
 import { createFakeCostEstimator } from './fake-cost-estimator.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './fictional-provider-catalog.js';
 import { testPanelRuntime } from './panel-runtime.js';
 
-/** Fictional image-lane models: the casting panels list whatever the Skill's Default Model List names. */
+/** The fictional providers, plus a second image provider so one model can be offered on two. */
+const CASTING_PROVIDER_CATALOG: ProviderCatalog = [
+  ...FICTIONAL_PROVIDER_CATALOG,
+  { id: 'initech', label: 'Initech', environmentVariable: 'INITECH_API_KEY', mediaKinds: ['image'], temporaryMediaHosts: [] },
+];
+
+/** Fictional image-generation type models: the casting panels list whatever the Skill's Default Model List names. */
 export const CASTING_DEFAULT_MODELS = {
-  formatVersion: 1,
-  lanes: {
+  formatVersion: 2,
+  generationTypes: {
     image: [
-      { model: 'acme-portrait', name: 'Acme Portrait', providers: [{ provider: 'fal-ai', route: 'route/acme-portrait', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }, { provider: 'replicate', route: 'route/acme-portrait', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: ['fal-ai'] },
-      { model: 'acme-faces', name: 'Acme Faces', providers: [{ provider: 'fal-ai', route: 'route/acme-faces', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: [] },
+      { model: 'acme-portrait', name: 'Acme Portrait', providers: [{ provider: 'acme', route: 'route/acme-portrait', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }, { provider: 'initech', route: 'route/acme-portrait', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: ['acme'] },
+      { model: 'acme-faces', name: 'Acme Faces', providers: [{ provider: 'acme', route: 'route/acme-faces', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: [] },
       { model: 'acme-host-image', name: 'Acme Host Image', providers: [{ provider: 'codex', route: 'route/acme-host-image', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: ['codex'] },
     ],
     imageEdit: [],
@@ -53,7 +60,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-casting-panels-'));
   const homeDir = path.join(root, 'home');
   await initRenkuConfig(path.join(root, 'movies'), { homeDir });
-  await fs.writeFile(path.join(homeDir, '.config', 'renku', '.env'), 'FAL_KEY=test-key\nREPLICATE_API_TOKEN=test-token\n');
+  await fs.writeFile(path.join(homeDir, '.config', 'renku', '.env'), 'ACME_API_KEY=test-key\nINITECH_API_KEY=test-token\n');
   const projectFolder = (await service.createMovieProject({ homeDir, projectName: 'movie', title: 'Casting fixture' })).projectPath;
   await openCurrentProject({ homeDir, projectName: 'movie' });
   await service.applyCastOperations({
@@ -80,7 +87,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
   const server = createCodexServer({
     version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html,
     castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: options.estimator ?? createFakeCostEstimator(), homeDir,
-    ...testPanelRuntime(homeDir),
+    ...testPanelRuntime(homeDir, CASTING_PROVIDER_CATALOG),
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } } as never });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -93,7 +100,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
     await fs.writeFile(path.join(projectFolder, relativePath), `round image ${fileCount}`);
     const report = await service.attachGenerationMedia({
       homeDir, projectName: 'movie', purpose, target: { kind: 'castingRound', id: roundId },
-      sourceProjectRelativePath: relativePath, castingModelKey: modelKey,
+      sourceProjectRelativePath: relativePath, castingModelKey: modelKey, providerCatalog: CASTING_PROVIDER_CATALOG,
     } as never);
     return report.assetFile as AssetFile;
   };
@@ -111,7 +118,7 @@ export async function createCastingFixture(options: { estimator?: GenerationCost
       if (!result.isError) throw new Error(`${name} unexpectedly succeeded.`);
       return result.structuredContent as never;
     },
-    async createRound(subject, routes = [{ provider: 'fal-ai', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 2 }, { provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }]) {
+    async createRound(subject, routes = [{ provider: 'acme', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 2 }, { provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }]) {
       return (await service.createCastingRound({
         homeDir, projectName: 'movie',
         document: { kind: 'castingRoundCreate', subject, routes, maxConcurrentGenerations: 2, referenceAssetFileIds: [], estimatedCost: null },

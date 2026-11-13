@@ -22,6 +22,7 @@ import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
 import { loadWaveSpeedInputSchema } from './metadata.js';
 import { buildWaveSpeedNativeRequest } from './native-request.js';
 import { quoteWaveSpeedCost, readWaveSpeedPrice } from './pricing.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
 
 const BASE_URL = 'https://api.wavespeed.ai/api/v3';
 
@@ -31,10 +32,18 @@ interface WaveSpeedResult {
   data?: JsonValue;
 }
 
+export const WAVESPEED_PROVIDER: ProviderDescriptor = {
+  id: 'wavespeed-ai',
+  label: 'WaveSpeed',
+  environmentVariable: 'WAVESPEED_API_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: ['cdn.wavespeed.ai'],
+};
+
 export function createWaveSpeedMediaProvider(): MediaProvider {
   return {
-    id: 'wavespeed-ai',
-    label: 'WaveSpeed',
+    id: WAVESPEED_PROVIDER.id,
+    label: WAVESPEED_PROVIDER.label,
     cloudGeneration: 'provider-mcp',
     async readPrice(model, context) {
       return readWaveSpeedPrice(model, context);

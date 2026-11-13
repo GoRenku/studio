@@ -19,10 +19,10 @@ afterEach(async () => {
   await fs.rm(sourceDir, { recursive: true, force: true });
 });
 
-function fictionalList(): { formatVersion: number; lanes: Record<string, Array<{ model: string; name: string; providers: Array<{ provider: string; route: string; detail?: unknown }>; recommendedFor: string[] }>> } {
+function fictionalList(): { formatVersion: number; generationTypes: Record<string, Array<{ model: string; name: string; providers: Array<{ provider: string; route: string; detail?: unknown }>; recommendedFor: string[] }>> } {
   return {
-    formatVersion: 1,
-    lanes: {
+    formatVersion: 2,
+    generationTypes: {
       image: [],
       imageEdit: [
         { model: 'fictional-edit-2', name: 'Fictional Edit 2', providers: [{ provider: 'provider-one', route: 'fictional/provider-one', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }, { provider: 'provider-two', route: 'fictional/provider-two', detail: { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } } }], recommendedFor: ['provider-one'] },
@@ -47,23 +47,23 @@ describe('Default Model List', () => {
 
   it('records only where the list is and reads it in place', async () => {
     const file = await writeSource(fictionalList());
-    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
+    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, generationTypes: fictionalList().generationTypes });
     await expect(linkDefaultModelList({ homeDir, file })).resolves.toMatchObject({ changed: false });
 
     const stateDir = path.join(homeDir, '.local', 'state', 'renku');
     expect(await fs.readdir(stateDir)).toEqual(['default-model-list-source.json']);
     expect(JSON.parse(await fs.readFile(path.join(stateDir, 'default-model-list-source.json'), 'utf8'))).toEqual({ formatVersion: 1, file });
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, generationTypes: fictionalList().generationTypes });
   });
 
   it('shows an edit to the linked file without linking again', async () => {
     const list = fictionalList();
     const file = await writeSource(list);
     await linkDefaultModelList({ homeDir, file });
-    list.lanes.audio = [{ model: 'fictional-voice', name: 'Fictional Voice', providers: [{ provider: 'provider-three', route: 'fictional/provider-three' }], recommendedFor: ['provider-three'] }];
+    list.generationTypes.audio = [{ model: 'fictional-voice', name: 'Fictional Voice', providers: [{ provider: 'provider-three', route: 'fictional/provider-three' }], recommendedFor: ['provider-three'] }];
     await writeSource(list);
     const resource = await readDefaultModelList({ homeDir });
-    expect(resource.state === 'linked' && resource.lanes.audio).toEqual(list.lanes.audio);
+    expect(resource.state === 'linked' && resource.generationTypes.audio).toEqual(list.generationTypes.audio);
   });
 
   it.each(['{', JSON.stringify({ formatVersion: 1, file: 'relative.json' })])('replaces a malformed pointer when explicitly linking a valid list (%s)', async (contents) => {
@@ -74,9 +74,9 @@ describe('Default Model List', () => {
     await expect(readDefaultModelList({ homeDir })).rejects.toMatchObject({ code: 'DEFAULT_MODELS002' });
 
     const file = await writeSource(fictionalList());
-    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
+    await expect(linkDefaultModelList({ homeDir, file })).resolves.toEqual({ file, changed: true, generationTypes: fictionalList().generationTypes });
     expect(JSON.parse(await fs.readFile(pointer, 'utf8'))).toEqual({ formatVersion: 1, file });
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, generationTypes: fictionalList().generationTypes });
   });
 
   it.each(['{', JSON.stringify({ formatVersion: 1, file: '/existing/default-models.json' })])('preserves the pointer when the replacement list is invalid (%s)', async (contents) => {
@@ -113,39 +113,39 @@ describe('Default Model List', () => {
   });
 
   it.each([
-    ['unknown lane', { ...fictionalList(), lanes: { ...fictionalList().lanes, videoEdit: [] } }],
-    ['missing lane', { formatVersion: 1, lanes: { image: [], imageEdit: [], video: [] } }],
-    ['wrong format version', { ...fictionalList(), formatVersion: 2 }],
-    ['duplicate model key', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['unknown generation type', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, videoEdit: [] } }],
+    ['missing generation type', { formatVersion: 2, generationTypes: { image: [], imageEdit: [], video: [] } }],
+    ['wrong format version', { ...fictionalList(), formatVersion: 1 }],
+    ['duplicate model key', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] },
       { model: 'fictional-video', name: 'B', providers: [{ provider: 'provider-two', route: 'fictional/provider-two' }], recommendedFor: [] },
     ] } }],
-    ['two recommendations for one provider', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['two recommendations for one provider', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: ['provider-one'] },
       { model: 'fictional-video-2', name: 'B', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: ['provider-one'] },
     ] } }],
-    ['recommendation outside providers', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['recommendation outside providers', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: ['provider-two'] },
     ] } }],
-    ['provider without a route', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['provider without a route', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one' }], recommendedFor: [] },
     ] } }],
-    ['provider listed twice', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['provider listed twice', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one', route: 'a' }, { provider: 'provider-one', route: 'b' }], recommendedFor: [] },
     ] } }],
-    ['an image edit provider without detail levels', { ...fictionalList(), lanes: { ...fictionalList().lanes, imageEdit: [
+    ['an image edit provider without detail levels', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, imageEdit: [
       { model: 'fictional-edit-2', name: 'A', providers: [{ provider: 'provider-one', route: 'a' }], recommendedFor: [] },
     ] } }],
-    ['a detail level that is not an object', { ...fictionalList(), lanes: { ...fictionalList().lanes, imageEdit: [
+    ['a detail level that is not an object', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, imageEdit: [
       { model: 'fictional-edit-2', name: 'A', providers: [{ provider: 'provider-one', route: 'a', detail: { lowest: {}, mid: {}, highest: '4K' } }], recommendedFor: [] },
     ] } }],
-    ['detail levels on a video provider', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['detail levels on a video provider', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [{ provider: 'provider-one', route: 'a', detail: { lowest: {}, mid: {}, highest: {} } }], recommendedFor: [] },
     ] } }],
-    ['empty providers', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['empty providers', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'fictional-video', name: 'A', providers: [], recommendedFor: [] },
     ] } }],
-    ['invalid model key', { ...fictionalList(), lanes: { ...fictionalList().lanes, video: [
+    ['invalid model key', { ...fictionalList(), generationTypes: { ...fictionalList().generationTypes, video: [
       { model: 'Fictional Video', name: 'A', providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] },
     ] } }],
     ['malformed JSON', '{'],
@@ -164,7 +164,7 @@ describe('Default Model List', () => {
 
   it('rejects a list larger than the size limit', async () => {
     const list = fictionalList();
-    list.lanes.image = [{ model: 'fictional-image', name: 'x'.repeat(DEFAULT_MODEL_LIST_MAX_BYTES), providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] }];
+    list.generationTypes.image = [{ model: 'fictional-image', name: 'x'.repeat(DEFAULT_MODEL_LIST_MAX_BYTES), providers: [{ provider: 'provider-one', route: 'fictional/provider-one' }], recommendedFor: [] }];
     await expect(linkDefaultModelList({ homeDir, file: await writeSource(list) })).rejects.toMatchObject({ code: 'DEFAULT_MODELS001' });
   });
 
@@ -183,8 +183,8 @@ describe('Default Model List from the bundled skills', () => {
     vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
 
     await expect(linkDefaultModelList({ homeDir, file: 'skill:media-producer/references/default-models.json' }))
-      .resolves.toEqual({ file, changed: true, lanes: fictionalList().lanes });
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, lanes: fictionalList().lanes });
+      .resolves.toEqual({ file, changed: true, generationTypes: fictionalList().generationTypes });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, generationTypes: fictionalList().generationTypes });
   });
 
   it('refuses a skill reference without bundled skills, and links nothing', async () => {

@@ -1,7 +1,7 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { ImageDetailLevel } from '../default-models.js';
 import type { GenerationCostEstimate } from '../generation-cost-estimate.js';
-import type { GenerationLaneModel } from '../project-settings.js';
+import type { GenerationTypeModel } from '../project-settings.js';
 import type { CastingEstimatedCost, CastingRoute } from './model.js';
 
 /** One provider's estimate for one casting candidate at each detail level; host plan routes carry plan usage. */
@@ -11,7 +11,7 @@ export interface CastingProviderEstimate {
 }
 
 export interface CastingModelEstimate {
-  model: GenerationLaneModel;
+  model: GenerationTypeModel;
   providers: CastingProviderEstimate[];
 }
 

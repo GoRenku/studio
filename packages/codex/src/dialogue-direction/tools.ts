@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import { consumeDirectionAction, generateDirectionTake, reportDirectionAction } from './actions.js';
 import { directionToolResult } from './diagnostics.js';
 import {
@@ -13,12 +14,12 @@ import type { DialogueDirectionState } from './session-state.js';
 import { discardDirectionTake, selectDirectionTake } from './take-mutations.js';
 
 /** Registers the panel-only and agent-only tools of the dialogue direction panel. */
-export function registerDirectionTools(server: McpServer, state: DialogueDirectionState, homeDir?: string): void {
+export function registerDirectionTools(server: McpServer, state: DialogueDirectionState, providerCatalog: ProviderCatalog, homeDir?: string): void {
   registerAppTool(server, 'dialogue.direction.generate', {
     title: 'Record a dialogue direction Generate action', inputSchema: dialogueDirectionGenerateSchema,
     _meta: { ui: { visibility: ['app'] } },
     annotations: { openWorldHint: false, destructiveHint: false },
-  }, (input) => directionToolResult(async () => ({ content: [], structuredContent: { ...(await generateDirectionTake(state, input, homeDir)) } })));
+  }, (input) => directionToolResult(async () => ({ content: [], structuredContent: { ...(await generateDirectionTake(state, input, providerCatalog, homeDir)) } })));
   registerAppTool(server, 'dialogue.direction.take.select', {
     title: 'Select or clear a dialogue Take', inputSchema: dialogueDirectionTakeSelectSchema,
     _meta: { ui: { visibility: ['app'] } },

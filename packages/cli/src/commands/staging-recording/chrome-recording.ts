@@ -11,7 +11,7 @@ import {
   readStudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
 import type { CliCommandRuntime } from '../structured-command.js';
-import { createProviderAvailabilityReader } from '../../runtime-composition/provider-availability.js';
+import { createProviderComposition } from '../../runtime-composition/provider-composition.js';
 import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
 import { planStagingRecording, recordingError } from './recording-plan.js';
 
@@ -91,7 +91,7 @@ async function ensureStudioServer(homeDir: string | undefined): Promise<StudioSe
   const server = await startMovieStudioServer({
     distPath: resolveStudioProductLayout().webAssetFiles,
     edition: 'local',
-    providerAvailability: createProviderAvailabilityReader({ homeDir }),
+    ...createProviderComposition({ homeDir }),
     host: STUDIO_DEV_SERVER_HOST,
     port: 0,
     log: () => undefined,

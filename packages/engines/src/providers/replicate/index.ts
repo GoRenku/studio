@@ -1,1 +1,1 @@
-export { createReplicateMediaProvider } from './provider.js';
+export { REPLICATE_PROVIDER, createReplicateMediaProvider } from './provider.js';

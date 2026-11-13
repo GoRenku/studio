@@ -1,6 +1,7 @@
 import { readRequiredJsonInput } from '../command-io.js';
 import { requiredFlag } from '../structured-command.js';
 import type { GenerationCommandInput } from './command.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /** Records the provider jobs started from approved reviews, from a `generationJobs` document. */
 export async function recordGenerationJobs(input: GenerationCommandInput) {
@@ -8,6 +9,7 @@ export async function recordGenerationJobs(input: GenerationCommandInput) {
   return input.runtime.projectDataService.recordGenerationJobs({
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
     document: await readRequiredJsonInput(file, 'generation job record'),
   });
 }

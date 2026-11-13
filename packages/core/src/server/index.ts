@@ -68,6 +68,7 @@ export {
 export * from './route-choice/index.js';
 export * from './provider-credentials/index.js';
 export * from './provider-availability/index.js';
+export * from './provider-catalog/index.js';
 export type * from '../client/provider-availability.js';
 export { readRenkuEdition, type RenkuEdition } from './edition.js';
 export { readRenkuAiApp, type RenkuAiApp } from './ai-app.js';

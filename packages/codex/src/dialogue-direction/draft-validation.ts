@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { nativeRequestControlList, nativeRequestValuesIssues } from '../native-request-controls/validation.js';
 import type { DialogueDirectionDraft, DialogueDirectionLine, DialogueDirectionOperation, DialogueDirectionRoute, DialogueDirectionScriptLayout, DialogueDirectionVoice } from './contracts.js';
@@ -10,6 +11,7 @@ export interface DirectionDraftContext {
   route: DialogueDirectionRoute;
   lines: DialogueDirectionLine[];
   voices: Record<string, DialogueDirectionVoice[]>;
+  providerCatalog: ProviderCatalog;
 }
 
 /** The operation a line range uses; null when the route cannot direct the range in one Take. */
@@ -33,7 +35,7 @@ export function validateDirectionDraft(input: unknown, context: DirectionDraftCo
     ...speakers.issues,
     ...voiceLimitIssues(context.route, speakers.castMemberIds.length),
     ...voiceIssues(draft.voices, speakers.castMemberIds, context.voices),
-    ...valueIssues(operation!, draft.values),
+    ...valueIssues(operation!, draft.values, context.providerCatalog),
   ], 'The panel draft is invalid.');
   return draft;
 }
@@ -73,11 +75,11 @@ function voiceIssues(voices: DialogueDirectionDraft['voices'], speakers: string[
 }
 
 /** Exactly the active operation's control keys, each valid. */
-function valueIssues(operation: DialogueDirectionOperation, values: DialogueDirectionDraft['values']): DiagnosticIssue[] {
+function valueIssues(operation: DialogueDirectionOperation, values: DialogueDirectionDraft['values'], providerCatalog: ProviderCatalog): DiagnosticIssue[] {
   return [
     ...nativeRequestControlList(operation.controls)
       .filter((control) => !Object.hasOwn(values, control.key))
       .map((control) => directionIssue(['draft', 'values', control.key], `${control.label} needs a value.`)),
-    ...nativeRequestValuesIssues(operation.controls, values, directionIssue, ['draft', 'values']),
+    ...nativeRequestValuesIssues(operation.controls, values, directionIssue, providerCatalog, ['draft', 'values']),
   ];
 }

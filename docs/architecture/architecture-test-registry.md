@@ -328,3 +328,44 @@ Forbidden capabilities:
 - any package depending on `@gorenku/studio-sandbox` or
   `@gorenku/studio-front-door`;
 - a storage request reaching another account's prefix.
+
+### Provider Names Stay In Engines
+
+Owner docs:
+
+- `docs/decisions/0114-describe-models-as-skill-data-in-codex-panels.md`
+- `docs/decisions/0138-keep-provider-names-in-engines.md`
+
+Static tests:
+
+- `packages/engines/src/provider-catalog/provider-names-boundary.test.ts`: the
+  names come from Engines at run time (each provider descriptor's id, label,
+  key variable and temporary file hosts, and every shipped media provider's id
+  and label); it scans the tracked files of Core, CLI, Studio, Codex, sandbox,
+  front door and diagnostics, whole word and case-sensitive, and a self-check
+  proves it finds every name it looks for. Run by `check:architecture`.
+
+Runtime tests:
+
+- `packages/engines/src/provider-catalog/catalog.test.ts` (every shipped
+  provider has a descriptor with its own id and label)
+- `packages/cli/src/runtime-composition/provider-composition.test.ts`
+
+Kept on purpose, outside the scan:
+
+- one-way migrations and their tests (`packages/core/drizzle/`, Core's
+  migration tests), which convert real development data;
+- the opt-in paid provider tests in `packages/cli/tests/e2e/`;
+- binary files.
+
+Forbidden capabilities:
+
+- a provider id, label, key variable or temporary file host outside Engines
+  in the scanned packages, including tests;
+- a second hand-written provider list, or a Core global or registration call
+  for provider data: each runtime's composition root passes the catalog;
+- choosing a provider by name in Core, CLI, Studio or Codex code; behavior
+  follows descriptor facts such as media kinds.
+
+What it cannot see: bare model ids. No model list exists outside the skills,
+so model ids are kept out by review.

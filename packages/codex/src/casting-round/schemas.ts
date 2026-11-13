@@ -13,7 +13,7 @@ const CASTING_ROUND_MAX_LINE = 500;
 const castingRouteInputSchema = z.object({
   provider: castingIdentity,
   model: z.object({
-    key: castingIdentity.describe('A model key from the Default Model List image lane.'),
+    key: castingIdentity.describe('A model key from the Default Model List image generationType.'),
     name: z.string().trim().min(1).max(200),
   }).strict(),
   count: z.number().int().min(1).max(CASTING_ROUND_MAX_COUNT_PER_MODEL),

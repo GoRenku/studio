@@ -7,16 +7,16 @@ const config = { codexGenerationReviewDisplayMode: 'inline' } as const;
 describe('Project generation workflow policy', () => {
   it.each([
     ['cast.profile', 'image', 'codex', false, 5],
-    ['image.edit', 'imageEdit', 'fal-ai', true, 1],
-    ['shot-plan.video-generation', 'video', 'fal-ai', true, 1],
-    ['video.edit', 'video', 'fal-ai', true, 1],
-    ['shot-plan.dialogue-audio', 'audio', 'elevenlabs', true, 1],
-  ] as const)('projects %s through the %s lane', (purpose, lane, provider, askBeforeGenerating, concurrencyLimit) => {
+    ['image.edit', 'imageEdit', null, true, 1],
+    ['shot-plan.video-generation', 'video', null, true, 1],
+    ['video.edit', 'video', null, true, 1],
+    ['shot-plan.dialogue-audio', 'audio', null, true, 1],
+  ] as const)('projects %s through the %s generation type', (purpose, generationType, provider, askBeforeGenerating, concurrencyLimit) => {
     expect(resolveGenerationWorkflowPolicy({ codexPluginInstalled: false, config, settings: DEFAULT_PROJECT_SETTINGS, purpose })).toEqual({
       codexPluginInstalled: false,
       codexGenerationReviewDisplayMode: 'inline',
       enableProviderPromptExpansion: true,
-      lane,
+      generationType,
       provider,
       model: null,
       chooseRouteBeforeGenerating: true,
@@ -36,21 +36,23 @@ describe('Project generation workflow policy', () => {
 
   it('keeps image editing defaults separate from image generation defaults', () => {
     const settings = structuredClone(DEFAULT_PROJECT_SETTINGS);
+    settings.generation.imageEdit.provider = 'acme';
     settings.generation.imageEdit.model = { key: 'fictional-edit', name: 'Fictional Edit' };
     settings.generation.imageEdit.chooseRouteBeforeGenerating = false;
     expect(resolveGenerationWorkflowPolicy({ codexPluginInstalled: false, config, settings, purpose: 'image.edit' })).toMatchObject({
-      lane: 'imageEdit',
+      generationType: 'imageEdit',
+      provider: 'acme',
       model: { key: 'fictional-edit', name: 'Fictional Edit' },
       chooseRouteBeforeGenerating: false,
     });
     expect(resolveGenerationWorkflowPolicy({ codexPluginInstalled: false, config, settings, purpose: 'image.create' })).toMatchObject({
-      lane: 'image',
+      generationType: 'image',
       model: null,
       chooseRouteBeforeGenerating: true,
     });
   });
 
-  it('projects a disabled provider prompt-expansion preference through every lane', () => {
+  it('projects a disabled provider prompt-expansion preference through every generation type', () => {
     const settings = structuredClone(DEFAULT_PROJECT_SETTINGS);
     settings.generation.enableProviderPromptExpansion = false;
     for (const purpose of ['image.create', 'image.edit', 'shot-plan.video-generation', 'cast.voice-sample'] as const) {

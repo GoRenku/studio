@@ -1,12 +1,12 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { DefaultModelListEntry } from '../../client/default-models.js';
-import { HOST_GENERATION_PROVIDER } from '../../client/generation-lanes.js';
-import type { GenerationLaneSettings } from '../../client/project-settings.js';
+import { HOST_GENERATION_PROVIDER } from '../../client/generation-types.js';
+import type { GenerationTypeSettings } from '../../client/project-settings.js';
 import type { ProviderAvailability } from '../../client/provider-availability.js';
 import type { RouteChoiceProviderOption, RouteChoiceSelection } from '../../client/route-choice.js';
 
 /**
- * Builds the provider and model options of one lane from the Skill's Default Model List.
+ * Builds the provider and model options of one generation type from the Skill's Default Model List.
  * Providers keep the list's order; the runtime's provider availability supplies their labels and whether each is available.
  * Codex's built-in generation is left out when the AI app asking is not Codex.
  */
@@ -28,22 +28,24 @@ export function routeChoiceProviderOptions(
   });
 }
 
-/** The agent's suggestion, then the lane default, then the first available provider's recommendation. */
+/**
+ * The agent's suggestion, then the Project's saved choice; otherwise nothing.
+ * Core picks no provider itself: when nothing is saved, the Skill suggests one.
+ */
 export function preselectRoute(
   providers: RouteChoiceProviderOption[],
-  lane: GenerationLaneSettings,
+  generationType: GenerationTypeSettings,
   suggested: RouteChoiceSelection | undefined,
 ): RouteChoiceSelection | null {
   if (suggested && isOffered(providers, suggested)) {
     return suggested;
   }
-  const laneProvider = providers.find((option) => option.provider === lane.provider && option.available);
-  if (laneProvider) {
-    const saved = lane.model && laneProvider.models.find((model) => model.key === lane.model?.key);
-    return { provider: laneProvider.provider, model: (saved || defaultModel(laneProvider)).key };
+  const generationTypeProvider = providers.find((option) => option.provider === generationType.provider && option.available);
+  if (generationTypeProvider) {
+    const saved = generationType.model && generationTypeProvider.models.find((model) => model.key === generationType.model?.key);
+    return { provider: generationTypeProvider.provider, model: (saved || defaultModel(generationTypeProvider)).key };
   }
-  const first = providers.find((option) => option.available && option.models.length > 0);
-  return first ? { provider: first.provider, model: defaultModel(first).key } : null;
+  return null;
 }
 
 export function isOffered(providers: RouteChoiceProviderOption[], selection: RouteChoiceSelection): boolean {

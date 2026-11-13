@@ -32,6 +32,8 @@ import { estimateGenerationRequest } from './estimate.js';
 import { recordGenerationPrice, showGenerationPrice } from './price.js';
 import { buildGenerationNativeRequests } from './native-request.js';
 import { closeGenerationJob, listGenerationJobs, recordGenerationJobs } from './jobs.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
+import type { ProviderContextInput, ProviderExecutionContextInput } from './engine-context.js';
 
 export interface GenerationCommandFlags {
   project?: string;
@@ -51,7 +53,7 @@ export interface GenerationCommandFlags {
   routeIndex?: string[];
   query?: string;
   ifRevision?: string;
-  lane?: string;
+  generationType?: string;
   job?: string;
   reason?: string;
   unfinished?: boolean;
@@ -59,17 +61,8 @@ export interface GenerationCommandFlags {
 
 export type GenerationCommandRuntime = CliCommandRuntime & {
   mediaEngine?: MediaEngine;
-  createCatalogContext?: (input: {
-    provider: string;
-    homeDir?: string;
-    signal: AbortSignal;
-  }) => Promise<ProviderCatalogContext>;
-  createProviderExecutionContext?: (input: {
-    provider: string;
-    homeDir?: string;
-    signal: AbortSignal;
-    outputDirectory: string;
-  }) => Promise<ProviderExecutionContext>;
+  createCatalogContext?: (input: ProviderContextInput) => Promise<ProviderCatalogContext>;
+  createProviderExecutionContext?: (input: ProviderExecutionContextInput) => Promise<ProviderExecutionContext>;
   /** Who links a native request's media references; unset, the edition's own issuer. */
   providerInputLinks?: ProviderInputLinkIssuer | null;
 };
@@ -116,6 +109,7 @@ export async function runGenerationCommand(options: {
   io: RenkuCliIo;
   homeDir?: string;
   mediaEngine?: MediaEngine;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const runtime: GenerationCommandRuntime = {
     projectName: options.flags.project,
@@ -124,6 +118,7 @@ export async function runGenerationCommand(options: {
     io: options.io,
     projectDataService: createProjectDataService(),
     mediaEngine: options.mediaEngine,
+    providerCatalog: options.providerCatalog,
   };
   const result = await dispatchCliCommand({
     commandPath: options.input,

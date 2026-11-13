@@ -13,6 +13,7 @@ import {
   writeConfig,
 } from '../testing/project-data-fixtures.js';
 import { statusFromProgress } from './stage-status.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('production path', () => {
   let homeDir: string;
@@ -156,6 +157,7 @@ describe('production path', () => {
           prompt: 'Harbor coverage.',
           request: { prompt: 'Harbor coverage.' },
         },
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
     }
     const readStage = async () => (await projectData.readProductionPathResource(input))

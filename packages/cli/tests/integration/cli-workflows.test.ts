@@ -10,6 +10,7 @@ import {
   resolveStudioEventStorePath,
   resolveStudioRuntimeDescriptorPath,
 } from '@gorenku/studio-core/server';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runRenkuCli } from '../../src/cli.js';
 import { renderMediaGenerationContext } from '../../src/commands/generation/context-output/index.js';
@@ -1139,7 +1140,7 @@ describe('renku CLI', () => {
           castMemberId,
           name: 'normal-voice',
           voiceIdentity: {
-            provider: 'elevenlabs',
+            provider: 'acme',
             voiceId: 'voice_urban_normal',
           },
           purpose: 'calm strategic baseline',
@@ -1147,8 +1148,8 @@ describe('renku CLI', () => {
             sourceProjectRelativePath: samplePath,
             title: 'Urban normal voice sample',
             generationProvenance: {
-              provider: 'elevenlabs',
-              model: 'eleven_v3',
+              provider: 'acme',
+              model: 'voice-basic',
               mediaKind: 'audio',
               prompt: 'Urban normal voice sample',
               request: { voice: 'voice_urban_normal' },
@@ -1191,7 +1192,7 @@ describe('renku CLI', () => {
         name: 'normal-voice',
         isDefault: true,
         voiceIdentity: {
-          provider: 'elevenlabs',
+          provider: 'acme',
           voiceId: 'voice_urban_normal',
         },
         sample: {
@@ -2458,6 +2459,7 @@ describe('renku CLI', () => {
       target: { kind: 'castingRound', id: await createRound({ kind: 'castLook', id: look.id }) },
       sourceProjectRelativePath: candidatePath,
       castingModelKey: 'acme-sheet',
+      providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
     });
     await projectData.selectAssetFile({
       ...project,

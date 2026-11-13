@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { createProviderAvailabilityReader } from '@gorenku/studio-cli/runtime-composition';
+import { createProviderComposition } from '@gorenku/studio-cli/runtime-composition';
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import { startMovieStudioServer, type MovieStudioServerInstance } from '@gorenku/studio/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -39,8 +39,8 @@ describe('C, F, G, H, I and J. Studio, recording and project downloads in Renku 
     restoreCloudEnvironment = useEnvironment({ RENKU_EDITION: 'cloud', RENKU_PUBLIC_ORIGIN: PUBLIC_ORIGIN });
     const studioAssets = path.join(project.root, 'studio-assets');
     await fs.mkdir(studioAssets, { recursive: true });
-    // Started as the sandbox starts it: the cloud edition, with provider availability composed as the CLI composes it.
-    studio = await startMovieStudioServer({ distPath: studioAssets, edition: 'cloud', providerAvailability: createProviderAvailabilityReader(), host: '127.0.0.1', port: 0 });
+    // Started as the sandbox starts it: the cloud edition, with its providers composed as the CLI composes them.
+    studio = await startMovieStudioServer({ distPath: studioAssets, edition: 'cloud', ...createProviderComposition(), host: '127.0.0.1', port: 0 });
     projectRef = await createProjectDataService().resolveStudioProjectRef({ projectName: project.projectName });
     const bootstrap = await fetch(`${studio.url}/studio-api/bootstrap`, { headers: { 'X-Renku-Studio-Bootstrap': '1' } });
     const { studioApiToken, edition } = (await bootstrap.json()) as { studioApiToken: string; edition: string };
@@ -195,7 +195,7 @@ describe('C, F, G, H, I and J. Studio, recording and project downloads in Renku 
     const response = await studioApi('/studio-api/provider-availability', { headers: { 'X-Renku-Studio-Token': studioToken } });
     const { resource } = (await response.json()) as { resource: { providers: { available: boolean; reason: string }[] } };
 
-    expect(resource.providers).toEqual(await createProviderAvailabilityReader().read());
+    expect(resource.providers).toEqual(await createProviderComposition().providerAvailability.read());
     expect(resource.providers.length).toBeGreaterThan(0);
     for (const provider of resource.providers) {
       expect(provider.reason).toBe(provider.available ? 'through-ai-app' : 'not-in-cloud');

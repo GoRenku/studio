@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { createElevenLabsMediaProvider, createMediaEngine } from '@gorenku/studio-engines';
+import { createMediaEngine, createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const voice = process.env.ELEVENLABS_TEST_TTS_VOICE_ID ?? 'EXAVITQu4vr4xnSDxMaL';
@@ -12,7 +12,7 @@ describeIf('ElevenLabs MediaEngine paid smoke test', () => {
   it('validates and generates short TTS audio through MediaEngine dispatch', async () => {
     const test = await createProviderTestContext('elevenlabs');
     cleanup = test.cleanup;
-    const engine = createMediaEngine([createElevenLabsMediaProvider()]);
+    const engine = createMediaEngine([createMediaProviders().find((provider) => provider.id === 'elevenlabs')!]);
     const request = {
       model: 'eleven_v3',
       input: {

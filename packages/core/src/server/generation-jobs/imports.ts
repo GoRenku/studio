@@ -5,6 +5,7 @@ import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { buildGenerationJobProvenance } from './provenance.js';
 import { requireGenerationJobRecord } from './projection.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 /** Where imported media came from: its provenance document, or the recorded job that made it and the provider's receipt. */
 export interface ImportedMediaSource {
@@ -22,6 +23,7 @@ export async function resolveImportedMediaSource(input: {
   session: DatabaseSession;
   projectFolder: string;
   source: ImportedMediaSource;
+  providerCatalog: ProviderCatalog;
 }): Promise<ResolvedImportedMediaSource> {
   const { generationProvenance, generationJob } = input.source;
   if (generationJob === undefined) {
@@ -36,7 +38,7 @@ export async function resolveImportedMediaSource(input: {
   }
   const job = requireImportableGenerationJob(input.session, generationJob.jobId);
   return {
-    generationProvenance: await buildGenerationJobProvenance({ projectFolder: input.projectFolder, job, receipt: generationJob.receipt }),
+    generationProvenance: await buildGenerationJobProvenance({ projectFolder: input.projectFolder, job, receipt: generationJob.receipt, providerCatalog: input.providerCatalog }),
     generationJobId: job.id,
   };
 }

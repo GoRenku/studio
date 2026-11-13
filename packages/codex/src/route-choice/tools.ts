@@ -1,6 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
-import type { UpdateGenerationLaneSettingsChange } from '@gorenku/studio-core/client';
+import type { UpdateGenerationTypeSettingsChange } from '@gorenku/studio-core/client';
 import {
   createProjectDataService,
   createStudioOperationId,
@@ -28,7 +28,7 @@ export function registerRouteChoiceTools(server: McpServer, state: RouteChooserS
   }, (input) => routeChoiceToolResult(async () => ({ content: [], structuredContent: { ...consumeRouteChoice(state, input.choiceId) } })));
 }
 
-/** Records one answer; lane settings change only when the user chose a route. */
+/** Records one answer; generation type settings change only when the user chose a route. */
 export async function respondToRouteChooser(state: RouteChooserState, input: RouteRespondInput, homeDir?: string): Promise<RouteChooser> {
   const record = state.record(input.choiceId);
   if (record.answer) {
@@ -40,9 +40,9 @@ export async function respondToRouteChooser(state: RouteChooserState, input: Rou
   if (!isOffered(record.chooser.providers, input.choice)) {
     throw routeChoiceError('CODEX_ROUTE_CHOICE_INVALID', `${input.choice.provider} with model ${input.choice.model} is not one of the offered choices.`);
   }
-  const change = laneChange(record, input.choice, input);
+  const change = generationTypeChange(record, input.choice, input);
   if (change) {
-    const report = await createProjectDataService().updateGenerationLaneSettings({ projectName: record.projectRef.name, homeDir, ...change });
+    const report = await createProjectDataService().updateGenerationTypeSettings({ projectName: record.projectRef.name, homeDir, ...change });
     await notifyStudioProjectResourcesChanged({
       homeDir,
       notification: {
@@ -67,17 +67,17 @@ export function consumeRouteChoice(state: RouteChooserState, choiceId: string): 
     status: 'chosen',
     choiceId,
     chosen: { provider: provider.provider, providerLabel: provider.label, model: { key: model.key, name: model.name } },
-    laneSettingsChanged: record.laneSettingsChanged,
+    generationTypeSettingsChanged: record.generationTypeSettingsChanged,
   };
 }
 
-function laneChange(
+function generationTypeChange(
   record: RouteChooserRecord,
   choice: RouteChoiceSelection,
-  input: Pick<RouteRespondInput, 'saveAsLaneDefault' | 'chooseRouteBeforeGenerating'>,
-): UpdateGenerationLaneSettingsChange | null {
-  const change: UpdateGenerationLaneSettingsChange = { lane: record.chooser.lane };
-  if (input.saveAsLaneDefault) {
+  input: Pick<RouteRespondInput, 'saveAsProjectDefault' | 'chooseRouteBeforeGenerating'>,
+): UpdateGenerationTypeSettingsChange | null {
+  const change: UpdateGenerationTypeSettingsChange = { generationType: record.chooser.generationType };
+  if (input.saveAsProjectDefault) {
     const model = record.chooser.providers
       .find((option) => option.provider === choice.provider)!.models
       .find((option) => option.key === choice.model)!;

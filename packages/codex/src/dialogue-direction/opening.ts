@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
 import { createPanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { DialogueDirectionOpenInput, DialogueDirectionSession } from './contracts.js';
@@ -15,7 +16,7 @@ export const DIALOGUE_DIRECTION_URI = 'ui://renku/dialogue-direction';
 
 const OPENING_FAILURE = 'The dialogue direction panel cannot open.';
 
-export function registerDialogueDirectionOpening(server: McpServer, state: DialogueDirectionState, homeDir?: string): void {
+export function registerDialogueDirectionOpening(server: McpServer, state: DialogueDirectionState, providerCatalog: ProviderCatalog, homeDir?: string): void {
   registerAppTool(server, 'dialogue.direction.open', {
     title: 'Open dialogue direction',
     description: 'Open the fullscreen dialogue direction panel for one consecutive Shot Plan line range, described by the route\'s `## Codex panel` block and pre-filled with Direction Scripts. Return immediately and end the turn. This tool never executes generation.',
@@ -24,7 +25,7 @@ export function registerDialogueDirectionOpening(server: McpServer, state: Dialo
     _meta: { ui: { resourceUri: DIALOGUE_DIRECTION_URI, visibility: ['model'] } },
   }, (input) => directionToolResult(async () => {
     assertGenerationReviewCapability(server);
-    return directionOpeningResult(await openDirectionSession(state, input, homeDir));
+    return directionOpeningResult(await openDirectionSession(state, input, providerCatalog, homeDir));
   }));
 }
 
@@ -35,8 +36,8 @@ function directionOpeningResult(session: DialogueDirectionSession) {
   };
 }
 
-export async function openDirectionSession(state: DialogueDirectionState, input: DialogueDirectionOpenInput, homeDir?: string): Promise<DialogueDirectionSession> {
-  assertNoDirectionIssues(directionRouteIssues(input.route), OPENING_FAILURE);
+export async function openDirectionSession(state: DialogueDirectionState, input: DialogueDirectionOpenInput, providerCatalog: ProviderCatalog, homeDir?: string): Promise<DialogueDirectionSession> {
+  assertNoDirectionIssues(directionRouteIssues(input.route, providerCatalog), OPENING_FAILURE);
   const context = await readDirectionContext({ project: input.project, shotPlanId: input.shotPlanId, homeDir });
   assertNoDirectionIssues(directionOpeningIssues(input, context), OPENING_FAILURE);
   const sessionId = randomUUID();

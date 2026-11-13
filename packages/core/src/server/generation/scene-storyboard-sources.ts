@@ -3,6 +3,7 @@ import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readReceiptFile } from '../generation-jobs/import-files.js';
 import { resolveImportedMediaSource } from '../generation-jobs/imports.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 type StoryboardBeat = SceneStoryboardImagesImportDocument['beats'][number];
 
@@ -14,6 +15,7 @@ export async function resolveSceneStoryboardSources(input: {
   session: DatabaseSession;
   projectFolder: string;
   document: SceneStoryboardImagesImportDocument;
+  providerCatalog: ProviderCatalog;
 }): Promise<{ document: SceneStoryboardImagesImportDocument; jobIds: string[] }> {
   const jobIds: string[] = [];
   const beats: StoryboardBeat[] = [];
@@ -35,6 +37,7 @@ export async function resolveSceneStoryboardSources(input: {
         ...(beat.generationProvenance === undefined ? {} : { generationProvenance: beat.generationProvenance }),
         generationJob: { jobId: job, receipt: await readReceiptFile(input.projectFolder, receipt) },
       },
+      providerCatalog: input.providerCatalog,
     });
     jobIds.push(resolved.generationJobId!);
     beats.push({ ...beat, generationProvenance: resolved.generationProvenance! });

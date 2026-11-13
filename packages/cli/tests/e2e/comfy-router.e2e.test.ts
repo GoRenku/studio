@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createComfyRouterMediaProvider, createMediaEngine } from '@gorenku/studio-engines';
+import { createMediaEngine, createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const describeIf = isPaidProviderTestEnabled('RUN_COMFY_ROUTER_TEST') ? describe : describe.skip;
@@ -17,7 +17,7 @@ describeIf('Comfy Router paid provider smoke test', () => {
   it('uses the live schema, queue, and estimate to generate and download one inexpensive image', async () => {
     const test = await createProviderTestContext('comfy-router');
     cleanups.push(test.cleanup);
-    const engine = createMediaEngine([createComfyRouterMediaProvider()]);
+    const engine = createMediaEngine([createMediaProviders().find((provider) => provider.id === 'comfy-router')!]);
     const request = {
       model: MODEL,
       input: {
@@ -44,7 +44,7 @@ describeIf('Comfy Router paid provider smoke test', () => {
   it('sends a local reference image inline and downloads the edited image', async () => {
     const test = await createProviderTestContext('comfy-router');
     cleanups.push(test.cleanup);
-    const engine = createMediaEngine([createComfyRouterMediaProvider()]);
+    const engine = createMediaEngine([createMediaProviders().find((provider) => provider.id === 'comfy-router')!]);
     const request = {
       model: MODEL,
       input: {

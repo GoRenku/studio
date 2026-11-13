@@ -9,6 +9,7 @@ import {
   writeStudioE2eImageSource,
 } from './studio-e2e-project';
 import type { StudioE2eRuntime } from './studio-e2e-runtime';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../server/testing/fictional-provider-catalog';
 
 export interface StudioE2eGenerationPromptProject {
   preview: MediaGenerationPreviewResource;
@@ -111,6 +112,7 @@ export async function createStudioE2eGenerationPromptProject(input: {
   ]);
 
   const chamberReference = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'location.hero',
@@ -119,6 +121,7 @@ export async function createStudioE2eGenerationPromptProject(input: {
     title: 'Imperial Council Chamber reference',
   });
   const lookbookReference = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'lookbook.image',
@@ -161,19 +164,21 @@ export async function createStudioE2eGenerationPromptProject(input: {
   const documentPath = 'tmp/operations/media-generation/prompt-editor.json';
   await fs.mkdir(path.dirname(path.join(projectFolder, documentPath)), { recursive: true });
   await fs.writeFile(path.join(projectFolder, documentPath), JSON.stringify({
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'image-basic',
     mediaKind: 'image',
     prompt: generationPromptDocument,
     request,
   }, null, 2));
   const preview = await projectData.readMediaGenerationPreview({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     documentPath,
   });
 
   const savedSheet = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'cast.character-sheet',
@@ -182,8 +187,8 @@ export async function createStudioE2eGenerationPromptProject(input: {
     sourceProjectRelativePath: 'generated/media/prompt-editor-saved-character-sheet.png',
     title: 'Prompt Editor Saved Character Sheet',
     generationProvenance: {
-      provider: 'fal-ai',
-      model: 'openai/gpt-image-2/edit',
+      provider: 'acme',
+      model: 'image-basic',
       mediaKind: 'image',
       prompt: generationPromptDocument,
       request,

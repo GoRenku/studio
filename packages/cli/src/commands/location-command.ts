@@ -15,6 +15,7 @@ import {
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
 import { runLocationWorldCommand } from './location-world-command.js';
 import { runLocationSetLayoutCommand } from './location-set-layout-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function runLocationCommand(options: {
   input: string[];
@@ -28,6 +29,7 @@ export async function runLocationCommand(options: {
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const [subcommand, id] = options.input;
   const service = createProjectDataService();

@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { importPersonalMediaModel, listMediaModels, readMediaModel, removePersonalMediaModel } from './service.js';
 
 let homeDir: string;
-const route = { provider: 'fal-ai', apiId: 'example/unindexed', name: 'Personal model' };
-const providerIds = ['fal-ai', 'pika'];
+const route = { provider: 'acme', apiId: 'example/unindexed', name: 'Personal model' };
+const providerIds = ['acme', 'globex'];
 beforeEach(async () => { homeDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'model-library-'))); });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -35,7 +35,7 @@ describe('personal media model library', () => {
 
   it('merges plugin replacements exactly and hashes the full effective list before filtering', async () => {
     const index = path.join(homeDir, 'plugin.json');
-    const writePlugin = (routes: unknown[]) => fs.writeFile(index, JSON.stringify({ provider: 'fal-ai', routes }));
+    const writePlugin = (routes: unknown[]) => fs.writeFile(index, JSON.stringify({ provider: 'acme', routes }));
     await writePlugin([{ ...route, name: 'Bundled A' }]);
     const added = await add();
     const { personalGuidePath } = await readMediaModel({ homeDir, ...route });
@@ -43,17 +43,17 @@ describe('personal media model library', () => {
     const notes = 'Keep my prompts concise. Additional personal research.';
     await fs.writeFile(personalGuidePath, notes);
     const second = await add(added.revision, { ...route, apiId: `${route.apiId}:version` });
-    await add(second.revision, { ...route, provider: 'pika' });
+    await add(second.revision, { ...route, provider: 'globex' });
     const query = { homeDir, bundledRouteIndexPaths: [index] };
     const first = await listMediaModels(query);
     expect(first.routes).toHaveLength(3);
-    const matched = await listMediaModels({ ...query, query: 'personal MODEL', provider: 'pika' });
+    const matched = await listMediaModels({ ...query, query: 'personal MODEL', provider: 'globex' });
     expect(matched.routes).toHaveLength(1);
-    expect(matched.routes[0]?.provider).toBe('pika');
+    expect(matched.routes[0]?.provider).toBe('globex');
     expect(matched.routeCatalogSha256).toBe(first.routeCatalogSha256);
     expect((await listMediaModels({ ...query, query: 'no matching route' })).routes).toEqual([]);
     expect(first.routes[0]).toEqual({ ...route, source: 'personal', hasBundledEntry: true });
-    expect((await listMediaModels({ ...query, provider: 'pika' })).routeCatalogSha256).toBe(first.routeCatalogSha256);
+    expect((await listMediaModels({ ...query, provider: 'globex' })).routeCatalogSha256).toBe(first.routeCatalogSha256);
     await writePlugin([{ ...route, name: 'Bundled B' }, { apiId: 'new/route', name: 'New route' }]);
     const updated = await listMediaModels(query);
     expect(updated.routes).toHaveLength(4);

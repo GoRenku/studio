@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { readMediaGenerationReferenceProjectFile } from '../media-generation-review/local-media.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 async function fixture() {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-plan-references-'));
@@ -53,7 +54,7 @@ describe('prepared Shot Plan references', () => {
       const documentPath = 'tmp/operations/media-generation/request.json';
       await fs.writeFile(path.join(f.root, documentPath), JSON.stringify({ provider: 'fixture', model: 'reference', mediaKind: 'video', prompt: null,
         request: { input: { $file: file.projectRelativePath, mimeType, reviewLabel: 'Continuation' } } }));
-      const preview = await f.service.readMediaGenerationPreview({ ...f.input, documentPath });
+      const preview = await f.service.readMediaGenerationPreview({ ...f.input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
       expect(preview.references[0]).toMatchObject({ available: true, kind: mediaKind });
       expect(preview.diagnostics).toEqual([]);
       const second = await f.service.importShotPlanReference(input);
@@ -61,10 +62,10 @@ describe('prepared Shot Plan references', () => {
       expect((await f.service.readShotPlanAssetFiles(f.input)).groups[0]?.assetFiles).toHaveLength(2);
       expect((await f.service.readShotPlanPrevis(f.input)).revisions[0]?.clips.unassignedAssetFiles).toEqual([]);
       await f.service.discardShotPlanAssetFile({ ...f.input, assetFileId: report.assetFile.id });
-      expect((await f.service.readMediaGenerationPreview({ ...f.input, documentPath })).references[0]?.available).toBe(false);
+      expect((await f.service.readMediaGenerationPreview({ ...f.input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG })).references[0]?.available).toBe(false);
       const restored = await f.service.restoreAssetFile({ ...f.input, assetFileId: report.assetFile.id });
       expect(restored.resourceKeys).toContain(`surface:shotPlan:${f.input.shotPlanId}:assets`);
-      expect((await f.service.readMediaGenerationPreview({ ...f.input, documentPath })).references[0]?.available).toBe(true);
+      expect((await f.service.readMediaGenerationPreview({ ...f.input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG })).references[0]?.available).toBe(true);
     },
   );
 
@@ -100,13 +101,13 @@ describe('prepared Shot Plan references', () => {
   it('retains revision attribution through generated image references and image edits', async () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, 'tmp/frame.png'), 'frame');
-    const input = { ...f.input, purpose: 'shot-plan.video-reference' as const, target: { kind: 'shotPlan' as const, id: f.input.shotPlanId }, sourceProjectRelativePath: 'tmp/frame.png' };
+    const input = { ...f.input, purpose: 'shot-plan.video-reference' as const, target: { kind: 'shotPlan' as const, id: f.input.shotPlanId }, sourceProjectRelativePath: 'tmp/frame.png', providerCatalog: FICTIONAL_PROVIDER_CATALOG };
     const outside = await f.service.attachGenerationMedia(input);
     expect(outside.assetFile).toMatchObject({ origin: 'external', generationProvenance: null, authoredFrom: { previsRevisionId: f.input.previsRevisionId } });
     const generationProvenance = { provider: 'fixture', model: 'image', mediaKind: 'image' as const, prompt: null, request: {} };
     const generated = await f.service.attachGenerationMedia({ ...input, generationProvenance });
     const edit = await f.service.attachGenerationMedia({ ...f.input, previsRevisionId: undefined, purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: generated.assetFile.id }, sourceProjectRelativePath: 'tmp/frame.png',
-      generationProvenance: { ...generationProvenance, request: { input: { $file: generated.assetFile!.projectRelativePath, reviewLabel: 'Exact source' } } } });
+      generationProvenance: { ...generationProvenance, request: { input: { $file: generated.assetFile!.projectRelativePath, reviewLabel: 'Exact source' } } }, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(edit.assetFile.authoredFrom).toEqual(generated.assetFile.authoredFrom);
   });
 });

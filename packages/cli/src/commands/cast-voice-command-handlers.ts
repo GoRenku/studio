@@ -8,6 +8,7 @@ import {
   type CliCommandHandler,
   type CliCommandRuntime,
 } from './structured-command.js';
+import { resolveProviderCatalog } from '../runtime-composition/provider-composition.js';
 
 export interface CastVoiceCommandFlags {
   file?: string;
@@ -65,6 +66,7 @@ async function runValidate(input: CastVoiceCommandInput): Promise<unknown> {
     homeDir: input.runtime.homeDir,
     projectName: input.flags.project,
     document: document as CastVoiceFileAttachmentDocument,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
 }
 
@@ -80,6 +82,7 @@ async function runAttach(input: CastVoiceCommandInput): Promise<unknown> {
     projectName: input.flags.project,
     document,
     ...(generationJob ? { generationJob } : {}),
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
 }
 

@@ -21,11 +21,20 @@ import {
   submitComfyRouterRequest,
   waitForComfyRouterRequest,
 } from './requests.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
+
+export const COMFY_ROUTER_PROVIDER: ProviderDescriptor = {
+  id: 'comfy-router',
+  label: 'Comfy Router',
+  environmentVariable: 'COMFY_API_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: [],
+};
 
 export function createComfyRouterMediaProvider(): MediaProvider {
   return {
-    id: 'comfy-router',
-    label: 'Comfy Router',
+    id: COMFY_ROUTER_PROVIDER.id,
+    label: COMFY_ROUTER_PROVIDER.label,
     cloudGeneration: 'unavailable',
     async quoteCost(model, request, context) {
       return quoteComfyRouterCost(model, request, context);

@@ -6,6 +6,7 @@ import type { CastingRoundSubject } from '../../client/casting/model.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { openCurrentProject } from '../project-selection/index.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 const MEHMED = 'cast_test0002';
 const project = { projectName: 'constantinople' };
@@ -64,8 +65,8 @@ describe('casting', () => {
         kind: 'castingRoundCreate',
         subject,
         routes: [
-          { provider: 'fal-ai', model: { key: 'model-a', name: 'Model A' }, count: 2 },
-          { provider: 'fal-ai', model: { key: 'model-b', name: 'Model B' }, count: 1 },
+          { provider: 'acme', model: { key: 'model-a', name: 'Model A' }, count: 2 },
+          { provider: 'acme', model: { key: 'model-b', name: 'Model B' }, count: 1 },
         ],
         maxConcurrentGenerations: 3,
         referenceAssetFileIds,
@@ -85,6 +86,7 @@ describe('casting', () => {
       sourceProjectRelativePath: 'tmp/image.png',
       castingModelKey: 'model-a',
       ...(select ? { select } : {}),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
   }
 
@@ -95,6 +97,7 @@ describe('casting', () => {
       target: { kind: 'castingRound', id: roundId },
       sourceProjectRelativePath: 'tmp/image.png',
       castingModelKey,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
   }
 
@@ -284,6 +287,7 @@ describe('casting', () => {
     await expect(projectData.attachGenerationMedia({
       homeDir, purpose: 'cast.casting-candidate', target: { kind: 'castingRound', id: round.id },
       sourceProjectRelativePath: 'tmp/image.png', castingModelKey: 'model-a',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
     const youngRound = await createRound(lookSubject(young.id));
     await expect(importSheet(youngRound.id)).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
@@ -375,7 +379,7 @@ describe('casting', () => {
   });
 
   it('saves casting defaults in Project Settings', async () => {
-    const routes = [{ provider: 'fal-ai', model: { key: 'model-a', name: 'Model A' }, count: 4 }];
+    const routes = [{ provider: 'acme', model: { key: 'model-a', name: 'Model A' }, count: 4 }];
     expect((await projectData.showCastingSettings({ homeDir })).casting).toEqual({ candidateRoutes: [], characterSheetRoutes: [], candidateDetail: 'lowest', characterSheetDetail: 'highest' });
     const casting = { candidateRoutes: routes, characterSheetRoutes: [{ ...routes[0], count: 2 }], candidateDetail: 'mid', characterSheetDetail: 'highest' };
     const report = await projectData.setCastingSettings({ ...project, homeDir, casting });

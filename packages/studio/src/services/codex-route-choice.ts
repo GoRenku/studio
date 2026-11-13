@@ -33,7 +33,7 @@ export async function respondToRouteChooser(bridge: CodexApp, input: RouteRespon
 /** A neutral notice that names the answer; it carries no authority beyond starting the agent's turn. */
 export function notifyRouteChoice(bridge: CodexApp, chooser: RouteChooser, subject: string | null): Promise<void> {
   const text = chooser.answer?.kind === 'chosen'
-    ? `${chooser.laneLabel} route chosen · ${subject}. Chooser ${chooser.choiceId}. Consume it with generation.route.consume once.`
-    : `${chooser.laneLabel} route choice canceled. Chooser ${chooser.choiceId}. Consume it with generation.route.consume once.`;
+    ? `${chooser.generationTypeLabel} route chosen · ${subject}. Chooser ${chooser.choiceId}. Consume it with generation.route.consume once.`
+    : `${chooser.generationTypeLabel} route choice canceled. Chooser ${chooser.choiceId}. Consume it with generation.route.consume once.`;
   return sendCodexPanelMessage(bridge, text, ROUTE_CHOICE);
 }

@@ -1,10 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import {
-  findProviderCredentialDescriptor,
-  listProviderCredentialDescriptors,
-  type ProviderCredentialId,
-} from './catalog.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import {
   resolveRenkuConfigDir,
   type RenkuConfigPathOptions,
@@ -14,8 +10,13 @@ const PROVIDER_ENV_FILE_NAME = '.env' as const;
 
 export interface ProviderCredentialStoreOptions extends RenkuConfigPathOptions {}
 
+/** The store's options when it reads or writes every provider's key. */
+export interface ProviderCredentialCatalogOptions extends ProviderCredentialStoreOptions {
+  providerCatalog: ProviderCatalog;
+}
+
 export interface ProviderCredentialStoreEntry {
-  provider: ProviderCredentialId;
+  provider: string;
   configured: boolean;
 }
 
@@ -45,12 +46,12 @@ export function resolveProviderCredentialFilePath(
 }
 
 export async function readProviderCredentialStore(
-  options: ProviderCredentialStoreOptions = {}
+  options: ProviderCredentialCatalogOptions
 ): Promise<ProviderCredentialStoreState> {
   const document = await readProviderEnvironmentDocument(options);
   return {
-    providers: listProviderCredentialDescriptors().map((descriptor) => ({
-      provider: descriptor.provider,
+    providers: options.providerCatalog.map((descriptor) => ({
+      provider: descriptor.id,
       configured: Boolean(
         usableValue(document.assignments.get(descriptor.environmentVariable))
       ),
@@ -60,11 +61,11 @@ export async function readProviderCredentialStore(
 
 export async function writeProviderCredentials(
   changes: readonly ProviderCredentialWrite[],
-  options: ProviderCredentialStoreOptions = {}
+  options: ProviderCredentialCatalogOptions
 ): Promise<ProviderCredentialStoreState> {
   const document = await readProviderEnvironmentDocument(options);
   const managedValues = new Map<string, string>();
-  for (const descriptor of listProviderCredentialDescriptors()) {
+  for (const descriptor of options.providerCatalog) {
     const value = usableValue(
       document.assignments.get(descriptor.environmentVariable)
     );
@@ -74,7 +75,7 @@ export async function writeProviderCredentials(
   }
 
   for (const change of changes) {
-    const descriptor = findProviderCredentialDescriptor(change.provider);
+    const descriptor = options.providerCatalog.find((entry) => entry.id === change.provider);
     if (!descriptor) {
       throw new ProviderCredentialStoreError(
         'write',
@@ -85,7 +86,7 @@ export async function writeProviderCredentials(
   }
 
   const managedKeys = new Set(
-    listProviderCredentialDescriptors().map(
+    options.providerCatalog.map(
       (descriptor) => descriptor.environmentVariable
     )
   );
@@ -94,7 +95,7 @@ export async function writeProviderCredentials(
     return !assignment || !managedKeys.has(assignment.key);
   });
   const lines = [...preservedLines];
-  for (const descriptor of listProviderCredentialDescriptors()) {
+  for (const descriptor of options.providerCatalog) {
     const value = managedValues.get(descriptor.environmentVariable);
     if (value !== undefined) {
       lines.push(`${descriptor.environmentVariable}=${JSON.stringify(value)}`);

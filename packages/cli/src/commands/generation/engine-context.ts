@@ -1,9 +1,8 @@
 import path from 'node:path';
 import {
-  findProviderCredentialDescriptor,
   resolveRenkuStateDir,
   resolveRenkuProviderCredential,
-  type ProviderCredentialId,
+  type ProviderCatalog,
 } from '@gorenku/studio-core/server';
 import {
   createFileSystemProviderMetadataCache,
@@ -15,10 +14,17 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 const REQUEST_TIMEOUT_MS = 30_000;
 const OPERATION_TIMEOUT_MS = 30 * 60_000;
 
-interface ProviderContextInput {
+export interface ProviderContextInput {
   provider: string;
+  providerCatalog: ProviderCatalog;
   homeDir?: string;
   signal: AbortSignal;
+}
+
+export interface ProviderExecutionContextInput extends ProviderContextInput {
+  outputDirectory: string;
+  /** The providers the media engine runs; a provider Renku keeps a key for that the engine does not run is refused. */
+  providerIds: readonly string[];
 }
 
 /**
@@ -28,28 +34,26 @@ interface ProviderContextInput {
  * read has none.
  */
 export async function createCatalogContext(input: ProviderContextInput): Promise<ProviderCatalogContext> {
-  const descriptor = findProviderCredentialDescriptor(input.provider);
-  const credential = descriptor
-    ? await resolveRenkuProviderCredential(descriptor.provider as ProviderCredentialId, { homeDir: input.homeDir })
-    : undefined;
+  const credential = await resolveRenkuProviderCredential(input.provider, {
+    homeDir: input.homeDir,
+    providerCatalog: input.providerCatalog,
+  });
   return { ...(credential ? { credential } : {}), ...providerRuntime(input) };
 }
 
 /** The context for generation and recovery, which always run with the provider key. */
-export async function createExecutionContext(input: ProviderContextInput & {
-  outputDirectory: string;
-}): Promise<ProviderExecutionContext> {
-  const descriptor = findProviderCredentialDescriptor(input.provider);
-  if (!descriptor || input.provider === 'world-labs') {
+export async function createExecutionContext(input: ProviderExecutionContextInput): Promise<ProviderExecutionContext> {
+  const descriptor = input.providerCatalog.find((entry) => entry.id === input.provider);
+  if (!descriptor || !input.providerIds.includes(input.provider)) {
     throw new StructuredError({
       code: 'ENGINE_PROVIDER_UNSUPPORTED',
       message: `Provider is not available through generation execute: ${input.provider}.`,
     });
   }
-  const credential = await resolveRenkuProviderCredential(
-    descriptor.provider as ProviderCredentialId,
-    { homeDir: input.homeDir },
-  );
+  const credential = await resolveRenkuProviderCredential(input.provider, {
+    homeDir: input.homeDir,
+    providerCatalog: input.providerCatalog,
+  });
   if (!credential) {
     throw new StructuredError({
       code: 'PROVIDER_CREDENTIALS004',

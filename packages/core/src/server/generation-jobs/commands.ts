@@ -18,6 +18,7 @@ import { ProjectDataError } from '../project-data-error.js';
 import { withProject } from '../project-operation.js';
 import { parseGenerationJobsDocument, type GenerationJobEntry } from './document.js';
 import { requireGenerationJobRecord, toGenerationJob } from './projection.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 const CLOSE_REASONS = new Set<string>(['failed', 'cancelled']);
 
@@ -30,6 +31,7 @@ const CLOSE_REASONS = new Set<string>(['failed', 'cancelled']);
 export async function recordGenerationJobs(input: RenkuConfigPathOptions & {
   projectName?: string;
   document: unknown;
+  providerCatalog: ProviderCatalog;
   idGenerator?: ProjectIdGenerator;
 }): Promise<GenerationJobRecordReport> {
   return withProject(input, async ({ session, projectFolder }) => {
@@ -43,7 +45,7 @@ export async function recordGenerationJobs(input: RenkuConfigPathOptions & {
         continue;
       }
       const result = await checkListItem(['jobs', String(index)], async () => {
-        const record = await checkGenerationJob({ projectFolder, entry, id: ids('genjob'), now });
+        const record = await checkGenerationJob({ projectFolder, entry, id: ids('genjob'), now, providerCatalog: input.providerCatalog });
         assertProviderJobNotRecorded(session, records, record);
         return record;
       });
@@ -82,11 +84,13 @@ async function checkGenerationJob(input: {
   entry: GenerationJobEntry;
   id: string;
   now: string;
+  providerCatalog: ProviderCatalog;
 }): Promise<GenerationJobRecord> {
   const review = await readReviewDocumentFile({
     projectFolder: input.projectFolder,
     documentPath: input.entry.review,
     expectedRequestSha256: input.entry.expectedRequestSha256,
+    providerCatalog: input.providerCatalog,
   });
   return {
     id: input.id,

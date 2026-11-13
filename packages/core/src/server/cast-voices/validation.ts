@@ -12,6 +12,7 @@ import { ProjectDataError } from '../project-data-error.js';
 import { castVoiceNameExists } from '../database/access/cast-voices.js';
 import { requireCastMember } from './projection.js';
 import { validateVoiceIdentity } from './voice-identity.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 const AUDIO_EXTENSIONS = new Map([
   ['.mp3', 'audio/mpeg'],
@@ -35,6 +36,7 @@ export async function validateCastVoiceFileAttachment(input: {
   projectFolder: string;
   session: DatabaseSession;
   document: CastVoiceFileAttachmentDocument;
+  providerCatalog: ProviderCatalog;
 }): Promise<ValidatedCastVoiceAttachment> {
   const document = input.document;
   if (document.kind !== 'castVoiceFileAttachment') {
@@ -57,7 +59,7 @@ export async function validateCastVoiceFileAttachment(input: {
   }
   const sampleTitle = requiredTrimmed(document.sample.title, 'sample.title');
   const generationProvenance = document.sample.generationProvenance
-    ? validateMediaGenerationProvenance(document.sample.generationProvenance)
+    ? validateMediaGenerationProvenance(document.sample.generationProvenance, input.providerCatalog)
     : undefined;
   if (generationProvenance && generationProvenance.mediaKind !== 'audio') {
     throw new ProjectDataError(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DefaultModelListEntry } from '@gorenku/studio-core/client';
 import type { ProviderAvailability } from '@gorenku/studio-core/server';
-import { castingRoundOptions } from './options.js';
+import { castingRoundOptions, preselectCastingRoutes } from './options.js';
 
 const detail = { lowest: { size: 'small' }, mid: { size: 'medium' }, highest: { size: 'large' } };
 
@@ -18,8 +18,8 @@ const entries: DefaultModelListEntry[] = [
 describe('casting round options', () => {
   it('F1: offers only the providers the edition can use, with their labels, and keeps the host built-in', () => {
     const cloud: ProviderAvailability[] = [
-      { provider: 'acme-desk', label: 'Acme Desk', available: false, reason: 'not-in-cloud' },
-      { provider: 'acme-mcp', label: 'Acme MCP', available: true, reason: 'through-ai-app' },
+      { provider: 'acme-desk', label: 'Acme Desk', mediaKinds: ['image'], available: false, reason: 'not-in-cloud' },
+      { provider: 'acme-mcp', label: 'Acme MCP', mediaKinds: ['image'], available: true, reason: 'through-ai-app' },
     ];
 
     expect(castingRoundOptions(entries, cloud, 'acme-desk').map((option) => [option.model.key, option.providers.map((record) => [record.provider, record.providerLabel])])).toEqual([
@@ -30,5 +30,15 @@ describe('casting round options', () => {
 
   it('fails clearly when the list names a provider the runtime does not know', () => {
     expect(() => castingRoundOptions(entries, [], 'acme-desk')).toThrowError(expect.objectContaining({ code: 'CODEX_CASTING_ROUND_INVALID' }));
+  });
+
+  it('preselects nothing when the image generation type has no provider chosen', () => {
+    const local: ProviderAvailability[] = [
+      { provider: 'acme-desk', label: 'Acme Desk', mediaKinds: ['image'], available: true, reason: 'key-saved' },
+      { provider: 'acme-mcp', label: 'Acme MCP', mediaKinds: ['image'], available: true, reason: 'key-saved' },
+    ];
+    const generationType = { provider: null, model: null, chooseRouteBeforeGenerating: true, askBeforeGenerating: false, runGenerationsConcurrently: true, maxConcurrentGenerations: 5 };
+
+    expect(preselectCastingRoutes(castingRoundOptions(entries, local, null), { saved: [], generationType, fallbackCount: 10 })).toEqual([]);
   });
 });

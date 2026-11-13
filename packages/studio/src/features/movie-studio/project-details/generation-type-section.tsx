@@ -1,12 +1,12 @@
 import { useRef, type RefObject } from 'react';
 import {
-  GENERATION_LANE_LABELS,
+  GENERATION_TYPE_LABELS,
   HOST_GENERATION_PROVIDER,
-  GENERATION_LANE_SLUGS,
+  GENERATION_TYPE_SLUGS,
   type DefaultModelListResource,
-  type GenerationLane,
-  type GenerationLaneModel,
-  type GenerationLaneSettings,
+  type GenerationType,
+  type GenerationTypeModel,
+  type GenerationTypeSettings,
   type ProviderAvailability,
   type RouteChoiceProviderReason,
 } from '@gorenku/studio-core/client';
@@ -41,24 +41,24 @@ const UNAVAILABLE_PROVIDER_EXPLANATIONS: Partial<Record<RouteChoiceProviderReaso
   'not-in-cloud': 'This provider is not available in Renku Cloud.',
 };
 
-export function GenerationLaneSection({ lane, settings, providerOptions, providerStatus, defaultModels, headingRef, onChange }: {
-  lane: GenerationLane;
-  settings: GenerationLaneSettings;
+export function GenerationTypeSection({ generationType, settings, providerOptions, providerStatus, defaultModels, headingRef, onChange }: {
+  generationType: GenerationType;
+  settings: GenerationTypeSettings;
   providerOptions: ProviderOption[];
   providerStatus: ProviderStatus;
   defaultModels: DefaultModelListResource | null;
   headingRef?: RefObject<HTMLButtonElement | null>;
-  onChange: (settings: GenerationLaneSettings) => void;
+  onChange: (settings: GenerationTypeSettings) => void;
 }) {
-  const id = GENERATION_LANE_SLUGS[lane];
-  const title = GENERATION_LANE_LABELS[lane];
+  const id = GENERATION_TYPE_SLUGS[generationType];
+  const title = GENERATION_TYPE_LABELS[generationType];
   return (
-    <AccordionItem value={`lane-${id}`}>
+    <AccordionItem value={`generation-type-${id}`}>
       <AccordionTrigger ref={headingRef} className='py-3'>{title}</AccordionTrigger>
       <AccordionContent className='pb-3'>
         <ProviderSelectRow id={id} title={title} value={settings.provider} options={providerOptions} status={providerStatus} onValueChange={(provider) => onChange({ ...settings, provider, model: null })} />
-        <ModelSelectRow id={id} lane={lane} provider={settings.provider} value={settings.model} defaultModels={defaultModels} onValueChange={(model) => onChange({ ...settings, model })} />
-        <SettingsSwitchRow id={`${id}-choose-route`} label='Choose Provider and Model Each Time' description='Ask which provider and model to use before each generation.' checked={settings.chooseRouteBeforeGenerating} onCheckedChange={(chooseRouteBeforeGenerating) => onChange({ ...settings, chooseRouteBeforeGenerating })} />
+        <ModelSelectRow id={id} generationType={generationType} provider={settings.provider} value={settings.model} defaultModels={defaultModels} onValueChange={(model) => onChange({ ...settings, model })} />
+        <SettingsSwitchRow id={`${id}-choose-route`} label='Choose Provider and Model Each Time' description={settings.provider === null ? 'Stays on until a provider is chosen.' : 'Ask which provider and model to use before each generation.'} checked={settings.chooseRouteBeforeGenerating} disabled={settings.provider === null} onCheckedChange={(chooseRouteBeforeGenerating) => onChange({ ...settings, chooseRouteBeforeGenerating })} />
         <SettingsSwitchRow id={`${id}-confirmation`} label='Ask Before Generating' description='Review the prompt, references, settings and estimated cost before execution.' checked={settings.askBeforeGenerating} onCheckedChange={(askBeforeGenerating) => onChange({ ...settings, askBeforeGenerating })} />
         <SettingsSwitchRow id={`${id}-concurrency`} label='Run Generations Concurrently' description={`Allow independent ${title.toLowerCase()} requests to run concurrently.`} checked={settings.runGenerationsConcurrently} onCheckedChange={(runGenerationsConcurrently) => onChange({ ...settings, runGenerationsConcurrently })} />
         <SettingsSelectRow id={`${id}-maximum`} label='Max Concurrent Generations' description='Maximum independent requests scheduled together.' value={String(settings.maxConcurrentGenerations)} options={[1, 2, 3, 4, 5].map((maximum) => ({ value: String(maximum), label: String(maximum) }))} disabled={!settings.runGenerationsConcurrently} onValueChange={(maximum) => onChange({ ...settings, maxConcurrentGenerations: Number(maximum) })} />
@@ -67,19 +67,19 @@ export function GenerationLaneSection({ lane, settings, providerOptions, provide
   );
 }
 
-function ModelSelectRow({ id, lane, provider, value, defaultModels, onValueChange }: {
+function ModelSelectRow({ id, generationType, provider, value, defaultModels, onValueChange }: {
   id: string;
-  lane: GenerationLane;
-  provider: string;
-  value: GenerationLaneModel | null;
+  generationType: GenerationType;
+  provider: string | null;
+  value: GenerationTypeModel | null;
   defaultModels: DefaultModelListResource | null;
-  onValueChange: (model: GenerationLaneModel | null) => void;
+  onValueChange: (model: GenerationTypeModel | null) => void;
 }) {
   const entries = defaultModels?.state === 'linked'
-    ? defaultModels.lanes[lane].filter((entry) => entry.providers.some((offered) => offered.provider === provider))
+    ? defaultModels.generationTypes[generationType].filter((entry) => entry.providers.some((offered) => offered.provider === provider))
     : [];
-  // An unset lane model shows the Skill's recommendation for the provider as the selected family.
-  const recommended = entries.find((entry) => entry.recommendedFor.includes(provider));
+  // An unset generation type model shows the Skill's recommendation for the provider as the selected family.
+  const recommended = provider === null ? undefined : entries.find((entry) => entry.recommendedFor.includes(provider));
   const selectedKey = value?.key ?? recommended?.model;
   const savedListed = value !== null && entries.some((entry) => entry.model === value.key);
   const options = [
@@ -98,7 +98,7 @@ function ModelSelectRow({ id, lane, provider, value, defaultModels, onValueChang
         <p id={`${id}-model-description`} className='mt-1 text-xs leading-4 text-muted-foreground'>Default model for the selected provider.</p>
       </div>
       <Select value={selectedKey ?? ''} onValueChange={select} disabled={options.length === 0}>
-        <SelectTrigger size='sm' className='w-64 shrink-0 disabled:opacity-100 disabled:text-muted-foreground' aria-labelledby={`${id}-model-label`} aria-describedby={`${id}-model-description`}><SelectValue placeholder='No models available' /></SelectTrigger>
+        <SelectTrigger size='sm' className='w-64 shrink-0 disabled:opacity-100 disabled:text-muted-foreground' aria-labelledby={`${id}-model-label`} aria-describedby={`${id}-model-description`}><SelectValue placeholder={provider === null ? 'Choose a provider first' : 'No models available'} /></SelectTrigger>
         <SelectContent position='popper'>
           {options.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}
         </SelectContent>
@@ -110,7 +110,8 @@ function ModelSelectRow({ id, lane, provider, value, defaultModels, onValueChang
 function ProviderSelectRow({ id, title, value, options, status, onValueChange }: {
   id: string;
   title: string;
-  value: string;
+  /** Null while the Project has no provider for this generation type. */
+  value: string | null;
   options: ProviderOption[];
   status: ProviderStatus;
   onValueChange: (provider: string) => void;
@@ -119,12 +120,13 @@ function ProviderSelectRow({ id, title, value, options, status, onValueChange }:
   const offersHostProvider = options.some((option) => option.value === HOST_PROVIDER);
   const savedProvider = status.providers?.find((provider) => provider.provider === value);
   const empty = status.providers !== null && !status.providersLoading && options.length === 0;
-  const unavailable = status.providers !== null && !status.providersLoading && !options.some((option) => option.value === value && option.available);
+  const unavailable = value !== null && status.providers !== null && !status.providersLoading && !options.some((option) => option.value === value && option.available);
   // A saved provider that cannot generate here says why; one that can but is not offered for this setting is unavailable here.
   const unavailableReason = savedProvider && !savedProvider.available ? savedProvider.reason : null;
   const missingKey = unavailable && unavailableReason === 'key-missing';
   const selectedLabel = empty ? status.noApiKeys ? 'No API keys added' : 'No providers available' : unavailable
     ? `${savedProvider?.label ?? 'Saved provider'} (${(unavailableReason && providerAvailabilityNote(unavailableReason)) ?? 'unavailable here'})`
+    : value === null ? undefined
     : status.providersLoading && value !== HOST_PROVIDER ? savedProvider?.label ?? 'Saved provider'
     : status.providers === null && value !== HOST_PROVIDER ? 'Saved provider (availability unknown)' : undefined;
   const visibleOptions = status.providersLoading ? options.filter((option) => option.value === HOST_PROVIDER) : options;
@@ -142,8 +144,8 @@ function ProviderSelectRow({ id, title, value, options, status, onValueChange }:
           </div>
         ) : null}
       </div>
-      <Select value={value} onValueChange={onValueChange} onOpenChange={(open) => { if (open) status.onRefreshProviders(); }} disabled={empty || (status.providers === null && !offersHostProvider)}>
-        <SelectTrigger ref={providerTriggerRef} size='sm' className='w-64 shrink-0 disabled:opacity-100 disabled:text-muted-foreground' aria-labelledby={`${id}-provider-label`} aria-describedby={`${id}-provider-description`}><SelectValue>{selectedLabel}</SelectValue></SelectTrigger>
+      <Select value={value ?? ''} onValueChange={onValueChange} onOpenChange={(open) => { if (open) status.onRefreshProviders(); }} disabled={empty || (status.providers === null && !offersHostProvider)}>
+        <SelectTrigger ref={providerTriggerRef} size='sm' className='w-64 shrink-0 disabled:opacity-100 disabled:text-muted-foreground' aria-labelledby={`${id}-provider-label`} aria-describedby={`${id}-provider-description`}><SelectValue placeholder='Not chosen'>{selectedLabel}</SelectValue></SelectTrigger>
         <SelectContent position='popper'>
           {status.providersLoading ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>Checking providers...</p> : visibleOptions.length === 0 ? <p className='px-2 py-1.5 text-sm text-muted-foreground'>No providers available for this setting</p> : null}
           {visibleOptions.map((option) => <SelectItem key={option.value} value={option.value} disabled={!option.available}>{providerLabelWithNote(option.label, option.reason)}</SelectItem>)}

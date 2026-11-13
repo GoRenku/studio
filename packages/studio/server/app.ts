@@ -17,6 +17,7 @@ import { createStudioShutdownRoute } from './routes/studio-shutdown.js';
 import { createStudioUpdateRoute } from './routes/studio-update.js';
 import type { StudioEdition } from './studio-edition.js';
 import { createStudioRuntimeToken, type StudioRuntimeToken } from './studio-runtime-token.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface CreateStudioServerAppOptions {
   token?: StudioRuntimeToken;
@@ -28,6 +29,8 @@ export interface CreateStudioServerAppOptions {
   edition?: StudioEdition;
   /** The edition's provider availability, composed where the server starts. */
   providerAvailability: ProviderAvailabilityReader;
+  /** The runtime's providers, composed where the server starts; Studio never loads Engines. */
+  providerCatalog: ProviderCatalog;
 }
 
 export function createStudioServerApp(options: CreateStudioServerAppOptions) {
@@ -47,7 +50,7 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
       '/studio-api/setup',
       createSetupRoute({ token, homeDir: options.homeDir })
     )
-    .route('/studio-api/projects', createProjectsRoute({ token }))
+    .route('/studio-api/projects', createProjectsRoute({ token, providerCatalog: options.providerCatalog }))
     .route(
       '/studio-api/sample-film',
       createSampleFilmRoute({ token, homeDir: options.homeDir })
@@ -58,7 +61,7 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
     )
     .route(
       '/studio-api/provider-credentials',
-      createProviderCredentialsRoute({ token, homeDir: options.homeDir })
+      createProviderCredentialsRoute({ token, homeDir: options.homeDir, providerCatalog: options.providerCatalog })
     )
     .route(
       '/studio-api/provider-availability',

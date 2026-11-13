@@ -324,7 +324,7 @@ function locationWorldAssetFile(): StudioAssetFileResponse {
     mediaKind: 'model',
     title: 'Gate 3D World',
     oneLineSummary: null,
-    origin: 'world-labs',
+    origin: 'globex',
     generationProvenance: null,
     authoredFrom: null,
     referenceName: null,

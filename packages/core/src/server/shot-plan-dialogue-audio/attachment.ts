@@ -22,6 +22,7 @@ import {
 } from '../project-asset-files/index.js';
 import { readShotPlanDialogueAudio } from './projection.js';
 import { validateDialogueTurnRange } from './validation.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export function attachShotPlanDialogueAudio(input: {
   session: DatabaseSession;
@@ -34,11 +35,12 @@ export function attachShotPlanDialogueAudio(input: {
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
   idGenerator: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }): ShotPlanDialogueAudioAttachmentReport {
   const shotPlan = requireShotPlanRecord(input.session, input.shotPlanId);
   const turnRange = validateDialogueTurnRange(input.turnRange);
   const generationProvenance = input.generationProvenance
-    ? validateMediaGenerationProvenance(input.generationProvenance)
+    ? validateMediaGenerationProvenance(input.generationProvenance, input.providerCatalog)
     : null;
   if (generationProvenance && generationProvenance.mediaKind !== 'audio') {
     throw new ProjectDataError(

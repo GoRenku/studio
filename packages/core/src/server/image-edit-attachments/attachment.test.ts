@@ -7,6 +7,7 @@ import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('image.edit source-derived attachment continuation', () => {
   let homeDir: string;
@@ -69,6 +70,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.id },
         sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
 
       expect(report.assetFile.id).not.toBe(source.id);
@@ -105,6 +107,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(report.resourceKeys).toEqual(expect.arrayContaining(selection.resourceKeys));
@@ -127,6 +130,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     await projectData.discardAssetFile({ projectName: 'constantinople', homeDir, owner, assetFileId: report.assetFile.id });
@@ -157,6 +161,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance('tmp/another.png' as ProjectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })).rejects.toMatchObject({ code: 'CORE_IMAGE_EDIT_SOURCE_REFERENCE_MISSING' });
     await expect(fs.readdir(path.join(projectFolder, 'locations/council-chamber')))
       .rejects.toMatchObject({ code: 'ENOENT' });
@@ -186,6 +191,7 @@ describe('image.edit source-derived attachment continuation', () => {
       const edited = await projectData.attachGenerationMedia({
         ...input, purpose: 'image.edit', target, sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.assetFile.id).not.toBe(source.id);
       expect(edited.assetFile).toMatchObject({ owner: source.owner, type: source.type, title: null });
@@ -224,6 +230,7 @@ describe('image.edit source-derived attachment continuation', () => {
     const edited = await projectData.attachGenerationMedia({
       ...input, purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath, generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(edited.assetFile).toMatchObject({
       owner, type: source.type, localeId: source.localeId, title: source.title,
@@ -267,6 +274,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.id },
         sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       })).rejects.toMatchObject({ code });
 
       const after = await projectData.listAssetFiles({
@@ -299,6 +307,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: createdPath,
       generationProvenance: generatedProvenance(),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(created.assetFile).toMatchObject({
       owner: { kind: 'project' },
@@ -326,6 +335,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'shotPlan', id: plan.shotPlan.id },
         sourceProjectRelativePath: sourcePath,
         generationProvenance: generatedProvenance(),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       const edited = await projectData.attachGenerationMedia({
         projectName: 'constantinople',
@@ -334,6 +344,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.assetFile.id },
         sourceProjectRelativePath: editedPath,
         generationProvenance: provenance(source.assetFile!.projectRelativePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.assetFile).toMatchObject({
         owner: { kind: 'project' },
@@ -405,6 +416,7 @@ describe('image.edit source-derived attachment continuation', () => {
         sourceProjectRelativePath: sourcePath,
         title: 'Continuity',
         assetFileMetadata: { referenceName: 'continuity' },
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       const edited = await projectData.attachGenerationMedia({
         projectName: 'constantinople',
@@ -413,6 +425,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.assetFile.id },
         sourceProjectRelativePath: editedPath,
         generationProvenance: provenance(source.assetFile!.projectRelativePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.ownerRecord).toMatchObject({
         kind: type === 'lookbook_image' ? 'lookbookImage' : 'lookbookSheet',
@@ -464,6 +477,7 @@ describe('image.edit source-derived attachment continuation', () => {
         select: true,
         beats: [{ beatId: 'beat_test0001', source: beatSourcePath }],
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const beatSource = imported.imported[0]!;
     const beatEdited = await projectData.attachGenerationMedia({
@@ -473,6 +487,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: beatSource.id },
       sourceProjectRelativePath: beatEditedPath,
       generationProvenance: provenance(beatSource!.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const storyboardStatus = await projectData.readSceneStoryboardStatus({
       projectName: 'constantinople',
@@ -545,6 +560,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'shot', id: shot.id },
       sourceProjectRelativePath: shotSourcePath,
       select: true,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const shotEdited = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -553,6 +569,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: shotSource.assetFile.id },
       sourceProjectRelativePath: shotEditedPath,
       generationProvenance: provenance(shotSource.assetFile!.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const currentPlan = await projectData.readShotPlan({
       projectName: 'constantinople', homeDir, shotPlanId: plan.shotPlan.id,
@@ -572,8 +589,8 @@ describe('image.edit source-derived attachment continuation', () => {
 
 function provenance(sourcePath: ProjectRelativePath) {
   return {
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'acme/image-edit',
     mediaKind: 'image' as const,
     prompt: 'Preserve the source and change one detail.',
     request: {
@@ -589,8 +606,8 @@ function provenance(sourcePath: ProjectRelativePath) {
 
 function generatedProvenance() {
   return {
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2',
+    provider: 'acme',
+    model: 'acme/image-basic',
     mediaKind: 'image' as const,
     prompt: 'Generate one image.',
     request: { prompt: 'Generate one image.' },

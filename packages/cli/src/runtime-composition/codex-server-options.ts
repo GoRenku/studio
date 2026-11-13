@@ -4,7 +4,7 @@ import type { CodexServerOptions, PanelMediaDelivery } from '@gorenku/studio-cod
 import { resolveRenkuStateDir } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { createGenerationCostEstimator } from '../commands/generation/cost-estimator.js';
-import { createProviderAvailabilityReader } from './provider-availability.js';
+import { createProviderComposition } from './provider-composition.js';
 
 const require = createRequire(import.meta.url);
 
@@ -20,7 +20,7 @@ export function createCodexServerOptions(options: { homeDir?: string; panelMedia
     version: manifest.version,
     ...resolveCodexAppAssetFiles(),
     costEstimator: createGenerationCostEstimator(),
-    providerAvailability: createProviderAvailabilityReader({ homeDir: options.homeDir }),
+    ...createProviderComposition({ homeDir: options.homeDir }),
     panelStateFolder: resolveCodexPanelStateFolder({ homeDir: options.homeDir }),
     panelMediaDelivery: options.panelMediaDelivery,
     homeDir: options.homeDir,

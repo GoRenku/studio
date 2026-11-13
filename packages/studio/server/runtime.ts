@@ -24,12 +24,15 @@ import {
   createStudioBootstrapScript,
   createStudioRuntimeToken,
 } from './studio-runtime-token.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface MovieStudioServerOptions {
   distPath: string;
   edition: StudioEdition;
   /** The edition's provider availability, composed by whoever starts the server. */
   providerAvailability: ProviderAvailabilityReader;
+  /** The runtime's providers, composed by whoever starts the server. */
+  providerCatalog: ProviderCatalog;
   host?: string;
   port?: number;
   log?: (message: string) => void;
@@ -68,6 +71,7 @@ export async function startMovieStudioServer(
       requestShutdown: options.requestShutdown,
       edition: options.edition,
       providerAvailability: options.providerAvailability,
+      providerCatalog: options.providerCatalog,
     }).fetch
   );
 

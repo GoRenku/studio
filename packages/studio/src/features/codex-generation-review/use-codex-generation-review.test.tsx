@@ -44,11 +44,11 @@ function estimateResult(amountUsd: number) {
 
 function reviewFixture(): GenerationReview {
   return {
-    reviewId: 'review', revision: 1, lane: 'image', phase: 'ready', diagnostics: [],
+    reviewId: 'review', revision: 1, generationType: 'image', phase: 'ready', diagnostics: [],
     requests: [{
       requestId: 'request', requestSha256: 'a'.repeat(64),
-      preview: { kind: 'mediaGenerationPreview', provider: 'fal-ai', model: 'image-model', mediaKind: 'image', prompt: 'Café', editable: true, references: [], configuration: {}, diagnostics: [], requestSha256: 'a'.repeat(64), estimate: null },
-      routes: [{ provider: 'fal-ai', providerLabel: 'Fal.ai', model: 'image-model', label: 'Image model', mediaKind: 'image' }],
+      preview: { kind: 'mediaGenerationPreview', provider: 'acme', model: 'image-model', mediaKind: 'image', prompt: 'Café', editable: true, references: [], configuration: {}, diagnostics: [], requestSha256: 'a'.repeat(64), estimate: null },
+      routes: [{ provider: 'acme', providerLabel: 'Acme', model: 'image-model', label: 'Image model', mediaKind: 'image' }],
       controls: { groups: [] },
     }],
     drafts: [{ requestId: 'request', prompt: 'Café', values: {} }],

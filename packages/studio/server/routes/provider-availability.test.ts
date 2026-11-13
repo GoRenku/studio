@@ -6,8 +6,8 @@ import { createProviderAvailabilityRoute } from './provider-availability.js';
 
 // Fictional providers: Studio shows whatever the edition's reader answers.
 const cloudProviders: ProviderAvailability[] = [
-  { provider: 'acme-mcp', label: 'Acme MCP', available: true, reason: 'through-ai-app' },
-  { provider: 'acme-desk', label: 'Acme Desk', available: false, reason: 'not-in-cloud' },
+  { provider: 'acme-mcp', label: 'Acme MCP', mediaKinds: ['image', 'video'], available: true, reason: 'through-ai-app' },
+  { provider: 'acme-desk', label: 'Acme Desk', mediaKinds: ['audio'], available: false, reason: 'not-in-cloud' },
 ];
 
 describe('provider availability Hono route', () => {

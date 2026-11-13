@@ -11,6 +11,7 @@ import {
   writeJson,
   type CliCommandRuntime,
 } from './structured-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function runMediaCommand(options: {
   input: string[];
@@ -18,6 +19,7 @@ export async function runMediaCommand(options: {
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   if (options.flags.dryRun) {
     throw mediaImportDryRunUnsupported();
@@ -28,6 +30,7 @@ export async function runMediaCommand(options: {
     json: options.json,
     io: options.io,
     projectDataService: createProjectDataService(),
+    providerCatalog: options.providerCatalog,
   };
   const result = await dispatchCliCommand({
     commandPath: options.input,

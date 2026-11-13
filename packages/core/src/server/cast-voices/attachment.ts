@@ -29,19 +29,21 @@ import { studioAssetFileOwnerSurfaceResourceKeys } from '../studio-coordination/
 import { toCastVoice } from './projection.js';
 import { withCastVoiceProjectSession, type CastVoiceProjectInput } from './project-session.js';
 import { validateCastVoiceFileAttachment } from './validation.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export interface CastVoiceAttachmentInput extends CastVoiceProjectInput {
   document: CastVoiceFileAttachmentDocument;
   idGenerator?: ProjectIdGenerator;
   /** The recorded job that generated the sample, with its provider receipt, in place of the sample's provenance. */
   generationJob?: GenerationJobImport;
+  providerCatalog: ProviderCatalog;
 }
 
 export async function validateCastVoiceAttachment(
   input: CastVoiceAttachmentInput
 ): Promise<CastVoiceValidationReport> {
   return withCastVoiceProjectSession(input, async ({ projectFolder, session }) => {
-    await validateCastVoiceFileAttachment({ projectFolder, session, document: input.document });
+    await validateCastVoiceFileAttachment({ projectFolder, session, document: input.document, providerCatalog: input.providerCatalog });
     return { valid: true, warnings: [] };
   });
 }
@@ -61,11 +63,13 @@ export async function attachCastVoice(
             : { generationProvenance: input.document.sample.generationProvenance }),
           ...(input.generationJob === undefined ? {} : { generationJob: input.generationJob }),
         },
+        providerCatalog: input.providerCatalog,
       });
       const validated = await validateCastVoiceFileAttachment({
         projectFolder,
         session,
         document: withSampleProvenance(input.document, source.generationProvenance),
+        providerCatalog: input.providerCatalog,
       });
       const now = new Date().toISOString();
       const ids = createUniqueIdAllocator(input.idGenerator ?? createRandomIdGenerator());

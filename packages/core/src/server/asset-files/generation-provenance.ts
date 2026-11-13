@@ -9,12 +9,14 @@ import {
   assertSafeMediaGenerationReceipt,
   assertSafeMediaGenerationRequest,
 } from '../media-generation-review/safety.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export function validateMediaGenerationProvenance(
   value: unknown,
+  providerCatalog: ProviderCatalog,
 ): MediaGenerationProvenance {
   const provenance = parseMediaGenerationProvenance(value);
-  assertSafeMediaGenerationRequest(provenance.request, 'provenance');
+  assertSafeMediaGenerationRequest(provenance.request, 'provenance', providerCatalog);
   if (provenance.receipt !== undefined) {
     assertSafeMediaGenerationReceipt(provenance.receipt);
   }

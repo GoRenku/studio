@@ -1,5 +1,10 @@
 # 0084 Use Global Renku Provider Credential Storage
 
+> **Decision 0138 update:** Engines now owns the list of providers whose keys
+> Renku saves (each provider's descriptor names its key variable). Core keeps
+> the key file and reads and writes it for the provider list its caller
+> passes; the key file and its variable names are unchanged.
+
 > **Decision 0102 update:** The read-only `renku credentials status` command now
 > projects Core's sanitized saved-key status, and a Settings query link opens
 > the existing editor for agent preflight. Secret writes remain Studio-owned.

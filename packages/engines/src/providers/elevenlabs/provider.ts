@@ -11,11 +11,20 @@ import { EngineError } from '../../shared/errors.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { buildElevenLabsNativeRequest, elevenLabsInput } from './native-request.js';
 import { resolveElevenLabsOperation } from './operations/registry.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
+
+export const ELEVENLABS_PROVIDER: ProviderDescriptor = {
+  id: 'elevenlabs',
+  label: 'ElevenLabs',
+  environmentVariable: 'ELEVENLABS_API_KEY',
+  mediaKinds: ['audio'],
+  temporaryMediaHosts: [],
+};
 
 export function createElevenLabsMediaProvider(): MediaProvider {
   return {
-    id: 'elevenlabs',
-    label: 'ElevenLabs',
+    id: ELEVENLABS_PROVIDER.id,
+    label: ELEVENLABS_PROVIDER.label,
     cloudGeneration: 'provider-mcp',
     async readInputSchema(model) {
       const { operation } = resolveElevenLabsOperation(model);

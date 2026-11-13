@@ -26,7 +26,7 @@ describe('MediaCardAudioTake', () => {
           speaker('four'),
           speaker('five'),
         ]}
-        provenance='Seed Audio 1.0 · Fal.ai'
+        provenance='Voice Basic · Acme'
         date='Generated May 8, 2025'
         selected
         selection={{
@@ -89,7 +89,7 @@ describe('MediaCardAudioTake', () => {
           profileUrl: null,
           isVoiceOver: true,
         }]}
-        provenance='Eleven V3 · Elevenlabs'
+        provenance='Voice Plus · Acme'
         date='Generated Jul 1, 2026'
         selected={false}
         selection={{

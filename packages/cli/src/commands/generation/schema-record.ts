@@ -4,6 +4,7 @@ import { throwEngineError } from './engine-errors.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
 import { requiredFlag } from '../structured-command.js';
 import { readJsonInput } from '../command-io.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /**
  * Stores a route's input schema that the agent read through the provider's own
@@ -22,6 +23,7 @@ export async function recordGenerationSchema(input: GenerationCommandInput) {
       schema,
       await (input.runtime.createCatalogContext ?? createCatalogContext)({
         provider,
+        providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
         homeDir: input.runtime.homeDir,
         signal: new AbortController().signal,
       }),

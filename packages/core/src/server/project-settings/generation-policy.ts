@@ -3,7 +3,7 @@ import type {
   ProjectSettingsDocument,
 } from '../../client/project-settings.js';
 import type { MediaPurpose } from '../../client/media-attachments.js';
-import { MEDIA_PURPOSE_GENERATION_LANES } from '../../client/generation-lanes.js';
+import { MEDIA_PURPOSE_GENERATION_TYPES } from '../../client/generation-types.js';
 import type { RenkuConfig } from '../config/document.js';
 
 export function resolveGenerationWorkflowPolicy(input: {
@@ -12,14 +12,14 @@ export function resolveGenerationWorkflowPolicy(input: {
   codexPluginInstalled: boolean;
   config: Pick<RenkuConfig, 'codexGenerationReviewDisplayMode'>;
 }): GenerationWorkflowPolicy {
-  const lane = MEDIA_PURPOSE_GENERATION_LANES[input.purpose];
-  const settings = input.settings.generation[lane];
+  const generationType = MEDIA_PURPOSE_GENERATION_TYPES[input.purpose];
+  const settings = input.settings.generation[generationType];
   return {
     codexPluginInstalled: input.codexPluginInstalled,
     codexGenerationReviewDisplayMode: input.config.codexGenerationReviewDisplayMode,
     enableProviderPromptExpansion:
       input.settings.generation.enableProviderPromptExpansion,
-    lane,
+    generationType,
     provider: settings.provider,
     model: settings.model,
     chooseRouteBeforeGenerating: settings.chooseRouteBeforeGenerating,
@@ -28,9 +28,9 @@ export function resolveGenerationWorkflowPolicy(input: {
   };
 }
 
-function effectiveConcurrencyLimit(lane: {
+function effectiveConcurrencyLimit(generationType: {
   runGenerationsConcurrently: boolean;
   maxConcurrentGenerations: number;
 }): number {
-  return lane.runGenerationsConcurrently ? lane.maxConcurrentGenerations : 1;
+  return generationType.runGenerationsConcurrently ? generationType.maxConcurrentGenerations : 1;
 }

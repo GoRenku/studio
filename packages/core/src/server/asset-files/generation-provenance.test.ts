@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { setAssetFileGenerationProvenance } from './generation-provenance.js';
 
 describe('Asset generation provenance', () => {
@@ -28,6 +29,7 @@ describe('Asset generation provenance', () => {
     const attached = await projectData.attachGenerationMedia({
       projectName: 'constantinople', homeDir, purpose: 'cast.profile', target: owner,
       sourceProjectRelativePath: 'tmp/image.png', generationProvenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const project = { projectName: 'constantinople', homeDir };
 
@@ -52,16 +54,16 @@ describe('Asset generation provenance', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'image.png'), 'image');
     const generationProvenance = {
-      provider: 'fal-ai',
-      model: 'fal-ai/example-image-model',
+      provider: 'acme',
+      model: 'acme/image-basic',
       mediaKind: 'image' as const,
       prompt: 'A generated image',
       request: { prompt: 'A generated image' },
       receipt: {
-        requestId: 'fal_job_1',
+        requestId: 'acme_job_1',
         output: {
           image: {
-            url: 'https://v3b.fal.media/files/output.png',
+            url: 'https://v3b.files.acme.test/files/output.png',
             content_type: 'image/png',
           },
         },
@@ -75,6 +77,7 @@ describe('Asset generation provenance', () => {
       target: { kind: 'project', id: 'project' },
       sourceProjectRelativePath: 'tmp/image.png',
       generationProvenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(attached.generationProvenance).toEqual(generationProvenance);
@@ -113,6 +116,7 @@ describe('Asset generation provenance', () => {
       purpose: 'shot-plan.video-generation',
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: 'tmp/preview.mp4', generationProvenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(attached.generationProvenance).toEqual(generationProvenance);
 
@@ -136,6 +140,7 @@ describe('Asset generation provenance', () => {
         request: { completionReference: 'opaque_completion_1' },
         receipt: { requestId: 'atlas_job_2' },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(completed.assetFile.id).not.toBe(attached.assetFile.id);
     const afterCompletion = await createProjectDataService().listAssetFilePage({
@@ -161,10 +166,11 @@ describe('Asset generation provenance', () => {
       purpose: 'project.cover',
       target: { kind: 'project', id: 'project' },
       sourceProjectRelativePath: 'tmp/image.png',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const first = {
-      provider: 'codex',
-      model: 'gpt-image-2',
+      provider: 'acme',
+      model: 'acme/image-basic',
       mediaKind: 'image' as const,
       prompt: 'First prompt',
       request: { prompt: 'First prompt' },

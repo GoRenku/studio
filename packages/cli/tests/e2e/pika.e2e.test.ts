@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createMediaEngine, createPikaMediaProvider } from '@gorenku/studio-engines';
+import { createMediaEngine, createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const describeIf = isPaidProviderTestEnabled('RUN_PIKA_TEST') ? describe : describe.skip;
@@ -12,7 +12,7 @@ describeIf('Pika paid provider smoke test', () => {
   it('uses live metadata to generate and download one inexpensive image', async () => {
     const test = await createProviderTestContext('pika');
     cleanup = test.cleanup;
-    const engine = createMediaEngine([createPikaMediaProvider()]);
+    const engine = createMediaEngine([createMediaProviders().find((provider) => provider.id === 'pika')!]);
     const request = {
       model: 'meta/muse-image-1.0/text-to-image',
       input: {

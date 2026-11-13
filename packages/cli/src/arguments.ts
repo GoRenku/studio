@@ -23,8 +23,8 @@ Commands
   settings set         Replace Project Settings from a complete JSON document
   settings casting show     Show the Project's casting models and counts
   settings casting set      Replace casting defaults from --file {"routes": [...]}
-  settings generation show  Show generation lane defaults; optional --lane
-  settings generation set   Change one lane: --lane plus --provider, --model/--model-name,
+  settings generation show  Show generation type defaults; optional --type
+  settings generation set   Change one generation type: --type plus --provider, --model/--model-name,
                             --clear-model, --choose-route on|off, --ask-before-generating on|off
   credentials status   Show which provider API keys are saved
   inspiration          Manage Inspiration folders and analysis
@@ -105,7 +105,8 @@ Options
   --expected-version   Version a staging document write is based on, or new
   --resource           Studio resource key for notify-refresh
   --source-sheet       Source Location Sheet asset id for Location Hero import
-  --type               Asset type
+  --type               Asset type, or the generation type for settings generation and generation route
+                       options: image, image-edit, video or audio
   --media-kind         Asset media kind
   --output             Provider output directory or schema snapshot path
   --request-id         Provider request id for generation recovery
@@ -115,8 +116,7 @@ Options
   --model              Exact provider-native model id, or a Skill model key for settings generation set
   --model-name         Display name of the Skill model key for settings generation set
   --detail             Image detail level for generation estimate: lowest, mid or highest
-  --clear-model        Return a generation lane to the Skill recommendation
-  --lane               Generation lane: image, image-edit, video or audio
+  --clear-model        Return a generation type to the Skill recommendation
   --choose-route       Choose provider and model before each generation: on or off
   --ask-before-generating
                        Ask before generating: on or off
@@ -279,7 +279,6 @@ function createCliFlags() {
       type: 'boolean',
       default: false,
     },
-    lane: { type: 'string' },
     modelName: { type: 'string' },
     clearModel: { type: 'boolean', default: false },
     chooseRoute: { type: 'string' },

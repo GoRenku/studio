@@ -310,4 +310,5 @@ Use `scripts/generate-shot-design-asset.mjs` for provider calls only:
   small-UI-friendly `4s` clip at `480p`; use `--duration <1-15>` or
   `--resolution 720p` only when the user explicitly asks.
 
-The helper writes `generated/manifest.json`. It never crops a sheet.
+The helper writes `records/shot-design.json` in this skill's folder: the
+prompt, model and request id of every generated asset. It never crops a sheet.

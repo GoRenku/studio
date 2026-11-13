@@ -57,16 +57,16 @@ export async function openCastingRound(
     linkDefaultModelList({ file: input.defaultModelList, homeDir }),
     sources.providerAvailability.read(),
   ]);
-  const entries = models.lanes.image;
+  const entries = models.generationTypes.image;
   const defaults = ROUND_SUBJECT_DEFAULTS[resolved.subject.kind];
   const panelId = randomUUID();
   const media = createPanelMediaRegistry(CASTING_ROUND_SCHEME, panelId);
-  const lane = settings.settings.generation.image;
-  const optionRecords = castingRoundOptions(entries, availability, lane.provider);
+  const generationType = settings.settings.generation.image;
+  const optionRecords = castingRoundOptions(entries, availability, generationType.provider);
   const preselected = preselectCastingRoutes(optionRecords, {
     suggested: input.suggested,
     saved: defaults.routes(settings.settings.casting),
-    lane,
+    generationType,
     fallbackCount: defaults.fallbackCount,
   });
   const [options, references] = await Promise.all([
@@ -83,7 +83,7 @@ export async function openCastingRound(
     preselected,
     initialTotal: preselected.reduce((total, route) => total + route.count, 0) || defaults.fallbackCount,
     maxCountPerModel: CASTING_ROUND_MAX_COUNT_PER_MODEL,
-    maxConcurrentGenerations: lane.maxConcurrentGenerations,
+    maxConcurrentGenerations: generationType.maxConcurrentGenerations,
     initialDetail: defaults.detail(settings.settings.casting),
   }, { projectRef, media });
   return round;

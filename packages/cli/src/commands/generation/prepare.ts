@@ -5,6 +5,7 @@ import { validateLoadedGenerationRequest } from './validate.js';
 import { deliverGenerationPreviews } from './preview.js';
 import { estimateGenerationDocument } from './estimate.js';
 import { answerEachGenerationRequest, requestFileFlagValues } from './request-file-answers.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /**
  * Validates, estimates and previews each `--file`, then delivers every
@@ -37,6 +38,7 @@ async function prepareGenerationFile(input: GenerationCommandInput, documentPath
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     projectDataService: input.runtime.projectDataService,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   const validation = await validateLoadedGenerationRequest(input, loaded);
   const estimate = await estimateGenerationDocument(input, loaded);
@@ -47,6 +49,7 @@ async function prepareGenerationFile(input: GenerationCommandInput, documentPath
     document: loaded.document,
     requestSha256: loaded.requestSha256,
     estimate,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return {
     projectRef: loaded.projectRef,

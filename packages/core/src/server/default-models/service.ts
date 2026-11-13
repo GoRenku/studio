@@ -3,7 +3,7 @@ import path from 'node:path';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import {
   findImageDetailFields,
-  type DefaultModelListLanes,
+  type DefaultModelListGenerationTypes,
   type DefaultModelListLinkReport,
   type DefaultModelListResource,
   type ImageDetailLevel,
@@ -23,9 +23,9 @@ export async function linkDefaultModelList(
   input: RenkuConfigPathOptions & { file: string }
 ): Promise<DefaultModelListLinkReport> {
   const file = path.resolve(await resolveSkillFileReference(input.file));
-  const lanes = await readListFile(file);
+  const generationTypes = await readListFile(file);
   const changed = await writeDefaultModelListSource(file, input);
-  return { file, changed, lanes };
+  return { file, changed, generationTypes };
 }
 
 export async function readDefaultModelList(
@@ -34,11 +34,11 @@ export async function readDefaultModelList(
   const file = await readDefaultModelListSource(options);
   return file === null
     ? { state: 'notLinked' }
-    : { state: 'linked', file, lanes: await readListFile(file) };
+    : { state: 'linked', file, generationTypes: await readListFile(file) };
 }
 
-/** The lanes of the linked Default Model List, for readers that cannot work before one is linked. */
-export async function readLinkedDefaultModelList(options: RenkuConfigPathOptions = {}): Promise<DefaultModelListLanes> {
+/** The generation types of the linked Default Model List, for readers that cannot work before one is linked. */
+export async function readLinkedDefaultModelList(options: RenkuConfigPathOptions = {}): Promise<DefaultModelListGenerationTypes> {
   const list = await readDefaultModelList(options);
   if (list.state === 'notLinked') {
     throw new StructuredError({
@@ -47,7 +47,7 @@ export async function readLinkedDefaultModelList(options: RenkuConfigPathOptions
       suggestion: 'Run renku generation default-models link --file <media-producer>/references/default-models.json, then try again.',
     });
   }
-  return list.lanes;
+  return list.generationTypes;
 }
 
 /** The native fields of one detail level for a provider route, from the linked Default Model List. */
@@ -65,7 +65,7 @@ export async function readImageDetailFields(
   return fields;
 }
 
-async function readListFile(file: string): Promise<DefaultModelListLanes> {
+async function readListFile(file: string): Promise<DefaultModelListGenerationTypes> {
   let contents: string;
   try {
     contents = await fs.readFile(file, 'utf8');

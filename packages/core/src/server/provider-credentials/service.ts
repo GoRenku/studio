@@ -1,8 +1,4 @@
 import {
-  findProviderCredentialDescriptor,
-  listProviderCredentialDescriptors,
-} from './catalog.js';
-import {
   StructuredError,
   createDiagnosticError,
   type DiagnosticIssue,
@@ -11,29 +7,30 @@ import type {
   ProviderCredentialsResource,
   ProviderCredentialsUpdate,
 } from '../../client/provider-credentials.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import {
   ProviderCredentialStoreError,
   readProviderCredentialStore,
   writeProviderCredentials,
-  type ProviderCredentialStoreOptions,
+  type ProviderCredentialCatalogOptions,
   type ProviderCredentialStoreState,
   type ProviderCredentialWrite,
 } from './store.js';
 
 export interface ReadProviderCredentialsInput
-  extends ProviderCredentialStoreOptions {}
+  extends ProviderCredentialCatalogOptions {}
 
 export interface UpdateProviderCredentialsInput
-  extends ProviderCredentialStoreOptions {
+  extends ProviderCredentialCatalogOptions {
   update: ProviderCredentialsUpdate;
 }
 
 export async function readProviderCredentials(
-  input: ReadProviderCredentialsInput = {}
+  input: ReadProviderCredentialsInput
 ): Promise<ProviderCredentialsResource> {
   try {
     const store = await readProviderCredentialStore(input);
-    return toProviderCredentialsResource(store);
+    return toProviderCredentialsResource(input.providerCatalog, store);
   } catch (error) {
     throwProviderCredentialStoreError(error);
   }
@@ -42,25 +39,26 @@ export async function readProviderCredentials(
 export async function updateProviderCredentials(
   input: UpdateProviderCredentialsInput
 ): Promise<ProviderCredentialsResource> {
-  const changes = validateProviderCredentialUpdate(input.update);
+  const changes = validateProviderCredentialUpdate(input.providerCatalog, input.update);
   try {
     const store = await writeProviderCredentials(changes, input);
-    return toProviderCredentialsResource(store);
+    return toProviderCredentialsResource(input.providerCatalog, store);
   } catch (error) {
     throwProviderCredentialStoreError(error);
   }
 }
 
 function toProviderCredentialsResource(
+  providerCatalog: ProviderCatalog,
   store: ProviderCredentialStoreState
 ): ProviderCredentialsResource {
   return {
-    providers: listProviderCredentialDescriptors().map((descriptor) => {
+    providers: providerCatalog.map((descriptor) => {
       const state = store.providers.find(
-        (entry) => entry.provider === descriptor.provider
+        (entry) => entry.provider === descriptor.id
       );
       return {
-        provider: descriptor.provider,
+        provider: descriptor.id,
         label: descriptor.label,
         configured: state?.configured ?? false,
       };
@@ -69,6 +67,7 @@ function toProviderCredentialsResource(
 }
 
 function validateProviderCredentialUpdate(
+  providerCatalog: ProviderCatalog,
   update: ProviderCredentialsUpdate
 ): ProviderCredentialWrite[] {
   const issues: DiagnosticIssue[] = [];
@@ -100,7 +99,7 @@ function validateProviderCredentialUpdate(
     const provider = typeof change.provider === 'string'
       ? change.provider
       : '';
-    const descriptor = findProviderCredentialDescriptor(provider);
+    const descriptor = providerCatalog.find((entry) => entry.id === provider);
     if (!descriptor) {
       issues.push(
         createDiagnosticError(

@@ -1,11 +1,13 @@
 import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type { JsonValue } from '../../client/json.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 const SECRET_FIELD = /^(?:authorization|cookie|set-cookie|api[-_]?key|token|access[-_]?token|secret|credential|password)$/i;
 const SIGNED_QUERY_FIELD = /^(?:x-amz-signature|x-amz-credential|signature|sig|token|access_token|key-pair-id|policy)$/i;
-const TEMPORARY_MEDIA_HOST = /(?:fal\.media|replicate\.delivery|delivery\.replicate|cdn\.wavespeed\.ai|storage\.googleapis\.com|amazonaws\.com)$/i;
+/** Cloud storage hosts whose links are short-lived whichever provider wrote them; providers add their own hosts. */
+const CLOUD_STORAGE_HOSTS = ['storage.googleapis.com', 'amazonaws.com'] as const;
 
 /** One value that may not be stored, at its path inside the checked value. */
 interface UnsafeValue {
@@ -13,35 +15,42 @@ interface UnsafeValue {
   message: string;
 }
 
+/**
+ * A saved request may hold no secret, local path, credential-bearing link or
+ * short-lived file link: neither a cloud storage link nor a link on a host
+ * that a provider in the catalog declares temporary.
+ */
 export function assertSafeMediaGenerationRequest(
   value: JsonValue,
   kind: 'review' | 'provenance',
+  providerCatalog: ProviderCatalog,
 ): void {
-  throwUnsafeValues(kind, 'request', unsafeValues(value, [], false));
+  const temporaryHosts = [...CLOUD_STORAGE_HOSTS, ...providerCatalog.flatMap((descriptor) => descriptor.temporaryMediaHosts)];
+  throwUnsafeValues(kind, 'request', unsafeValues(value, [], temporaryHosts));
 }
 
 /** A receipt may keep unsigned provider output links; every value it may not keep is named at once. */
 export function assertSafeMediaGenerationReceipt(value: JsonValue): void {
-  throwUnsafeValues('provenance', 'receipt', unsafeValues(value, [], true));
+  throwUnsafeValues('provenance', 'receipt', unsafeValues(value, [], []));
 }
 
 function unsafeValues(
   value: JsonValue,
   pathSegments: Array<string | number>,
-  allowProviderMediaUrls: boolean,
+  temporaryHosts: readonly string[],
 ): UnsafeValue[] {
   if (typeof value === 'string') {
-    return unsafeString(value, pathSegments, allowProviderMediaUrls);
+    return unsafeString(value, pathSegments, temporaryHosts);
   }
   if (Array.isArray(value)) {
-    return value.flatMap((entry, index) => unsafeValues(entry, [...pathSegments, index], allowProviderMediaUrls));
+    return value.flatMap((entry, index) => unsafeValues(entry, [...pathSegments, index], temporaryHosts));
   }
   if (value !== null && typeof value === 'object') {
     return Object.entries(value).flatMap(([key, entry]) => {
       const entryPath = [...pathSegments, key];
       return SECRET_FIELD.test(key)
         ? [{ path: entryPath, message: `Secret-bearing field is not allowed at ${formatPath(entryPath)}.` }]
-        : unsafeValues(entry, entryPath, allowProviderMediaUrls);
+        : unsafeValues(entry, entryPath, temporaryHosts);
     });
   }
   return [];
@@ -50,7 +59,7 @@ function unsafeValues(
 function unsafeString(
   value: string,
   pathSegments: Array<string | number>,
-  allowProviderMediaUrls: boolean,
+  temporaryHosts: readonly string[],
 ): UnsafeValue[] {
   if (path.isAbsolute(value) || path.win32.isAbsolute(value)) {
     return [{ path: pathSegments, message: `Absolute local path is not allowed at ${formatPath(pathSegments)}.` }];
@@ -65,7 +74,7 @@ function unsafeString(
     || [...url.searchParams.keys()].some((key) => SIGNED_QUERY_FIELD.test(key))) {
     return [{ path: pathSegments, message: `Credential-bearing URL is not allowed at ${formatPath(pathSegments)}.` }];
   }
-  if (!allowProviderMediaUrls && TEMPORARY_MEDIA_HOST.test(url.hostname)) {
+  if (temporaryHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
     return [{ path: pathSegments, message: `Provider transport URL is not allowed at ${formatPath(pathSegments)}.` }];
   }
   return [];

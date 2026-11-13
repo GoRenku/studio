@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createFalMediaProvider, createMediaEngine } from '@gorenku/studio-engines';
+import { createMediaEngine, createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const describeIf = isPaidProviderTestEnabled('RUN_FAL_TEST') ? describe : describe.skip;
@@ -12,7 +12,7 @@ describeIf('Fal.ai paid provider smoke test', () => {
   it('validates against live metadata and generates one small image', async () => {
     const test = await createProviderTestContext('fal-ai');
     cleanup = test.cleanup;
-    const engine = createMediaEngine([createFalMediaProvider()]);
+    const engine = createMediaEngine([createMediaProviders().find((provider) => provider.id === 'fal-ai')!]);
     const request = {
       model: 'openai/gpt-image-2',
       input: {

@@ -8,6 +8,7 @@ import { openProjectStore } from '../database/lifecycle/store.js';
 import { assetFiles } from '../schema/asset-files.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 async function fixture() {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-previs-'));
@@ -40,7 +41,7 @@ describe('Previs registration', () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, 'tmp/voice.wav'), 'recorded audio');
     const audio = await f.service.attachGenerationMedia({ ...f.input, purpose: 'shot-plan.dialogue-audio', target: { kind: 'shotPlan', id: f.input.shotPlanId }, turnRange: { start: 1, end: 1 },
-      sourceProjectRelativePath: 'tmp/voice.wav', generationProvenance: { provider: 'fixture', model: 'audio', mediaKind: 'audio', prompt: null, request: {} } });
+      sourceProjectRelativePath: 'tmp/voice.wav', generationProvenance: { provider: 'fixture', model: 'audio', mediaKind: 'audio', prompt: null, request: {} }, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     const exactAudio = { assetFileId: audio.assetFile!.id, offsetSeconds: 2 };
     await fs.writeFile(path.join(f.root, f.sourceDirectory, 'playback.json'), JSON.stringify({ ...timelineEnvelope, cues: [
       { id: 'voice', kind: 'dialogue', speaker: 'speaker', startFrame: 0, endFrame: 72, text: 'Voice', audio: exactAudio },
@@ -98,7 +99,7 @@ describe('Previs registration', () => {
     const revision = (await f.service.registerShotPlanPrevis({ ...f.input, sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).revisions[0]!;
     const other = await f.service.createShotPlan({ ...f.input, type: 'previs', sceneId: f.plan.shotPlan.sceneId, title: 'Other', coverage: null, shots: [] });
     const input = { ...f.input, purpose: 'shot-plan.video-generation' as const, target: { kind: 'shotPlan' as const, id: f.input.shotPlanId },
-      sourceProjectRelativePath: 'tmp/previs.mp4', generationProvenance: { provider: 'test', model: 'video', mediaKind: 'video' as const, prompt: 'Opaque', request: { prompt: 'Opaque' } } };
+      sourceProjectRelativePath: 'tmp/previs.mp4', generationProvenance: { provider: 'test', model: 'video', mediaKind: 'video' as const, prompt: 'Opaque', request: { prompt: 'Opaque' } }, providerCatalog: FICTIONAL_PROVIDER_CATALOG };
     await expect(f.service.attachGenerationMedia({ ...input, target: { kind: 'shotPlan', id: other.shotPlan.id }, previsRevisionId: revision.id })).rejects.toMatchObject({ code: 'CORE_PREVIS_GENERATION_SOURCE_INVALID' });
     const unpaired = await f.service.attachGenerationMedia(input);
     const paired = await f.service.attachGenerationMedia({ ...input, previsRevisionId: revision.id, title: 'Take one' });

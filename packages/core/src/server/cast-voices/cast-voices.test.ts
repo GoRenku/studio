@@ -8,6 +8,7 @@ import {
   createSampleMovieProject,
   writeConfig,
 } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('Cast Voice files and defaults', () => {
   let homeDir: string;
@@ -51,6 +52,7 @@ describe('Cast Voice files and defaults', () => {
           title: 'First voice sample',
         },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const second = await projectData.attachCastVoice({
       projectName: 'constantinople',
@@ -65,6 +67,7 @@ describe('Cast Voice files and defaults', () => {
           title: 'Second voice sample',
         },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(first.voice).toMatchObject({

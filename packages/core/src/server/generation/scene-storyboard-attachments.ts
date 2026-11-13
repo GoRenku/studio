@@ -25,6 +25,7 @@ import { ProjectDataError } from '../project-data-error.js';
 import { studioSceneBeatsResourceKey } from '../studio-coordination/resource-keys.js';
 import { validateMediaGenerationProvenance } from '../asset-files/generation-provenance.js';
 import { persistOwnedGeneratedMediaAssetFileInSession } from './attachment-persistence.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export function attachSceneStoryboardImages(input: {
   session: DatabaseSession;
@@ -33,6 +34,7 @@ export function attachSceneStoryboardImages(input: {
   sceneBeatsRevisionId: string;
   document: SceneStoryboardImagesImportDocument;
   idGenerator: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }): SceneStoryboardImagesImportReport {
   validateDocumentIdentity(input);
   const revision = readSceneBeats({
@@ -59,7 +61,7 @@ export function attachSceneStoryboardImages(input: {
     beatIds.add(file.beatId);
     sources.add(source);
     const generationProvenance = file.generationProvenance
-      ? validateMediaGenerationProvenance(file.generationProvenance)
+      ? validateMediaGenerationProvenance(file.generationProvenance, input.providerCatalog)
       : null;
     if (generationProvenance && generationProvenance.mediaKind !== 'image') {
       throw invalidDocument('Storyboard generation provenance must describe image media.');

@@ -4,7 +4,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
 import { RESOURCE_MIME_TYPE, registerAppResource, registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import { OpenAIExtensions, type OpenAIUiResourceMetadata } from '@openai/mcp-extensions/server';
-import { readRenkuConfig, type ProviderAvailabilityReader } from '@gorenku/studio-core/server';
+import { readRenkuConfig, type ProviderAvailabilityReader, type ProviderCatalog } from '@gorenku/studio-core/server';
 import { generationReviewConsumeSchema, generationReviewEstimateSchema, generationReviewInputSchema, generationReviewResponseSchema } from './generation-review-schemas.js';
 import { estimateReviewDraft, type GenerationCostEstimator } from './generation-review-estimate.js';
 import { generationReviewResult, openGenerationReview } from './generation-review.js';
@@ -37,6 +37,8 @@ export interface CodexServerOptions {
   costEstimator: GenerationCostEstimator;
   /** The edition's provider availability, from the CLI composition root. */
   providerAvailability: ProviderAvailabilityReader;
+  /** The runtime's providers, from the CLI composition root. */
+  providerCatalog: ProviderCatalog;
   /** Where panel and review records live as files; they expire after a day without use. */
   panelStateFolder: string;
   /** How panel media reaches panels: bytes locally, links where the runtime provides them. */
@@ -50,9 +52,9 @@ export function createCodexServer(options: CodexServerOptions): McpServer {
   const server = new McpServer({ name: 'renku', version: options.version });
   new OpenAIExtensions(server);
   const state = new GenerationReviewState(options.panelStateFolder);
-  const panels = { panelStateFolder: options.panelStateFolder, mediaDelivery: options.panelMediaDelivery, homeDir: options.homeDir };
+  const panels = { panelStateFolder: options.panelStateFolder, mediaDelivery: options.panelMediaDelivery, providerCatalog: options.providerCatalog, homeDir: options.homeDir };
   registerHtmlResource(server, REVIEW_URI, 'Generation review', options.generationReviewHtml, { connectDomains: ['blob:'], resourceDomains: ['blob:', ...options.panelMediaDelivery.resourceDomains] }, options.homeDir);
-  registerReviewTools(server, state, options.costEstimator, options.homeDir);
+  registerReviewTools(server, state, options.costEstimator, options.providerCatalog, options.homeDir);
   registerReviewResources(server, state, options.panelMediaDelivery, options.homeDir);
   registerDialogueDirection(server, { html: options.dialogueDirectionHtml, ...panels });
   registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, ...panels });
@@ -68,7 +70,7 @@ export async function startCodexServer(options: CodexServerOptions): Promise<voi
   await createCodexServer(options).connect(new StdioServerTransport());
 }
 
-function registerReviewTools(server: McpServer, state: GenerationReviewState, estimator: GenerationCostEstimator, homeDir?: string): void {
+function registerReviewTools(server: McpServer, state: GenerationReviewState, estimator: GenerationCostEstimator, providerCatalog: ProviderCatalog, homeDir?: string): void {
   server.registerTool('generation.review.capabilities', {
     title: 'Generation review capabilities', inputSchema: {},
     description: 'Read this connection\'s initialized MCP client identity and advertised Codex review support. Advertisement is not confirmation that a review rendered; the app must still verify inline/fullscreen display and conversation messaging. Use Studio Preview for unsupported or non-Codex hosts.',
@@ -84,24 +86,24 @@ function registerReviewTools(server: McpServer, state: GenerationReviewState, es
     _meta: { ui: { resourceUri: REVIEW_URI, visibility: ['model'] } },
   }, (input) => guardedResult(async () => {
     assertGenerationReviewCapability(server);
-    return generationReviewResult(await openGenerationReview(state, input, estimator, homeDir));
+    return generationReviewResult(await openGenerationReview(state, input, estimator, providerCatalog, homeDir));
   }));
   registerAppTool(server, 'generation.review.respond', {
     title: 'Respond to generation review', inputSchema: generationReviewResponseSchema,
     _meta: { ui: { resourceUri: REVIEW_URI, visibility: ['app'] } },
     annotations: { openWorldHint: false, destructiveHint: false },
-  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await respondToGenerationReview(state, input, homeDir)) } })));
+  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await respondToGenerationReview(state, input, providerCatalog, homeDir)) } })));
   registerAppTool(server, 'generation.review.estimate', {
     title: 'Estimate edited generation settings', inputSchema: generationReviewEstimateSchema,
     _meta: { ui: { resourceUri: REVIEW_URI, visibility: ['app'] } },
     annotations: { readOnlyHint: true, openWorldHint: true },
-  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { estimate: await estimateReviewDraft(state, input, estimator, homeDir) } })));
+  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { estimate: await estimateReviewDraft(state, input, estimator, providerCatalog, homeDir) } })));
   registerAppTool(server, 'generation.review.consume', {
     title: 'Consume generation review action', inputSchema: generationReviewConsumeSchema,
     description: 'Consume the exact panel action once. alreadyConsumed authorizes no repeated execution. Continue generation through the existing Skill and CLI only after consuming a submit action.',
     _meta: { ui: { visibility: ['model'] } },
     annotations: { openWorldHint: false, destructiveHint: false },
-  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await consumeGenerationReview(state, input, homeDir)) } })));
+  }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await consumeGenerationReview(state, input, providerCatalog, homeDir)) } })));
 }
 
 function registerReviewResources(server: McpServer, state: GenerationReviewState, delivery: PanelMediaDelivery, homeDir?: string): void {

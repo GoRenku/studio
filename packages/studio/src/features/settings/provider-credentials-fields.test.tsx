@@ -10,23 +10,23 @@ describe('ProviderCredentialsFields', () => {
   it('uses the field itself to distinguish configured and missing keys', () => {
     renderFields();
 
-    expect(screen.getByText('fal.ai')).toBeTruthy();
-    expect(screen.getByText('ElevenLabs')).toBeTruthy();
-    expect(screen.getByText('World Labs')).toBeTruthy();
-    expect(screen.getByLabelText('fal.ai')).toHaveProperty(
+    expect(screen.getByText('Acme')).toBeTruthy();
+    expect(screen.getByText('Initech')).toBeTruthy();
+    expect(screen.getByText('Globex')).toBeTruthy();
+    expect(screen.getByLabelText('Acme')).toHaveProperty(
       'placeholder',
       '••••••••••••••••'
     );
-    expect(screen.getByLabelText('ElevenLabs')).toHaveProperty(
+    expect(screen.getByLabelText('Initech')).toHaveProperty(
       'placeholder',
       'Enter API key'
     );
-    expect(screen.getByLabelText('World Labs')).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText('Globex')).toHaveProperty('disabled', false);
     expect(
-      screen.getByRole('button', { name: 'Replace fal.ai API key' })
+      screen.getByRole('button', { name: 'Replace Acme API key' })
     ).toBeTruthy();
     expect(
-      screen.queryByRole('button', { name: 'Replace ElevenLabs API key' })
+      screen.queryByRole('button', { name: 'Replace Initech API key' })
     ).toBeNull();
     expect(screen.queryByText('Saved')).toBeNull();
     expect(screen.queryByText('Remove saved key')).toBeNull();
@@ -35,9 +35,9 @@ describe('ProviderCredentialsFields', () => {
   it('makes configured-key replacement an explicit field action', () => {
     renderFields();
 
-    const input = screen.getByLabelText('World Labs');
+    const input = screen.getByLabelText('Globex');
     fireEvent.click(
-      screen.getByRole('button', { name: 'Replace World Labs API key' })
+      screen.getByRole('button', { name: 'Replace Globex API key' })
     );
     expect(document.activeElement).toBe(input);
   });
@@ -45,17 +45,17 @@ describe('ProviderCredentialsFields', () => {
   it('reports typed values and reveals only the current draft', () => {
     const onValueChange = vi.fn();
     renderFields({
-      draftValues: { 'fal-ai': 'new-test-secret' },
+      draftValues: { 'acme': 'new-test-secret' },
       onValueChange,
     });
 
-    const input = screen.getByLabelText('fal.ai') as HTMLInputElement;
+    const input = screen.getByLabelText('Acme') as HTMLInputElement;
     expect(input.type).toBe('password');
     fireEvent.click(screen.getByRole('button', { name: 'Show API key' }));
     expect(input.type).toBe('text');
     expect(input.value).toBe('new-test-secret');
     fireEvent.change(input, { target: { value: 'replacement' } });
-    expect(onValueChange).toHaveBeenCalledWith('fal-ai', 'replacement');
+    expect(onValueChange).toHaveBeenCalledWith('acme', 'replacement');
   });
 
   it('renders independently from Dialog chrome for onboarding reuse', () => {
@@ -77,18 +77,18 @@ function defaultProps(): React.ComponentProps<typeof ProviderCredentialsFields> 
   return {
     providers: [
       {
-        provider: 'fal-ai',
-        label: 'fal.ai',
+        provider: 'acme',
+        label: 'Acme',
         configured: true,
       },
       {
-        provider: 'elevenlabs',
-        label: 'ElevenLabs',
+        provider: 'initech',
+        label: 'Initech',
         configured: false,
       },
       {
-        provider: 'world-labs',
-        label: 'World Labs',
+        provider: 'globex',
+        label: 'Globex',
         configured: true,
       },
     ],

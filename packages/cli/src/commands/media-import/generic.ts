@@ -6,6 +6,7 @@ import { readGenerationJobImport } from '../generation-job-import-flags.js';
 import { readProvenance } from '../media-import-documents.js';
 import { requiredFlag } from '../structured-command.js';
 import type { MediaImportCommandInput } from './command.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function importGenerationMedia(input: MediaImportCommandInput & {
   purpose: Exclude<MediaPurpose, 'scene.storyboard-sheet'>;
@@ -16,6 +17,7 @@ export async function importGenerationMedia(input: MediaImportCommandInput & {
   const report = await runtime.projectDataService.attachGenerationMedia({
     projectName: runtime.projectName,
     homeDir: runtime.homeDir,
+    providerCatalog: resolveProviderCatalog(runtime.providerCatalog),
     purpose,
     target: flags.clip && flags.target === undefined ? undefined : parseMediaTargetText(
       purpose,

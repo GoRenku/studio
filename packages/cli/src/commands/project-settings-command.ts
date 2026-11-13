@@ -5,13 +5,13 @@ import { readJsonInput } from './command-io.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
 import { runCastingSettingsCommand } from './project-settings/casting-command.js';
 import {
-  runGenerationLaneCommand,
-  type GenerationLaneCommandFlags,
-} from './project-settings/generation-lane-command.js';
+  runGenerationTypeCommand,
+  type GenerationTypeCommandFlags,
+} from './project-settings/generation-type-command.js';
 
 export interface RunProjectSettingsCommandOptions {
   input: string[];
-  flags: GenerationLaneCommandFlags & {
+  flags: GenerationTypeCommandFlags & {
     file?: string;
   };
   json: boolean;
@@ -30,7 +30,7 @@ export async function runProjectSettingsCommand(
     return await setProjectSettings(options);
   }
   if (subcommand === 'generation') {
-    return await runGenerationLaneCommand({ ...options, input: options.input.slice(1) });
+    return await runGenerationTypeCommand({ ...options, input: options.input.slice(1) });
   }
   if (subcommand === 'casting') {
     return await runCastingSettingsCommand({ ...options, input: options.input.slice(1) });

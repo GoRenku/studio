@@ -101,7 +101,7 @@ test.describe('Renku Cloud across a forced sleep', () => {
     const opened = await codex.call<{ chooser: { choiceId: string } }>('generation.route.choose', {
       project: project.projectName,
       purpose: 'image.edit',
-      lane: 'imageEdit',
+      generationType: 'imageEdit',
       defaultModelList: 'skill:media-producer/references/default-models.json',
     });
     expect(opened.chooser.choiceId).toEqual(expect.any(String));

@@ -4,6 +4,7 @@ import { readImageDetailFields } from '@gorenku/studio-core/server';
 import type { GenerationCommandInput } from './command.js';
 import { createGenerationCostEstimator } from './cost-estimator.js';
 import { answerEachGenerationRequest } from './request-file-answers.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /**
  * Estimates request files (`--file`: one answers its estimate, several
@@ -57,6 +58,7 @@ async function estimateGenerationFile(input: GenerationCommandInput, file: strin
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     documentPath: file,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return estimateGenerationDocument(input, read);
 }
@@ -79,5 +81,6 @@ function costEstimator(input: GenerationCommandInput) {
   return createGenerationCostEstimator({
     mediaEngine: input.runtime.mediaEngine,
     createCatalogContext: input.runtime.createCatalogContext,
+    providerCatalog: input.runtime.providerCatalog,
   });
 }

@@ -27,6 +27,7 @@ import { attachImageEditMedia } from '../image-edit-attachments/index.js';
 import { attachVideoEditMedia } from '../video-edit-attachments/index.js';
 import { resolveClipAttachmentRevision, resolveClipAttachmentTarget } from '../shot-plan-clips/attachment.js';
 import { validatePrevisGenerationSource } from '../shot-plan-previs/generation-source.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export interface AttachGenerationMediaInput {
   purpose: MediaPurpose;
@@ -61,13 +62,14 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
   session: DatabaseSession;
   projectFolder: string;
   idGenerator: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }): GenerationMediaAttachmentReport {
   const input = { ...request, target: resolveClipAttachmentTarget(request.session, request) };
   const clipRevisionId = resolveClipAttachmentRevision(input.session, input);
   const previsRevisionId = validatePrevisGenerationSource(input.session, { ...input, previsRevisionId: clipRevisionId ?? input.previsRevisionId });
   const generationProvenance = input.generationProvenance === undefined
     ? null
-    : validateMediaGenerationProvenance(input.generationProvenance);
+    : validateMediaGenerationProvenance(input.generationProvenance, input.providerCatalog);
   if (input.purpose === 'image.edit') {
     if (input.target.kind !== 'assetFile') {
       throw new ProjectDataError(

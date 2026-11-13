@@ -11,6 +11,7 @@ import type {
 import { replaceLocalMediaFilesWithValidationUrls } from '../media/local-files.js';
 import { readRouteInputSchema } from '../media/recorded-input-schemas.js';
 import type { RoutePrice } from '../pricing/contracts.js';
+import type { ProviderDescriptor } from '../provider-catalog/contracts.js';
 import { saveProviderOutputBytes } from '../shared/downloads.js';
 import { EngineError } from '../shared/errors.js';
 import { validateJsonSchema } from '../shared/json-schema-validation.js';
@@ -106,6 +107,29 @@ const ACME_ROUTES: Readonly<Record<string, AcmeRoute>> = {
 
 /** The models the `acme` provider serves; a route is written `acme/<model>`. */
 export const ACME_MODELS: readonly string[] = Object.freeze(Object.keys(ACME_ROUTES));
+
+/**
+ * The fictional providers' descriptors, for tests that compose a provider list:
+ * `acme` makes images, video and audio and serves the `acme` media provider;
+ * `globex` makes 3D models and has a key but no media provider, like a
+ * Location World provider.
+ */
+export const FICTIONAL_PROVIDER_DESCRIPTORS: readonly ProviderDescriptor[] = Object.freeze([
+  {
+    id: ACME_PROVIDER_ID,
+    label: 'Acme',
+    environmentVariable: 'ACME_API_KEY',
+    mediaKinds: ['image', 'video', 'audio'],
+    temporaryMediaHosts: ['files.acme.test'],
+  },
+  {
+    id: 'globex',
+    label: 'Globex',
+    environmentVariable: 'GLOBEX_API_KEY',
+    mediaKinds: ['model'],
+    temporaryMediaHosts: [],
+  },
+]);
 
 export function createAcmeMediaProvider(): MediaProvider {
   return {

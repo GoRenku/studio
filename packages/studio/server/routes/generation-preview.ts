@@ -1,6 +1,7 @@
 import {
   createProjectDataService,
   type ProjectDataService,
+  type ProviderCatalog,
 } from '@gorenku/studio-core/server';
 import { createStructuredError } from '@gorenku/studio-diagnostics';
 import { Hono, type MiddlewareHandler } from 'hono';
@@ -12,6 +13,7 @@ export function createGenerationPreviewRoute(options: {
     'readMediaGenerationPreview' | 'updateMediaGenerationPreviewPrompt'
   >;
   requireToken: MiddlewareHandler;
+  providerCatalog: ProviderCatalog;
 }) {
   const projectData = options.projectData ?? createProjectDataService();
   return new Hono()
@@ -21,6 +23,7 @@ export function createGenerationPreviewRoute(options: {
           preview: await projectData.readMediaGenerationPreview({
             projectName: c.req.param('projectName') as string,
             documentPath: c.req.query('path') ?? '',
+            providerCatalog: options.providerCatalog,
           }),
         });
       } catch (error) {
@@ -42,6 +45,7 @@ export function createGenerationPreviewRoute(options: {
             projectName: c.req.param('projectName') as string,
             documentPath: c.req.query('path') ?? '',
             prompt: (body as { prompt: string }).prompt,
+            providerCatalog: options.providerCatalog,
           }),
         });
       } catch (error) {

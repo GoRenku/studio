@@ -5,6 +5,7 @@ import { throwEngineError } from './engine-errors.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
 import { requiredFlag } from '../structured-command.js';
 import { readJsonInput } from '../command-io.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /** Prints the saved price estimates use for one route, its source and how old it is. */
 export async function showGenerationPrice(input: GenerationCommandInput) {
@@ -42,6 +43,7 @@ function readRoute(input: GenerationCommandInput) {
 function routeContext(input: GenerationCommandInput, provider: string) {
   return (input.runtime.createCatalogContext ?? createCatalogContext)({
     provider,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
     homeDir: input.runtime.homeDir,
     signal: new AbortController().signal,
   });

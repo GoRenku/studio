@@ -5,10 +5,14 @@
  */
 export type ProviderAvailabilityReason = 'key-saved' | 'key-missing' | 'through-ai-app' | 'not-in-cloud';
 
+/** What a provider makes: images, video, audio, or 3D models such as a Location World. */
+export type ProviderMediaKind = 'image' | 'video' | 'audio' | 'model';
+
 export interface ProviderAvailability {
   provider: string;
   /** The provider's name as people see it. */
   label: string;
+  mediaKinds: ProviderMediaKind[];
   available: boolean;
   reason: ProviderAvailabilityReason;
 }

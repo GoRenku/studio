@@ -8,11 +8,12 @@ import {
   createProjectDataService,
   resolveRenkuProviderCredential,
   type LocationWorldGenerationDocument,
+  type ProviderCatalog,
 } from '@gorenku/studio-core/server';
 import {
-  generateWorldLabsLocationWorld,
+  createLocationWorldProvider,
   isEngineError,
-  type WorldLabsLocationWorldImage,
+  type LocationWorldImage,
 } from '@gorenku/studio-engines';
 import {
   createDiagnosticError,
@@ -21,6 +22,7 @@ import {
 import type { RenkuCliIo } from '../cli.js';
 import { readRequiredJsonInput, requiredFlag, writeJson } from './command-io.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
+import { resolveProviderCatalog } from '../runtime-composition/provider-composition.js';
 
 export async function runLocationWorldCommand(options: {
   input: string[];
@@ -28,6 +30,7 @@ export async function runLocationWorldCommand(options: {
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const [subcommand] = options.input;
   const service = createProjectDataService();
@@ -45,14 +48,18 @@ export async function runLocationWorldCommand(options: {
       projectName: projectRef.name,
       document,
     });
-    const credential = await resolveRenkuProviderCredential('world-labs', {
+    const provider = createLocationWorldProvider();
+    const providerCatalog = resolveProviderCatalog(options.providerCatalog);
+    const descriptor = providerCatalog.find((entry) => entry.id === provider.id);
+    const credential = await resolveRenkuProviderCredential(provider.id, {
       homeDir: options.homeDir,
+      providerCatalog,
     });
-    if (!credential) {
+    if (!descriptor || !credential) {
       throw new StructuredError({
         code: 'PROVIDER_CREDENTIALS004',
-        message: 'World Labs credentials are not configured.',
-        suggestion: 'Configure WLT_API_KEY in Renku Settings and try again.',
+        message: `${provider.label} credentials are not configured.`,
+        ...(descriptor ? { suggestion: `Configure ${descriptor.environmentVariable} in Renku Settings and try again.` } : {}),
       });
     }
     const source = prepared.source.kind === 'panorama'
@@ -63,7 +70,7 @@ export async function runLocationWorldCommand(options: {
         };
     let generated;
     try {
-      generated = await generateWorldLabsLocationWorld({
+      generated = await provider.generate({
         displayName: `${prepared.location.name} 3D World`.slice(0, 64),
         ...(prepared.document.prompt === undefined ? {} : { prompt: prepared.document.prompt }),
         source,
@@ -91,6 +98,8 @@ export async function runLocationWorldCommand(options: {
         document,
         sourceProjectRelativePath: stagingRelativePath,
         provider: {
+          name: generated.provider,
+          model: generated.model,
           operationId: generated.operationId,
           worldId: generated.worldId,
         },
@@ -142,6 +151,6 @@ async function readWorldImage(image: {
   extension: 'jpg' | 'jpeg' | 'png' | 'webp';
   mimeType: string;
   absolutePath: string;
-}): Promise<WorldLabsLocationWorldImage> {
+}): Promise<LocationWorldImage> {
   return { ...image, bytes: await fs.readFile(image.absolutePath) };
 }

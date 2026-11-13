@@ -28,8 +28,11 @@ sheets/sheet-013.png
 sheets/sheet-014.png
 images/<asset-id>.webp
 motion/<asset-id>.mp4
-manifest.json
 ```
+
+The generation record (prompts, models, request ids) is
+`.agents/skills/generate-assets/records/shot-design.json`, kept with this
+skill and outside Studio's source.
 
 ## Consistency Reference
 

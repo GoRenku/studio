@@ -26,6 +26,7 @@ import {
   appendStudioResourceChangedEvent,
   type StudioResourceChangedReport,
 } from './studio-resource-event-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function runCastCommand(options: {
   input: string[];
@@ -51,6 +52,7 @@ export async function runCastCommand(options: {
   io: RenkuCliIo;
   homeDir?: string;
   mediaEngine?: MediaEngine;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const [subcommand, nested] = options.input;
   const service = createProjectDataService();
@@ -140,6 +142,7 @@ export async function runCastCommand(options: {
       io: options.io,
       homeDir: options.homeDir,
       mediaEngine: options.mediaEngine,
+      providerCatalog: options.providerCatalog,
     });
   }
   if (subcommand === 'design') {
@@ -272,6 +275,7 @@ function cliRuntime(
     json: boolean;
     io: RenkuCliIo;
     homeDir?: string;
+    providerCatalog?: ProviderCatalog;
   },
   projectDataService: ReturnType<typeof createProjectDataService>
 ) {
@@ -281,5 +285,6 @@ function cliRuntime(
     json: options.json,
     io: options.io,
     projectDataService,
+    providerCatalog: options.providerCatalog,
   };
 }

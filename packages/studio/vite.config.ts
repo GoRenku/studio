@@ -98,6 +98,12 @@ export default defineConfig(({ mode }) => {
             heartbeatStudioRuntimeDescriptor,
             releaseStudioRuntimeDescriptor,
           } = await import('@gorenku/studio-core/server');
+          // The dev server starts Studio without the CLI, so it composes the
+          // providers itself: Renku's real providers in development, the
+          // fictional ones in browser tests.
+          const providerCatalog = isStudioE2eServer
+            ? (await import('@gorenku/studio-engines/testing')).FICTIONAL_PROVIDER_DESCRIPTORS
+            : (await import('@gorenku/studio-engines')).listProviderDescriptors();
           let descriptor: StudioRuntimeDescriptor | null = null;
           let heartbeat: ReturnType<typeof setInterval> | null = null;
           const cliNotificationToken = createStudioCliNotificationToken();
@@ -193,7 +199,9 @@ export default defineConfig(({ mode }) => {
               homeDir: studioE2eIsolatedHomeDirectory,
               providerAvailability: createLocalProviderAvailabilityReader({
                 homeDir: studioE2eIsolatedHomeDirectory,
+                providerCatalog,
               }),
+              providerCatalog,
             })
           );
         },

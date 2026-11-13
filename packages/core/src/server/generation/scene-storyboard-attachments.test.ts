@@ -6,6 +6,7 @@ import type { SceneBeatsInput } from '../../client/scene-beats/index.js';
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('Scene storyboard attachment', () => {
   let homeDir: string;
@@ -37,15 +38,15 @@ describe('Scene storyboard attachment', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'beat.png'), 'image');
     const provenance = {
-      provider: 'fal-ai',
-      model: 'openai/gpt-image-2/edit',
+      provider: 'acme',
+      model: 'acme/image-basic',
       mediaKind: 'image' as const,
       prompt: 'One exact storyboard panel.',
       request: {
         prompt: 'One exact storyboard panel.',
         image_urls: [{ $file: 'lookbooks/storyboard/sheet.png', mimeType: 'image/png', reviewLabel: 'Storyboard sheet source' }],
       },
-      receipt: { requestId: 'fal_storyboard_1' },
+      receipt: { requestId: 'acme_storyboard_1' },
     };
 
     const report = await projectData.attachSceneStoryboardImages({
@@ -61,6 +62,7 @@ describe('Scene storyboard attachment', () => {
           generationProvenance: provenance,
         }],
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(report.imported).toHaveLength(1);

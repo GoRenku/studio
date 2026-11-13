@@ -12,6 +12,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { StudioE2eRuntime } from './studio-e2e-runtime';
 import { assertInsideStudioE2eRoot } from './studio-e2e-runtime';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../server/testing/fictional-provider-catalog';
 
 export interface StudioE2eProject {
   projectName: string;
@@ -529,6 +530,7 @@ async function seedProjectMedia(input: {
   });
 
   const profile = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'cast.profile',
@@ -554,6 +556,7 @@ async function seedProjectMedia(input: {
     candidateProjectRelativePath: 'generated/media/urban-profile.png',
   });
   const characterSheet = await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'cast.character-sheet',
@@ -573,6 +576,7 @@ async function seedProjectMedia(input: {
   });
   const locationSheet =
     await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'location.sheet',
@@ -590,6 +594,7 @@ async function seedProjectMedia(input: {
     tags: ['browser-e2e'],
   });
   await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'location.hero',
@@ -605,6 +610,7 @@ async function seedProjectMedia(input: {
     idGenerator,
   });
   const lookbookSheet = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'lookbook.video-sheet',
@@ -613,6 +619,7 @@ async function seedProjectMedia(input: {
     title: 'Imperial Wound Sheet',
   });
   await input.projectData.attachCastVoice({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     document: {
@@ -620,7 +627,7 @@ async function seedProjectMedia(input: {
       castMemberId: input.ids.castMemberId,
       name: 'urban-primary',
       voiceIdentity: {
-        provider: 'elevenlabs',
+        provider: 'acme',
         voiceId: 'voice_urban_primary',
       },
       purpose: 'Primary speaking voice for dialogue audio browser tests.',
@@ -632,6 +639,7 @@ async function seedProjectMedia(input: {
     },
   });
   await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot-plan.dialogue-audio',
@@ -640,20 +648,19 @@ async function seedProjectMedia(input: {
     sourceProjectRelativePath: 'generated/audio/urban-dialogue-take.mp3',
     title: 'Urban dialogue take',
     generationProvenance: {
-      provider: 'elevenlabs',
-      model: 'eleven_v3',
+      provider: 'acme',
+      model: 'voice-basic',
       mediaKind: 'audio',
       prompt: 'Hold the gate.',
       request: {
         text: 'Hold the gate.',
         voice_id: 'voice_urban_primary',
-        output_format: 'mp3_44100_128',
-        language_code: 'en',
       },
       receipt: { request_id: 'e2e_urban_dialogue_take' },
     },
   });
   const firstShotImage = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot.image',
@@ -663,6 +670,7 @@ async function seedProjectMedia(input: {
     select: true,
   });
   const secondShotImage = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot.image',
@@ -673,6 +681,7 @@ async function seedProjectMedia(input: {
   });
   const secondShotImageAlternate =
     await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'shot.image',
@@ -727,6 +736,7 @@ async function createStudioE2eCharacterSheetRound(input: {
     document: { kind: 'castLooksPlan', castMemberId: input.castMemberId, looks: [{ name: 'Main', sceneIds: [] }] },
   })).looks[0]!;
   const candidate = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     ...project,
     purpose: 'cast.casting-candidate',
     target: { kind: 'castingRound', id: await createRound({ kind: 'castLook', id: look.id }) },

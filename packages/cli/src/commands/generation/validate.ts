@@ -4,6 +4,7 @@ import { loadGenerationRequest } from './request-file.js';
 import { throwEngineError } from './engine-errors.js';
 import type { GenerationCommandInput } from './command.js';
 import { answerEachGenerationRequest, requestFileFlagValues } from './request-file-answers.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /** One `--file` answers its validation; several answer `{results: [...]}`, in the order given. */
 export async function validateGenerationRequest(input: GenerationCommandInput) {
@@ -25,6 +26,7 @@ async function validateGenerationFile(input: GenerationCommandInput, file: strin
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     projectDataService: input.runtime.projectDataService,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return validateLoadedGenerationRequest(input, loaded);
 }
@@ -40,6 +42,7 @@ export async function validateLoadedGenerationRequest(
       loaded.providerRequest,
       await (input.runtime.createCatalogContext ?? createCatalogContext)({
         provider: loaded.document.provider,
+        providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
         homeDir: input.runtime.homeDir,
         signal: controller.signal,
       }),
