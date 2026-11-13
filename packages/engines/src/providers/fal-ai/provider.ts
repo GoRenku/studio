@@ -10,7 +10,6 @@ import type {
   ProviderRequest,
 } from '../../media/contracts.js';
 import {
-  findLocalMediaFiles,
   replaceLocalMediaFilesWithValidationUrls,
   substituteLocalMediaFiles,
 } from '../../media/local-files.js';
@@ -50,7 +49,6 @@ export function createFalMediaProvider(): MediaProvider {
       return loadFalInputSchema(model, context);
     },
     async validate(request, context) {
-      validateSeedAudioReferenceCount(request);
       validateJsonSchema({
         provider: 'fal-ai',
         model: request.model,
@@ -66,7 +64,6 @@ export function createFalMediaProvider(): MediaProvider {
     },
     async execute(request, context) {
       requireCredential(request.model, context);
-      validateSeedAudioReferenceCount(request);
       const schema = await readFalRouteSchema(request.model, context);
       validateJsonSchema({
         provider: 'fal-ai', model: request.model, schema,
@@ -106,20 +103,6 @@ export function createFalMediaProvider(): MediaProvider {
 /** The model catalog is public, so a route's schema needs no key. */
 function readFalRouteSchema(model: string, context: ProviderCatalogContext): Promise<JsonValue> {
   return readRouteInputSchema({ provider: 'fal-ai', model, context, readCatalogSchema: () => loadFalInputSchema(model, context) });
-}
-
-function validateSeedAudioReferenceCount(request: ProviderRequest): void {
-  if (request.model !== 'bytedance/seed-audio-1.0') {
-    return;
-  }
-  const referenceCount = findLocalMediaFiles(request.input).length;
-  if (referenceCount > 3) {
-    throw new EngineError(
-      'ENGINE_REQUEST_INVALID',
-      'Seed Audio 1.0 accepts at most three local voice references.',
-      { provider: 'fal-ai', model: request.model },
-    );
-  }
 }
 
 async function recoverFal(
