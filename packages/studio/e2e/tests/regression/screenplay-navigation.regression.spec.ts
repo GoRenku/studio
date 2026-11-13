@@ -1,34 +1,31 @@
 import { MovieStudioPage } from '../../pages/movie-studio-page';
-import { SceneDetailPage } from '../../pages/scene-detail-page';
+import { SceneDetailPage, sceneRoute as sceneDetailRoute } from '../../pages/scene-detail-page';
 import { expect, test } from '../../fixtures/studio-e2e-test';
 import { studioE2eStructuredShotDescription } from '../../fixtures/studio-e2e-project';
 
-test('opens act, sequence, and scene details with narrative content', async ({
+test('opens a Scene through its Act and Sequence rows with narrative content', async ({
   page,
   movieProject,
 }) => {
   const movieStudio = new MovieStudioPage(page);
   const sceneDetail = new SceneDetailPage(page);
 
-  await movieStudio.gotoAct(movieProject);
-  await movieStudio.expectActVisible();
-
-  await movieStudio.gotoSequence(movieProject);
-  await movieStudio.expectSequenceVisible();
-
-  await sceneDetail.gotoNarrative(movieProject);
+  await movieStudio.gotoScreenplay(movieProject);
+  await movieStudio.openSceneThroughScreenplaySections();
+  await expect(page).toHaveURL(sceneDetailRoute(movieProject));
   await sceneDetail.expectNarrativeVisible();
   await page
     .locator('[data-slot="tooltip-trigger"]')
     .filter({ hasText: 'Urban' })
     .hover();
-  const narrativePreview = page.locator(
-    '[data-slot="tooltip-content"][data-side] [data-screenplay-entity-preview-kind="castMember"]'
-  ).first();
+  const narrativePreview = page
+    .locator('[data-slot="tooltip-content"][data-side]')
+    .getByRole('figure', { name: 'Urban' })
+    .first();
   await expect(
     narrativePreview.getByRole('img', { name: 'Urban profile image' })
   ).toBeVisible();
-  await expect(narrativePreview).toHaveText('');
+  await expect(narrativePreview).toHaveText('Urban');
 });
 
 test('selects Scene Beats and navigates the Shot Plan rail', async ({
@@ -56,34 +53,15 @@ test('selects Scene Beats and navigates the Shot Plan rail', async ({
   ).toBeVisible();
   await expect(page.getByText('24mm lens')).toBeVisible();
   await expect(page.getByText('Deep Focus')).toBeVisible();
-  await expect(page.getByText(/Focus on Urban/))
-    .toBeVisible();
-  await expect(page.getByText(/Focus on @Urban/)).toHaveCount(0);
+  // Shot brief and description text is opaque: authored handles stay exactly as written.
+  await expect(page.getByText('Focus on @urban', { exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Description' }).click();
   const descriptionEditor = page.getByRole('textbox', {
     name: 'Shot description',
   });
   await expect(descriptionEditor).toHaveAttribute('aria-readonly', 'true');
-  await expect(
-    descriptionEditor.locator('.cm-shot-description-mention')
-  ).toHaveText(['@Urban', '@City Gate', '@Urban']);
-  await descriptionEditor
-    .locator('[data-screenplay-entity-mention-source="@urban"]')
-    .first()
-    .hover();
-  await expect(
-    page.locator(
-      '.cm-shot-description-entity-preview [data-screenplay-entity-preview-kind="castMember"] img[alt="Urban profile image"]'
-    )
-  ).toBeVisible();
-  await descriptionEditor
-    .locator('[data-screenplay-entity-mention-source="@city-gate"]')
-    .hover();
-  await expect(
-    page.locator(
-      '.cm-shot-description-entity-preview [data-screenplay-entity-preview-kind="location"] img[alt="City Gate hero image"]'
-    )
-  ).toBeVisible();
+  await expect(descriptionEditor)
+    .toContainText('Hold @urban against the scale of @city-gate.');
   await descriptionEditor.focus();
   await descriptionEditor.press('ControlOrMeta+A');
   await descriptionEditor.press('ControlOrMeta+C');

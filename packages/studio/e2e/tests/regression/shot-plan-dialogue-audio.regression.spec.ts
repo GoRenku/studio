@@ -1,5 +1,5 @@
 import { SceneDetailPage } from '../../pages/scene-detail-page';
-import { expect, test } from '../../fixtures/studio-e2e-test';
+import { test } from '../../fixtures/studio-e2e-test';
 
 test('shows Shot Plan dialogue audio after reload', async ({
   page,
@@ -14,19 +14,20 @@ test('shows Shot Plan dialogue audio after reload', async ({
   await sceneDetail.expectDialogueAudioTakeVisible();
 });
 
-test('persists multi-selection for Shot Plan dialogue audio', async ({
+test('persists the Shot Plan dialogue audio Take selection', async ({
   page,
   movieProject,
 }) => {
   const sceneDetail = new SceneDetailPage(page);
   await sceneDetail.gotoShotPlanAudio(movieProject);
-  await page.getByRole('button', { name: 'Select Turn 1 as audio context' }).click();
-  await expect(page.getByRole('button', {
-    name: 'Remove Turn 1 from selected audio',
-  })).toHaveAttribute('aria-pressed', 'true');
+  // Attaching a Take selects it.
+  await sceneDetail.expectDialogueAudioTakeSelected(true);
+  await sceneDetail.clearDialogueAudioTakeSelection();
 
   await page.reload();
-  await expect(page.getByRole('button', {
-    name: 'Remove Turn 1 from selected audio',
-  })).toHaveAttribute('aria-pressed', 'true');
+  await sceneDetail.expectDialogueAudioTakeSelected(false);
+  await sceneDetail.selectDialogueAudioTake();
+
+  await page.reload();
+  await sceneDetail.expectDialogueAudioTakeSelected(true);
 });

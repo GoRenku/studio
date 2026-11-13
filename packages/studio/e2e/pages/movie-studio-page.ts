@@ -83,31 +83,29 @@ export class MovieStudioPage {
     await this.page.goto(`/projects/${encodeURIComponent(project.projectName)}`);
   }
 
-  async gotoAct(project: StudioE2eMovieProject): Promise<void> {
+  async gotoScreenplay(project: StudioE2eProject): Promise<void> {
     await this.page.goto(
-      `/projects/${encodeURIComponent(project.projectName)}/acts/${encodeURIComponent(project.actId)}`
+      `/projects/${encodeURIComponent(project.projectName)}/screenplay`
     );
   }
 
-  async gotoSequence(project: StudioE2eMovieProject): Promise<void> {
-    await this.page.goto(
-      `/projects/${encodeURIComponent(project.projectName)}/sequences/${encodeURIComponent(project.sequenceId)}`
-    );
-  }
-
-  async expectActVisible(): Promise<void> {
-    await expect(
-      this.page.getByRole('button', { name: 'The Bombardment', exact: true })
-    ).toBeVisible();
-    await expect(this.page.getByText('1 scenes · 2 beats')).toBeVisible();
-  }
-
-  async expectSequenceVisible(): Promise<void> {
-    await expect(this.page.getByText('Ceremony Becomes Physics').first())
+  /** Act and Sequence rows only disclose Scenes in the sidebar; they have no routes. */
+  async openSceneThroughScreenplaySections(): Promise<void> {
+    const sidebar = this.page.getByRole('complementary');
+    const sequenceRow = sidebar.getByRole('button', {
+      name: 'The Bombardment 1 scene',
+    });
+    const sceneRow = sidebar.getByRole('button', {
+      name: '1 - Ceremony Becomes Physics Scene',
+    });
+    await expect(sidebar.getByRole('button', { name: 'Act I 1 scene' }))
       .toBeVisible();
-    await expect(
-      this.page.getByRole('button', { name: /01 - Ceremony Becomes Physics/ })
-    ).toBeVisible();
+    await expect(sequenceRow).toHaveCount(0);
+    await sidebar.getByRole('button', { name: 'Expand Act I' }).click();
+    await expect(sequenceRow).toBeVisible();
+    await expect(sceneRow).toHaveCount(0);
+    await sidebar.getByRole('button', { name: 'Expand The Bombardment' }).click();
+    await sceneRow.click();
   }
 
   async gotoCastMember(project: StudioE2eMovieProject): Promise<void> {

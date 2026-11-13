@@ -32,5 +32,5 @@ test('previews location media and refreshes after a resource change', async ({
     title: 'Gate Refreshed Location Sheet',
   });
   await refreshed;
-  await mediaSurface.expectLocationSheetVisible('Location sheet');
+  await mediaSurface.expectLocationSheetVisible('Location Sheet');
 });

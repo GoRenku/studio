@@ -21,8 +21,6 @@ export interface StudioE2eProject {
 
 export interface StudioE2eMovieProject extends StudioE2eProject {
   sceneId: string;
-  actId: string;
-  sequenceId: string;
   castMemberId: string;
   locationId: string;
   dialogueId: string;
@@ -281,8 +279,6 @@ function slugify(value: string): string {
 type ProjectDataService = ReturnType<typeof createProjectDataService>;
 
 interface SampleIds {
-  actId: string;
-  sequenceId: string;
   sceneId: string;
   castMemberId: string;
   locationId: string;
@@ -300,12 +296,6 @@ async function readSampleIds(input: {
     projectName: input.projectName,
   });
   const scene = screenplay.screenplay.scenes[0];
-  const act = screenplay.screenplay.sections.find(
-    (section) => section.type === 'act'
-  );
-  const sequence = screenplay.screenplay.sections.find(
-    (section) => section.type === 'sequence'
-  );
   const castMember = (await input.projectData.listCastMembers({
     homeDir: input.homeDir,
   }))[0];
@@ -313,12 +303,10 @@ async function readSampleIds(input: {
     homeDir: input.homeDir,
   }))[0];
   const dialogue = scene?.blocks.find((block) => block.type === 'dialogue');
-  if (!act || !sequence || !scene || !dialogue || !castMember || !location) {
+  if (!scene || !dialogue || !castMember || !location) {
     throw new Error('Scene Beats E2E fixture did not create its sample ids.');
   }
   return {
-    actId: act.id,
-    sequenceId: sequence.id,
     sceneId: scene.id,
     castMemberId: castMember.id,
     locationId: location.id,
