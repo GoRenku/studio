@@ -650,8 +650,10 @@ slice 11.)
 - `packages/sandbox/tests/scenarios/` (Q1) with
   `vitest.integration.config.ts`, plus a `test:integration` script added to
   the root gate.
-- `packages/front-door/e2e/` (Q2) with `playwright.cloud.config.ts` and the
-  script `test:e2e:cloud`.
+- `packages/studio/e2e/cloud/` (Q2) with `packages/studio/playwright.cloud.config.ts`
+  and the script `test:e2e:cloud` there and at the root. (Corrected
+  2026-11-13 during slice 12: Playwright is installed only in
+  `packages/studio`.)
 - `studio-skills/scripts/cloud-evals/` (Q3) with the script `eval:cloud`.
 - `docs/operations/cloud-release-checks.md` (Q4).
 - `scripts/check-cloud-parity-coverage.mjs` (Q5), run by `pnpm check`.
@@ -1106,6 +1108,18 @@ case ids, before it is marked done.
 - K2:
   - `assemble-image-context.mjs` records the skills tag when HEAD is tagged;
   - `info` shows the bundled skills commit and tag.
+- Note (2026-11-13, built): what K5 and K2 needed.
+  - K5 reads the commands Renku has from `renku --help` and
+    `docs/cli/commands.md` together. The help is global, not per family, and
+    lists most families without their commands; the CLI has no other catalog
+    of subcommands, and running each named command to see whether it exists
+    is unsafe (`studio start` starts a server). A named command passes when it
+    is a known command, the start of one (a family or group), or a command
+    that takes a value followed by one value.
+  - K2: the image's skills copy moved to `packages/sandbox/scripts/bundled-skills.mjs`
+    so it can be tested; `SKILLS_RELEASE.json` gains `tag` (null when HEAD
+    is not tagged). Core's `readBundledSkillsRelease` reads it, and
+    `info show` adds `bundledSkills` only when `RENKU_SKILLS_ROOT` is set.
 
 ### Slice 12: Q2, Q3, Q4, Q5 and documentation
 
@@ -1120,12 +1134,53 @@ case ids, before it is marked done.
     stack and the fake provider MCP server.
   - Scenarios come from the skills' evals plus cloud cases.
   - Pass or fail comes from the project afterwards and the call counts.
+  - Note (2026-11-13, built): how the runner reaches the stack and the apps.
+    - The local stack is `packages/sandbox/tests/evals/serve-cloud-for-evals.mjs`:
+      the Q1 harness's real sandbox MCP server, in-memory front door and fake
+      acme provider, served over Streamable HTTP on loopback with no sign-in.
+      It runs with `node --experimental-transform-types`; its hooks resolve
+      the TypeScript sources as the integration config does. The Q1 harness
+      gained `startFakeProvider`, so the same provider serves HTTP.
+    - Claude Code loads the plugin with `--plugin-dir`. `--strict-mcp-config`
+      drops the plugin's own server, so the eval's MCP config names Renku
+      Cloud at the same address. Bash runs in Claude Code's sandbox, writing
+      only in the workspace and reaching only loopback.
+    - `codex exec` cannot load a plugin folder without installing it into the
+      person's Codex home, so it gets the plugin's skills as workspace skills
+      (`.agents/skills/`) and its MCP servers through `-c`, in its
+      workspace-write sandbox.
 - Q4: `docs/operations/cloud-release-checks.md`, with V1–V5 as a scripted
   checklist.
 - Q5: `scripts/check-cloud-parity-coverage.mjs` reads the case ids from the
   parity doc and finds tests named `<id>:`, eval front matter `cases:`, or Q4
   entries.
 - Documentation, as listed below.
+- Note (2026-11-13, Q2 built): what differs from the text above.
+  - **The suite lives in `packages/studio/e2e/cloud/`**, with
+    `packages/studio/playwright.cloud.config.ts`, not in
+    `packages/front-door/e2e`: Playwright is installed only in
+    `packages/studio`, and no install was allowed. `pnpm test:e2e:cloud`
+    runs it from the root or from `packages/studio`.
+  - **The web server builds what it tests:** `pnpm build`, then
+    `image:context`, then `wrangler dev --var
+    PUBLIC_ORIGIN:http://localhost:8787`, so signed links, the recorder
+    link and `studio.url` point at the local front door. Without
+    `RENKU_CLOUD_E2E_EMAIL` and `RENKU_CLOUD_E2E_PASSWORD` nothing starts and
+    every case is skipped with that message; this is the suite's one skip.
+    Forced sleeps need `RENKU_CLOUD_E2E_OPERATOR_TOKEN`, equal to
+    `OPERATOR_TOKEN` in the front door's `.dev.vars`.
+  - **The AI app signs in as Codex and Claude Code do:** dynamic client
+    registration with AuthKit, the browser approving it, and tokens for the
+    local `/mcp` resource. The test client opens no standing GET stream,
+    because the SDK reconnects one after a sleep and the front door treats a
+    GET to `/mcp` as the agent at work, which wakes the sandbox.
+  - **G7** checks the `background` activity header on a panel's
+    `resources/read` and the `only-if-awake` 503 after a forced sleep. There
+    is no test setting for the 15-minute idle time, and none was added.
+  - **D7 has no end-to-end test.** No command brings a 3D world into a
+    project except `location world generate`, which needs a World Labs key
+    the cloud does not hold, so no fixture world can be imported through the
+    CLI.
 
 ## Tests And Guardrails
 
@@ -1182,7 +1237,7 @@ pnpm check
 pnpm test
 pnpm test:integration
 pnpm test:e2e:studio:smoke
-pnpm --filter @gorenku/studio-front-door test:e2e:cloud
+pnpm test:e2e:cloud
 node scripts/check-cloud-parity-coverage.mjs
 ```
 

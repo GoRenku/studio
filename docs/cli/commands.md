@@ -85,6 +85,16 @@ Common options:
 - `--help`, `-h`, or `renku help`: show top-level help.
 - `--version`: show the CLI package version.
 
+Exit codes: 0 on success, 1 on failure. Any answer with `valid: false` exits 1,
+so a script or a `renku_command` batch can stop at a failed check.
+
+In Renku Cloud, agents run commands through the `renku_command` tool, many in
+one batch ([cloud edition](../architecture/cloud-edition.md)). It refuses
+machine setup (`init`, `studio start|stop|mcp|server`, `credentials`,
+`codex permissions`, `update`), `generation execute|recover`,
+`telemetry enable|disable`, `--storage-root` and `--file -`, each with its
+reason.
+
 ## `renku credentials status`
 
 Show saved provider API key presence without an active Project or running Studio.
@@ -607,6 +617,7 @@ renku cast voice validate --file <cast-voice-attachment-json> --json
 renku cast voice validate --file - --json
 renku cast voice attach --file <cast-voice-attachment-json> --json
 renku cast voice attach --file - --json
+renku cast voice attach --file <cast-voice-attachment-json> --job <generation-job-id> --receipt <provider-receipt-json> --json
 renku cast voice remove --cast <cast-member-id> --voice <cast-voice-id-or-name> --json
 ```
 
@@ -616,6 +627,11 @@ Options:
 - `--voice`: required for `show` and `remove`; accepts either the durable Cast
   Voice id or the Cast Voice reference name.
 - `--file`: required for `validate` and `attach`. Use `-` to read stdin.
+- `--job` and `--receipt`: for `attach`, a sample a recorded generation job
+  made, with the provider's receipt file. Core writes the sample's provenance
+  from the job's review and the receipt, as `media import --job` does. The
+  document's `sample` then carries no `generationProvenance`
+  (`CORE_GENERATION_IMPORT_SOURCE_CONFLICT` otherwise).
 - `--json`: print machine-readable JSON.
 
 Behavior:
@@ -1155,6 +1171,27 @@ reported as omissions. See
 [`screenplay-fdx-import.md`](../architecture/screenplay-fdx-import.md) for the
 exact supported subset.
 
+## `renku screenplay fdx update`
+
+Put an updated Final Draft export in place of the project's External
+screenplay file, `screenplay/edit/script.fdx`, as exporting from Final Draft
+into the project folder does. In Renku Cloud the edited file is uploaded first
+and then put in place with this command, or uploaded in Studio's External
+screenplay dialog.
+
+```bash
+renku screenplay fdx update --source <fdx-path> --json
+```
+
+- `--source`: required path to the edited `.fdx` file; it must parse as a
+  supported FDX screenplay, at most 10 MiB.
+- Works only for an FDX-backed Screenplay. The screenplay itself does not
+  change: the person reviews and applies the update in Studio, as for a file
+  exported from Final Draft.
+- Returns `exportPath`, the file's `sourceSha256`, `state` (`pending` when it
+  differs from the accepted screenplay, `current` when it is the same) and
+  `nextStep`.
+
 ## `renku screenplay supporting-material import`
 
 Import one opaque source file for later screenplay, Cast Member, Location, or
@@ -1500,6 +1537,11 @@ Behavior:
 - Shows immutable `projectName`, durable `id`, title, aspect ratio, all direct
   story/development fields, and languages. There is no nested identity or
   duplicate Screenplay metadata object.
+- Where Renku bundles the skills (`RENKU_SKILLS_ROOT`, set in Renku Cloud),
+  also shows `bundledSkills`: the studio-skills `commit` and its release `tag`,
+  `null` when that commit is not a release. A missing or invalid
+  `SKILLS_RELEASE.json` beside the skills fails with
+  `CORE_SKILLS_RELEASE_INVALID`.
 - If `--project` is omitted and no current authoring project is open, fails
   with `PROJECT_DATA202`.
 
@@ -2108,6 +2150,29 @@ prompt guides remain the editorial authority for writing an effective prompt.
 The provider Skill's canonical model-guide key is not accepted as a substitute
 for the exact provider API id.
 
+`schema show`, `validate`, `estimate`, `prepare`, `preview show` and
+`price show|record` need no provider key: they read the provider's public
+catalog, or a schema or price recorded earlier. Only `execute` and `recover`
+need the key (`PROVIDER_CREDENTIALS004` without it). When a provider serves a
+route's schema or price only to key holders and none is recorded, the command
+fails with `ENGINE_CATALOG_KEY_REQUIRED` and suggests recording one.
+
+Record a schema read through the provider's own tools, such as its MCP
+server's schema tool in Renku Cloud:
+
+```bash
+renku generation schema record \
+  --provider <provider> \
+  --model <exact-provider-api-id> \
+  --file tmp/scratch/input-schema.json \
+  --json
+```
+
+The file must hold a JSON Schema object (`ENGINE_METADATA_INVALID`
+otherwise). The answer is `{ provider, model, schema }`. From then on it is the
+route's schema for `schema show`, validation and estimates, for every
+provider; it never expires, and recording again replaces it.
+
 For example, a Pika image-to-video request first inspects the exact operation:
 
 ```bash
@@ -2150,7 +2215,10 @@ The command loads the request once, delegates provider validation to Engines,
 projects that same document through Core, and delivers Preview to Studio.
 It returns provider, model, media kind, `requestSha256`, the cost `estimate`,
 reference diagnostics, and `studio.delivery`; the estimate is also shown in
-Studio Preview. Invalid requests never open Preview; unavailable Studio
+Studio Preview. `studio.delivery` is `delivered` when a Studio tab is open on
+the Project, and `waiting` when none is: the preview shows when a tab opens
+the Project, and a later preview of the same document replaces it. Invalid
+requests never open Preview; unavailable Studio
 returns `CLI144` rather than readiness. It does not execute generation or wait
 for confirmation. Skills retain the hash for Execute after normal confirmation.
 Use standalone Validate when "Ask Before Generating" is off, and standalone
@@ -2237,6 +2305,64 @@ provider recovery. Provenance assembly, validation, or write failures identify
 completed media, the provider request id when available, and any complete
 temporary provenance file; they must not trigger another generation. Validation
 failures retain Core diagnostics and do not publish invalid provenance.
+
+Get the exact request a provider's own API or MCP server receives, for sending
+it from another app, such as the provider's MCP server in Renku Cloud:
+
+```bash
+renku generation native-request \
+  --file tmp/operations/media-generation/request.json \
+  --expected-request-sha256 <requestSha256-from-validation> \
+  [--file <review> --expected-request-sha256 <sha> …] \
+  [--output tmp/operations/media-generation/native-requests.json] \
+  --json
+```
+
+Each `--file` pairs, in order, with an `--expected-request-sha256`
+(`CLI_NATIVE_REQUEST_REVIEWS_UNPAIRED` when the counts differ), and a review
+changed since approval stops before anything is built. The answer is
+`{ results: [{ review, provider, model, request }] }` in the order given;
+`request` is the provider's own shape, the same object `execute` sends, with
+the review's prompt in the route's prompt field when the request leaves it
+out. In Renku Cloud every `$file` marker becomes a 24-hour link the provider
+fetches the file from; the review document keeps its markers. Locally a
+request with `$file` markers fails with
+`CORE_PROVIDER_INPUT_LINKS_UNAVAILABLE`: use `execute`, which uploads them. A
+provider that cannot build one fails with `ENGINE_NATIVE_REQUEST_UNSUPPORTED`.
+`--output` writes `{ results }` to that file and answers with the path and
+each result's `review`, `provider` and `model`. See the
+[media generation reference](../architecture/reference/media-generation.md#native-requests).
+
+Record provider jobs started from approved reviews outside Renku, list them,
+and close one the provider failed:
+
+```bash
+renku generation job record --file tmp/operations/media-generation/jobs.json --json
+renku generation job list [--unfinished] --json
+renku generation job close --job <job-id> --reason failed|cancelled --json
+```
+
+The `generationJobs` document is:
+
+```json
+{ "jobs": [ { "review": "tmp/operations/media-generation/request.json",
+              "expectedRequestSha256": "<requestSha256>",
+              "providerJobId": "<the provider's job id>",
+              "draftId": "<optional draft id>" } ] }
+```
+
+- `record` checks every job first (the review must still have the approved
+  hash; one provider job is recorded once, `CORE_GENERATION_JOB_DUPLICATE`),
+  reports every issue at once (`CORE_GENERATION_JOB_RECORD_INVALID`), and
+  then writes all, or none. It answers `{ valid, jobs }`.
+- A job is `submitted` until its first import, then `imported`; it keeps
+  taking imports until it is `closed`. `list --unfinished` lists the
+  `submitted` jobs, for a later session to finish. `close` refuses a closed
+  job (`CORE_GENERATION_JOB_CLOSED`) and any reason other than `failed` or
+  `cancelled` (`CORE_GENERATION_JOB_CLOSE_REASON_INVALID`).
+- Import a job's media with `media import --job <job-id> --receipt <file>`
+  (below).
+
 Estimate one prepared request without delivering Preview, or one output of a
 route at its defaults before any request exists (for example to compare
 models in a chat casting round):
@@ -2322,8 +2448,11 @@ renku generation route options --project <name> --purpose <purpose> \
 
 It links `--file` (a path or a `skill:` reference), and prints the Route
 Chooser's data: `lane`, `laneLabel`,
-`purpose`, `providers` (each `{ provider, label, available, models: [{ key,
-name, recommended }] }`, where `available` is false without a saved key),
+`purpose`, `providers` (each `{ provider, label, available, reason, models:
+[{ key, name, recommended }] }`; `reason` is `key-saved` or `key-missing`
+locally, `through-ai-app` or `not-in-cloud` in Renku Cloud, and `built-in`
+for Codex built-in, which is offered only when the AI app is Codex or not
+known),
 `preselected` (the `--provider`/`--model` suggestion when offered, then the
 lane default, then the recommendation; `null` when nothing is available) and
 `chooseRouteBeforeGenerating`. A purpose outside the lane fails with
@@ -2359,13 +2488,61 @@ renku media import \\
   --turns <N-or-N-M> \\
   --select \\
   --json
+
+renku media import \\
+  --purpose <purpose> \\
+  --target <target> \\
+  --source <project-relative-path> \\
+  --job <generation-job-id> \\
+  --receipt <provider-receipt-json> \\
+  --json
+
+renku media import --file <media-import-list.json> --json
 ```
 
-`--provenance` is optional for purposes that accept ordinary external media and
-required for purposes whose domain contract requires generated media. Its JSON is
+`--provenance` is optional for every purpose; media without it is attached as
+outside media (ADR 0136). Its JSON is
 preserved exactly on the attached Asset after Core safety and relationship
 validation. `--tag` is repeatable. Summary, reference name, tags, provenance,
 and attachment are persisted atomically.
+
+`--job <id> --receipt <file>` imports media a recorded generation job made
+(`renku generation job record`), for every purpose, including
+`shot-plan.dialogue-audio` with `--turns`. The two go together, and they
+cannot be combined with `--provenance`
+(`CORE_GENERATION_IMPORT_SOURCE_CONFLICT`). The receipt is a JSON file of what
+the provider returned, such as its request id. Core reads the job's review
+again and refuses it when it changed since the job was recorded
+(`CORE_GENERATION_JOB_REQUEST_CHANGED`), refuses a closed job
+(`CORE_GENERATION_JOB_CLOSED`), and refuses a receipt holding secrets, signed
+links or local paths, naming every field
+(`CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE`). It then writes the review and the
+receipt as the Asset's provenance, in the shape `execute` writes, and marks the
+job `imported`. One job can bring in several outputs.
+
+`--file` without `--purpose` imports a `mediaImportList`, for every purpose
+except `scene.storyboard-sheet`, which keeps its own list below:
+
+```json
+{ "imports": [
+  { "purpose": "cast.casting-candidate", "target": "casting-round:<id>",
+    "source": "tmp/media/candidate-1.png", "castingModel": "<route-model-key>",
+    "job": "<generation-job-id>", "receipt": "tmp/operations/media-generation/receipt-1.json" },
+  { "purpose": "shot-plan.dialogue-audio", "target": "shot-plan:<id>",
+    "source": "tmp/media/take-1.mp3", "turns": "2-4",
+    "title": "Take 1", "summary": "…", "referenceName": "…", "select": false,
+    "provenance": "tmp/operations/media-generation/provenance.json" }
+] }
+```
+
+Each entry takes `purpose`, `target` and `source`, and optionally `title`,
+`summary`, `referenceName`, `select`, `castingModel` (as `--casting-model`),
+`turns` (as `--turns`), `job` with `receipt`, or `provenance`. `receipt` and
+`provenance` are Project-relative files. Every entry is checked as a single
+import is, every issue is reported at once (`CORE_MEDIA_IMPORT_LIST_INVALID`),
+and then all are written in one transaction, or none; a failed write leaves no
+row, file or job change. The answer lists `imports: [{ purpose, target,
+assetFile, generationJobId }]` in list order.
 
 Supported focused purposes include Project cover; Lookbook image/video/storyboard
 sheets; Cast character sheet/profile/voice sample; Location and Prop sheets/heroes;
@@ -2431,9 +2608,12 @@ renku media import \\
   --json
 ```
 
-Each grouped Beat entry may contain `generationProvenance`. A single Beat may use
-`--beats <beat-id> --source <path> --provenance <file>`. Core validates the
-current Scene Beats revision and writes all accepted images atomically.
+Each grouped Beat entry may contain `generationProvenance`, or `job` and
+`receipt` (a recorded job and a Project-relative receipt file). A single Beat
+may use `--beats <beat-id> --source <path> --provenance <file>`; it does not
+take `--job` or `--receipt`, so a Beat image from a recorded job goes in the
+list. Core validates the current Scene Beats revision and writes all accepted
+images atomically.
 
 ## `renku asset`
 
@@ -2594,6 +2774,9 @@ renku studio current --json
 Behavior:
 
 - Reads the latest active Studio coordination state.
+- JSON output carries `studio.url`, where the person opens Studio: the running
+  local server's address (null when none runs), or the front door's address
+  in Renku Cloud.
 - Reports "No active Studio selection is available" when Studio has no active
   project selection.
 - When Studio is showing a Previs revision, text output adds its shared name,
@@ -2700,6 +2883,9 @@ For the interactive Studio workflow, export to the exact path shown by
 **External screenplay**: `<project>/screenplay/edit/script.fdx`. Studio detects,
 reviews, and confirms that version. Do not automatically invoke the CLI to
 bypass a pending Studio review, and never overwrite a retained source Asset.
+`renku screenplay fdx update --source <path>` puts an edited file at that path
+for the same review; it is how the agent hands back an edited FDX in Renku
+Cloud.
 
 ### Previs timeline documents
 
@@ -2797,6 +2983,17 @@ staging, set or a stand-in changed during recording, and with
 `CORE_STAGING_RECORDING_INVALID` when the video's frame count, size or frame rate
 differs. A staged plan's revisions come only from its staging:
 `shot-plan previs register` reports `CORE_PREVIS_STAGING_PLAN`. See ADR 0131.
+
+In Renku Cloud no browser runs beside the command, so `record` first prints
+the recorder page's link on the front door (`{"recorderUrl": "…"}` as the
+first line with `--json`) for the person to open in their own Chrome or Edge.
+The page records and saves through Studio as it does locally; the command
+waits, checking every half second, for a revision saved after it handed out
+the link, and prints it as above. In a `renku_command` batch the link reaches
+the agent through the running report's `runningCommand`. When no recording is
+saved in time it fails with `CLI_STAGING_RECORDING_TIMEOUT`; a recording saved
+later is the newest revision in
+`renku shot-plan previs show --shot-plan <id> --revision latest`.
 
 ## Personal media models
 

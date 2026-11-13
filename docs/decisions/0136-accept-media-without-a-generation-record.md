@@ -10,6 +10,10 @@ and lifts the attachment limit noted in
 [ADR 0134](0134-run-the-cloud-edition-as-one-sandbox-per-person.md).
 Implemented by plan 0257.
 
+Updated by [ADR 0137](0137-reach-renku-cloud-only-through-the-ai-apps-tools.md):
+media from a provider job recorded with `generation job record` imports with
+`--job` and the provider's receipt, and Renku writes its provenance.
+
 ## Context
 
 ADR 0086 gave each generated Asset one exact generation record

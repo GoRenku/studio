@@ -82,6 +82,9 @@ Static tests:
 Runtime tests:
 
 - `packages/cli/src/cli.test.ts`
+- `packages/cli/tests/integration/valid-false-exit-codes.test.ts` (every
+  command family that answers `valid: false` exits 1, which `renku_command`
+  batches rely on to stop at a failure)
 
 Forbidden capabilities:
 
@@ -180,6 +183,10 @@ Runtime tests:
 
 - `packages/core/src/server/media-generation-review/document.test.ts`
 - `packages/core/src/server/media-generation-review/preview.test.ts`
+- `packages/core/src/server/generation-jobs/generation-jobs.test.ts` (an
+  import whose review changed since its job was recorded, or whose receipt
+  holds a secret or signed link, writes nothing; a failed list import leaves
+  no row, file or job change)
 - `packages/studio/src/features/media-generation-request/media-generation-request-view.test.tsx`
 
 Forbidden capabilities:
@@ -285,22 +292,34 @@ Forbidden capabilities:
 Owner docs:
 
 - `docs/decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md`
+- `docs/decisions/0137-reach-renku-cloud-only-through-the-ai-apps-tools.md`
 - `docs/architecture/cloud-edition.md`
 
 Static tests:
 
-- `packages/sandbox/src/architecture.test.ts`
+- `packages/sandbox/src/architecture.test.ts`, which also holds the sandbox's
+  program runners to three modules: the command runner (the `renku` CLI), the
+  view tool (`ffmpeg` for video frames) and `archives/tar-archive.ts` (the
+  system `tar`). Added by plan 0258 slice 2.
 - `packages/codex/src/architecture.test.ts` (panel media link contract stays type-only)
 
 Runtime tests:
 
 - `packages/sandbox/src/agent-tools/command-tool.test.ts`
+- `packages/sandbox/tests/scenarios/running-commands.test.ts` (a batch with
+  one refused command runs nothing)
+- `packages/sandbox/src/archives/tar-archive.test.ts` and
+  `packages/sandbox/tests/scenarios/library-files.test.ts` (an archive with an
+  unsafe member writes nothing)
 - `packages/front-door/src/storage/storage-api.test.ts`
 - `packages/front-door/src/links/links.test.ts`
 
 Forbidden capabilities:
 
 - starting a child process through a shell anywhere in `packages/sandbox`;
+- starting any program other than the `renku` CLI outside the view tool's
+  `ffmpeg` frames and the tar archive module; in particular, running code an
+  agent wrote;
 - network clients in `packages/sandbox` other than its storage and links
   clients;
 - Cloudflare runtime modules, `jose` or `aws4fetch` outside

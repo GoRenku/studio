@@ -7,6 +7,11 @@ Status: accepted (first version built and checked locally; not deployed)
 Implemented by plan 0256. Details: `docs/architecture/cloud-edition.md` and
 `docs/operations/cloud-deploy.md`.
 
+Updated by [ADR 0137](0137-reach-renku-cloud-only-through-the-ai-apps-tools.md):
+Renku Cloud is for Codex and Claude Code only (chat apps no longer read skills
+through `renku_guide`), commands run in batches, and media from recorded
+provider jobs imports with provenance.
+
 ## Context
 
 People should be able to use Renku with an AI app and nothing Renku-specific
