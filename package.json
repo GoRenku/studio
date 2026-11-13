@@ -49,6 +49,7 @@
     "test:e2e:studio": "pnpm --filter @gorenku/studio test:e2e",
     "test:e2e:studio:onboarding": "pnpm --filter @gorenku/studio test:e2e:onboarding",
     "test:e2e:studio:smoke": "pnpm --filter @gorenku/studio test:e2e:smoke",
+    "test:e2e:cloud": "pnpm --filter @gorenku/studio test:e2e:cloud",
     "test:integration": "pnpm --filter @gorenku/studio-core test:integration && pnpm --filter @gorenku/studio-cli test:integration && pnpm --filter @gorenku/studio test:integration && pnpm --filter @gorenku/studio-sandbox test:integration",
     "test:final": "pnpm check && pnpm test && pnpm test:integration && pnpm test:e2e:studio:smoke",
     "test:studio": "pnpm --filter @gorenku/studio test",
@@ -81,7 +82,8 @@
     "growth:dashboard": "node --env-file-if-exists=.env scripts/growth-dashboard/publish-growth-dashboard.mjs",
     "check:architecture": "node scripts/check-no-forbidden-reexports.mjs && pnpm --dir packages/core exec vitest run src/server/architecture.test.ts --no-file-parallelism && pnpm --dir packages/codex exec vitest run src/architecture.test.ts --no-file-parallelism && pnpm --dir packages/cli exec vitest run src/commands/command-architecture.test.ts --no-file-parallelism && pnpm --dir packages/studio exec vitest run server/architecture.test.ts --no-file-parallelism && pnpm --dir packages/studio exec vitest run src/architecture.test.ts src/codex-app-architecture.test.ts --no-file-parallelism && pnpm --dir packages/sandbox exec vitest run src/architecture.test.ts --no-file-parallelism",
     "check:test-execution": "node scripts/check-test-execution-partitions.mjs",
-    "check": "pnpm type-check && pnpm test:typecheck && pnpm lint && pnpm check:architecture && pnpm check:test-execution && pnpm test:release && pnpm test:growth-report && pnpm test:growth-dashboard"
+    "check:cloud-parity": "node scripts/check-cloud-parity-coverage.mjs",
+    "check": "pnpm type-check && pnpm test:typecheck && pnpm lint && pnpm check:architecture && pnpm check:test-execution && pnpm test:release && pnpm test:growth-report && pnpm test:growth-dashboard && pnpm check:cloud-parity"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.46.2",

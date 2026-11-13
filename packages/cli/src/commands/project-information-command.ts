@@ -10,6 +10,7 @@ import {
   createProjectDataService,
   createStudioCoordinationService,
   createStudioOperationId,
+  readBundledSkillsRelease,
   resolveRenkuStorageRoot,
   type Project,
   type ProjectShell,
@@ -95,8 +96,9 @@ async function showProjectInformation(
   const shell = await readTargetProject(options);
   const project = shell.project;
   const information = toProjectInformationOutput(shell);
+  const bundledSkills = await readBundledSkillsRelease();
   if (options.json) {
-    options.io.stdout.log(JSON.stringify({ project: information }, null, 2));
+    options.io.stdout.log(JSON.stringify({ project: information, ...(bundledSkills ? { bundledSkills } : {}) }, null, 2));
   } else {
     options.io.stdout.log(`Project Information: ${project.projectName}`);
     options.io.stdout.log(`Title: ${project.title}`);
@@ -110,6 +112,9 @@ async function showProjectInformation(
     options.io.stdout.log(
       `Languages: ${shell.languages.map((language) => language.localeTag).join(', ')}`
     );
+    if (bundledSkills) {
+      options.io.stdout.log(`Bundled skills: ${bundledSkills.commit} (${bundledSkills.tag ?? 'not a release'})`);
+    }
   }
   return 0;
 }

@@ -12,6 +12,7 @@ export class MovieStudioPage {
   }
 
   async expectProjectInformationVisible(project: StudioE2eProject): Promise<void> {
+    await this.openProjectInformationTab();
     await expect(
       this.page.getByText(project.projectName, { exact: true })
     ).toBeVisible();
@@ -25,6 +26,7 @@ export class MovieStudioPage {
     projectLanguage: string;
   }): Promise<void> {
     const projectName = decodeURIComponent(new URL(this.page.url()).pathname.split('/')[2] ?? '');
+    await this.openProjectInformationTab();
     await this.page.getByLabel('Title').fill(input.title);
     await this.page.getByLabel('Logline').fill(input.logline);
     await this.page.getByLabel('Synopsis').fill(input.synopsis);
@@ -62,6 +64,7 @@ export class MovieStudioPage {
     synopsis: string;
     projectLanguage: string;
   }): Promise<void> {
+    await this.openProjectInformationTab();
     await expect(this.page.getByLabel('Title')).toHaveValue(input.title);
     await expect(this.page.getByLabel('Logline')).toHaveValue(input.logline);
     await expect(this.page.getByLabel('Synopsis')).toHaveValue(input.synopsis);
@@ -69,6 +72,11 @@ export class MovieStudioPage {
       input.projectLanguage
     );
     await expect(this.page.getByText('Add language')).toHaveCount(0);
+  }
+
+  /** Project Details opens on its Overview tab; the information fields are on Project Info. */
+  async openProjectInformationTab(): Promise<void> {
+    await this.page.getByRole('tab', { name: 'Project Info' }).click();
   }
 
   async gotoProject(project: StudioE2eProject): Promise<void> {

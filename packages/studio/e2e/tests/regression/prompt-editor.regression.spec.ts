@@ -1,6 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/studio-e2e-test';
-import { generationPromptDocument } from '../../fixtures/studio-e2e-generation-preview';
+import {
+  generationPromptDocument,
+  showStudioE2eGenerationPreviews,
+} from '../../fixtures/studio-e2e-generation-preview';
+import type { StudioE2eRuntime } from '../../fixtures/studio-e2e-runtime';
 
 test.setTimeout(120_000);
 
@@ -8,6 +12,7 @@ test('keeps rich prompt editing, completion, preview, and read-only geometry rel
   page,
   movieProject,
   generationPromptProject,
+  studioE2eRuntime,
 }) => {
   const referenceOneLabel = generationPromptProject.preview.references.find(
     (reference) => reference.promptMention === '@Reference1',
@@ -18,13 +23,13 @@ test('keeps rich prompt editing, completion, preview, and read-only geometry rel
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(`/projects/${encodeURIComponent(movieProject.projectName)}`);
   await setTheme(page, 'light');
-  await openGenerationPreview(page, movieProject.projectName, generationPromptProject.preview);
+  await openGenerationPreview(page, studioE2eRuntime, movieProject.projectName, generationPromptProject.preview);
   let dialog = page.getByRole('dialog');
   await capturePromptStates(page, dialog, referenceOneLabel, 'light');
 
   await closeDialog(dialog);
   await setTheme(page, 'dark');
-  await openGenerationPreview(page, movieProject.projectName, generationPromptProject.preview);
+  await openGenerationPreview(page, studioE2eRuntime, movieProject.projectName, generationPromptProject.preview);
   dialog = page.getByRole('dialog');
   await capturePromptStates(page, dialog, referenceOneLabel, 'dark');
 
@@ -235,19 +240,17 @@ async function capturePromptStates(
 
 async function openGenerationPreview(
   page: Page,
+  runtime: StudioE2eRuntime,
   projectName: string,
   preview: import('@gorenku/studio-core/client').MediaGenerationPreviewResource,
 ): Promise<void> {
-  await page.evaluate(({ projectName, resource }) => {
-    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', {
-      detail: {
-        projectName,
-        previews: [resource],
-        eventId: `prompt-editor-e2e-${Date.now()}`,
-        createdAt: '2026-07-20T10:00:00.000Z',
-      },
-    }));
-  }, { projectName, resource: preview });
+  await showStudioE2eGenerationPreviews({
+    page,
+    runtime,
+    projectName,
+    previews: [preview],
+    requestEventId: `prompt-editor-e2e-${Date.now()}`,
+  });
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 

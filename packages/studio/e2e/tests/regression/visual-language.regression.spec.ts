@@ -1,5 +1,6 @@
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import { writeStudioE2eProjectFile } from '../../fixtures/studio-e2e-files';
+import { showStudioE2eGenerationPreviews } from '../../fixtures/studio-e2e-generation-preview';
 import { samplePng } from '../../fixtures/studio-e2e-project';
 import { test, expect } from '../../fixtures/studio-e2e-test';
 import { VisualLanguagePage } from '../../pages/visual-language-page';
@@ -60,11 +61,8 @@ test('uses a newly dropped image set immediately in a generation review', async 
   const preview = await service.readMediaGenerationPreview({ ...input, documentPath });
   expect(preview.diagnostics).toEqual([]);
   expect(preview.references.every((reference) => reference.available)).toBe(true);
-  await page.evaluate(({ projectName, resource }) => {
-    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', {
-      detail: { projectName, previews: [resource], eventId: 'dropped-reference-review', createdAt: new Date().toISOString() },
-    }));
-  }, { projectName: movieProject.projectName, resource: preview });
+  await showStudioE2eGenerationPreviews({ page, runtime: studioE2eRuntime,
+    projectName: movieProject.projectName, previews: [preview], requestEventId: 'dropped-reference-review' });
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('tab', { name: 'References' }).click();

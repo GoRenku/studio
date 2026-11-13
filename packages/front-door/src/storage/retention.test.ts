@@ -101,7 +101,7 @@ describe('retention pass', () => {
     expect([...bucket.objects.keys()]).toEqual([]);
   });
 
-  it('goes back to an earlier save and forward again', async () => {
+  it('J5: goes back to an earlier save and forward again', async () => {
     const { env } = memoryEnv();
     const call = (method: string, path: string, body?: string) => handleStorageRequest(env, scope, new Request(`http://storage.renku.internal${path}`, { method, body, headers: body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) } }));
     let previous: string | null = null;

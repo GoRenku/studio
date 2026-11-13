@@ -166,7 +166,7 @@ describe('host capability negotiation', () => {
     ['claude-code', {}, 'non-codex-client'],
     ['claude-desktop', { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } }, 'non-codex-client'],
     ['unknown-agent', {}, 'non-codex-client'],
-  ])('requires Studio Preview for %s with capabilities %j', async (name, capabilities, reason) => {
+  ])('G3: requires Studio Preview for %s with capabilities %j', async (name, capabilities, reason) => {
     const isolatedServer = createCodexServer({ version: '0.1.24', generationReviewHtml: path.join(root, 'app.html'), dialogueDirectionHtml: path.join(root, 'app.html'), imageEditHtml: path.join(root, 'app.html'), imageEditTargetChooserHtml: path.join(root, 'app.html'), previsVideoChooserHtml: path.join(root, 'app.html'), routeChooserHtml: path.join(root, 'app.html'), castingRoundHtml: path.join(root, 'app.html'), castingBoardHtml: path.join(root, 'app.html'), castingWardrobeHtml: path.join(root, 'app.html'), costEstimator: createFakeCostEstimator(), ...testPanelRuntime(root) });
     const isolatedClient = new Client({ name, version: 'test' }, { capabilities });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

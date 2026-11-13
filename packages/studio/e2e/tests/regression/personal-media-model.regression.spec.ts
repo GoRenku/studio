@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createProjectDataService, importPersonalMediaModel, listMediaModels, readMediaModel } from '@gorenku/studio-core/server';
+import { showStudioE2eGenerationPreviews } from '../../fixtures/studio-e2e-generation-preview';
 import { test, expect } from '../../fixtures/studio-e2e-test';
 
 test('shows an unguided personal route in desktop generation Preview', async ({
@@ -27,12 +28,8 @@ test('shows an unguided personal route in desktop generation Preview', async ({
   expect(preview.diagnostics).toEqual([]);
   await page.goto(`/projects/${encodeURIComponent(minimalMovieProject.projectName)}`);
   await expect(page.getByRole('main')).toBeVisible();
-  await page.evaluate(({ projectName, previewJson }) => {
-    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', {
-      detail: { projectName, previews: [JSON.parse(previewJson)], eventId: 'personal-model-e2e',
-        createdAt: '2026-09-19T12:00:00.000Z' },
-    }));
-  }, { projectName: minimalMovieProject.projectName, previewJson: JSON.stringify(preview) });
+  await showStudioE2eGenerationPreviews({ page, runtime: studioE2eRuntime,
+    projectName: minimalMovieProject.projectName, previews: [preview], requestEventId: 'personal-model-e2e' });
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('textbox', { name: 'Media generation prompt' }))

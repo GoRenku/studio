@@ -495,6 +495,7 @@ export type {
 } from './studio-coordination/index.js';
 export type { ProjectSupportingFile, ProjectSupportingFilePage, ProjectSupportingFileInformation } from '../client/screenplay/supporting-files.js';
 
+export { readBundledSkillsRelease, type BundledSkillsRelease } from './skills/bundled-skills-release.js';
 export { updateRenku } from './installation/renku-update.js';
 export { checkRenkuUpdate } from './installation/renku-release-check.js';
 export type { RenkuUpdateStatus } from '../client/renku-update.js';

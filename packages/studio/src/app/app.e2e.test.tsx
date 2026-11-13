@@ -1134,10 +1134,11 @@ describe('App', () => {
     expect(screen.getByText('Project Name')).toBeTruthy();
     expect(screen.getByText('constantinople')).toBeTruthy();
     expect(
-      screen.getByRole('tab', { name: 'Project Info' }).getAttribute(
+      screen.getByRole('tab', { name: 'Overview' }).getAttribute(
         'aria-selected'
       )
     ).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Project Info' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Settings' })).toBeTruthy();
   });
 });
@@ -1546,7 +1547,7 @@ function makeCastMemberResource(options: {
       isVoiceOver: options.castMemberId ? false : true,
       role: options.role,
       arc: 'Learns how to frame the siege as a human story.',
-      description: `${options.name ?? 'Narrator'} anchors the audience point of view.`,
+      description: { overview: `${options.name ?? 'Narrator'} anchors the audience point of view.` },
       voiceNotes: 'Measured, observant, and precise.',
     },
     firstImage: makeScreenplayImageReference({
@@ -1554,6 +1555,7 @@ function makeCastMemberResource(options: {
       title: options.firstImageTitle ?? options.title ?? 'Narrator reference',
     }),
     voices: [],
+    characterArc: { kind: 'notWritten', screenplayAnalyzed: false },
   };
 }
 

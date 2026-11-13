@@ -34,6 +34,7 @@ export interface StudioE2eMovieProject extends StudioE2eProject {
   secondShotId: string;
   lookbookId: string;
   profileAssetFileId: string;
+  characterSheetRoundId: string;
   locationSheetAssetFileId: string;
   lookbookSheetId: string;
   firstShotImageAssetFileId: string;
@@ -93,7 +94,7 @@ export async function createSceneBeatsMovieProject(input: {
             handle: 'urban',
             name: 'Urban',
             role: 'cannon founder',
-            description: 'An engineer caught between craft and power.',
+            description: { overview: 'An engineer caught between craft and power.' },
           },
         },
       ],
@@ -111,7 +112,7 @@ export async function createSceneBeatsMovieProject(input: {
             key: 'city-gate',
             handle: 'city-gate',
             name: 'City Gate',
-            description: 'A battered gate at the defensive wall.',
+            description: { overview: 'A battered gate at the defensive wall.' },
           },
         },
       ],
@@ -456,6 +457,7 @@ async function seedProjectMedia(input: {
 }): Promise<{
   lookbookId: string;
   profileAssetFileId: string;
+  characterSheetRoundId: string;
   locationSheetAssetFileId: string;
   lookbookSheetId: string;
   firstShotImageAssetFileId: string;
@@ -556,11 +558,19 @@ async function seedProjectMedia(input: {
     referenceName: 'urban-profile',
     tags: ['browser-e2e'],
   });
+  const characterSheetRoundId = await createStudioE2eCharacterSheetRound({
+    projectData: input.projectData,
+    homeDir: input.runtime.isolatedHomeDirectory,
+    projectName: input.projectName,
+    castMemberId: input.ids.castMemberId,
+    candidateProjectRelativePath: 'generated/media/urban-profile.png',
+  });
   const characterSheet = await input.projectData.attachGenerationMedia({
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'cast.character-sheet',
-      target: { kind: 'castMember', id: input.ids.castMemberId },
+      target: { kind: 'castingRound', id: characterSheetRoundId },
+      castingModelKey: STUDIO_E2E_CASTING_MODEL_KEY,
       sourceProjectRelativePath: 'generated/media/urban-character-sheet.png',
       title: 'Urban character sheet',
   });
@@ -686,12 +696,69 @@ async function seedProjectMedia(input: {
   return {
     lookbookId: lookbook.lookbook.id,
     profileAssetFileId: profile.assetFile.id,
+    characterSheetRoundId,
     locationSheetAssetFileId: locationSheet.assetFile.id,
     lookbookSheetId: lookbookSheet.ownerRecord!.id,
     firstShotImageAssetFileId: firstShotImage.assetFile.id,
     secondShotImageAssetFileId: secondShotImage.assetFile.id,
     secondShotImageAlternateAssetFileId: secondShotImageAlternate.assetFile.id,
   };
+}
+
+/** The casting route model key the e2e casting rounds name; a fictional route. */
+export const STUDIO_E2E_CASTING_MODEL_KEY = 'acme-sheet';
+
+/**
+ * A character sheet is imported into a costume's casting round, and a
+ * costume's Look must be cast first: writes one Look, casts it with a
+ * candidate made from `candidateProjectRelativePath`, writes one costume and
+ * returns that costume's character sheet round id.
+ */
+async function createStudioE2eCharacterSheetRound(input: {
+  projectData: ProjectDataService;
+  homeDir: string;
+  projectName: string;
+  castMemberId: string;
+  candidateProjectRelativePath: string;
+}): Promise<string> {
+  const project = { homeDir: input.homeDir, projectName: input.projectName };
+  const createRound = async (subject: { kind: 'castLook' | 'castCostume'; id: string }) =>
+    (await input.projectData.createCastingRound({
+      ...project,
+      document: {
+        kind: 'castingRoundCreate',
+        subject,
+        routes: [{ provider: 'acme', model: { key: STUDIO_E2E_CASTING_MODEL_KEY, name: 'Acme Sheet' }, count: 1 }],
+        maxConcurrentGenerations: 1,
+        referenceAssetFileIds: [],
+        estimatedCost: { amount: 0, currency: 'USD' },
+      },
+    })).round.id;
+  const look = (await input.projectData.writeCastLooksPlan({
+    ...project,
+    document: { kind: 'castLooksPlan', castMemberId: input.castMemberId, looks: [{ name: 'Main', sceneIds: [] }] },
+  })).looks[0]!;
+  const candidate = await input.projectData.attachGenerationMedia({
+    ...project,
+    purpose: 'cast.casting-candidate',
+    target: { kind: 'castingRound', id: await createRound({ kind: 'castLook', id: look.id }) },
+    sourceProjectRelativePath: input.candidateProjectRelativePath,
+    castingModelKey: STUDIO_E2E_CASTING_MODEL_KEY,
+  });
+  await input.projectData.selectAssetFile({
+    ...project,
+    target: { kind: 'castLook', id: look.id },
+    assetFileId: candidate.assetFile.id,
+  });
+  const costume = (await input.projectData.writeCastWardrobePlan({
+    ...project,
+    document: {
+      kind: 'castWardrobePlan',
+      castMemberId: input.castMemberId,
+      costumes: [{ name: 'Foundry', lookId: look.id, wardrobe: ['Leather apron'], continuityNotes: [], sceneIds: [] }],
+    },
+  })).costumes[0]!;
+  return await createRound({ kind: 'castCostume', id: costume.id });
 }
 
 async function writeProjectFile(input: {
