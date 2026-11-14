@@ -11,10 +11,8 @@ import {
   type StudioEvent,
   type StudioProjectRef,
 } from './events.js';
-import {
-  STUDIO_EVENT_STORE_KEPT_EVENTS,
-  resolveStudioEventStorePath,
-} from '../account-state/local-studio-event-log.js';
+import { STUDIO_EVENT_STORE_KEPT_EVENTS } from '../account-state/account-state-store.js';
+import { resolveStudioEventStorePath } from '../account-state/local-studio-event-log.js';
 import { currentCoreHost } from '../core-host/core-host.js';
 import { claimStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { createStudioCoordinationService } from './service.js';

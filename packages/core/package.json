@@ -20,6 +20,14 @@
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
+    },
+    "./testing/project-file-store-contract": {
+      "types": "./dist/server/testing/project-file-store-contract.d.ts",
+      "import": "./dist/server/testing/project-file-store-contract.js"
+    },
+    "./testing/account-state-store-contract": {
+      "types": "./dist/server/testing/account-state-store-contract.d.ts",
+      "import": "./dist/server/testing/account-state-store-contract.js"
     }
   },
   "imports": {

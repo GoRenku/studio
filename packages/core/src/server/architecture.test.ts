@@ -135,6 +135,14 @@ describe('Core server architecture boundaries', () => {
     );
   });
 
+  it('keeps Cloudflare out of Core', async () => {
+    const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const sources = await Promise.all(
+      (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
+    );
+    expect(sources.join('\n')).not.toMatch(/from ['"](?:cloudflare:[^'"]*|@cloudflare\/[^'"]*)['"]/);
+  });
+
   it('keeps Core independent from the Codex panel runtime', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(

@@ -2,6 +2,8 @@ export { createLocalCoreHost } from './core-host/local-core-host.js';
 export { currentCoreHost, installProcessCoreHost, runWithCoreHost, type CoreHost } from './core-host/core-host.js';
 export type {
   CreateProjectDatabaseInput,
+  DeletedLibraryProject,
+  DeleteLibraryProjectInput,
   MigrateProjectInput,
   OpenedProject,
   OpenProjectInput,
@@ -9,7 +11,29 @@ export type {
   ProjectMigrationResult,
   ProjectSessionLifetime,
 } from './database/host/project-database-host.js';
+export type { DatabaseSession, ProjectDatabase } from './database/lifecycle/store.js';
+export {
+  projectStoreSchemaGenerationFromMigrations,
+  type ProjectStoreMigrationJournal,
+} from './database/lifecycle/project-store-schema-generation-reader.js';
 export type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-files/project-file-store.js';
+export {
+  externalProjectFileSourceUnavailable,
+  projectFileContentInTransaction,
+  projectFileExists,
+  projectFileNotAFile,
+  projectFileNotFound,
+  projectFilePathInvalid,
+  projectFolderNotEmpty,
+} from './project-files/project-file-errors.js';
+export { validateProjectFilePath } from './project-files/project-file-paths.js';
+export { mimeTypeForProjectPath, referenceMediaKindForProjectPath } from './project-asset-files/file-operations.js';
+export { ProjectDataError } from './project-data-error.js';
+export {
+  STUDIO_EVENT_STORE_COMPACTION_SLACK,
+  STUDIO_EVENT_STORE_KEPT_EVENTS,
+  validateAccountDocumentName,
+} from './account-state/account-state-store.js';
 export type {
   AccountDocumentName,
   AccountStateStore,
@@ -392,6 +416,7 @@ export type {
   ProjectRelativePath,
   ProjectShell,
   ProjectShellNavigation,
+  ProjectSummary,
   ClearAssetFileSelectionInput,
   SelectAssetFileInput,
   UpdateAssetFileInput,
@@ -424,6 +449,7 @@ export {
   createStudioCoordinationService,
   createStudioOperationId,
   createStudioServerInstanceId,
+  formatStudioEventCursor,
   heartbeatStudioRuntimeDescriptor,
   isStudioRuntimeDescriptorProcessAlive,
   isStudioRuntimeDescriptorStale,
@@ -436,6 +462,7 @@ export {
   resolveStudioRuntimeDescriptorPath,
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
+  studioCoordinationWarning,
   studioLocationNavigationResourceKey,
   studioLocationSurfaceResourceKey,
   studioProjectLibraryResourceKey,
@@ -454,7 +481,9 @@ export {
   studioVisualLanguageInspirationResourceKey,
   studioVisualLanguageLookbookResourceKey,
   studioVisualLanguageLookbooksResourceKey,
+  parseStudioEventCursor,
   parseStudioSelection,
+  validateStudioEvent,
   validateStudioFocusRequestForProject,
 } from './studio-coordination/index.js';
 export { sceneBeatsResourceKeys } from './scene-beats/storyboard-status.js';

@@ -1,23 +1,23 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
+import type { ProjectLibrary, ProjectSummary } from '../../../client/index.js';
 import { resolveRenkuStorageRoot, type RenkuConfigPathOptions } from '../../config/index.js';
 import { pathExists } from '../../files/path-existence.js';
 import { RENKU_PROJECT_DIR, isPathInside, resolveProjectDatabasePath, resolveProjectFolder } from '../../files/project-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
+import { readProjectFromSession } from '../../resources/full-project.js';
 import { migrateProjectDatabase } from '../lifecycle/migrator.js';
-import { closeProjectStore, openProjectStore } from '../lifecycle/store.js';
+import { closeProjectStore, openProjectStore, type DatabaseSession } from '../lifecycle/store.js';
 import type {
   CreateProjectDatabaseInput,
   DeletedLibraryProject,
   DeleteLibraryProjectInput,
-  LibraryProject,
   MigrateProjectInput,
   OpenedProject,
   OpenProjectInput,
   ProjectDatabaseHost,
-  ProjectLibraryListing,
   ProjectMigrationResult,
 } from './project-database-host.js';
 
@@ -82,12 +82,12 @@ export class LocalProjectDatabaseHost implements ProjectDatabaseHost {
     return { projectFolder, databasePath, preMigrationBackup: migration.preMigrationBackup };
   }
 
-  /** Every folder of the storage root that holds a Project database. */
-  async listProjects(input: RenkuConfigPathOptions): Promise<ProjectLibraryListing> {
+  /** Every folder of the storage root that holds a Project database, each opened to read its summary. */
+  async listProjects(input: RenkuConfigPathOptions): Promise<ProjectLibrary> {
     const storageRoot = await resolveRenkuStorageRoot(input);
     await assertDirectory(storageRoot, 'Configured storageRoot');
     const entries = await fs.readdir(storageRoot, { withFileTypes: true });
-    const projects: LibraryProject[] = [];
+    const projects: ProjectSummary[] = [];
 
     for (const entry of entries) {
       if (!entry.isDirectory()) {
@@ -99,10 +99,44 @@ export class LocalProjectDatabaseHost implements ProjectDatabaseHost {
         continue;
       }
 
-      projects.push({ projectName: entry.name, projectFolder });
+      projects.push(await this.#readProjectSummary(storageRoot, entry.name, projectFolder));
     }
 
     return { storageRoot, projects };
+  }
+
+  async #readProjectSummary(storageRoot: string, projectName: string, projectFolder: string): Promise<ProjectSummary> {
+    let session: DatabaseSession | null = null;
+    try {
+      ({ session } = await this.openProject({ storageRoot, projectName, lifetime: 'operation' }));
+      const project = readProjectFromSession({ session, projectFolder });
+      return {
+        projectName: project.projectName,
+        title: project.title,
+        folderPath: projectFolder,
+        coverImage: project.coverImage,
+        logline: project.logline,
+        counts: project.counts,
+        validationError: null,
+      };
+    } catch (error) {
+      return {
+        projectName,
+        title: projectName,
+        folderPath: projectFolder,
+        coverImage: null,
+        counts: null,
+        validationError:
+          error instanceof ProjectDataError
+            ? { code: error.code, message: error.message, suggestion: error.suggestion }
+            : {
+                code: 'PROJECT_DATA022',
+                message: error instanceof Error ? error.message : String(error),
+              },
+      };
+    } finally {
+      session?.close();
+    }
   }
 
   async deleteProject(input: DeleteLibraryProjectInput): Promise<DeletedLibraryProject> {

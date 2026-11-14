@@ -74,7 +74,7 @@ export function describeProjectFileStoreContract(
       files.makeFolder(at('tmp/empty'));
       files.remove(at('tmp/empty'), { recursive: false });
       expect(files.exists(at('tmp/empty'))).toBe(false);
-      expect(() => files.remove(at('tmp/a'), { recursive: false })).toThrow();
+      expect(() => files.remove(at('tmp/a'), { recursive: false })).toThrow(expect.objectContaining({ code: 'CORE_PROJECT_FILE_FOLDER_NOT_EMPTY' }));
       files.remove(at('tmp/a'), { recursive: true });
       expect(files.exists(at('tmp/a'))).toBe(false);
       files.remove(at('tmp/never'), { recursive: true });

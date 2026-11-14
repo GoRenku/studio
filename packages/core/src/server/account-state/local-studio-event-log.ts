@@ -6,19 +6,15 @@ import { studioCoordinationWarning, StudioCoordinationError } from '../studio-co
 import { formatStudioEventCursor, parseStudioEventCursor } from '../studio-coordination/event-cursors.js';
 import { validateStudioEvent } from '../studio-coordination/event-validation.js';
 import type { StudioEvent, StudioEventReadResult } from '../studio-coordination/events.js';
-import type { StudioEventLog, StudioEventLogCompaction, StudioEventLogSummary } from './account-state-store.js';
+import {
+  STUDIO_EVENT_STORE_COMPACTION_SLACK,
+  STUDIO_EVENT_STORE_KEPT_EVENTS,
+  type StudioEventLog,
+  type StudioEventLogCompaction,
+  type StudioEventLogSummary,
+} from './account-state-store.js';
 
 export const STUDIO_EVENTS_FILE_NAME = 'studio-events.jsonl' as const;
-
-/** The newest events a compacted store keeps. */
-export const STUDIO_EVENT_STORE_KEPT_EVENTS = 2_000;
-
-/**
- * A store is compacted only once it holds this many events beyond the kept
- * ones. Compacting resets the cursor of every open Studio tab, so it should
- * happen rarely, not on every save.
- */
-const STUDIO_EVENT_STORE_COMPACTION_SLACK = 500;
 
 /** Another process appending while a compaction runs makes it start again, at most this often. */
 const STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS = 3;

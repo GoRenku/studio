@@ -1,3 +1,4 @@
+import type { ProjectLibrary } from '../../../client/index.js';
 import type { RenkuConfigPathOptions } from '../../config/index.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type { ProjectDatabasePreMigrationBackupReport } from '../lifecycle/project-database-backups.js';
@@ -38,19 +39,6 @@ export interface ProjectMigrationResult {
   preMigrationBackup: ProjectDatabasePreMigrationBackupReport | null;
 }
 
-/** A Project the Project Library holds, before it is opened. */
-export interface LibraryProject {
-  projectName: string;
-  /** Where the Project lives, for answers that show it; never used to reach files. */
-  projectFolder: string;
-}
-
-export interface ProjectLibraryListing {
-  /** Where the Project Library lives, for answers that show it. */
-  storageRoot: string;
-  projects: LibraryProject[];
-}
-
 export interface DeleteLibraryProjectInput extends RenkuConfigPathOptions {
   projectName: string;
 }
@@ -72,8 +60,11 @@ export interface ProjectDatabaseHost {
   createProject(input: CreateProjectDatabaseInput): Promise<OpenedProject>;
   /** Brings an existing Project's database to the current schema now. */
   migrateProject(input: MigrateProjectInput): Promise<ProjectMigrationResult>;
-  /** The Projects of the Project Library, without opening them. */
-  listProjects(input: RenkuConfigPathOptions): Promise<ProjectLibraryListing>;
+  /**
+   * The Projects of the Project Library, each with the summary the library
+   * shows. A Project that cannot be read is listed with its validation error.
+   */
+  listProjects(input: RenkuConfigPathOptions): Promise<ProjectLibrary>;
   /** Deletes an existing Project, its database and its files. */
   deleteProject(input: DeleteLibraryProjectInput): Promise<DeletedLibraryProject>;
 }

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { STUDIO_COORDINATION_EVENT_VERSION } from '../studio-coordination/events.js';
+import { describeAccountStateStoreContract } from '../testing/account-state-store-contract.js';
 import { personalModelGuideDocumentName, type AccountDocumentName } from './account-state-store.js';
 import { LocalAccountStateStore } from './local-account-state-store.js';
 
@@ -17,6 +18,8 @@ beforeEach(async () => {
 afterEach(async () => {
   await fs.rm(homeDir, { recursive: true, force: true });
 });
+
+describeAccountStateStoreContract('LocalAccountStateStore', async () => new LocalAccountStateStore({ homeDir }));
 
 describe('local account state store', () => {
   it('keeps each document in the file Renku has always used for it', () => {

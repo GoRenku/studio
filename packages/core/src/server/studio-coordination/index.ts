@@ -5,7 +5,10 @@ export {
 } from './service.js';
 export {
   StudioCoordinationError,
+  studioCoordinationWarning,
 } from './errors.js';
+export { formatStudioEventCursor, parseStudioEventCursor } from './event-cursors.js';
+export { validateStudioEvent } from './event-validation.js';
 export { readRenkuPublicOrigin } from './studio-url.js';
 export {
   notifyStudioGenerationPreviews,

@@ -12,6 +12,12 @@ export function projectFileExists(projectPath: string): ProjectDataError {
   return new ProjectDataError('CORE_PROJECT_FILE_EXISTS', `A Project file or folder already exists at ${projectPath}.`);
 }
 
+export function projectFolderNotEmpty(projectPath: string): ProjectDataError {
+  return new ProjectDataError('CORE_PROJECT_FILE_FOLDER_NOT_EMPTY', `${projectPath} is a folder that is not empty.`, {
+    suggestion: 'Remove its contents first, or remove the folder with everything in it.',
+  });
+}
+
 export function projectFilePathInvalid(projectPath: string, reason: string): ProjectDataError {
   return new ProjectDataError('CORE_PROJECT_FILE_PATH_INVALID', `${reason} Received: ${projectPath}`);
 }

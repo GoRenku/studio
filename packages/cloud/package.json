@@ -6,10 +6,13 @@
   "type": "module",
   "description": "Renku Cloud: the Cloudflare Worker in front of each person, and the Project and account Durable Objects that run Core.",
   "scripts": {
+    "predev": "node scripts/generate-project-database.mjs",
     "dev": "wrangler dev",
+    "predeploy": "node scripts/generate-project-database.mjs",
     "types": "wrangler types",
     "type-check": "wrangler types && tsc --noEmit",
     "lint": "eslint src",
+    "pretest": "node scripts/generate-project-database.mjs",
     "test": "vitest run"
   },
   "dependencies": {

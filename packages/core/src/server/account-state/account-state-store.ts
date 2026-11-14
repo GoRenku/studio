@@ -4,17 +4,29 @@ import { accountDocumentNameInvalid } from './account-state-errors.js';
 /** A personal model guide, named by the SHA-256 of its route identity as lowercase hex. */
 export type PersonalModelGuideDocumentName = `personalModelGuide/${string}`;
 
+/** The account documents with one fixed name. */
+const NAMED_ACCOUNT_DOCUMENTS = [
+  'renkuConfig',
+  'currentProject',
+  'defaultModelListSource',
+  'starNote',
+  'personalMediaModelLibrary',
+] as const;
+
 /** The account documents Core keeps, in both editions. */
-export type AccountDocumentName =
-  | 'renkuConfig'
-  | 'currentProject'
-  | 'defaultModelListSource'
-  | 'starNote'
-  | 'personalMediaModelLibrary'
-  | PersonalModelGuideDocumentName;
+export type AccountDocumentName = (typeof NAMED_ACCOUNT_DOCUMENTS)[number] | PersonalModelGuideDocumentName;
 
 const PERSONAL_MODEL_GUIDE_PREFIX = 'personalModelGuide/';
 const ROUTE_KEY = /^[a-f0-9]{64}$/;
+
+/** The newest Studio events a compacted log keeps. */
+export const STUDIO_EVENT_STORE_KEPT_EVENTS = 2_000;
+
+/**
+ * A log is compacted only once it holds this many events beyond the kept
+ * ones, so compaction happens rarely, not on every save.
+ */
+export const STUDIO_EVENT_STORE_COMPACTION_SLACK = 500;
 
 /** The document of one route's personal model guide; `routeKey` is the SHA-256 of the route identity. */
 export function personalModelGuideDocumentName(routeKey: string): PersonalModelGuideDocumentName {
@@ -22,6 +34,17 @@ export function personalModelGuideDocumentName(routeKey: string): PersonalModelG
     throw accountDocumentNameInvalid(`${PERSONAL_MODEL_GUIDE_PREFIX}${routeKey}`);
   }
   return `${PERSONAL_MODEL_GUIDE_PREFIX}${routeKey}`;
+}
+
+/** The name itself when it names an account document; CORE_ACCOUNT_DOCUMENT_NAME_INVALID otherwise. */
+export function validateAccountDocumentName(name: string): AccountDocumentName {
+  if ((NAMED_ACCOUNT_DOCUMENTS as readonly string[]).includes(name)) {
+    return name as AccountDocumentName;
+  }
+  if (!name.startsWith(PERSONAL_MODEL_GUIDE_PREFIX)) {
+    throw accountDocumentNameInvalid(name);
+  }
+  return personalModelGuideDocumentName(name.slice(PERSONAL_MODEL_GUIDE_PREFIX.length));
 }
 
 /** The route key of a personal model guide document, or null for every other document. */

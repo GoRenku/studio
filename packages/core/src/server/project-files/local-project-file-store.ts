@@ -3,7 +3,6 @@ import fs from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/index.js';
-import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import {
   externalProjectFileSourceInvalid,
   projectFileContentInTransaction,
@@ -11,7 +10,9 @@ import {
   projectFileNotAFile,
   projectFileNotFound,
   projectFilePathInvalid,
+  projectFolderNotEmpty,
 } from './project-file-errors.js';
+import { validateProjectFilePath } from './project-file-paths.js';
 import type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-file-store.js';
 
 /**
@@ -75,6 +76,7 @@ export class LocalProjectFileStore implements ProjectFileStore {
     const stats = statIfPresent(absolutePath);
     if (!stats) { return; }
     if (stats.isDirectory() && !options.recursive) {
+      if (fs.readdirSync(absolutePath).length > 0) { throw projectFolderNotEmpty(projectPath); }
       fs.rmdirSync(absolutePath);
       return;
     }
@@ -158,15 +160,7 @@ export class LocalProjectFileStore implements ProjectFileStore {
 
   /** The absolute path of a valid Project path whose segments are not symbolic links. */
   #resolve(projectPath: ProjectRelativePath): string {
-    let normalized: string;
-    try {
-      normalized = normalizeProjectRelativePath(projectPath);
-    } catch {
-      throw projectFilePathInvalid(projectPath, 'A Project path must be relative to the Project, without parent traversal.');
-    }
-    if (normalized !== projectPath) {
-      throw projectFilePathInvalid(projectPath, 'A Project path must be normalized, with forward slashes.');
-    }
+    const normalized = validateProjectFilePath(projectPath);
     let current = this.#projectFolder;
     for (const segment of normalized.split('/')) {
       current = path.join(current, segment);
