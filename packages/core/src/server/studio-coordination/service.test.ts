@@ -331,6 +331,26 @@ describe('StudioCoordinationService', () => {
     expect(current.context).toBeNull();
   });
 
+  it('names the Project readStudioCurrent opens without opening it, and none once the tab leaves Movie Studio', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+    // No such Project exists, so opening it would fail.
+    const projectRef = { name: 'absent-film', id: 'project_absent', storageRoot: path.join(homeDir, 'projects') };
+    const source = { kind: 'studio' as const, browserSessionId: 'studio_browser_one' };
+    await coordination.appendStudioEvent({
+      type: 'studio.browserSessionActive',
+      browserSessionId: 'studio_browser_one',
+      activityKind: 'focused',
+      projectRef,
+      focus: { screen: 'movieStudio', selection: { type: 'storyArc' } },
+      source,
+    });
+
+    await expect(coordination.readStudioFocusedProject()).resolves.toEqual(projectRef);
+
+    await coordination.appendStudioEvent({ type: 'studio.focusChanged', focus: { screen: 'projectLibrary' }, source });
+    await expect(coordination.readStudioFocusedProject()).resolves.toBeNull();
+  });
+
   it('uses recent browser session activity when the operational runtime descriptor is stale', async () => {
     const storageRoot = path.join(homeDir, 'projects');
     await writeConfig(homeDir, storageRoot);

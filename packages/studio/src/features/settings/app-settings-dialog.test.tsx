@@ -52,24 +52,16 @@ describe('AppSettingsDialog', () => {
     delete window.__RENKU_STUDIO_BOOTSTRAP__;
   });
 
-  it('J3: in Renku Cloud shows no provider keys and saves usage statistics alone', async () => {
+  it('J3: in Renku Cloud offers no Settings: no provider keys and no usage statistics', async () => {
     window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
-    updateTelemetryChoiceMock.mockResolvedValue(telemetryStatus({ enabled: true, installId: INSTALL_ID }));
+    window.history.replaceState(null, '', '/?settings=provider-credentials');
     render(<AppSettingsDialog />);
 
-    openDialog();
-    const usageSwitch = await screen.findByRole('switch', { name: 'Share usage statistics' });
-    await waitFor(() => expect(usageSwitch).toHaveProperty('disabled', false));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Settings' })).toBeNull());
     expect(screen.queryByText('Provider API keys')).toBeNull();
-    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByText('Usage statistics')).toBeNull();
     expect(readProviderCredentialsMock).not.toHaveBeenCalled();
-
-    fireEvent.click(usageSwitch);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(updateTelemetryChoiceMock).toHaveBeenCalledWith({ enabled: true }));
-    expect(updateProviderCredentialsMock).not.toHaveBeenCalled();
-    expect(toastSuccessMock).toHaveBeenCalledWith('Settings saved.');
+    expect(readTelemetryStatusMock).not.toHaveBeenCalled();
   });
 
   it('loads the exact provider list and saves one explicit draft', async () => {

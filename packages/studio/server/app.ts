@@ -8,7 +8,7 @@ import { createProviderAvailabilityRoute } from './routes/provider-availability.
 import { createProviderCredentialsRoute } from './routes/provider-credentials.js';
 import { createSampleFilmRoute } from './routes/sample-film.js';
 import { createTelemetryRoute } from './routes/telemetry.js';
-import { createSetupRoute } from './routes/setup.js';
+import { createSetupInitializationRoute, createSetupRoute } from './routes/setup.js';
 import { createStarNoteRoute } from './routes/star-note.js';
 import { createStudioEventsRoute } from './routes/studio-events.js';
 import { createStudioShutdownRoute } from './routes/studio-shutdown.js';
@@ -23,8 +23,11 @@ export interface CreateStudioServerAppOptions {
   serverInstanceId?: string;
   homeDir?: string;
   requestShutdown?: () => void;
-  /** The product server always passes this; the Vite dev middleware and tests run the local edition. */
-  edition?: StudioEdition;
+  /**
+   * Which Renku product this server runs in. The cloud edition leaves out the
+   * routes that only make sense on the person's computer.
+   */
+  edition: StudioEdition;
   /** The edition's provider availability, composed where the server starts. */
   providerAvailability: ProviderAvailabilityReader;
   /** The runtime's providers, composed where the server starts; Studio never loads Engines. */
@@ -33,17 +36,9 @@ export interface CreateStudioServerAppOptions {
 
 export function createStudioServerApp(options: CreateStudioServerAppOptions) {
   const token = options.token ?? createStudioRuntimeToken();
-  return new Hono()
+  const app = new Hono()
     .route('/studio-api/health', health)
-    .route(
-      '/studio-api/studio/shutdown',
-      createStudioShutdownRoute({
-        cliNotificationToken: options.cliNotificationToken,
-        requestShutdown: options.requestShutdown,
-      })
-    )
-    .route('/studio-api/bootstrap', createStudioBootstrapRoute(token, options.edition ?? 'local'))
-    .route('/studio-api/studio/update', createStudioUpdateRoute({ token }))
+    .route('/studio-api/bootstrap', createStudioBootstrapRoute(token, options.edition))
     .route(
       '/studio-api/setup',
       createSetupRoute({ token, homeDir: options.homeDir })
@@ -58,16 +53,8 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
       createStarNoteRoute({ token, homeDir: options.homeDir })
     )
     .route(
-      '/studio-api/provider-credentials',
-      createProviderCredentialsRoute({ token, homeDir: options.homeDir, providerCatalog: options.providerCatalog })
-    )
-    .route(
       '/studio-api/provider-availability',
       createProviderAvailabilityRoute({ token, providerAvailability: options.providerAvailability })
-    )
-    .route(
-      '/studio-api/telemetry',
-      createTelemetryRoute({ token, homeDir: options.homeDir })
     )
     .route(
       '/studio-api/default-models',
@@ -80,6 +67,38 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
         cliNotificationToken: options.cliNotificationToken,
         serverInstanceId: options.serverInstanceId,
       })
+    );
+  return options.edition === 'local' ? withComputerRoutes(app, options, token) : app;
+}
+
+/**
+ * The routes that only make sense on the person's computer: first-run setup,
+ * which picks a Project Library folder here; updating and stopping this
+ * Renku; the provider keys kept here; and the usage statistics switch. The
+ * cloud edition sets each account up when it is first used, updates with each
+ * deploy, keeps no keys and sends no usage statistics.
+ */
+function withComputerRoutes(app: Hono, options: CreateStudioServerAppOptions, token: StudioRuntimeToken): Hono {
+  return app
+    .route(
+      '/studio-api/setup',
+      createSetupInitializationRoute({ token, homeDir: options.homeDir })
+    )
+    .route('/studio-api/studio/update', createStudioUpdateRoute({ token }))
+    .route(
+      '/studio-api/studio/shutdown',
+      createStudioShutdownRoute({
+        cliNotificationToken: options.cliNotificationToken,
+        requestShutdown: options.requestShutdown,
+      })
+    )
+    .route(
+      '/studio-api/provider-credentials',
+      createProviderCredentialsRoute({ token, homeDir: options.homeDir, providerCatalog: options.providerCatalog })
+    )
+    .route(
+      '/studio-api/telemetry',
+      createTelemetryRoute({ token, homeDir: options.homeDir })
     );
 }
 

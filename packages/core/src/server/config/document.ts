@@ -91,12 +91,7 @@ export async function initRenkuConfig(
   const storageRoot = path.resolve(storageRootInput);
   await prepareProjectLibraryFolder(storageRoot);
 
-  const config: RenkuConfig = {
-    version: RENKU_CONFIG_VERSION,
-    storageRoot,
-    codexGenerationReviewDisplayMode: 'inline',
-  };
-
+  const config = defaultRenkuConfig(storageRoot);
   await account.writeDocument(RENKU_CONFIG_DOCUMENT, stringifyYaml(config));
 
   return {
@@ -106,6 +101,38 @@ export async function initRenkuConfig(
     configPath,
     storageRoot,
     codexPermissions: await setUpCodexPermissions({ ...options, projectLibrary: storageRoot }),
+  };
+}
+
+/**
+ * Records the account's Renku config with `storageRoot` and the current
+ * defaults when the account has none yet, and leaves an existing one as it
+ * is. Unlike initRenkuConfig it prepares nothing on this computer: Renku
+ * Cloud sets up each account this way, because each of its Projects lives in
+ * its own Durable Object and `storageRoot` only names the Project Library.
+ */
+export async function recordRenkuConfig(
+  storageRootInput: string,
+  options: RenkuConfigPathOptions = {}
+): Promise<{ status: 'created' | 'existing'; config: RenkuConfig }> {
+  if (!storageRootInput.trim()) {
+    throw new RenkuConfigError('CONFIG001', 'storageRoot is required to record a Renku config.');
+  }
+  const account = currentCoreHost().account(options);
+  const existingConfig = await readStoredRenkuConfig(account);
+  if (existingConfig) {
+    return { status: 'existing', config: existingConfig };
+  }
+  const config = defaultRenkuConfig(path.resolve(storageRootInput));
+  await account.writeDocument(RENKU_CONFIG_DOCUMENT, stringifyYaml(config));
+  return { status: 'created', config };
+}
+
+function defaultRenkuConfig(storageRoot: string): RenkuConfig {
+  return {
+    version: RENKU_CONFIG_VERSION,
+    storageRoot,
+    codexGenerationReviewDisplayMode: 'inline',
   };
 }
 

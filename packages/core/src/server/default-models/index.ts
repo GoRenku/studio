@@ -1,1 +1,1 @@
-export { linkDefaultModelList, readDefaultModelList, readImageDetailFields, readLinkedDefaultModelList } from './service.js';
+export { linkDefaultModelList, linkDefaultModelListIfUnlinked, readDefaultModelList, readImageDetailFields, readLinkedDefaultModelList } from './service.js';

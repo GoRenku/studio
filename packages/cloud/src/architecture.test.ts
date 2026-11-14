@@ -6,8 +6,8 @@ import { describe, expect, it } from 'vitest';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Core's modules for Project folders, databases and account state on this computer. */
-const LOCAL_CORE_MODULE = /\/core\/(?:dist|src)\/server\/(?:project-files\/local-|account-state\/local-|database\/host\/local-|database\/lifecycle\/|core-host\/local-)/;
+/** Core's modules for Project folders, databases, account state and the files that ship with Renku on this computer. */
+const LOCAL_CORE_MODULE = /\/core\/(?:dist|src)\/server\/(?:project-files\/local-|account-state\/local-|product-files\/local-|database\/host\/local-|database\/lifecycle\/|core-host\/local-)/;
 /** Packages that open a database file on this computer or migrate it with Drizzle Kit. */
 const LOCAL_DATABASE_PACKAGE = /^(?:better-sqlite3|drizzle-kit|drizzle-orm\/better-sqlite3(?:\/.*)?)$/;
 const CORE_PACKAGE = /^@gorenku\/studio-core(?:\/|$)/;

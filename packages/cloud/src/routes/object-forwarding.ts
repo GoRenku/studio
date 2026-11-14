@@ -74,6 +74,10 @@ const FORWARDERS: Forwarders = {
     // Without a Project name, Studio's account route answers the request it cannot read.
     return projectName === null ? await forwardToAccount(input, body) : await forwardToProject(input, projectName, body);
   },
+  focusedProject: async (input) => {
+    const projectName = await unwrapRpc(accountObjectOf(input.env, input.account.accountId).focusedProjectName());
+    return projectName === null ? await forwardToAccount(input) : await forwardToProject(input, projectName);
+  },
 };
 
 function forward<Kind extends StudioApiTarget['kind']>(input: StudioApiRequest, target: Extract<StudioApiTarget, { kind: Kind }>): Promise<Response> {

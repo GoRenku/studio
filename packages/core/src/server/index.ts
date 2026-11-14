@@ -1,5 +1,12 @@
 export { createLocalCoreHost } from './core-host/local-core-host.js';
 export { currentCoreHost, installProcessCoreHost, runWithCoreHost, type CoreHost } from './core-host/core-host.js';
+export {
+  validateProductFilePath,
+  type InstalledSkillFile,
+  type ProductFileArea,
+  type ProductFileSource,
+} from './product-files/product-file-source.js';
+export { installedSkillFileUnavailable } from './product-files/product-file-errors.js';
 export type {
   CreateProjectDatabaseInput,
   DeletedLibraryProject,
@@ -61,6 +68,7 @@ export {
   RenkuConfigError,
   initRenkuConfig,
   readRenkuConfig,
+  recordRenkuConfig,
   resolveRenkuConfigDir,
   resolveRenkuConfigPath,
   resolveRenkuStateDir,
@@ -107,6 +115,7 @@ export { DEFAULT_PROJECT_SETTINGS } from './project-settings/document.js';
 export { resolveGenerationWorkflowPolicy } from './project-settings/index.js';
 export {
   linkDefaultModelList,
+  linkDefaultModelListIfUnlinked,
   readDefaultModelList,
   readImageDetailFields,
 } from './default-models/index.js';

@@ -36,46 +36,14 @@ export async function projectStudioCurrent(
   const runtimeActive = Boolean(
     runtime && isStudioRuntimeDescriptorUsable(runtime, now)
   );
-  const sessionActivity = new Map<string, StudioBrowserSessionActiveEvent>();
-  const sessionFocus = new Map<string, StudioSessionFocusCandidate>();
+  const sessions = collectStudioSessions(input.events);
   const appliedRequests = new Set<string>();
   const failedRequests = new Set<string>();
   let latestFocusRequest: StudioFocusRequestedEvent | null = null;
 
   for (const event of input.events) {
-    recordBrowserSessionActivity(sessionActivity, event);
-    if (event.type === 'studio.browserSessionActive') {
-      const existingFocus = sessionFocus.get(event.browserSessionId);
-      // Passive activity proves liveness without changing which session the user engaged last.
-      if (
-        event.focus &&
-        (!existingFocus || event.activityKind === 'focused')
-      ) {
-        sessionFocus.set(event.browserSessionId, {
-          browserSessionId: event.browserSessionId,
-          createdAt: event.createdAt,
-          focus: event.focus,
-          projectRef: event.projectRef,
-          activityKind: event.activityKind,
-        });
-      }
-    }
-    if (event.type === 'studio.focusChanged') {
-      const browserSessionId = event.source.kind === 'studio'
-        ? event.source.browserSessionId
-        : undefined;
-      if (browserSessionId) {
-        sessionFocus.set(browserSessionId, {
-          browserSessionId,
-          createdAt: event.createdAt,
-          focus: event.focus,
-          projectRef: event.projectRef,
-          activityKind: 'focused',
-        });
-      }
-      if (event.appliedRequestId) {
-        appliedRequests.add(event.appliedRequestId);
-      }
+    if (event.type === 'studio.focusChanged' && event.appliedRequestId) {
+      appliedRequests.add(event.appliedRequestId);
     }
     if (event.type === 'studio.focusRequestFailed') {
       failedRequests.add(event.requestEventId);
@@ -118,7 +86,7 @@ export async function projectStudioCurrent(
     );
   }
 
-  const currentSessionId = findMostRecentLiveSessionId(sessionActivity, now);
+  const currentSessionId = findMostRecentLiveSessionId(sessions.activity, now);
   const running = runtimeActive || currentSessionId !== null;
 
   const base: StudioCurrent = {
@@ -145,34 +113,41 @@ export async function projectStudioCurrent(
     return base;
   }
 
-  if (!currentSessionId) {
-    return base;
-  }
-  const currentFocus = findCurrentLiveSessionFocus({
-    activity: sessionActivity,
-    focus: sessionFocus,
-    now,
-  });
-  if (
-    !currentFocus ||
-    currentFocus.focus.screen !== 'movieStudio' ||
-    !currentFocus.projectRef
-  ) {
+  const movieStudioFocus = findMovieStudioFocus(sessions, now);
+  if (!movieStudioFocus) {
     return base;
   }
 
   const enriched = await enrichMovieStudioFocus(
-    currentFocus.projectRef,
-    currentFocus.focus.selection,
+    movieStudioFocus.projectRef,
+    movieStudioFocus.selection,
     input
   );
   return {
     ...base,
     project: enriched.project,
-    selection: currentFocus.focus.selection,
+    selection: movieStudioFocus.selection,
     context: enriched.context,
     warnings: [...base.warnings, ...enriched.warnings],
   };
+}
+
+/** The Project and selection a live Studio tab shows in Movie Studio. */
+export interface LiveMovieStudioFocus {
+  projectRef: StudioProjectRef;
+  selection: StudioSelection;
+}
+
+/**
+ * The Movie Studio focus of the live Studio tab the person engaged last,
+ * which projectStudioCurrent describes by opening its Project; null when no
+ * live tab shows a Project in Movie Studio.
+ */
+export function findLiveMovieStudioFocus(
+  events: StudioEvent[],
+  now: Date
+): LiveMovieStudioFocus | null {
+  return findMovieStudioFocus(collectStudioSessions(events), now);
 }
 
 interface StudioSessionFocusCandidate {
@@ -181,6 +156,73 @@ interface StudioSessionFocusCandidate {
   focus: StudioFocus;
   projectRef?: StudioProjectRef;
   activityKind?: StudioBrowserSessionActiveEvent['activityKind'];
+}
+
+/** Each Studio tab's latest activity, and the focus each one reported last. */
+interface StudioSessions {
+  activity: Map<string, StudioBrowserSessionActiveEvent>;
+  focus: Map<string, StudioSessionFocusCandidate>;
+}
+
+function collectStudioSessions(events: StudioEvent[]): StudioSessions {
+  const activity = new Map<string, StudioBrowserSessionActiveEvent>();
+  const focus = new Map<string, StudioSessionFocusCandidate>();
+  for (const event of events) {
+    recordBrowserSessionActivity(activity, event);
+    if (event.type === 'studio.browserSessionActive') {
+      const existingFocus = focus.get(event.browserSessionId);
+      // Passive activity proves liveness without changing which session the user engaged last.
+      if (
+        event.focus &&
+        (!existingFocus || event.activityKind === 'focused')
+      ) {
+        focus.set(event.browserSessionId, {
+          browserSessionId: event.browserSessionId,
+          createdAt: event.createdAt,
+          focus: event.focus,
+          projectRef: event.projectRef,
+          activityKind: event.activityKind,
+        });
+      }
+    }
+    if (event.type === 'studio.focusChanged') {
+      const browserSessionId = event.source.kind === 'studio'
+        ? event.source.browserSessionId
+        : undefined;
+      if (browserSessionId) {
+        focus.set(browserSessionId, {
+          browserSessionId,
+          createdAt: event.createdAt,
+          focus: event.focus,
+          projectRef: event.projectRef,
+          activityKind: 'focused',
+        });
+      }
+    }
+  }
+  return { activity, focus };
+}
+
+function findMovieStudioFocus(
+  sessions: StudioSessions,
+  now: Date
+): LiveMovieStudioFocus | null {
+  if (!findMostRecentLiveSessionId(sessions.activity, now)) {
+    return null;
+  }
+  const currentFocus = findCurrentLiveSessionFocus({
+    activity: sessions.activity,
+    focus: sessions.focus,
+    now,
+  });
+  if (
+    !currentFocus ||
+    currentFocus.focus.screen !== 'movieStudio' ||
+    !currentFocus.projectRef
+  ) {
+    return null;
+  }
+  return { projectRef: currentFocus.projectRef, selection: currentFocus.focus.selection };
 }
 
 function findMostRecentLiveSessionId(

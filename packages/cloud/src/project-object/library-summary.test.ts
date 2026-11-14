@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { LibrarySummaryReporter } from './library-summary.js';
 
 function summary(title: string): ProjectSummary {
-  return { projectName: 'nave', title, folderPath: 'renku-cloud://acct-a/nave', coverImage: null, counts: null, validationError: null };
+  return { projectName: 'nave', title, folderPath: '/renku-cloud/acct-a/nave', coverImage: null, counts: null, validationError: null };
 }
 
 describe('the library summary a ProjectObject sends', () => {

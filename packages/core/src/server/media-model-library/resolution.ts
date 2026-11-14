@@ -6,8 +6,7 @@ import { readBoundedSkillFile } from '../skills/skill-files.js';
 export async function readBundledRoutes(paths: readonly string[]): Promise<MediaModelRoute[]> {
   const routes: MediaModelRoute[] = [];
   for (const filePath of paths) {
-    const bytes = await readBundledRouteIndex(filePath);
-    const index = asObject(parseLibraryJson(bytes.toString('utf8')));
+    const index = asObject(parseLibraryJson(await readBundledRouteIndex(filePath)));
     if (!index || !Array.isArray(index.routes)) {
       throw libraryError('CORE_MEDIA_MODEL_LIBRARY_INVALID', `Invalid bundled route index: ${filePath}.`);
     }
@@ -21,15 +20,15 @@ export async function readBundledRoutes(paths: readonly string[]): Promise<Media
 }
 
 /** A route index is a file the Skill ships, read where it is installed, never one of the person's documents. */
-async function readBundledRouteIndex(filePath: string): Promise<Buffer> {
+async function readBundledRouteIndex(filePath: string): Promise<string> {
   const index = await readBoundedSkillFile(filePath, MEDIA_MODEL_LIBRARY_MAX_BYTES);
   if (index.kind === 'notAFile') {
-    throw libraryError('CORE_MEDIA_MODEL_LIBRARY_PATH_INVALID', `Unsafe media model library path: ${index.realPath}.`);
+    throw libraryError('CORE_MEDIA_MODEL_LIBRARY_PATH_INVALID', `Unsafe media model library path: ${index.location}.`);
   }
   if (index.kind === 'tooLarge') {
     throw libraryError('CORE_MEDIA_MODEL_LIBRARY_INVALID', 'Media model document must be a regular file no larger than 1 MiB.');
   }
-  return index.bytes;
+  return index.text;
 }
 
 export function resolveMediaModels(bundled: MediaModelRoute[], personal: MediaModelRoute[]) {

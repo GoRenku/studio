@@ -3,6 +3,7 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { AccountStateStore } from '../account-state/account-state-store.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
 import { currentCoreHost } from '../core-host/core-host.js';
+import { SKILL_FILE_REFERENCE_PREFIX } from '../skills/skill-file-reference.js';
 
 /**
  * The pointer document names the Skill's Default Model List that Renku reads
@@ -16,7 +17,7 @@ interface DefaultModelListSource {
   file: string;
 }
 
-/** The linked list file, or null before any agent linked one. */
+/** The linked list file, an absolute path or a `skill:` reference, or null before any agent linked one. */
 export async function readDefaultModelListSource(options: RenkuConfigPathOptions = {}): Promise<string | null> {
   const account = currentCoreHost().account(options);
   const sourcePath = account.documentLocation(DEFAULT_MODEL_LIST_SOURCE_DOCUMENT);
@@ -69,7 +70,8 @@ function parseSource(contents: string): DefaultModelListSource | null {
   if (
     typeof value !== 'object' || value === null
     || !('formatVersion' in value) || value.formatVersion !== DEFAULT_MODEL_LIST_SOURCE_FORMAT_VERSION
-    || !('file' in value) || typeof value.file !== 'string' || !path.isAbsolute(value.file)
+    || !('file' in value) || typeof value.file !== 'string'
+    || !(path.isAbsolute(value.file) || value.file.startsWith(SKILL_FILE_REFERENCE_PREFIX))
   ) {
     return null;
   }

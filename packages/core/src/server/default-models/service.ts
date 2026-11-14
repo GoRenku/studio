@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { StructuredError } from '@gorenku/studio-diagnostics';
+import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import {
   findImageDetailFields,
   type DefaultModelListGenerationTypes,
@@ -9,23 +9,36 @@ import {
 } from '../../client/default-models.js';
 import type { JsonValue } from '../../client/json.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
-import { resolveSkillFileReference } from '../skills/skill-file-reference.js';
-import { readSkillFileText } from '../skills/skill-files.js';
-import { parseDefaultModelList } from './document.js';
+import { SKILL_FILE_REFERENCE_PREFIX } from '../skills/skill-file-reference.js';
+import { readBoundedSkillFile, type BoundedSkillFile } from '../skills/skill-files.js';
+import { DEFAULT_MODEL_LIST_MAX_BYTES, defaultModelListTooLarge, parseDefaultModelList } from './document.js';
 import { readDefaultModelListSource, writeDefaultModelListSource } from './source.js';
 
 /**
  * Records where the Skill's Default Model List is, after checking it parses.
  * Renku keeps no copy: every reader parses the linked file when it reads.
- * `file` is a path, or a `skill:<skill>/<path>` reference to the bundled file.
+ * `file` is a path on this computer, recorded as an absolute path, or a
+ * `skill:<skill>/<path>` reference to the file of the Skills that ship with
+ * Renku, recorded as the reference.
  */
 export async function linkDefaultModelList(
   input: RenkuConfigPathOptions & { file: string }
 ): Promise<DefaultModelListLinkReport> {
-  const file = path.resolve(await resolveSkillFileReference(input.file));
+  const file = input.file.startsWith(SKILL_FILE_REFERENCE_PREFIX) ? input.file : path.resolve(input.file);
   const generationTypes = await readListFile(file);
   const changed = await writeDefaultModelListSource(file, input);
   return { file, changed, generationTypes };
+}
+
+/**
+ * Links `file` as linkDefaultModelList does, when no Default Model List is
+ * linked yet; a link that exists stays as it is, even one that no longer
+ * reads. Null when one was linked already.
+ */
+export async function linkDefaultModelListIfUnlinked(
+  input: RenkuConfigPathOptions & { file: string }
+): Promise<DefaultModelListLinkReport | null> {
+  return (await readDefaultModelListSource(input)) === null ? await linkDefaultModelList(input) : null;
 }
 
 export async function readDefaultModelList(
@@ -66,15 +79,29 @@ export async function readImageDetailFields(
 }
 
 async function readListFile(file: string): Promise<DefaultModelListGenerationTypes> {
-  let contents: string;
+  let list: BoundedSkillFile;
   try {
-    contents = await readSkillFileText(file);
+    list = await readBoundedSkillFile(file, DEFAULT_MODEL_LIST_MAX_BYTES);
   } catch (error) {
-    throw new StructuredError({
-      code: 'DEFAULT_MODELS003',
-      message: `Cannot read the Default Model List at ${file}: ${error instanceof Error ? error.message : String(error)}`,
-      suggestion: 'Link the default-models.json file of the installed Renku media-producer skill: renku generation default-models link --file <path>.',
-    });
+    // Refusals of a skill: reference or of a path on a computer say what to pass instead.
+    if (isStructuredError(error)) {
+      throw error;
+    }
+    throw unreadableList(file, error instanceof Error ? error.message : String(error));
   }
-  return parseDefaultModelList(contents, file);
+  if (list.kind === 'notAFile') {
+    throw unreadableList(file, 'it is not a file');
+  }
+  if (list.kind === 'tooLarge') {
+    throw defaultModelListTooLarge(file);
+  }
+  return parseDefaultModelList(list.text, file);
+}
+
+function unreadableList(file: string, reason: string): StructuredError {
+  return new StructuredError({
+    code: 'DEFAULT_MODELS003',
+    message: `Cannot read the Default Model List at ${file}: ${reason}`,
+    suggestion: 'Link the default-models.json file of the installed Renku media-producer skill: renku generation default-models link --file <path>.',
+  });
 }

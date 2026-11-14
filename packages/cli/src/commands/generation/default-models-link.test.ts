@@ -60,5 +60,5 @@ it('K4: links the bundled list from a skill: reference', async () => {
     homeDir,
   });
 
-  expect(JSON.parse(log.mock.calls[0]![0])).toEqual({ file, changed: true });
+  expect(JSON.parse(log.mock.calls[0]![0])).toEqual({ file: 'skill:media-producer/references/default-models.json', changed: true });
 });

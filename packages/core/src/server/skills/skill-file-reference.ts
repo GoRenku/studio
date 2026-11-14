@@ -1,45 +1,30 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 
-/** How a command or panel names a file of a bundled Renku skill: `skill:<skill>/<path>`. */
+/** How a command or panel names a file of a Skill that ships with Renku: `skill:<skill>/<path>`. */
 export const SKILL_FILE_REFERENCE_PREFIX = 'skill:';
 
 /**
- * Resolves a file a command or panel accepts. `skill:<skill>/<path>` names a
- * file of a skill bundled under `RENKU_SKILLS_ROOT` (its `skills/<skill>`
- * folder) and resolves to that file's real path, which must stay inside the
- * skill's folder. Any other value is a plain path and is returned as given.
+ * Where a Skill file that a command or panel accepts is. `skill:<skill>/<path>`
+ * names a file of the Skills that ship with this Renku, inside their
+ * `skills/<skill>` folder. Any other value is the path of a file of a Skill
+ * an AI app installed on this computer.
  */
-export async function resolveSkillFileReference(
-  value: string,
-  skillsRoot: string | undefined = process.env.RENKU_SKILLS_ROOT,
-): Promise<string> {
+export type SkillFileLocation =
+  | { kind: 'shipped'; reference: string; skillsPath: string }
+  | { kind: 'installed'; filePath: string };
+
+export function readSkillFileLocation(value: string): SkillFileLocation {
   if (!value.startsWith(SKILL_FILE_REFERENCE_PREFIX)) {
-    return value;
-  }
-  if (!skillsRoot) {
-    throw new StructuredError({
-      code: 'CORE_SKILL_REFERENCE_UNAVAILABLE',
-      message: `${value} names a bundled skill file, but this Renku has no bundled skills (RENKU_SKILLS_ROOT is not set).`,
-      suggestion: 'Pass the file\'s path on this computer instead of a skill: reference.',
-    });
+    return { kind: 'installed', filePath: value };
   }
   const { skill, relativePath } = parseSkillFileReference(value);
-  const skillsFolder = path.resolve(skillsRoot, 'skills');
-  const skillFolder = path.join(skillsFolder, skill);
-  if (path.isAbsolute(relativePath) || !isInside(skillFolder, path.resolve(skillFolder, relativePath))) {
+  const skillFolder = `skills/${skill}`;
+  const skillsPath = path.posix.normalize(path.posix.join(skillFolder, relativePath)).replace(/\/+$/, '');
+  if (path.posix.isAbsolute(relativePath) || path.win32.isAbsolute(relativePath) || !skillsPath.startsWith(`${skillFolder}/`)) {
     throw outsideSkill(value);
   }
-  const realSkillFolder = await realPath(skillFolder, value);
-  const realFile = await realPath(path.resolve(skillFolder, relativePath), value);
-  if (!isInside(realSkillFolder, realFile)) {
-    throw outsideSkill(value);
-  }
-  if (!(await fs.stat(realFile)).isFile()) {
-    throw notFound(value);
-  }
-  return realFile;
+  return { kind: 'shipped', reference: value, skillsPath };
 }
 
 function parseSkillFileReference(value: string): { skill: string; relativePath: string } {
@@ -60,19 +45,21 @@ function parseSkillFileReference(value: string): { skill: string; relativePath: 
   return { skill, relativePath };
 }
 
-async function realPath(file: string, value: string): Promise<string> {
-  try {
-    return await fs.realpath(file);
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && (error.code === 'ENOENT' || error.code === 'ENOTDIR')) {
-      throw notFound(value);
-    }
-    throw error;
-  }
+/** A reference to a shipped Skill file, where this Renku ships no Skills. */
+export function skillReferenceUnavailable(value: string): StructuredError {
+  return new StructuredError({
+    code: 'CORE_SKILL_REFERENCE_UNAVAILABLE',
+    message: `${value} names a file of the Skills that ship with Renku, but this Renku ships no Skills (RENKU_SKILLS_ROOT is not set).`,
+    suggestion: 'Pass the file\'s path on this computer instead of a skill: reference.',
+  });
 }
 
-function isInside(folder: string, file: string): boolean {
-  return file.startsWith(`${folder}${path.sep}`);
+export function skillReferenceNotFound(value: string): StructuredError {
+  return new StructuredError({
+    code: 'CORE_SKILL_REFERENCE_NOT_FOUND',
+    message: `The bundled skills have no file ${value}.`,
+    suggestion: 'Check the skill name and the path inside the skill.',
+  });
 }
 
 function outsideSkill(value: string): StructuredError {
@@ -80,13 +67,5 @@ function outsideSkill(value: string): StructuredError {
     code: 'CORE_SKILL_REFERENCE_OUTSIDE_SKILL',
     message: `${value} reaches outside its skill's folder.`,
     suggestion: 'Name a file inside the skill, such as skill:media-producer/references/default-models.json.',
-  });
-}
-
-function notFound(value: string): StructuredError {
-  return new StructuredError({
-    code: 'CORE_SKILL_REFERENCE_NOT_FOUND',
-    message: `The bundled skills have no file ${value}.`,
-    suggestion: 'Check the skill name and the path inside the skill.',
   });
 }

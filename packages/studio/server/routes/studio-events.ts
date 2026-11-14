@@ -50,11 +50,8 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
   const coordination = options.coordination ?? createStudioCoordinationService();
   const projectData = options.projectData ?? createProjectDataService();
   const requireToken = createStudioApiTokenMiddleware(options.token);
-  const requireNotificationToken = createStudioNotificationTokenMiddleware(
-    options.cliNotificationToken
-  );
 
-  return new Hono()
+  const route = new Hono()
     .get('/', async (c) => {
       markBackgroundActivity(c);
       try {
@@ -69,37 +66,6 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
     .get('/current', async (c) => {
       try {
         return c.json(toStudioCurrentResponse(await coordination.readStudioCurrent()));
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
-    .post('/project-resources-changed', requireNotificationToken, async (c) => {
-      try {
-        const body = await c.req.json();
-        const request = readProjectResourcesChangedRequest(body);
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.projectResourcesChanged',
-          projectRef: request.projectRef,
-          resourceKeys: request.resourceKeys,
-          source: request.source,
-          operationId: request.operationId ?? createStudioOperationId(),
-        });
-        return c.json({ event });
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
-    .post('/generation-previews', requireNotificationToken, async (c) => {
-      try {
-        const body = await c.req.json();
-        const request = readGenerationPreviewRequest(body);
-        const { event, delivery } = await coordination.requestGenerationPreviews({
-          projectRef: request.projectRef,
-          previews: request.previews,
-          source: request.source,
-          operationId: request.operationId ?? createStudioOperationId(),
-        });
-        return c.json({ eventId: event.id, delivery });
       } catch (error) {
         return projectErrorResponse(c, error);
       }
@@ -258,6 +224,57 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
           },
         });
         return c.json({ event });
+      } catch (error) {
+        return projectErrorResponse(c, error);
+      }
+    });
+  return options.cliNotificationToken
+    ? withCliNotificationRoutes(route, coordination, options.cliNotificationToken)
+    : route;
+}
+
+/**
+ * What the renku program on this computer tells Studio, with the
+ * notification token it reads from Studio's runtime descriptor. A server
+ * without such a token, such as the cloud edition's, has no renku process to
+ * hear from and does not serve these.
+ */
+function withCliNotificationRoutes(
+  route: Hono,
+  coordination: StudioCoordinationService,
+  cliNotificationToken: string
+): Hono {
+  const requireNotificationToken = createStudioNotificationTokenMiddleware(
+    cliNotificationToken
+  );
+  return route
+    .post('/project-resources-changed', requireNotificationToken, async (c) => {
+      try {
+        const body = await c.req.json();
+        const request = readProjectResourcesChangedRequest(body);
+        const event = await coordination.appendStudioEvent({
+          type: 'studio.projectResourcesChanged',
+          projectRef: request.projectRef,
+          resourceKeys: request.resourceKeys,
+          source: request.source,
+          operationId: request.operationId ?? createStudioOperationId(),
+        });
+        return c.json({ event });
+      } catch (error) {
+        return projectErrorResponse(c, error);
+      }
+    })
+    .post('/generation-previews', requireNotificationToken, async (c) => {
+      try {
+        const body = await c.req.json();
+        const request = readGenerationPreviewRequest(body);
+        const { event, delivery } = await coordination.requestGenerationPreviews({
+          projectRef: request.projectRef,
+          previews: request.previews,
+          source: request.source,
+          operationId: request.operationId ?? createStudioOperationId(),
+        });
+        return c.json({ eventId: event.id, delivery });
       } catch (error) {
         return projectErrorResponse(c, error);
       }

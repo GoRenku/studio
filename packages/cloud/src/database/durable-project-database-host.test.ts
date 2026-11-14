@@ -14,10 +14,10 @@ function recordingLibrary(): AccountProjectLibrary & { deleted: string[] } {
   const deleted: string[] = [];
   return {
     deleted,
-    listProjects: async (): Promise<ProjectLibrary> => ({ storageRoot: 'renku-cloud://acct-a', projects: [] }),
+    listProjects: async (): Promise<ProjectLibrary> => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
     deleteProject: async (name: string): Promise<DeletedLibraryProject> => {
       deleted.push(name);
-      return { projectFolder: `renku-cloud://acct-a/${name}` };
+      return { projectFolder: `/renku-cloud/acct-a/${name}` };
     },
   };
 }
@@ -61,7 +61,7 @@ describe('the Durable Object database host of one ProjectObject', () => {
     await expect(host.openProject({ projectName, lifetime: 'project' })).rejects.toMatchObject({ code: 'PROJECT_DATA020' });
 
     const created = await host.createProject({ projectName });
-    expect(created).toMatchObject({ projectName, projectFolder: 'renku-cloud://acct-a/urban-basilica' });
+    expect(created).toMatchObject({ projectName, projectFolder: '/renku-cloud/acct-a/urban-basilica' });
     expect(created.session.databasePath).toBe('durable-object://acct-a/project_nave');
     expect(storage.sql.exec('SELECT generation FROM project_store_schema').one().generation).toBe(migrations.schemaGeneration);
     await expect(host.createProject({ projectName })).rejects.toMatchObject({ code: 'PROJECT_DATA024' });
@@ -115,7 +115,7 @@ describe('the Durable Object database host of one ProjectObject', () => {
     expect(storage.sql.exec('SELECT count(*) AS applied FROM __drizzle_migrations').one().applied).toBe(newer.journal.entries.length);
 
     await expect(restarted.migrateProject({ projectName })).resolves.toEqual({
-      projectFolder: 'renku-cloud://acct-a/urban-basilica',
+      projectFolder: '/renku-cloud/acct-a/urban-basilica',
       databasePath: 'durable-object://acct-a/project_nave',
       preMigrationBackup: null,
     });
@@ -148,8 +148,8 @@ describe('the Durable Object database host of one ProjectObject', () => {
   it('lists and deletes Projects through the account\'s library', async () => {
     const library = recordingLibrary();
     const { host } = await openHost({ library });
-    await expect(host.listProjects()).resolves.toEqual({ storageRoot: 'renku-cloud://acct-a', projects: [] });
-    await expect(host.deleteProject({ projectName })).resolves.toEqual({ projectFolder: 'renku-cloud://acct-a/urban-basilica' });
+    await expect(host.listProjects()).resolves.toEqual({ storageRoot: '/renku-cloud/acct-a', projects: [] });
+    await expect(host.deleteProject({ projectName })).resolves.toEqual({ projectFolder: '/renku-cloud/acct-a/urban-basilica' });
     expect(library.deleted).toEqual([projectName]);
   });
 });

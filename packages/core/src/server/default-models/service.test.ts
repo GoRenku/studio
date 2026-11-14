@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_MODEL_LIST_MAX_BYTES } from './document.js';
-import { linkDefaultModelList, readDefaultModelList, readImageDetailFields } from './service.js';
+import { linkDefaultModelList, linkDefaultModelListIfUnlinked, readDefaultModelList, readImageDetailFields } from './service.js';
 
 let homeDir: string;
 let sourceDir: string;
@@ -175,16 +175,39 @@ describe('Default Model List', () => {
 });
 
 describe('Default Model List from the bundled skills', () => {
-  it('K4: links skill:media-producer/references/default-models.json as the bundled file\'s real path', async () => {
+  const reference = 'skill:media-producer/references/default-models.json';
+
+  async function writeBundledList(list: unknown): Promise<string> {
     const skillsRoot = await fs.realpath(sourceDir);
     const file = path.join(skillsRoot, 'skills', 'media-producer', 'references', 'default-models.json');
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, JSON.stringify(fictionalList()), 'utf8');
+    await fs.writeFile(file, JSON.stringify(list), 'utf8');
     vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
+    return file;
+  }
 
-    await expect(linkDefaultModelList({ homeDir, file: 'skill:media-producer/references/default-models.json' }))
-      .resolves.toEqual({ file, changed: true, generationTypes: fictionalList().generationTypes });
-    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file, generationTypes: fictionalList().generationTypes });
+  it('K4: links skill:media-producer/references/default-models.json by its reference and reads the bundled file', async () => {
+    const file = await writeBundledList(fictionalList());
+
+    await expect(linkDefaultModelList({ homeDir, file: reference }))
+      .resolves.toEqual({ file: reference, changed: true, generationTypes: fictionalList().generationTypes });
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file: reference, generationTypes: fictionalList().generationTypes });
+
+    const list = fictionalList();
+    list.generationTypes.audio = [{ model: 'fictional-voice', name: 'Fictional Voice', providers: [{ provider: 'provider-one', route: 'fictional/voice' }], recommendedFor: [] }];
+    await fs.writeFile(file, JSON.stringify(list), 'utf8');
+    await expect(readDefaultModelList({ homeDir })).resolves.toEqual({ state: 'linked', file: reference, generationTypes: list.generationTypes });
+  });
+
+  it('links a list only while none is linked, and keeps the link there is', async () => {
+    await writeBundledList(fictionalList());
+    const installed = await writeSource(fictionalList());
+
+    await expect(linkDefaultModelListIfUnlinked({ homeDir, file: installed })).resolves.toMatchObject({ file: installed, changed: true });
+    await expect(linkDefaultModelListIfUnlinked({ homeDir, file: reference })).resolves.toBeNull();
+    await fs.rm(installed);
+    await expect(linkDefaultModelListIfUnlinked({ homeDir, file: reference })).resolves.toBeNull();
+    await expect(readDefaultModelList({ homeDir })).rejects.toMatchObject({ code: 'DEFAULT_MODELS003' });
   });
 
   it('refuses a skill reference without bundled skills, and links nothing', async () => {

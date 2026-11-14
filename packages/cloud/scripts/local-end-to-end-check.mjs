@@ -1,7 +1,9 @@
 // Runs Renku Cloud once in Wrangler's local runtime (workerd, with local Durable Objects, R2 and
-// static assets) and walks Studio through it: sign in, an empty library, create a Project, read its
-// shell, change its information, list the library, write a supporting file through Core and read
-// it back through stored-object delivery (whole, 304, byte range), then delete the Project.
+// static assets) and walks Studio through it: sign in, an account set up on first use (setup done,
+// the bundled Default Model List linked), no routes for a computer, an empty library, create a
+// Project, read its shell, Studio's current focus from a tab on its Movie Studio and from the
+// Project Library, change its information, list the library, write a supporting file through Core
+// and read it back through stored-object delivery (whole, 304, byte range), then delete the Project.
 // Every value is fictional and the state lives in a temporary folder; nothing reaches Cloudflare.
 // Prints each step's time. Local timings say nothing about Cloudflare's network.
 // Usage: pnpm --filter @gorenku/studio-cloud test:end-to-end (its pre-script builds the bundle's inputs).
@@ -108,6 +110,36 @@ try {
     studioToken = bootstrap.json.studioApiToken;
   });
 
+  await step('the account is set up on first use', async () => {
+    const setup = await call('/studio-api/setup', { headers: { 'X-Renku-Studio-Token': studioToken } });
+    expect(setup.status === 200 && setup.json.setup.status === 'configured' && /^\/renku-cloud\/[0-9a-f-]{36}$/.test(setup.json.setup.storageRoot), 'the account is not set up', setup.json);
+  });
+
+  await step('default models list the bundled Default Model List', async () => {
+    const models = await call('/studio-api/default-models', { headers: { 'X-Renku-Studio-Token': studioToken } });
+    const resource = models.json?.resource;
+    expect(models.status === 200 && resource?.state === 'linked' && resource.file === 'skill:media-producer/references/default-models.json', 'the bundled list is not linked', models.json);
+    expect(Object.values(resource.generationTypes).some((entries) => entries.length > 0), 'the bundled list has no models', resource.generationTypes);
+  });
+
+  await step('routes for a computer are not served', async () => {
+    for (const [method, path] of [
+      ['POST', '/studio-api/setup'],
+      ['GET', '/studio-api/studio/update'],
+      ['POST', '/studio-api/studio/update'],
+      ['POST', '/studio-api/studio/shutdown'],
+      ['GET', '/studio-api/provider-credentials'],
+      ['PATCH', '/studio-api/provider-credentials'],
+      ['GET', '/studio-api/telemetry'],
+      ['PUT', '/studio-api/telemetry'],
+      ['POST', '/studio-api/studio/events/project-resources-changed'],
+      ['POST', '/studio-api/studio/events/generation-previews'],
+    ]) {
+      const answer = await call(path, { method, headers: { 'X-Renku-Studio-Token': studioToken } });
+      expect(answer.status === 404, `${method} ${path} is served`, answer.status);
+    }
+  });
+
   await step('library is empty', async () => {
     const library = await call('/studio-api/projects');
     expect(library.status === 200 && library.json.library.projects.length === 0, 'the library is not empty', library.json);
@@ -122,14 +154,37 @@ try {
     expect(invalid.status === 400 && invalid.json.error.code === 'PROJECT_DATA025', 'an invalid Project name was not refused', invalid.json);
   });
 
-  await step('read the Project shell (ProjectObject)', async () => {
+  const projectRef = await step('read the Project shell (ProjectObject)', async () => {
     const shell = await call(`/studio-api/projects/${project.projectName}`);
     expect(shell.status === 200 && shell.json.project.project.title === project.title, 'the shell does not show the Project', shell.json);
+    return { name: shell.json.project.project.projectName, id: shell.json.project.project.id, storageRoot: shell.json.project.storageRoot };
   });
 
   await step('read the Project shell again (warm)', async () => {
     const shell = await call(`/studio-api/projects/${project.projectName}`);
     expect(shell.status === 200, 'the warm shell read failed', shell.json);
+  });
+
+  const browserSessionId = 'studio_browser_end_to_end';
+  const reportTab = async (focus) => {
+    const reported = await call('/studio-api/studio/events/browser-sessions/active', sendJson('POST', {
+      browserSessionId, activityKind: 'focused', ...(focus.screen === 'movieStudio' ? { projectRef } : {}), focus,
+    }));
+    expect(reported.status === 200, 'the tab\'s focus was not recorded', reported.json);
+  };
+
+  await step('current focus: a tab on Movie Studio (ProjectObject)', async () => {
+    await reportTab({ screen: 'movieStudio', selection: { type: 'storyArc' } });
+    const current = await call('/studio-api/studio/events/current');
+    expect(current.status === 200, 'studio/events/current failed', current.json);
+    expect(current.json.studio.running === true && current.json.project?.name === project.projectName && current.json.project.id === projectRef.id, 'the current focus does not describe the Project', current.json);
+    expect(current.json.selection?.type === 'storyArc' && current.json.context !== null && current.json.warnings.length === 0, 'the current focus has no context, or warnings', current.json);
+  });
+
+  await step('current focus: a tab on the library (AccountObject)', async () => {
+    await reportTab({ screen: 'projectLibrary' });
+    const current = await call('/studio-api/studio/events/current');
+    expect(current.status === 200 && current.json.studio.running === true && current.json.project === null, 'the current focus still names a Project', current.json);
   });
 
   await step('change the Project information', async () => {

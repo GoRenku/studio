@@ -25,8 +25,9 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const handlesSettingsLink = trigger === undefined;
-  // Renku Cloud holds no provider keys: the person's AI app reaches the providers.
-  const keysEditable = readStudioEdition() === 'local';
+  // Renku Cloud has none of these settings: the person's AI app reaches the providers, and the
+  // cloud sends no usage statistics. So it offers no Settings.
+  const offered = readStudioEdition() === 'local';
   const [open, setOpen] = useState(
     () => handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials'
   );
@@ -38,13 +39,11 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
   const saving = controller.saving || usageStatistics.saving;
 
   useEffect(() => {
-    if (handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials') {
-      if (keysEditable) {
-        void loadCredentials();
-      }
+    if (offered && handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials') {
+      void loadCredentials();
       void loadUsageStatistics();
     }
-  }, [handlesSettingsLink, keysEditable, loadCredentials, loadUsageStatistics]);
+  }, [handlesSettingsLink, offered, loadCredentials, loadUsageStatistics]);
 
   const clearSettingsLink = () => {
     const url = new URL(window.location.href);
@@ -61,9 +60,7 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
     }
     if (nextOpen) {
       setOpen(true);
-      if (keysEditable) {
-        void controller.load();
-      }
+      void controller.load();
       void usageStatistics.load();
       return;
     }
@@ -87,6 +84,10 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
     onClose?.();
     toast.success('Settings saved.');
   };
+
+  if (!offered) {
+    return null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -125,12 +126,12 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
           <DialogHeader className='px-8 py-5'>
             <DialogTitle>Settings</DialogTitle>
             <DialogDescription className='sr-only'>
-              {keysEditable ? 'Manage provider API keys and usage statistics.' : 'Manage usage statistics.'}
+              Manage provider API keys and usage statistics.
             </DialogDescription>
           </DialogHeader>
 
           <div className='min-h-0 flex-1 space-y-8 overflow-y-auto px-8 py-8'>
-            {keysEditable ? <section className='space-y-4'>
+            <section className='space-y-4'>
               <h3 className='text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground'>
                 Provider API keys
               </h3>
@@ -171,7 +172,7 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
                   onValueChange={controller.setValue}
                 />
               )}
-            </section> : null}
+            </section>
 
             <section className='space-y-4'>
               <h3 className='text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground'>

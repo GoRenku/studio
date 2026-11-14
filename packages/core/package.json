@@ -28,6 +28,10 @@
     "./testing/account-state-store-contract": {
       "types": "./dist/server/testing/account-state-store-contract.d.ts",
       "import": "./dist/server/testing/account-state-store-contract.js"
+    },
+    "./testing/product-file-source-contract": {
+      "types": "./dist/server/testing/product-file-source-contract.d.ts",
+      "import": "./dist/server/testing/product-file-source-contract.js"
     }
   },
   "imports": {

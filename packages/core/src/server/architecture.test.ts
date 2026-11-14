@@ -190,6 +190,7 @@ describe('Computer file system boundary', () => {
       // Local implementations of the host contracts.
       'project-files/local-',
       'account-state/local-',
+      'product-files/local-',
       'database/',
       // Local-only modules, which never run in the cloud edition.
       'installation/',
@@ -197,10 +198,8 @@ describe('Computer file system boundary', () => {
       'provider-credentials/',
       'cloud-account/',
       'studio-coordination/runtime-descriptor.ts',
-      // Not behind a host yet: files that ship with Renku or its Skills, and
-      // the sample film's installation into a local Project Library.
-      'catalog/visual-language/',
-      'skills/',
+      // Local-only: installing the sample film into a Project Library folder
+      // on this computer, from its downloaded archive.
       'sample-film/',
       'files/path-existence.ts',
       // Test support.

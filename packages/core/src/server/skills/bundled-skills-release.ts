@@ -1,8 +1,8 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { StructuredError, createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
+import { currentCoreHost } from '../core-host/core-host.js';
+import type { ProductFileSource } from '../product-files/product-file-source.js';
 
-/** The record the sandbox image writes beside the skills it bundles. */
+/** The record written beside the Skills a Renku ships, naming the studio-skills commit they came from. */
 export const BUNDLED_SKILLS_RELEASE_FILE_NAME = 'SKILLS_RELEASE.json';
 
 /** Which studio-skills commit this Renku bundles, and its release tag when that commit is a release. */
@@ -12,19 +12,18 @@ export interface BundledSkillsRelease {
 }
 
 /**
- * Reads the release of the skills bundled under `RENKU_SKILLS_ROOT`. Null when
- * this Renku bundles no skills (the variable is unset, as in every local
- * install). Bundled skills always carry their release record, so a missing or
- * malformed one fails with `CORE_SKILLS_RELEASE_INVALID`.
+ * Reads the release of the Skills that ship with this Renku. Null when it
+ * ships no Skills, as in every local install. Shipped Skills always carry
+ * their release record, so a missing or malformed one fails with
+ * `CORE_SKILLS_RELEASE_INVALID`.
  */
-export async function readBundledSkillsRelease(
-  skillsRoot: string | undefined = process.env.RENKU_SKILLS_ROOT,
-): Promise<BundledSkillsRelease | null> {
-  if (!skillsRoot) {
+export async function readBundledSkillsRelease(): Promise<BundledSkillsRelease | null> {
+  const productFiles = currentCoreHost().productFiles;
+  if (!productFiles.ships('skills')) {
     return null;
   }
-  const file = path.join(skillsRoot, BUNDLED_SKILLS_RELEASE_FILE_NAME);
-  const record = await readRecord(file);
+  const file = productFiles.location('skills', BUNDLED_SKILLS_RELEASE_FILE_NAME);
+  const record = await readRecord(productFiles, file);
   const issues: DiagnosticIssue[] = [];
   if (typeof record.commit !== 'string' || record.commit.length === 0) {
     issues.push(issue(file, ['commit'], 'commit must be the bundled skills commit.'));
@@ -38,15 +37,10 @@ export async function readBundledSkillsRelease(
   return { commit: record.commit as string, tag: record.tag as string | null };
 }
 
-async function readRecord(file: string): Promise<Record<string, unknown>> {
-  let text: string;
-  try {
-    text = await fs.readFile(file, 'utf8');
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      throw invalidRelease(file, [issue(file, [], `The bundled skills have no ${BUNDLED_SKILLS_RELEASE_FILE_NAME}.`)]);
-    }
-    throw error;
+async function readRecord(productFiles: ProductFileSource, file: string): Promise<Record<string, unknown>> {
+  const text = await productFiles.readText('skills', BUNDLED_SKILLS_RELEASE_FILE_NAME);
+  if (text === null) {
+    throw invalidRelease(file, [issue(file, [], `The bundled skills have no ${BUNDLED_SKILLS_RELEASE_FILE_NAME}.`)]);
   }
   try {
     const record: unknown = JSON.parse(text);
@@ -68,6 +62,6 @@ function invalidRelease(file: string, issues: DiagnosticIssue[]): StructuredErro
     code: 'CORE_SKILLS_RELEASE_INVALID',
     message: `The bundled skills' release record ${file} is missing or invalid.`,
     issues,
-    suggestion: 'RENKU_SKILLS_ROOT names skills assembled by the sandbox image, which writes this record; point it at those skills or unset it.',
+    suggestion: 'RENKU_SKILLS_ROOT names a copy of the Skills with this record beside them; point it at such a copy or unset it.',
   });
 }

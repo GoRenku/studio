@@ -23,9 +23,14 @@ const ROUTE_MAX_LENGTH = 256;
  */
 export function parseDefaultModelList(contents: string, source: string): DefaultModelListGenerationTypes {
   if (Buffer.byteLength(contents, 'utf8') > DEFAULT_MODEL_LIST_MAX_BYTES) {
-    throw invalidList(source, [issue([], `The Default Model List is larger than ${DEFAULT_MODEL_LIST_MAX_BYTES} bytes.`)]);
+    throw defaultModelListTooLarge(source);
   }
   return validateDefaultModelList(parseJsonObject(contents, source), source);
+}
+
+/** The list at `source` is larger than DEFAULT_MODEL_LIST_MAX_BYTES. */
+export function defaultModelListTooLarge(source: string): StructuredError {
+  return invalidList(source, [issue([], `The Default Model List is larger than ${DEFAULT_MODEL_LIST_MAX_BYTES} bytes.`)]);
 }
 
 function parseJsonObject(contents: string, source: string): Record<string, unknown> {

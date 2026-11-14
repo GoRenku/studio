@@ -2,12 +2,18 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { currentCoreHost, runWithCoreHost } from '../../core-host/core-host.js';
+import { LocalProductFileSource } from '../../product-files/local-product-file-source.js';
 import {
   readVisualLanguageCatalog,
   readVisualLanguageCatalogEntry,
-  readVisualLanguageCatalogEntryFromRoot,
-  readVisualLanguageCatalogFromRoot,
 } from './reader.js';
+
+/** Runs the work with the catalog at `catalogRoot` as the one that ships with Renku. */
+function withCatalogAt<T>(catalogRoot: string, work: () => Promise<T>): Promise<T> {
+  const productFiles = new LocalProductFileSource({ visualLanguageCatalog: catalogRoot });
+  return runWithCoreHost({ ...currentCoreHost(), productFiles }, work);
+}
 
 describe('visual language catalog reader', () => {
   it('reads frontmatter, prompt template, and illustration metadata', async () => {
@@ -17,7 +23,7 @@ describe('visual language catalog reader', () => {
       entrySlug: 'locked-off-tripod',
     });
 
-    const catalog = await readVisualLanguageCatalogFromRoot(catalogRoot);
+    const catalog = await withCatalogAt(catalogRoot, readVisualLanguageCatalog);
 
     expect(catalog.entries).toHaveLength(1);
     expect(catalog.entries[0]).toMatchObject({
@@ -37,9 +43,8 @@ describe('visual language catalog reader', () => {
     });
 
     await expect(
-      readVisualLanguageCatalogEntryFromRoot(
-        catalogRoot,
-        'camera.locked-off-tripod'
+      withCatalogAt(catalogRoot, () =>
+        readVisualLanguageCatalogEntry({ id: 'camera.locked-off-tripod' })
       )
     ).resolves.toMatchObject({ name: 'Locked-off tripod' });
   });
@@ -53,7 +58,7 @@ describe('visual language catalog reader', () => {
     });
 
     await expect(
-      readVisualLanguageCatalogFromRoot(catalogRoot)
+      withCatalogAt(catalogRoot, readVisualLanguageCatalog)
     ).rejects.toMatchObject({ code: 'VISUAL_LANGUAGE_CATALOG999' });
   });
 

@@ -6,16 +6,22 @@
  *   Project registry and gives each Project its object;
  * - account routes whose Core code opens the Project their JSON body names
  *   run in that Project's object;
- * - every other route is the account's: the library, setup, settings and
- *   default models, the star note's state, Studio events and focus, providers,
- *   telemetry, the sample film, bootstrap and health.
+ * - Studio's current focus runs in the object of the Project it describes,
+ *   which the AccountObject reads from the account's Studio events, and in
+ *   the AccountObject when no tab shows a Project;
+ * - every other route is the account's: the library, setup, default models,
+ *   Studio events and focus, providers, the sample film, bootstrap and
+ *   health. Studio's cloud edition has no routes for this computer (setup
+ *   that picks a folder, updates, shutdown, provider keys, usage statistics),
+ *   so the AccountObject answers those 404.
  */
 export type StudioApiTarget =
   | { kind: 'account' }
   | { kind: 'projectCreation' }
   | { kind: 'projectDeletion'; projectName: string }
   | { kind: 'project'; projectName: string }
-  | { kind: 'projectNamedInBody' };
+  | { kind: 'projectNamedInBody' }
+  | { kind: 'focusedProject' };
 
 type PathParameters = { projectName?: string };
 
@@ -40,6 +46,8 @@ const STUDIO_API_ROUTES: readonly StudioApiRoute[] = [
   { method: 'POST', path: '/studio-api/star-note', target: () => ({ kind: 'projectNamedInBody' }) },
   // Core validates a focus request against the Project's shell and selection.
   { method: 'POST', path: '/studio-api/studio/events/focus-requests/validate', target: () => ({ kind: 'projectNamedInBody' }) },
+  // Core describes the focused Project's selection from its database.
+  { method: 'GET', path: '/studio-api/studio/events/current', target: () => ({ kind: 'focusedProject' }) },
   { path: '/studio-api/*', target: () => ({ kind: 'account' }) },
 ];
 

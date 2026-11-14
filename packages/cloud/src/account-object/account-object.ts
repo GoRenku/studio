@@ -12,7 +12,9 @@ import {
 } from '@gorenku/studio-core/server';
 import { answerRpc, type RpcResult } from '../rpc/rpc-result.js';
 import { openAccountRuntime, type AccountRuntime } from './account-runtime.js';
+import { setUpAccount } from './account-setup.js';
 import { createProjectThroughObject } from './project-creation.js';
+import { readFocusedProjectName } from './studio-focus.js';
 
 /**
  * One per account, named by the account id: the account's Project registry
@@ -25,6 +27,8 @@ export class AccountObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.#runtime = openAccountRuntime(ctx, env);
+    // No request reaches an account that is not set up yet.
+    void ctx.blockConcurrencyWhile(async () => await setUpAccount(this.#runtime));
   }
 
   /** Studio's account routes: the library, setup, settings, Studio events, providers. */
@@ -36,6 +40,11 @@ export class AccountObject extends DurableObject<Env> {
   /** Studio's `POST /studio-api/projects`, which the new Project's object carries out. */
   async createProject(request: Request): Promise<Response> {
     return await createProjectThroughObject(this.#runtime, this.env, request);
+  }
+
+  /** The Project Studio's current focus describes, for the front door's `studio/events/current`. */
+  async focusedProjectName(): Promise<RpcResult<string | null>> {
+    return await answerRpc(() => readFocusedProjectName(this.#runtime.coreHost));
   }
 
   async resolveProject(projectName: string): Promise<RpcResult<{ projectId: string } | null>> {

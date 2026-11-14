@@ -4,6 +4,7 @@ import { AccountStateClient } from '../account-state/account-state-client.js';
 import { createProjectObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { BUNDLED_PROJECT_MIGRATIONS, BUNDLED_PROJECT_TEMPLATE } from '../database/bundled-project-database.js';
 import { DurableProjectDatabaseHost } from '../database/durable-project-database-host.js';
+import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { createCloudStudioApp } from '../studio/cloud-studio-app.js';
 import { studioApiTokenFor } from '../studio/studio-api-token.js';
 import { createAccountObjectClient } from './account-object-client.js';
@@ -45,6 +46,7 @@ export async function openProjectRuntime(input: { storage: DurableObjectStorage;
     coreHost: createProjectObjectCoreHost({
       projects: databaseHost,
       accountState: new AccountStateClient({ rpc: account.accountState, accountId: identity.accountId }),
+      productFiles: BUNDLED_PRODUCT_FILES,
     }),
     librarySummary: new LibrarySummaryReporter({
       read: () => databaseHost.readLibrarySummary(),

@@ -2,6 +2,7 @@ export {
   RENKU_CONFIG_VERSION,
   initRenkuConfig,
   readRenkuConfig,
+  recordRenkuConfig,
   resolveRenkuStorageRoot,
   type InitRenkuConfigResult,
   type RenkuConfig,

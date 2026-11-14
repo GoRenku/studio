@@ -98,7 +98,7 @@ describe('Casting round panel', () => {
     try {
       const round = await open({ defaultModelList: 'skill:media-producer/references/default-models.json' });
       expect(round.options.map((option) => option.model.key)).toEqual(['acme-portrait', 'acme-faces', 'acme-host-image']);
-      expect(await readDefaultModelList({ homeDir: fixture.homeDir })).toMatchObject({ state: 'linked', file: bundled });
+      expect(await readDefaultModelList({ homeDir: fixture.homeDir })).toMatchObject({ state: 'linked', file: 'skill:media-producer/references/default-models.json' });
       const outside = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], defaultModelList: 'skill:media-producer/../../../default-models.json' });
       expect(outside.error.code).toBe('CORE_SKILL_REFERENCE_OUTSIDE_SKILL');
     } finally {

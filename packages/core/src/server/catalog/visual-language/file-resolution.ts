@@ -1,14 +1,16 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type { CatalogReadContext } from './contracts.js';
 
-export async function findExplanationFiles(catalogRoot: string): Promise<string[]> {
-  const paths: string[] = [];
-  await walk(catalogRoot, paths);
-  return paths.sort();
+const EXPLANATION_FILE_NAME = 'explanation.md';
+
+export function findExplanationFiles(catalogFiles: ReadonlySet<string>): string[] {
+  return [...catalogFiles]
+    .filter((filePath) => path.posix.basename(filePath) === EXPLANATION_FILE_NAME)
+    .sort();
 }
 
+/** The catalog-relative path a frontmatter field names, or null with an issue when it leaves the catalog. */
 export function resolveCatalogEntryPath(
   context: CatalogReadContext,
   input: {
@@ -18,7 +20,7 @@ export function resolveCatalogEntryPath(
     field: string;
   }
 ): string | null {
-  if (path.isAbsolute(input.relativePath)) {
+  if (path.posix.isAbsolute(input.relativePath) || path.win32.isAbsolute(input.relativePath)) {
     context.issues.push(
       createDiagnosticError(
         'VISUAL_LANGUAGE_CATALOG008',
@@ -32,9 +34,8 @@ export function resolveCatalogEntryPath(
     );
     return null;
   }
-  const resolvedPath = path.resolve(input.entryDir, input.relativePath);
-  const relativeToRoot = path.relative(context.catalogRoot, resolvedPath);
-  if (relativeToRoot.startsWith('..') || path.isAbsolute(relativeToRoot)) {
+  const resolvedPath = path.posix.normalize(path.posix.join(input.entryDir, input.relativePath));
+  if (resolvedPath === '..' || resolvedPath.startsWith('../')) {
     context.issues.push(
       createDiagnosticError(
         'VISUAL_LANGUAGE_CATALOG008',
@@ -59,44 +60,38 @@ export async function readRequiredCatalogFile(
     field: string;
   }
 ): Promise<string | null> {
-  try {
-    return await fs.readFile(input.filePath, 'utf8');
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') {
-      context.issues.push(
-        createDiagnosticError(
-          'VISUAL_LANGUAGE_CATALOG009',
-          `${input.sourcePath} frontmatter ${input.field} references a missing file.`,
-          {
-            filePath: input.sourcePath,
-            path: [input.field],
-            context: 'visual language catalog',
-          },
-          'Create the referenced catalog file or update the frontmatter path.'
-        )
-      );
-      return null;
-    }
-    throw error;
+  const contents = context.catalogFiles.has(input.filePath)
+    ? await context.files.readText('visualLanguageCatalog', input.filePath)
+    : null;
+  if (contents === null) {
+    context.issues.push(missingCatalogFile(input));
+  }
+  return contents;
+}
+
+/** Reports the file as an issue when the catalog does not have it. */
+export function requireCatalogFile(
+  context: CatalogReadContext,
+  input: {
+    filePath: string;
+    sourcePath: string;
+    field: string;
+  }
+): void {
+  if (!context.catalogFiles.has(input.filePath)) {
+    context.issues.push(missingCatalogFile(input));
   }
 }
 
-export function toCatalogRelativePath(catalogRoot: string, filePath: string): string {
-  return path.relative(catalogRoot, filePath).split(path.sep).join('/');
-}
-
-async function walk(directoryPath: string, explanationPaths: string[]): Promise<void> {
-  const entries = await fs.readdir(directoryPath, { withFileTypes: true });
-  for (const entry of entries) {
-    const entryPath = path.join(directoryPath, entry.name);
-    if (entry.isDirectory()) {
-      await walk(entryPath, explanationPaths);
-    } else if (entry.isFile() && entry.name === 'explanation.md') {
-      explanationPaths.push(entryPath);
-    }
-  }
-}
-
-function isNodeError(error: unknown): error is Error & { code?: unknown } {
-  return error instanceof Error && 'code' in error;
+function missingCatalogFile(input: { sourcePath: string; field: string }) {
+  return createDiagnosticError(
+    'VISUAL_LANGUAGE_CATALOG009',
+    `${input.sourcePath} frontmatter ${input.field} references a missing file.`,
+    {
+      filePath: input.sourcePath,
+      path: [input.field],
+      context: 'visual language catalog',
+    },
+    'Create the referenced catalog file or update the frontmatter path.'
+  );
 }

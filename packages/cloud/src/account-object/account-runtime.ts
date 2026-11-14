@@ -3,6 +3,7 @@ import type { CoreHost } from '@gorenku/studio-core/server';
 import { AccountObjectStateStore } from '../account-state/account-object-state-store.js';
 import { createAccountObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { projectObjectOf } from '../objects/object-stubs.js';
+import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import { createCloudStudioApp } from '../studio/cloud-studio-app.js';
 import { studioApiTokenFor } from '../studio/studio-api-token.js';
@@ -43,7 +44,7 @@ export function openAccountRuntime(ctx: DurableObjectState, env: Env): AccountRu
     accountId,
     registry,
     accountState,
-    coreHost: createAccountObjectCoreHost({ library: registry, accountState }),
+    coreHost: createAccountObjectCoreHost({ library: registry, accountState, productFiles: BUNDLED_PRODUCT_FILES }),
     studioApp: () => (studioApp ??= studioApiTokenFor(env, accountId).then(createCloudStudioApp)),
   };
 }

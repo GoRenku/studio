@@ -1,6 +1,8 @@
 // Deploys Renku Cloud from this machine: builds what the Worker bundle imports (Core, the Studio
-// server and web app, the CLI's provider composition) and generates the bundled Project database,
-// then `wrangler deploy` uploads the front door Worker, its AccountObject and ProjectObject
+// server and web app, the CLI's provider composition) and generates the bundled Project database
+// and the files that ship with Renku (the catalog and the committed studio-skills files, so the
+// studio-skills repository must be beside this one or named by RENKU_SKILLS_REPOSITORY), then
+// `wrangler deploy` uploads the front door Worker, its AccountObject and ProjectObject
 // Durable Objects, Studio's web app as static assets, and the secrets, at the custom domain named
 // by PUBLIC_ORIGIN in wrangler.jsonc.
 // Secrets come from packages/cloud/.production.vars (git-ignored, one NAME=value per line);

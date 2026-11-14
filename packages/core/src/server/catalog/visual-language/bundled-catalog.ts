@@ -1,34 +1,16 @@
-import fs from 'node:fs/promises';
-import { constants as fsConstants } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import type { ProductFileSource } from '../../product-files/product-file-source.js';
 import { VisualLanguageCatalogError } from './errors.js';
 
-export async function resolveBundledVisualLanguageCatalogRoot(): Promise<string> {
-  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
-  const catalogRoot = path.resolve(
-    moduleDir,
-    '..',
-    '..',
-    '..',
-    '..',
-    'catalog',
-    'visual-language'
-  );
-  try {
-    await fs.access(catalogRoot, fsConstants.R_OK);
-    const stats = await fs.stat(catalogRoot);
-    if (stats.isDirectory()) {
-      return catalogRoot;
-    }
-  } catch {
-    // The structured package-content error below owns every inaccessible case.
+/** The files of the Visual Language Catalog that ships with this Renku, by catalog-relative path. */
+export async function listBundledVisualLanguageCatalogFiles(files: ProductFileSource): Promise<string[]> {
+  if (!files.ships('visualLanguageCatalog')) {
+    throw new VisualLanguageCatalogError(
+      'VISUAL_LANGUAGE_CATALOG999',
+      'The bundled Visual Language Catalog is missing or unreadable.',
+      {
+        suggestion: 'Repair or reinstall Renku, then try again.',
+      }
+    );
   }
-  throw new VisualLanguageCatalogError(
-    'VISUAL_LANGUAGE_CATALOG999',
-    'The bundled Visual Language Catalog is missing or unreadable.',
-    {
-      suggestion: 'Repair or reinstall Renku, then try again.',
-    }
-  );
+  return await files.listFiles('visualLanguageCatalog');
 }

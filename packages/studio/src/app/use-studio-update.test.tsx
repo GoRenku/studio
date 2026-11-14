@@ -43,6 +43,15 @@ describe('Studio update scheduling', () => {
     vi.useRealTimers();
     readStatus.mockReset();
     startUpdate.mockReset();
+    delete window.__RENKU_STUDIO_BOOTSTRAP__;
+  });
+
+  it('never checks in Renku Cloud, which updates with each deploy', async () => {
+    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
+    render(<Harness />);
+    await act(async () => { await Promise.resolve(); });
+    expect(readStatus).not.toHaveBeenCalled();
+    expect(screen.getByText('unknown')).toBeTruthy();
   });
 
   it('checks at mount and again six hours later while mounted', async () => {

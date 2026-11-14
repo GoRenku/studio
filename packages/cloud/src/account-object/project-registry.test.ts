@@ -11,7 +11,7 @@ function openRegistry() {
 
 function summary(projectName: string, title: string): ProjectSummary {
   return {
-    projectName, title, logline: 'A cathedral in a storm.', folderPath: `renku-cloud://acct-a/${projectName}`,
+    projectName, title, logline: 'A cathedral in a storm.', folderPath: `/renku-cloud/acct-a/${projectName}`,
     coverImage: null, counts: { languages: 1, castMembers: 2, locations: 0, props: 0, acts: 0, sequences: 0, scenes: 0 }, validationError: null,
   };
 }
@@ -36,9 +36,9 @@ describe('the Project registry of an AccountObject', () => {
     registry.recordSummary('another-object', summary('the-nave', 'Stale'));
 
     expect(await registry.listProjects()).toEqual({
-      storageRoot: 'renku-cloud://acct-a',
+      storageRoot: '/renku-cloud/acct-a',
       projects: [
-        { projectName: 'the-apse', title: 'the-apse', folderPath: 'renku-cloud://acct-a/the-apse', coverImage: null, counts: null, validationError: null },
+        { projectName: 'the-apse', title: 'the-apse', folderPath: '/renku-cloud/acct-a/the-apse', coverImage: null, counts: null, validationError: null },
         summary('the-nave', 'The Nave'),
       ],
     });
@@ -48,7 +48,7 @@ describe('the Project registry of an AccountObject', () => {
     const { registry, deleted } = openRegistry();
     const { projectId } = registry.allocate('the-nave');
 
-    await expect(registry.deleteProject('the-nave')).resolves.toEqual({ projectFolder: 'renku-cloud://acct-a/the-nave' });
+    await expect(registry.deleteProject('the-nave')).resolves.toEqual({ projectFolder: '/renku-cloud/acct-a/the-nave' });
     expect(deleted).toEqual([projectId]);
     expect(registry.resolve('the-nave')).toBeNull();
     await expect(registry.deleteProject('the-nave')).rejects.toMatchObject({ code: 'PROJECT_DATA020' });

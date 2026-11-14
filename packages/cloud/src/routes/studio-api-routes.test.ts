@@ -26,6 +26,10 @@ describe('which object answers a Studio API request', () => {
     expect(studioApiTarget('POST', '/studio-api/studio/events/focus-requests/validate')).toEqual({ kind: 'projectNamedInBody' });
   });
 
+  it('sends Studio\'s current focus to the Project it describes', () => {
+    expect(studioApiTarget('GET', '/studio-api/studio/events/current')).toEqual({ kind: 'focusedProject' });
+  });
+
   it('answers every other Studio route in the AccountObject', () => {
     for (const [method, path] of [
       ['GET', '/studio-api/projects'],
@@ -35,15 +39,10 @@ describe('which object answers a Studio API request', () => {
       ['POST', '/studio-api/setup'],
       ['GET', '/studio-api/sample-film'],
       ['GET', '/studio-api/provider-availability'],
-      ['GET', '/studio-api/provider-credentials'],
-      ['GET', '/studio-api/telemetry'],
       ['GET', '/studio-api/default-models'],
       ['GET', '/studio-api/studio/events'],
-      ['GET', '/studio-api/studio/events/current'],
       ['POST', '/studio-api/studio/events/browser-sessions/active'],
       ['GET', '/studio-api/studio/events/generation-previews/waiting'],
-      ['GET', '/studio-api/studio/update'],
-      ['POST', '/studio-api/studio/shutdown'],
       ['GET', '/studio-api/star-note'],
       ['GET', '/studio-api'],
     ]) {

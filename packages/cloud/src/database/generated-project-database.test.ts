@@ -5,6 +5,8 @@ import { createProjectDataService, projectStoreSchemaGenerationFromMigrations, r
 import { describe, expect, it } from 'vitest';
 import { AccountObjectStateStore } from '../account-state/account-object-state-store.js';
 import { createProjectObjectCoreHost } from '../core-host/cloud-core-hosts.js';
+import { BundledProductFileSource } from '../product-files/bundled-product-file-source.js';
+import { readGeneratedProductFiles } from '../testing/generated-product-files.js';
 import { readGeneratedProjectDatabase } from '../testing/generated-project-database.js';
 import { MemoryBucket } from '../testing/memory-bucket.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
@@ -59,20 +61,22 @@ describe('the generated Project database bundle', () => {
       projectTemplate: template,
       migrations,
       library: {
-        listProjects: async () => ({ storageRoot: 'renku-cloud://acct-a', projects: [] }),
-        deleteProject: async () => ({ projectFolder: 'renku-cloud://acct-a/urban-basilica' }),
+        listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
+        deleteProject: async () => ({ projectFolder: '/renku-cloud/acct-a/urban-basilica' }),
       },
     });
     await projects.prepare();
     const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
     const projectData = createProjectDataService();
 
-    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState }), async () => {
+    const productFiles = new BundledProductFileSource(await readGeneratedProductFiles());
+
+    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState, productFiles }), async () => {
       const report = await projectData.createMovieProject({ projectName: 'urban-basilica', title: 'Urban Basilica', logline: 'A church rises in the city.' });
       return { created: report, shell: await projectData.readProjectShell({ projectName: 'urban-basilica' }) };
     });
 
-    expect(created).toMatchObject({ projectName: 'urban-basilica', projectPath: 'renku-cloud://acct-a/urban-basilica', databasePath: 'durable-object://acct-a/project_nave' });
+    expect(created).toMatchObject({ projectName: 'urban-basilica', projectPath: '/renku-cloud/acct-a/urban-basilica', databasePath: 'durable-object://acct-a/project_nave' });
     expect(shell.project).toMatchObject({ projectName: 'urban-basilica', title: 'Urban Basilica', logline: 'A church rises in the city.' });
     expect(shell.languages).toHaveLength(1);
   });
