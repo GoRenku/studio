@@ -88,6 +88,67 @@ importers:
         specifier: ^3.2.4
         version: 3.2.4(@types/node@24.12.2)(@vitest/ui@3.2.4)(jiti@2.6.1)(jsdom@27.4.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.8.4)
 
+  packages/cloud:
+    dependencies:
+      '@gorenku/studio':
+        specifier: workspace:*
+        version: link:../studio
+      '@gorenku/studio-cli':
+        specifier: workspace:*
+        version: link:../cli
+      '@gorenku/studio-core':
+        specifier: workspace:*
+        version: link:../core
+      '@gorenku/studio-diagnostics':
+        specifier: workspace:*
+        version: link:../diagnostics
+      '@modelcontextprotocol/sdk':
+        specifier: 1.29.0
+        version: 1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3)
+      aws4fetch:
+        specifier: 1.0.20
+        version: 1.0.20
+      drizzle-orm:
+        specifier: ^0.45.2
+        version: 0.45.2(@opentelemetry/api@1.9.0)(@types/better-sqlite3@7.6.13)(better-sqlite3@13.0.2)
+      jose:
+        specifier: 6.2.15
+        version: 6.2.15
+      zod:
+        specifier: 4.4.3
+        version: 4.4.3
+    devDependencies:
+      '@eslint/eslintrc':
+        specifier: ^3.3.1
+        version: 3.3.5
+      '@eslint/js':
+        specifier: ^9.36.0
+        version: 9.39.4
+      '@types/better-sqlite3':
+        specifier: ^7.6.13
+        version: 7.6.13
+      '@typescript-eslint/parser':
+        specifier: ^8.18.2
+        version: 8.59.2(eslint@8.57.1)(typescript@5.9.3)
+      better-sqlite3:
+        specifier: ^13.0.2
+        version: 13.0.2
+      eslint:
+        specifier: ^8
+        version: 8.57.1
+      eslint-config-prettier:
+        specifier: ^10.1.8
+        version: 10.1.8(eslint@8.57.1)
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.4(@types/node@24.12.2)(@vitest/ui@3.2.4)(jiti@2.6.1)(jsdom@27.4.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.8.4)
+      wrangler:
+        specifier: 4.156.2
+        version: 4.156.2(@types/node@24.12.2)
+
   packages/codex:
     dependencies:
       '@gorenku/studio-core':
@@ -258,101 +319,6 @@ importers:
       dotenv:
         specifier: ^17.2.3
         version: 17.4.2
-      eslint:
-        specifier: ^8
-        version: 8.57.1
-      eslint-config-prettier:
-        specifier: ^10.1.8
-        version: 10.1.8(eslint@8.57.1)
-      typescript:
-        specifier: ^5.6.3
-        version: 5.9.3
-      vitest:
-        specifier: ^3.2.4
-        version: 3.2.4(@types/node@24.12.2)(@vitest/ui@3.2.4)(jiti@2.6.1)(jsdom@27.4.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.8.4)
-
-  packages/front-door:
-    dependencies:
-      '@gorenku/studio-diagnostics':
-        specifier: workspace:*
-        version: link:../diagnostics
-      aws4fetch:
-        specifier: 1.0.20
-        version: 1.0.20
-      jose:
-        specifier: 6.2.15
-        version: 6.2.15
-    devDependencies:
-      '@eslint/eslintrc':
-        specifier: ^3.3.1
-        version: 3.3.5
-      '@eslint/js':
-        specifier: ^9.36.0
-        version: 9.39.4
-      '@typescript-eslint/parser':
-        specifier: ^8.18.2
-        version: 8.59.2(eslint@8.57.1)(typescript@5.9.3)
-      eslint:
-        specifier: ^8
-        version: 8.57.1
-      eslint-config-prettier:
-        specifier: ^10.1.8
-        version: 10.1.8(eslint@8.57.1)
-      typescript:
-        specifier: ^5.6.3
-        version: 5.9.3
-      vitest:
-        specifier: ^3.2.4
-        version: 3.2.4(@types/node@24.12.2)(@vitest/ui@3.2.4)(jiti@2.6.1)(jsdom@27.4.0)(lightningcss@1.32.0)(tsx@4.21.0)(yaml@2.8.4)
-      wrangler:
-        specifier: 4.156.2
-        version: 4.156.2(@types/node@24.12.2)
-
-  packages/sandbox:
-    dependencies:
-      '@gorenku/studio':
-        specifier: workspace:*
-        version: link:../studio
-      '@gorenku/studio-cli':
-        specifier: workspace:*
-        version: link:../cli
-      '@gorenku/studio-codex':
-        specifier: workspace:*
-        version: link:../codex
-      '@gorenku/studio-core':
-        specifier: workspace:*
-        version: link:../core
-      '@gorenku/studio-diagnostics':
-        specifier: workspace:*
-        version: link:../diagnostics
-      '@modelcontextprotocol/sdk':
-        specifier: 1.29.0
-        version: 1.29.0(@cfworker/json-schema@4.1.1)(zod@4.4.3)
-      better-sqlite3:
-        specifier: 13.0.2
-        version: 13.0.2
-      sharp:
-        specifier: 0.35.3
-        version: 0.35.3(@types/node@24.12.2)
-      zod:
-        specifier: 4.4.3
-        version: 4.4.3
-    devDependencies:
-      '@eslint/eslintrc':
-        specifier: ^3.3.1
-        version: 3.3.5
-      '@eslint/js':
-        specifier: ^9.36.0
-        version: 9.39.4
-      '@types/better-sqlite3':
-        specifier: ^7.6.13
-        version: 7.6.13
-      '@types/node':
-        specifier: ^24.10.1
-        version: 24.12.2
-      '@typescript-eslint/parser':
-        specifier: ^8.18.2
-        version: 8.59.2(eslint@8.57.1)(typescript@5.9.3)
       eslint:
         specifier: ^8
         version: 8.57.1
@@ -4884,9 +4850,6 @@ packages:
     resolution: {integrity: sha512-ekilCSN1jwRvIbgeg/57YFh8qQDNbwDb9xT/qu2DAHbFFZUicIl4ygVaAvzveMhMVr3LnpSKTNnwt8PoOfmKhQ==}
     hasBin: true
 
-  jose@6.2.12:
-    resolution: {integrity: sha512-9NiFmJEex0sy2Dk58j2UGBSHgUs2ypF9eZSu4L6vjOX3Dp96Sw1F3uL+H+D1sx02jZZdzUT0HgvCy59CuvXcWw==}
-
   jose@6.2.15:
     resolution: {integrity: sha512-qdF6ewcZARtef63fJ9AKKZPgxw+t7USH6HLXYcD4CrdmSvDp79rpJSPFEKc90QBeGS63u1KQtN2MZQHC0yDIzA==}
 
@@ -7861,7 +7824,7 @@ snapshots:
       express: 5.2.1
       express-rate-limit: 8.7.0(express@5.2.1)
       hono: 4.12.17
-      jose: 6.2.12
+      jose: 6.2.15
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
       raw-body: 3.0.2
@@ -10501,8 +10464,6 @@ snapshots:
   isexe@2.0.0: {}
 
   jiti@2.6.1: {}
-
-  jose@6.2.12: {}
 
   jose@6.2.15: {}
 
