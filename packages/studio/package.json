@@ -17,6 +17,10 @@
     "./server": {
       "types": "./server-dist/index.d.ts",
       "import": "./server-dist/index.js"
+    },
+    "./server-app": {
+      "types": "./server-dist/app.d.ts",
+      "import": "./server-dist/app.js"
     }
   },
   "files": [

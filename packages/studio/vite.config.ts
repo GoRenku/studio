@@ -89,7 +89,7 @@ export default defineConfig(({ mode }) => {
         name: 'renku-studio-api',
         apply: 'serve',
         async configureServer(server) {
-          const { createStudioApiMiddleware } = await import('./server/app');
+          const { createStudioApiMiddleware } = await import('./server/vite-studio-api-middleware');
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,

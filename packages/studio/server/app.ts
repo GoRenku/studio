@@ -1,7 +1,5 @@
 import { Hono } from 'hono';
-import { getRequestListener } from '@hono/node-server';
 import type { ProviderAvailabilityReader } from '@gorenku/studio-core/server';
-import type { Connect } from 'vite';
 import health from './routes/health.js';
 import { createStudioBootstrapRoute } from './routes/bootstrap.js';
 import { createDefaultModelsRoute } from './routes/default-models.js';
@@ -86,16 +84,3 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
 }
 
 export type StudioServerApp = ReturnType<typeof createStudioServerApp>;
-
-export function createStudioApiMiddleware(
-  options: CreateStudioServerAppOptions
-): Connect.NextHandleFunction {
-  const listener = getRequestListener(createStudioServerApp(options).fetch);
-  return async (req, res, next) => {
-    if (!req.url || !req.url.startsWith('/studio-api')) {
-      next();
-      return;
-    }
-    await listener(req, res);
-  };
-}
