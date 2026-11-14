@@ -278,3 +278,29 @@ If it fails: there is no alternative route. A sandbox that loses recorded
 jobs, or a new session that cannot finish them, blocks the release. Record the
 step, the job ids from the first chat and what `/cloud/status` showed, and
 tell the user.
+
+## Files On Demand
+
+Plan 0260 ([ADR 0139](../decisions/0139-load-cloud-project-files-on-demand.md))
+was measured locally only in an emulated container. These targets need the
+real network. Use an account that holds the sample film and a copy of Urban
+Basilica sent with `renku cloud upload`.
+
+1. Let the sandbox sleep, then load `https://app.gorenku.com`. Time from the
+   page load until Studio shows the Project Library. **Target: 15 s or less.**
+2. Open Urban Basilica's storyboard view with images never opened this wake.
+   **Target: one image within 1 s; a page of 30 within 5 s.**
+3. Play a 30-second shot video never opened this wake, then seek to its end.
+   **Target: it starts within 2 s and seeks without waiting for the whole
+   file.**
+4. In a new account, open the sample film from the empty Project Library.
+   **Target: it opens within 15 s.**
+5. Ask the agent for a 20-command `renku_command` batch on the sample (for
+   example `cast list`, `location list`, and `info show` repeated). **Target:
+   within 1.5 times the same batch on a laptop.**
+
+If 1 misses: find the slow step in the sandbox's start log; if the mounts are
+the cost, plan 0255 is the alternative. If 2 or 3 miss: Studio's cloud edition
+sends saved images and videos straight from storage (plan 0260, decision D1).
+If 5 misses: test kernel overlayfs in the container, else plan 0255. Record
+the numbers in plan 0260's Build Notes.

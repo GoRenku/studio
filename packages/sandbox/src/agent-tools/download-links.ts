@@ -2,14 +2,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { contentTypeFor } from '../links/content-types.js';
 import type { LinksClient } from '../links/links-client.js';
-import { hashFile } from '../saver/file-scan.js';
-import type { StorageClient } from '../saver/storage-client.js';
-import { uploadStoredFile } from '../saver/stored-file-upload.js';
+import { hashFile, uploadStoredFile, type CloudStorageClient } from '@gorenku/studio-core/server/cloud-saves';
 import { resolveInsideProject, type ToolProject } from './project-context.js';
 import { sandboxError } from './tool-results.js';
 
 export interface DownloadLinkDependencies {
-  storage: StorageClient;
+  storage: CloudStorageClient;
   links: LinksClient;
 }
 

@@ -6,7 +6,7 @@ import { STUDIO_EVENT_STORE_KEPT_EVENTS, resolveStudioEventStorePath } from '@go
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BusyState } from '../activity/busy-state.js';
 import { Saver } from './saver.js';
-import type { StorageClient } from './storage-client.js';
+import type { CloudStorageClient } from '@gorenku/studio-core/server/cloud-saves';
 
 let root: string;
 
@@ -33,7 +33,7 @@ it('keeps only the newest Studio events in each account archive', async () => {
   })}\n`);
   await fs.writeFile(eventStore, lines.join(''));
   const archives: Buffer[] = [];
-  const storage = { putSettings: async (archive: Buffer) => void archives.push(archive) } as unknown as StorageClient;
+  const storage = { putSettings: async (archive: Buffer) => void archives.push(archive) } as unknown as CloudStorageClient;
 
   await new Saver(storage, new BusyState()).saveNow();
 

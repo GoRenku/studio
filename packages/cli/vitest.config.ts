@@ -20,6 +20,14 @@ export default defineConfig({
         replacement: new URL('../core/src/server/project-selection/index.ts', import.meta.url).pathname,
       },
       {
+        find: '@gorenku/studio-core/server/cloud-saves',
+        replacement: new URL('../core/src/server/cloud-saves/index.ts', import.meta.url).pathname,
+      },
+      {
+        find: '@gorenku/studio-core/server/cloud-account',
+        replacement: new URL('../core/src/server/cloud-account/index.ts', import.meta.url).pathname,
+      },
+      {
         find: /^@gorenku\/studio-core\/server$/,
         replacement: new URL('../core/src/server/index.ts', import.meta.url).pathname,
       },

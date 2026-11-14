@@ -9,6 +9,7 @@
       "@gorenku/studio/server": ["../studio/server-dist/index.d.ts"],
       "@gorenku/studio-cli/runtime-composition": ["../cli/dist/runtime-composition/index.d.ts"],
       "@gorenku/studio-core/server/project-selection": ["../core/dist/server/project-selection/index.d.ts"],
+      "@gorenku/studio-core/server/cloud-saves": ["../core/dist/server/cloud-saves/index.d.ts"],
       "@gorenku/studio-engines": ["../engines/dist/index.d.ts"],
       "@gorenku/studio-engines/testing": ["../engines/dist/testing/fictional-provider.d.ts"]
     }

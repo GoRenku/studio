@@ -1,6 +1,6 @@
 # 0255 Project File Store and Files on Demand
 
-Status: proposed, deferred until the cloud sandbox (storage stage 1) works
+Status: fallback for plan 0260 (files on demand through a layered folder in the sandbox); built only if plan 0260's real-container checks fail
 Date: 2026-11-10
 
 ## Review Attention

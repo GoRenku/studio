@@ -462,6 +462,10 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
     const { runCodexPermissionsCommand } = await loadCommand('codex', () => import('./codex-permissions-command.js'));
     return runCodexPermissionsCommand({ input, json: flags.json, yes: flags.yes, io, homeDir });
   },
+  'cloud': async ({ input, flags, io, homeDir }) => {
+    const { runCloudCommand } = await loadCommand('cloud', () => import('./cloud/cloud-command.js'));
+    return runCloudCommand({ input, project: flags.project, cloudOrigin: flags.cloudOrigin, json: flags.json, io, homeDir });
+  },
   'telemetry': async ({ input, flags, io, homeDir }) => {
     const { runTelemetryCommand } = await loadCommand('telemetry', () => import('./telemetry-command.js'));
     return runTelemetryCommand({ input, json: flags.json, io, homeDir });

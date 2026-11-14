@@ -13,6 +13,14 @@
       "types": "./dist/server/project-selection/index.d.ts",
       "import": "./dist/server/project-selection/index.js"
     },
+    "./server/cloud-saves": {
+      "types": "./dist/server/cloud-saves/index.d.ts",
+      "import": "./dist/server/cloud-saves/index.js"
+    },
+    "./server/cloud-account": {
+      "types": "./dist/server/cloud-account/index.d.ts",
+      "import": "./dist/server/cloud-account/index.js"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"

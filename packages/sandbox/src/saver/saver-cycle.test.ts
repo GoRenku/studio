@@ -5,12 +5,12 @@ import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FileHashCache } from './file-scan.js';
-import { emptyProjectSaveState, type SavedFileList } from './project-save-state.js';
+import { FileHashCache, emptyProjectSaveState, listProjectFileEntries, writeProjectSave, type CloudStorageClient, type SaveRecord, type SavedFileList } from '@gorenku/studio-core/server/cloud-saves';
+import { readLayerChanges } from '../project-folders/layer-changes.js';
 import { restoreProjects } from './restore.js';
 import { mirrorTemporaryFiles, saveProject } from './save-cycle.js';
+import type { SandboxProjectState } from './sandbox-project-state.js';
 import { packAccountFolders, unpackAccountFolders } from './settings-archive.js';
-import type { SaveRecord, StorageClient } from './storage-client.js';
 
 /** In-memory stand-in for the front door's storage API, with the same compare-and-swap rule. */
 class MemoryStorage {
@@ -19,8 +19,9 @@ class MemoryStorage {
   latest = new Map<string, SaveRecord>();
   temporary = new Map<string, { body: Buffer; modifiedAt: string }>();
   failRecord = false;
+  storedReads = 0;
 
-  client(): StorageClient {
+  client(): CloudStorageClient {
     return {
       listProjects: async () => [...this.latest.entries()].map(([projectId, latest]) => ({ projectId, latest })),
       hasStoredFile: async (_projectId: string, hash: string) => this.stored.has(hash),
@@ -33,7 +34,10 @@ class MemoryStorage {
       completeStoredFileUpload: async (_projectId: string, hash: string, _uploadId: string, parts: { partNumber: number }[]) => {
         this.stored.set(hash, Buffer.concat(parts.map((part) => this.stored.get(`${hash}#${part.partNumber}`)!)));
       },
-      openStoredFile: async (_projectId: string, hash: string) => new Response(this.stored.get(hash)).body!,
+      openStoredFile: async (_projectId: string, hash: string) => {
+        this.storedReads += 1;
+        return new Response(this.stored.get(hash)).body!;
+      },
       putSavePiece: async (projectId: string, saveId: string, piece: string, body: Buffer) => void this.pieces.set(`${projectId}/${saveId}/${piece}`, body),
       getSavePiece: async (projectId: string, saveId: string, piece: string) => this.pieces.get(`${projectId}/${saveId}/${piece}`)!,
       recordSave: async (projectId: string, saveId: string, input: { expectedLatest: string | null; projectFolder: string; fileCount: number; totalBytes: number }) => {
@@ -47,7 +51,7 @@ class MemoryStorage {
       putTemporaryFile: async (_projectId: string, relativePath: string, body: Buffer, modifiedAt: string) => void this.temporary.set(relativePath, { body, modifiedAt }),
       deleteTemporaryFile: async (_projectId: string, relativePath: string) => void this.temporary.delete(relativePath),
       openTemporaryFile: async (_projectId: string, relativePath: string) => new Response(this.temporary.get(relativePath)!.body).body!,
-    } as unknown as StorageClient;
+    } as unknown as CloudStorageClient;
   }
 }
 
@@ -61,76 +65,133 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true });
 });
 
-async function createProject(folder: string): Promise<void> {
+const hashOf = (text: string) => createHash('sha256').update(text).digest('hex');
+
+async function writeFiles(folder: string, files: Record<string, string>): Promise<void> {
+  for (const [relativePath, content] of Object.entries(files)) {
+    await fs.mkdir(path.join(folder, path.dirname(relativePath)), { recursive: true });
+    await fs.writeFile(path.join(folder, relativePath), content);
+  }
+}
+
+async function createDatabase(folder: string): Promise<void> {
   await fs.mkdir(path.join(folder, '.renku'), { recursive: true });
   const database = new Database(path.join(folder, '.renku', 'project.sqlite'));
   database.exec("create table project (id text primary key); insert into project values ('project_test')");
   database.close();
-  await fs.mkdir(path.join(folder, 'cast'), { recursive: true });
-  await fs.writeFile(path.join(folder, 'cast', 'ada.md'), 'Ada, a cartographer');
 }
 
-describe('save cycle', () => {
-  it('records a save only after every piece is up, and skips unchanged projects', async () => {
+/** A project saved from a laptop-style folder, then restored into a sandbox the way a wake does, with the change layer folders beside it. */
+async function wokenProject(storage: MemoryStorage) {
+  const source = path.join(root, 'source', 'film');
+  await createDatabase(source);
+  await writeFiles(source, { 'cast/ada.md': 'Ada, a cartographer', 'cast/ben.md': 'Ben', 'locations/nave.png': 'nave' });
+  const first = await writeProjectSave({ client: storage.client(), projectFolder: source, filesFolder: source, folderName: 'film', entries: await listProjectFileEntries(source, new FileHashCache()), state: emptyProjectSaveState('project_test') });
+  storage.storedReads = 0;
+  const storageRoot = path.join(root, 'Renku');
+  const pin = { pinnedAt: Date.now(), projects: [{ projectFolder: 'film', projectId: 'project_test', saveId: first!.saveId, source: 'account' as const }] };
+  const states = await restoreProjects(storage.client(), storageRoot, pin);
+  const projectChanges = path.join(root, 'changes', 'film');
+  const projectSavedView = path.join(root, 'saved', 'film');
+  return { first: first!, state: states.get('film')!, storageRoot, projectFolder: path.join(storageRoot, 'film'), projectChanges, projectSavedView };
+}
+
+async function cycle(storage: MemoryStorage, project: { projectFolder: string; projectChanges: string; projectSavedView: string; state: SandboxProjectState }) {
+  return {
+    client: storage.client(),
+    hashCache: new FileHashCache(),
+    folderName: 'film',
+    ...project,
+    changes: await readLayerChanges(project.projectChanges),
+  };
+}
+
+describe('restore', () => {
+  it('restores the pinned database and file list and copies no project file', async () => {
     const storage = new MemoryStorage();
-    const folder = path.join(root, 'film');
-    await createProject(folder);
-    const state = emptyProjectSaveState('project_test');
-    const input = { client: storage.client(), hashCache: new FileHashCache(), projectFolder: folder, folderName: 'film', state };
-
-    const first = await saveProject(input);
-    expect(first?.fileCount).toBe(1);
-    expect(storage.stored.has(createHash('sha256').update('Ada, a cartographer').digest('hex'))).toBe(true);
-    expect(await saveProject(input)).toBeNull();
-
-    await fs.writeFile(path.join(folder, 'cast', 'ada.md'), 'Ada, a cartographer of rivers');
-    storage.failRecord = true;
-    await expect(saveProject(input)).rejects.toThrow('connection lost');
-    expect(state.latestSaveId).toBe(first!.saveId);
-    expect(storage.latest.get('project_test')!.saveId).toBe(first!.saveId);
-
-    storage.failRecord = false;
-    const second = await saveProject(input);
-    expect(second!.saveId).not.toBe(first!.saveId);
-    const fileList = JSON.parse(gunzipSync(storage.pieces.get(`project_test/${second!.saveId}/file-list`)!).toString()) as SavedFileList;
-    expect(fileList.files.map((file) => file.path)).toEqual(['cast/ada.md']);
+    const project = await wokenProject(storage);
+    expect(await fs.stat(path.join(project.projectFolder, '.renku', 'project.sqlite'))).toBeTruthy();
+    expect(project.state.latestSaveId).toBe(project.first.saveId);
+    expect(project.state.savedFiles.map((entry) => entry.path)).toEqual(['cast/ada.md', 'cast/ben.md', 'locations/nave.png']);
+    expect(storage.storedReads).toBe(0);
+    await expect(fs.stat(path.join(project.projectFolder, 'cast', 'ada.md'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
-  it('mirrors temporary files, deletes removed ones and skips files too large for one request', async () => {
+  it('skips the sample film while it is only shown from the sample library', async () => {
     const storage = new MemoryStorage();
-    const folder = path.join(root, 'film');
-    await fs.mkdir(path.join(folder, 'tmp', 'scratch'), { recursive: true });
-    await fs.writeFile(path.join(folder, 'tmp', 'scratch', 'a.txt'), 'a');
-    await fs.writeFile(path.join(folder, 'tmp', 'scratch', 'b.txt'), 'b');
-    const huge = await fs.open(path.join(folder, 'tmp', 'model.bin'), 'w');
-    await huge.truncate(65 * 1024 ** 2);
-    await huge.close();
-    const state = emptyProjectSaveState('project_test');
-    const first = await mirrorTemporaryFiles({ client: storage.client(), projectFolder: folder, state });
-    expect(first).toMatchObject({ uploaded: 2, deleted: 0, skipped: ['model.bin'] });
-    await fs.rm(path.join(folder, 'tmp', 'scratch', 'b.txt'));
-    expect(await mirrorTemporaryFiles({ client: storage.client(), projectFolder: folder, state })).toMatchObject({ uploaded: 0, deleted: 1 });
-    expect([...storage.temporary.keys()]).toEqual(['scratch/a.txt']);
+    const states = await restoreProjects(storage.client(), path.join(root, 'Renku'), { pinnedAt: Date.now(), projects: [{ projectFolder: 'sample-project', projectId: 'project_sample', saveId: '20261113T000000000Z', source: 'sample-library' }] });
+    expect(states.size).toBe(0);
   });
 });
 
-describe('restore', () => {
-  it('restores the latest save and refuses a stored file that does not match its fingerprint', async () => {
+describe('save cycle', () => {
+  it('makes no save while the change layer is empty', async () => {
     const storage = new MemoryStorage();
-    const folder = path.join(root, 'film');
-    await createProject(folder);
-    const saved = await saveProject({ client: storage.client(), hashCache: new FileHashCache(), projectFolder: folder, folderName: 'film', state: emptyProjectSaveState('project_test') });
-
-    const restoredRoot = path.join(root, 'restored');
-    const states = await restoreProjects(storage.client(), restoredRoot, new FileHashCache());
-    expect(await fs.readFile(path.join(restoredRoot, 'film', 'cast', 'ada.md'), 'utf8')).toBe('Ada, a cartographer');
-    expect(states.get('film')!.latestSaveId).toBe(saved!.saveId);
-
-    const hash = createHash('sha256').update('Ada, a cartographer').digest('hex');
-    storage.stored.set(hash, Buffer.from('tampered'));
-    await expect(restoreProjects(storage.client(), path.join(root, 'again'), new FileHashCache())).rejects.toMatchObject({ code: 'SANDBOX_RESTORE_HASH_MISMATCH' });
+    const project = await wokenProject(storage);
+    expect(await saveProject(await cycle(storage, project))).toBeNull();
   });
 
+  it('saves the wake\'s files with the change layer applied, uploading only what changed', async () => {
+    const storage = new MemoryStorage();
+    const project = await wokenProject(storage);
+    await writeFiles(project.projectChanges, { 'cast/ada.md': 'Ada, a cartographer of rivers', 'cast/cara.md': 'Cara', 'cast/.wh.ben.md': '' });
+    const uploadedBefore = storage.stored.size;
+    const saved = await saveProject(await cycle(storage, project));
+    const fileList = JSON.parse(gunzipSync(storage.pieces.get(`project_test/${saved!.saveId}/file-list`)!).toString()) as SavedFileList;
+    expect(fileList.files.map((file) => [file.path, file.hash])).toEqual([
+      ['cast/ada.md', hashOf('Ada, a cartographer of rivers')],
+      ['cast/cara.md', hashOf('Cara')],
+      ['locations/nave.png', hashOf('nave')],
+    ]);
+    expect(storage.stored.size - uploadedBefore).toBe(2);
+    expect(storage.storedReads).toBe(0);
+    expect(await saveProject(await cycle(storage, project))).toBeNull();
+  });
+
+  it('keeps the previous save when recording fails, and records on the next cycle', async () => {
+    const storage = new MemoryStorage();
+    const project = await wokenProject(storage);
+    await writeFiles(project.projectChanges, { 'cast/cara.md': 'Cara' });
+    storage.failRecord = true;
+    await expect(saveProject(await cycle(storage, project))).rejects.toThrow('connection lost');
+    expect(storage.latest.get('project_test')!.saveId).toBe(project.first.saveId);
+    storage.failRecord = false;
+    expect((await saveProject(await cycle(storage, project)))!.saveId).not.toBe(project.first.saveId);
+  });
+
+  it('hides everything under a deleted or replaced saved folder', async () => {
+    const storage = new MemoryStorage();
+    const project = await wokenProject(storage);
+    await writeFiles(project.projectChanges, { '.wh.cast': '', 'locations/.wh..wh..opq': '', 'locations/apse.png': 'apse' });
+    const saved = await saveProject(await cycle(storage, project));
+    const fileList = JSON.parse(gunzipSync(storage.pieces.get(`project_test/${saved!.saveId}/file-list`)!).toString()) as SavedFileList;
+    expect(fileList.files.map((file) => file.path)).toEqual(['locations/apse.png']);
+  });
+});
+
+describe('temporary files', () => {
+  it('puts changed temporary files up and deletes those removed this wake', async () => {
+    const storage = new MemoryStorage();
+    const project = await wokenProject(storage);
+    storage.temporary.set('notes/old.md', { body: Buffer.from('old'), modifiedAt: '2026-11-12T00:00:00.000Z' });
+    storage.temporary.set('scratch/a.json', { body: Buffer.from('a'), modifiedAt: '2026-11-12T00:00:00.000Z' });
+    storage.temporary.set('scratch/b.json', { body: Buffer.from('b'), modifiedAt: '2026-11-12T00:00:00.000Z' });
+    await writeFiles(project.projectSavedView, { 'tmp/scratch/a.json': 'a', 'tmp/scratch/b.json': 'b', 'tmp/notes/old.md': 'old' });
+    await writeFiles(project.projectChanges, { 'tmp/request.json': '{}', 'tmp/notes/.wh.old.md': '', 'tmp/.wh.scratch': '' });
+    const huge = await fs.open(path.join(project.projectChanges, 'tmp', 'model.bin'), 'w');
+    await huge.truncate(65 * 1024 ** 2);
+    await huge.close();
+    const first = await mirrorTemporaryFiles(await cycle(storage, project));
+    expect(first).toMatchObject({ uploaded: 1, deleted: 3, skipped: ['model.bin'] });
+    expect([...storage.temporary.keys()]).toEqual(['request.json']);
+
+    await fs.rm(path.join(project.projectChanges, 'tmp', 'request.json'));
+    expect(await mirrorTemporaryFiles(await cycle(storage, project))).toMatchObject({ uploaded: 0, deleted: 1 });
+    expect([...storage.temporary.keys()]).toEqual([]);
+  });
+});
+
+describe('account folders', () => {
   it('round-trips the settings, panel state, saved MCP sessions, current project and Studio events', async () => {
     const folders = {
       settings: path.join(root, 'settings'),
@@ -183,24 +244,5 @@ describe('restore', () => {
     await unpackAccountFolders(copy, (await packAccountFolders(folders)).archive);
     expect(await fs.readFile(path.join(copy.settings, 'config.yaml'), 'utf8')).toBe('storageRoot: /home/renku/Videos/Renku\n');
     await expect(fs.stat(copy.studioEvents)).rejects.toMatchObject({ code: 'ENOENT' });
-  });
-});
-
-describe('restore transfers', () => {
-  it('retries a cut-short transfer instead of calling the save damaged', async () => {
-    const storage = new MemoryStorage();
-    const folder = path.join(root, 'film');
-    await createProject(folder);
-    await saveProject({ client: storage.client(), hashCache: new FileHashCache(), projectFolder: folder, folderName: 'film', state: emptyProjectSaveState('project_test') });
-    const client = storage.client();
-    const open = client.openStoredFile.bind(client);
-    let calls = 0;
-    client.openStoredFile = async (projectId: string, hash: string) => {
-      calls += 1;
-      return calls === 1 ? new Response('Ada, a cart').body! : await open(projectId, hash);
-    };
-    await restoreProjects(client, path.join(root, 'restored'), new FileHashCache());
-    expect(await fs.readFile(path.join(root, 'restored', 'film', 'cast', 'ada.md'), 'utf8')).toBe('Ada, a cartographer');
-    expect(calls).toBe(2);
   });
 });

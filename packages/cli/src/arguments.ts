@@ -77,6 +77,9 @@ Commands
   studio current       Show current Studio focus and context
   studio start         Start the local Renku Studio web application
   studio stop          Stop the local Renku Studio server
+  cloud sign-in        Sign this computer in to Renku Cloud in the browser; optional --cloud-origin <url>
+  cloud sign-out       Forget the Renku Cloud sign-in on this computer
+  cloud upload         Send --project to Renku Cloud as a new project, straight to its storage
   update               Update Renku and its Claude/Codex plugins
   update skills        Update Renku's Claude/Codex plugins
   studio server status Show canonical local Studio server status
@@ -86,6 +89,7 @@ Options
   --file               Input document; repeat for generation validate, estimate, prepare, preview show and native-request
   --storage-root       Override configured storage root for this command
   --project            Project to act on; most commands default to the current project
+  --cloud-origin       Renku Cloud address for cloud sign-in (default https://app.gorenku.com)
   --owner              Asset owner for Asset listing
   --include-generation-provenance
                        Include each Asset's generation provenance in asset list and cast context
@@ -239,6 +243,9 @@ function createCliFlags() {
       isMultiple: true,
     },
     storageRoot: {
+      type: 'string',
+    },
+    cloudOrigin: {
       type: 'string',
     },
     project: {

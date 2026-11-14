@@ -15,7 +15,7 @@ export interface SaveRecord {
   totalBytes: number;
 }
 
-interface RecordSaveBody {
+export interface RecordSaveBody {
   expectedLatest: string | null;
   projectFolder: string;
   fileCount: number;
@@ -48,7 +48,12 @@ export async function getSavePiece(env: Env, scope: AccountScope, projectId: str
  * still what the Saver last saw (compare-and-swap). Nothing changes on conflict.
  */
 export async function recordSave(env: Env, scope: AccountScope, projectId: string, saveId: string, request: Request): Promise<Response> {
-  const body = readRecordSaveBody(await request.json());
+  const record = await recordSaveRecord(env, scope, projectId, saveId, readRecordSaveBody(await request.json()));
+  return Response.json({ recorded: record }, { status: 201 });
+}
+
+/** Records a save whose pieces are already in storage, with the same compare-and-swap on `latest`. */
+export async function recordSaveRecord(env: Env, scope: AccountScope, projectId: string, saveId: string, body: RecordSaveBody): Promise<SaveRecord> {
   for (const piece of ['database', 'file-list'] as const) {
     if (!(await env.RENKU_BUCKET.head(savePieceKey(scope, projectId, saveId, piece)))) {
       throw new StorageApiError(409, 'FRONT_DOOR_SAVE_INCOMPLETE', `Save ${saveId} has no ${piece} yet; upload every piece before recording it.`);
@@ -79,7 +84,7 @@ export async function recordSave(env: Env, scope: AccountScope, projectId: strin
     const current = await env.RENKU_BUCKET.get(latestKey);
     throw latestChanged(current ? ((await current.json()) as SaveRecord) : null);
   }
-  return Response.json({ recorded: record }, { status: 201 });
+  return record;
 }
 
 /** Points `latest` back at an earlier kept save (going back in history), with the same compare-and-swap. */
@@ -125,7 +130,7 @@ function latestChanged(current: SaveRecord | null): StorageApiError {
   );
 }
 
-function readRecordSaveBody(value: unknown): RecordSaveBody {
+export function readRecordSaveBody(value: unknown): RecordSaveBody {
   const body = value as Partial<RecordSaveBody> | null;
   const valid = body !== null && typeof body === 'object'
     && (body.expectedLatest === null || (typeof body.expectedLatest === 'string' && requireSaveId(body.expectedLatest) !== undefined))

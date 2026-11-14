@@ -32,6 +32,7 @@ export const REFUSED_COMMAND_USES: readonly RefusedCommandUse[] = [
   family(['credentials'], 'Renku Cloud stores no provider keys.'),
   family(['codex', 'permissions'], MACHINE_SETUP),
   family(['update'], 'Renku Cloud keeps itself up to date.'),
+  family(['cloud'], 'renku cloud signs in and sends projects from a person\'s own computer; inside Renku Cloud the projects are already here.'),
   family(['generation', 'execute'], CLOUD_GENERATION),
   family(['generation', 'recover'], CLOUD_GENERATION),
   family(['telemetry', 'enable'], TELEMETRY),

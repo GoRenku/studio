@@ -6,6 +6,7 @@ import {
   completeSampleFilmInstallation,
   isSampleFilmInLibrary,
   prepareSampleFilmInstallation,
+  sampleFilmArchiveBytes,
   type SampleFilmInstallationOptions,
 } from './install-sample-film.js';
 import { recordTelemetryEvent } from '../telemetry/service.js';
@@ -59,9 +60,9 @@ export function createStudioSampleFilmInstallation(
       return await read(input);
     }
 
-    archiveBytes = preparation.release.archiveBytes;
+    archiveBytes = sampleFilmArchiveBytes(preparation);
     running = true;
-    installation = { state: 'downloading', receivedBytes: 0 };
+    installation = preparation.delivery.kind === 'placement' ? { state: 'preparing' } : { state: 'downloading', receivedBytes: 0 };
     void recordTelemetryEvent({ name: 'sample_film_download_started' }, input);
     void completeSampleFilmInstallation(preparation, options, (progress) => {
       installation = progress;

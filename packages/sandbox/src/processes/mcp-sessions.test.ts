@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BusyState } from '../activity/busy-state.js';
 import { CommandRuns } from '../agent-tools/command-runs.js';
 import type { LinksClient } from '../links/links-client.js';
-import type { StorageClient } from '../saver/storage-client.js';
+import type { CloudStorageClient } from '@gorenku/studio-core/server/cloud-saves';
 import { isBackgroundMcpRequest } from './mcp-activity.js';
 import { createMcpRequestListener, type McpProcessOptions } from './mcp-process.js';
 import { SAVED_MCP_SESSION_LIFETIME_MS, SavedMcpSessions } from './mcp-sessions.js';
@@ -37,7 +37,7 @@ interface TestMcpEndpoint {
 async function startTestMcpEndpoint(now: () => number = Date.now): Promise<TestMcpEndpoint> {
   const options: McpProcessOptions = {
     panelMediaDelivery: createCloudPanelMediaDelivery({} as LinksClient, 'https://renku.example'),
-    agentTools: { runs: new CommandRuns(path.join(root, 'renku-not-run.mjs'), new BusyState()), links: {} as LinksClient, storage: {} as StorageClient },
+    agentTools: { runs: new CommandRuns(path.join(root, 'renku-not-run.mjs'), new BusyState()), links: {} as LinksClient, storage: {} as CloudStorageClient },
   };
   let listener: RequestListener = createMcpRequestListener(options, new SavedMcpSessions(sessionsFolder, now));
   const server: Server = createServer((request, response) => listener(request, response));

@@ -1,40 +1,7 @@
-import { sampleFilmDownloadFailedError, sampleFilmSourceInvalidError } from './sample-film-errors.js';
+import { sampleFilmDownloadFailedError } from './sample-film-errors.js';
 
 export const SAMPLE_FILM_PROJECT_NAME = 'sample-project';
-
-/**
- * Where the sample film's latest release and archive come from. GitHub by
- * default; the RENKU_SAMPLE_FILM_SOURCE process setting names a mirror that
- * serves GitHub's release document at `<source>/releases/latest` and the
- * archives under `<source>/releases/download/`. The cloud sandbox, which has
- * no Internet, sets it to the front door.
- */
-export interface SampleFilmSource {
-  releaseUrl: string;
-  downloadPrefix: string;
-}
-
-const GITHUB_SAMPLE_FILM_SOURCE: SampleFilmSource = {
-  releaseUrl: 'https://api.github.com/repos/GoRenku/sample-project/releases/latest',
-  downloadPrefix: 'https://github.com/GoRenku/sample-project/releases/download/',
-};
-
-export function resolveSampleFilmSource(configured: string | undefined = process.env.RENKU_SAMPLE_FILM_SOURCE): SampleFilmSource {
-  if (configured === undefined || configured === '') {
-    return GITHUB_SAMPLE_FILM_SOURCE;
-  }
-  let origin: URL;
-  try {
-    origin = new URL(configured);
-  } catch {
-    throw sampleFilmSourceInvalidError(configured);
-  }
-  if ((origin.protocol !== 'https:' && origin.protocol !== 'http:') || origin.search || origin.hash) {
-    throw sampleFilmSourceInvalidError(configured);
-  }
-  const base = origin.href.replace(/\/+$/, '');
-  return { releaseUrl: `${base}/releases/latest`, downloadPrefix: `${base}/releases/download/` };
-}
+const LATEST_RELEASE_URL = 'https://api.github.com/repos/GoRenku/sample-project/releases/latest';
 
 export interface SampleFilmRelease {
   /** Version reported by the latest published GitHub Release. */
@@ -44,13 +11,10 @@ export interface SampleFilmRelease {
   archiveBytes: number | null;
 }
 
-export async function resolveSampleFilmRelease(
-  fetcher: typeof fetch,
-  source: SampleFilmSource = resolveSampleFilmSource()
-): Promise<SampleFilmRelease> {
+export async function resolveSampleFilmRelease(fetcher: typeof fetch): Promise<SampleFilmRelease> {
   let release: unknown;
   try {
-    const response = await fetcher(source.releaseUrl, {
+    const response = await fetcher(LATEST_RELEASE_URL, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(60_000),
     });
@@ -63,10 +27,10 @@ export async function resolveSampleFilmRelease(
       `Could not read the latest sample release: ${error instanceof Error ? error.message : String(error)}`
     );
   }
-  return readSampleFilmRelease(release, source);
+  return readSampleFilmRelease(release);
 }
 
-function readSampleFilmRelease(value: unknown, source: SampleFilmSource): SampleFilmRelease {
+function readSampleFilmRelease(value: unknown): SampleFilmRelease {
   const release = value as { tag_name?: unknown; assets?: unknown } | null;
   if (typeof release?.tag_name !== 'string' || !/^v\d+\.\d+\.\d+$/.test(release.tag_name) ||
     !Array.isArray(release.assets)) {
@@ -76,7 +40,7 @@ function readSampleFilmRelease(value: unknown, source: SampleFilmSource): Sample
   const asset = release.assets.find((entry: { name?: unknown } | null) =>
     entry?.name === `sample-project-${version}.tar.gz`
   ) as { browser_download_url?: unknown; size?: unknown } | undefined;
-  const urlPrefix = `${source.downloadPrefix}${release.tag_name}/`;
+  const urlPrefix = `https://github.com/GoRenku/sample-project/releases/download/${release.tag_name}/`;
   if (typeof asset?.browser_download_url !== 'string' || !asset.browser_download_url.startsWith(urlPrefix)) {
     throw sampleFilmDownloadFailedError(`The latest sample release has no sample-project-${version}.tar.gz download.`);
   }

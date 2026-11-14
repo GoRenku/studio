@@ -244,6 +244,40 @@ Behavior:
 - The JSON output includes a `currentProject` descriptor for the project that
   was just opened.
 
+## `renku cloud`
+
+Link this computer to Renku Cloud and move projects into it. These commands
+run on a person's own computer; Renku Cloud's sandbox refuses them.
+
+```bash
+renku cloud sign-in
+renku cloud sign-in --cloud-origin http://localhost:8787
+renku cloud upload --project <project name>
+renku cloud upload --project <project name> --json
+renku cloud sign-out
+```
+
+Behavior:
+
+- `sign-in` opens the browser and signs in the way an AI app does, through
+  the sign-in service the Renku Cloud address names (`--cloud-origin`,
+  default `https://app.gorenku.com`). The tokens are kept in
+  `cloud-session.json` in Renku's config folder, readable only by the user,
+  and renewed when they near expiry. With no browser it prints the sign-in
+  page address.
+- `upload` sends the project to the signed-in Renku Cloud account as a new
+  project, straight to its storage: the project files storage does not have
+  yet, then a copy of the database and the file list. `tmp/` stays on this
+  computer. The project exists in Renku Cloud only once everything is up, so
+  an interrupted upload leaves nothing half-made and running it again sends
+  only what is missing. It refuses a project the account already has
+  (`FRONT_DOOR_PROJECT_UPLOAD_EXISTS`) and a folder name another project uses
+  (`FRONT_DOOR_PROJECT_FOLDER_TAKEN`) before sending anything. An awake, idle
+  Renku Cloud restarts after a final save to show it; otherwise it shows at
+  the next wake.
+- `sign-out` deletes the session file.
+- Without a sign-in, `upload` fails with `CORE_CLOUD_SIGN_IN_REQUIRED`.
+
 ## `renku sample-film install`
 
 Download the Basilica sample film into the Project Library.
@@ -271,6 +305,10 @@ Behavior:
 - Never overwrites. If `sample-project` already holds a Renku project, nothing
   is downloaded and the outcome is `alreadyInLibrary`. Any other folder or file
   at that path fails with `SAMPLE_FILM_FOLDER_IN_USE` and is left untouched.
+- In Renku Cloud nothing is downloaded: the sample film this wake shows from
+  the sample library is placed in the account inside storage, through
+  `RENKU_SAMPLE_FILM_PLACEMENT_URL`, and its files load when opened. The
+  outcome is `installed` with `version: null`.
 - Checks for free space of twice the download size when GitHub reports it.
   The download is staged in a hidden `.sample-project-download-<random>` folder
   in the Project Library,

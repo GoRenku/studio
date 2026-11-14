@@ -7,8 +7,9 @@ Status: current (first deployed 2026-11-11; parity build of plan 0258,
 
 Role: topic overview
 
-Decisions: [ADR 0134](../decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md)
-and [ADR 0137](../decisions/0137-reach-renku-cloud-only-through-the-ai-apps-tools.md).
+Decisions: [ADR 0134](../decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md),
+[ADR 0137](../decisions/0137-reach-renku-cloud-only-through-the-ai-apps-tools.md)
+and [ADR 0139](../decisions/0139-load-cloud-project-files-on-demand.md).
 Operations: [cloud deploy](../operations/cloud-deploy.md) and
 [cloud release checks](../operations/cloud-release-checks.md).
 Parity design: [Renku Cloud Parity](renku-cloud-parity.md).
@@ -28,20 +29,25 @@ AI app ───┼─ app.gorenku.com ─────┤      starts, waits, fo
           │                       │            Studio :5173  MCP :5180  control :5190
           │                       │            outbound: storage.renku.internal
           │                       │                      links.renku.internal
-          │                       │                      downloads.renku.internal
+          │                       │                      files.renku.internal
           └───────────────────────┴── R2 bucket renku-cloud (per-account prefix)
 ```
 
 - `packages/front-door` is the Cloudflare Worker: sign-in, routing, the
-  Durable Object, the storage, links and downloads APIs, retention and the
-  front door's own pages. It is the only package that uses Cloudflare runtime APIs, `jose`
+  Durable Object, the storage, links and file view APIs, the sample library,
+  project uploads, retention and the front door's own pages. It is the only package that uses Cloudflare runtime APIs, `jose`
   or `aws4fetch`.
-- `packages/sandbox` runs inside the container: restore, the three servers, the
-  Saver and the five cloud agent tools. It holds no keys and has no storage
-  library; its only network clients are `saver/storage-client.ts` and
-  `links/links-client.ts`. Core's sample film installer reaches the downloads
-  API through the image's `RENKU_SAMPLE_FILM_SOURCE` setting; the downloads
-  API fetches only the sample's GitHub releases.
+- `packages/sandbox` runs inside the container: the project folders (see
+  [Project Folders](#project-folders)), restore, the three servers, the Saver
+  and the five cloud agent tools. It holds no keys and has no storage
+  library; its network clients are Core's `CloudStorageClient` and
+  `links/links-client.ts`, and `s3fs` reads the file view. Core's sample film
+  installer places the sample through the sandbox's `POST /sample-film`,
+  named by `RENKU_SAMPLE_FILM_PLACEMENT_URL`; nothing downloads it.
+- Core owns the cloud save format and the code that writes a save
+  (`@gorenku/studio-core/server/cloud-saves`), used by the Saver and by
+  `renku cloud upload`, and the Renku Cloud sign-in of a person's computer
+  (`@gorenku/studio-core/server/cloud-account`).
 - No other package imports either one. Studio, Codex, CLI, Core and Engines
   change only through explicit options:
   - Studio's `edition` and its required `providerAvailability` reader;
@@ -70,7 +76,8 @@ AI app ───┼─ app.gorenku.com ─────┤      starts, waits, fo
 | `/cloud/links/download/<token>` | One-hour download of a stored file, with byte ranges (`Range: bytes=…`, answered 206, or 416 outside the file). |
 | `/cloud/links/provider-input/<token>` | 24-hour link a provider fetches a reference input from: a stored file served with its real content type, with byte ranges. |
 | `/cloud/links/upload/<token>` | One-hour upload link (PUT, up to 95 MB through the Worker). Larger files, up to 5 GB, get a one-hour presigned PUT straight to R2 instead. |
-| `/operator/*` | Operator routes; need the `OPERATOR_TOKEN` secret and do not exist without it: `/operator/storage/<accountId>/…` for the import script, `/operator/accounts?email=` to find an account, and `POST /operator/sandboxes/<accountId>/sleep`, which gives a sandbox its final save and stops it now (409 `FRONT_DOOR_SANDBOX_SLEEP_REFUSED` when the save fails). |
+| `/cloud/project-uploads/…` | `renku cloud upload` from a person's computer: AuthKit bearer token for the `/mcp` resource (the AI app's sign-in), into that person's account only. Offers only what an upload needs: list projects, `POST /projects/<id>/upload-check`, stored files and their multipart uploads, save pieces, and the record. Refuses a project the account already has (`FRONT_DOOR_PROJECT_UPLOAD_EXISTS`) and a folder another project uses (`FRONT_DOOR_PROJECT_FOLDER_TAKEN`), at the check and again at the record. After the record, an awake idle sandbox restarts after a final save to show the project; otherwise it shows at the next wake. |
+| `/operator/*` | Operator routes; need the `OPERATOR_TOKEN` secret and do not exist without it: `/operator/storage/<accountId>/…` for publishing the sample film into the sample library, `/operator/accounts?email=` to find an account, and `POST /operator/sandboxes/<accountId>/sleep`, which gives a sandbox its final save and stops it now (409 `FRONT_DOOR_SANDBOX_SLEEP_REFUSED` when the save fails). |
 | everything else | Signed-in browser traffic to Studio on 5173. Page loads wake the sandbox; Studio's own requests reach it only while awake. |
 
 The Studio proxy checks `Origin` against the front door's own origin, then
@@ -94,6 +101,7 @@ one entry in `main.ts`'s route table.
 | `POST /save` | Durable Object | A full save now; called before every sleep. |
 | `GET /media-file` | `/cloud/links/media/<token>` | One project file for a panel, with byte ranges. |
 | `POST /provider-input-links` | CLI, loopback only | `{projectFolder, paths}` gives `{links: [{path, url, expiresAt, contentType}]}`: 24-hour provider-input links for `generation native-request`. Any other caller gets 403 `SANDBOX_CONTROL_LOOPBACK_ONLY`. |
+| `POST /sample-film` | Core's sample film installer, loopback only | Places the sample film this wake shows from the sample library into the account (storage copies it; the sandbox writes only its database) and hands it to the Saver. Answers `{projectFolder}`; 409 `SANDBOX_SAMPLE_FILM_NOT_SHOWN` when this wake does not show it. |
 | `POST /project-archives` | `/cloud/downloads/archive` | `{projectName, folder?}` gives `{archiveUrl, expiresAt, files}`: the whole project, or one folder, as one `.tar` with a one-hour download link. The sandbox counts it as busy work, so it does not sleep while packing. |
 
 A whole-project archive holds what a save holds: every project file except
@@ -112,6 +120,7 @@ each `renku` command, `ffmpeg` and `tar`), once, before anything starts
 | `RENKU_EDITION` | `cloud` | Core's `readRenkuEdition()`. Unset is the local edition; any other value fails with `CORE_EDITION_INVALID`. |
 | `RENKU_PUBLIC_ORIGIN` | The front door's address | Core's `readRenkuPublicOrigin()`, for `studio current`'s `studio.url` and the staging recorder link; the sandbox, for panel media links. |
 | `RENKU_PROVIDER_INPUT_LINKS_URL` | `http://127.0.0.1:5190/provider-input-links` | The CLI's provider-input link issuer, in the cloud edition only. |
+| `RENKU_SAMPLE_FILM_PLACEMENT_URL` | `http://127.0.0.1:5190/sample-film` | Core's sample film installer, in the cloud edition only; missing there fails with `SAMPLE_FILM_PLACEMENT_URL_MISSING`. |
 
 `renku_command` adds one more for each command it runs:
 
@@ -121,15 +130,17 @@ each `renku` command, `ffmpeg` and `tar`), once, before anything starts
 
 The image's Dockerfile sets the rest: `RENKU_SKILLS_ROOT=/opt/renku/skills`
 (the bundled studio-skills, read by `renku_guide` and by Core's
-`skill:<skill>/<path>` references), `RENKU_SAMPLE_FILM_SOURCE` (the downloads
-API's sample film mirror) and `RENKU_TELEMETRY_DISABLED=1`.
+`skill:<skill>/<path>` references) and `RENKU_TELEMETRY_DISABLED=1`. The
+Durable Object passes `RENKU_PUBLIC_ORIGIN` and `RENKU_SAVED_VIEW` (the pin,
+see [Project Folders](#project-folders)) when it starts the container.
 
 ## Lifecycle
 
-- A page load or an agent request starts the container (`enableInternet:
-  false`, `RENKU_PUBLIC_ORIGIN` in its environment), registers the three
-  outbound intercepts, and waits until the control port reports `ready`
-  (`restoring` while the Saver restores; `failed` with the reason).
+- A page load or an agent request pins the saved view, starts the container
+  (`enableInternet: false`, `RENKU_PUBLIC_ORIGIN` and `RENKU_SAVED_VIEW` in
+  its environment), registers the four outbound intercepts (storage, links,
+  file view, the last with the pin), and waits until the control port reports
+  `ready` (`restoring` while the Saver restores; `failed` with the reason).
 - Every forwarded response counts as activity unless it is marked
   `X-Renku-Activity: background`. Studio marks its 2-second event poll and its
   heartbeat; the sandbox's MCP server marks a request whose messages are all
@@ -147,7 +158,8 @@ API's sample film mirror) and `RENKU_TELEMETRY_DISABLED=1`.
   unless a spend limit forces the stop. The operator sleep route does the same
   final save and stop at once; the end-to-end suite uses it.
 - When a new version of the Durable Object finds its container still running,
-  it registers the intercepts again; re-registering replaces the old handlers.
+  it registers the intercepts again with the pin that container started with;
+  re-registering replaces the old handlers.
 
 ## Storage
 
@@ -166,7 +178,12 @@ accounts/<accountId>/projects/<projectId>/
   saves/<saveId>/save.json                           the save record
   saves/latest.json                                  compare-and-swap pointer
   temporary-files/<path under tmp/>                  plain mirror of tmp/
+accounts/renku-sample-library/projects/<projectId>/   the sample film: each published release is a save
 ```
+
+The sample library is a reserved account (person accounts are random UUIDs),
+published by `packages/sandbox/scripts/publish-sample-library.mjs` through the
+operator storage route; `pnpm deploy:cloud` publishes one when it is empty.
 
 Save ids are UTC times (`20261110T221503123Z`). `projectId` is the project's
 durable id from Core, so a renamed folder keeps its saves.
@@ -184,6 +201,43 @@ pieces are uploaded and that `latest` is still what the Saver last saw
 (`FRONT_DOOR_SAVE_LATEST_CHANGED` otherwise). Every write reserves room against
 the 50 GB account quota kept in the Durable Object.
 
+## Project Folders
+
+Renku works in an ordinary project folder, as on a laptop. In the sandbox that
+folder is two layers ([ADR 0139](../decisions/0139-load-cloud-project-files-on-demand.md)):
+
+```text
+/home/renku/Videos/Renku          the storage root Renku uses (fuse-overlayfs)
+├── lower /mnt/renku-saved        the pinned saves, read-only (s3fs → files.renku.internal)
+└── upper ~/.renku-changes/upper  files created, changed or deleted this wake
+~/.cache/renku-saved              s3fs's cache of files read this wake
+```
+
+- **The pin.** When the Durable Object starts a container it fixes, for the
+  whole wake, the saves the folder shows: each project of the account at its
+  latest save, plus the published sample film when the account has no project
+  in its folder yet. The same pin goes to the container (`RENKU_SAVED_VIEW`)
+  and to the file view, so the folder never changes under the change layer.
+  Temporary files stored after the pin are left out of it.
+- **The file view** (`file-view/`) answers the read-only S3 requests `s3fs`
+  sends: listings by folder, `HEAD`, and `GET` with byte ranges, keyed
+  `<project folder>/<path>` and served from stored files by fingerprint. It
+  never lists or serves a project database, and refuses every write.
+- **Reading.** A file is fetched from storage the first time something opens
+  it, then read from the sandbox disk until the sandbox sleeps. `s3fs` keeps
+  1 GB of the disk free; when it is fuller, files are read without caching.
+- **Writing.** Renku's writes land in the change layer. Deleting or moving a
+  saved file leaves a `.wh.<name>` marker there; a folder whose saved contents
+  are all hidden gets `.wh..wh..opq`. Changing or moving a file that was never
+  opened copies it into the change layer first, which reads it once.
+- **Mounting.** The container starts as root, mounts both layers
+  (`project-folders/folder-mounts.ts`), then switches to `renku` before
+  restoring or starting any server. A mount failure stops the start with
+  `SANDBOX_PROJECT_FOLDER_MOUNT_FAILED`.
+- **Projects added while awake.** The sample film is already in the pin, so
+  placing it shows at once. A project sent from a laptop shows after the
+  quick restart described under Routes, or at the next wake.
+
 ## Saver
 
 - **The account archive** (`saver/settings-archive.ts`) keeps what each
@@ -192,17 +246,22 @@ the 50 GB account quota kept in the Durable Object.
   the current-project pointer and Studio's event log
   (`studio-events.jsonl`).
 - **Restore** (at start, before Studio): the account archive, or Core's own
-  first-run setup; then each project's latest save, every stored file checked
-  against its SHA-256 (`SANDBOX_RESTORE_HASH_MISMATCH` stops the start and
-  points at history); then temporary files. After the restore the sandbox
+  first-run setup; the storage root must be the Renku Cloud folder
+  (`SANDBOX_STORAGE_ROOT_MOVED` otherwise); then, for each pinned project of
+  the account, its database (written into the change layer) and its file list
+  (kept by the Saver). No project or temporary file is copied. After the restore the sandbox
   links the bundled default model list
   (`skill:media-producer/references/default-models.json`), so Settings' model
   menus are filled from the first start.
 - **Save cycle** (every 2 minutes, and on `POST /save` before sleep): the event
-  log trim, then the account archive if changed; per project, new stored files
-  up (multipart over 64 MB), database copy, file list, then the record.
-  Unchanged projects make no save. `tmp/` is mirrored as plain files; files
-  over 64 MB are reported, not kept.
+  log trim, then the account archive if changed; per project, the pinned file
+  list with the change layer applied (`project-folders/layer-changes.ts`):
+  files created or changed are hashed and added, deleted ones and everything
+  under hidden folders removed. Only changed files are read. Then new stored
+  files up (multipart over 64 MB), database copy, file list and the record,
+  written by Core's `writeProjectSave`. Unchanged projects make no save.
+  `tmp/` is mirrored from the change layer as plain files: changed files put,
+  deleted ones removed once; files over 64 MB are reported, not kept.
 - **Event log trim.** Once Studio's event log holds more than 2,500 events, it
   is cut to the newest 2,000. A trim resets every open tab's cursor; a tab
   whose cursor is past the end gets `resetCursor: true`, starts again from the
@@ -273,11 +332,11 @@ the next `renku_command`; a `url` upload arrives during the call.
 The refusal list lives only in `agent-tools/refused-commands.ts` and is
 matched with the CLI's own argument parser (`readRenkuInvocation`):
 `studio start|stop|mcp|server`, `init`, `credentials`, `codex permissions`,
-`update`, `generation execute|recover`, `telemetry enable|disable`, any
-`--storage-root`, and `--file -` (standard input; `--file=-` too). Each is
+`update`, `cloud`, `generation execute|recover`, `telemetry enable|disable`,
+any `--storage-root`, and `--file -` (standard input; `--file=-` too). Each is
 refused with `SANDBOX_COMMAND_NOT_AVAILABLE` and its reason. `sample-film
-install` is allowed: it reaches the sample film through the front door's
-downloads API. `telemetry status` is allowed.
+install` is allowed: it places the sample film from the sample library.
+`telemetry status` is allowed.
 
 ## MCP Sessions Across Sleep
 
@@ -387,7 +446,9 @@ choice at the feature that owns it.
 
 ## Known Limits
 
-- Every project is restored in full at each start (files on demand: plan 0255).
+- Each wake starts with an empty cache: the first open of a file after a wake
+  waits for its download.
+- Changing or moving a file that was never opened downloads it first.
 - Temporary files over 64 MB are not kept across sleep.
 - Deleting a project in the sandbox does not delete its saves; it comes back at
   the next start.

@@ -44,10 +44,11 @@ it).
 | `SESSION_SIGNING_KEY` | Browser session cookies; signed links use a key derived from it. |
 | `INVITED_EMAILS` | Comma-separated invite list, checked on every request. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Presigned uploads over 95 MB only. |
-| `OPERATOR_TOKEN` | The operator import route; leave unset to turn it off. |
+| `OPERATOR_TOKEN` | The operator routes: publishing the sample film, finding an account, forcing a sleep. Required: `pnpm deploy:cloud` publishes the sample film with it. |
 
 Nothing secret reaches the container: its environment is
-`RENKU_PUBLIC_ORIGIN` plus what the Dockerfile sets.
+`RENKU_PUBLIC_ORIGIN` and `RENKU_SAVED_VIEW` (the saves this wake shows) plus
+what the Dockerfile sets.
 
 ## Build The Image Folder
 
@@ -119,16 +120,37 @@ domain and its DNS record.
    then.
 4. Removing the email revokes access at their next request.
 
-## Import A Local Project
+## Moving A Local Project In
 
-The person signs in once first. Then, with the production operator token:
+A person with local Renku moves a project into their own Renku Cloud account
+from their computer, after signing in at `https://app.gorenku.com` once:
 
 ```bash
-OPERATOR_TOKEN="$(grep '^OPERATOR_TOKEN=' packages/front-door/.production.vars | cut -d= -f2-)" node packages/sandbox/scripts/import-local-project.mjs --front-door https://app.gorenku.com --email <their email> --project <path to project folder>
+renku cloud sign-in
 ```
 
-It reads the folder and never writes to it. The project appears at their next
-wake. Urban Basilica took 78 s to import and 44 s to restore locally.
+```bash
+renku cloud upload --project <project name>
+```
+
+It reads the project folder and never writes to it, sends only the files
+storage does not have yet (run it again to resume), and adds the project only
+when everything is up. It refuses a project already in the account. If their
+sandbox is awake and idle it restarts after a final save to show the project;
+otherwise it shows at the next wake.
+
+## Publishing The Sample Film
+
+"Open sample project" copies the sample film from the sample library inside
+storage. `pnpm deploy:cloud` publishes the latest GitHub release when the
+library is empty. Publish a new sample release yourself after cutting it:
+
+```bash
+OPERATOR_TOKEN="$(grep '^OPERATOR_TOKEN=' packages/front-door/.production.vars | cut -d= -f2-)" node packages/sandbox/scripts/publish-sample-library.mjs --front-door https://app.gorenku.com
+```
+
+`--archive <sample-project-x.y.z.tar.gz>` publishes a local archive instead.
+Accounts see a new release at their next wake, until they have opened one.
 
 ## After The First Deploy
 

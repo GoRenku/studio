@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '..', '..');
 const secretsFile = path.join(packageRoot, '.production.vars');
-const REQUIRED_SECRETS = ['WORKOS_API_KEY', 'SESSION_SIGNING_KEY', 'INVITED_EMAILS', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
+// OPERATOR_TOKEN turns on the operator routes, which publishing the sample film needs.
+const REQUIRED_SECRETS = ['WORKOS_API_KEY', 'SESSION_SIGNING_KEY', 'INVITED_EMAILS', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'OPERATOR_TOKEN'];
 
 const wranglerFlags = process.argv.slice(2).filter((flag) => flag !== '--');
 assertSecretsFileComplete();
@@ -22,10 +23,12 @@ const customDomain = readCustomDomain();
 run('pnpm', ['build']);
 run('pnpm', ['--filter', '@gorenku/studio-sandbox', 'image:context']);
 run('pnpm', ['--filter', '@gorenku/studio-front-door', 'exec', 'wrangler', 'deploy', '--secrets-file', secretsFile, '--domain', customDomain, ...wranglerFlags]);
+// Every account's "Open sample project" copies from the sample library, so a fresh deploy publishes one.
+run('node', ['packages/sandbox/scripts/publish-sample-library.mjs', '--front-door', `https://${customDomain}`, '--if-missing'], { OPERATOR_TOKEN: readSecret('OPERATOR_TOKEN') });
 
 function assertSecretsFileComplete() {
   if (!existsSync(secretsFile)) {
-    throw new Error(`FRONT_DOOR_DEPLOY_SECRETS_FILE_MISSING Create ${secretsFile} with ${REQUIRED_SECRETS.join(', ')} (and OPERATOR_TOKEN to turn on the operator import).`);
+    throw new Error(`FRONT_DOOR_DEPLOY_SECRETS_FILE_MISSING Create ${secretsFile} with ${REQUIRED_SECRETS.join(', ')}.`);
   }
   const present = new Set(readFileSync(secretsFile, 'utf8')
     .split('\n')
@@ -47,8 +50,13 @@ function readCustomDomain() {
   return origin[1];
 }
 
-function run(command, args) {
-  const result = spawnSync(command, args, { cwd: repositoryRoot, stdio: 'inherit' });
+function readSecret(name) {
+  const line = readFileSync(secretsFile, 'utf8').split('\n').find((candidate) => candidate.startsWith(`${name}=`));
+  return line.slice(name.length + 1).trim();
+}
+
+function run(command, args, environment = {}) {
+  const result = spawnSync(command, args, { cwd: repositoryRoot, stdio: 'inherit', env: { ...process.env, ...environment } });
   if (result.status !== 0) {
     process.exit(result.status ?? 1);
   }

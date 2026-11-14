@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import { DOWNLOADS_API_HOST } from '../downloads/downloads-api.js';
+import { FILE_VIEW_API_HOST } from '../file-view/file-view-api.js';
+import { pinSavedView, type SavedViewPin } from '../file-view/saved-view-pin.js';
 import { LINKS_API_HOST } from '../links/links-api.js';
 import { STORAGE_API_HOST } from '../storage/storage-api.js';
 import { ActivityLog, IDLE_BEFORE_SLEEP_MS, isBackgroundResponse } from './activity.js';
@@ -48,6 +49,7 @@ const TICK_MS = 60_000;
 const FINAL_SAVE_TIMEOUT_MS = 10 * 60_000;
 const CONTROL_STATUS_TIMEOUT_MS = 5_000;
 const LAST_SAVER_REPORT = 'lastSaverReport';
+const SAVED_VIEW_PIN = 'savedViewPin';
 
 /**
  * One per account: starts that account's container on demand, waits until it
@@ -124,6 +126,24 @@ export class RenkuSandbox extends DurableObject<Env> {
     return this.ctx.container!.running ? await this.sleep(false) : true;
   }
 
+  /**
+   * A save made outside the sandbox, such as a project sent from a laptop,
+   * shows only in a wake pinned after it. An awake, idle sandbox restarts
+   * after a final save (a wake takes seconds); one running a command, or one
+   * whose final save fails, shows it at its next wake instead.
+   */
+  async showNewSaves(): Promise<'restarted' | 'next-wake'> {
+    if (!this.ctx.container!.running || !this.ready) {
+      return 'next-wake';
+    }
+    const status = await this.readControlStatus();
+    if (!status || status.busy || !(await this.sleep(false))) {
+      return 'next-wake';
+    }
+    void this.ensureReady().catch(() => undefined);
+    return 'restarted';
+  }
+
   reserveStoredBytes(bytes: number, limit: number): boolean {
     return this.storedBytes.reserve(bytes, limit);
   }
@@ -180,17 +200,23 @@ export class RenkuSandbox extends DurableObject<Env> {
     // Set on every start, and again when a new version of this object finds its
     // container still running: re-registering replaces the old handlers.
     const props = { accountId: this.accountId() };
-    await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
-    await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
-    await container.interceptOutboundHttp(DOWNLOADS_API_HOST, this.ctx.exports.DownloadsApi({ props }));
-    if (!container.running) {
+    const starting = !container.running;
+    if (starting) {
       const problem = this.startProblem();
       if (problem) {
         throw problem;
       }
+      // A new wake shows the saves that are latest now; a running container keeps the pin it started with.
+      this.ctx.storage.kv.put(SAVED_VIEW_PIN, await pinSavedView(this.env, props));
+    }
+    const pin = this.ctx.storage.kv.get<SavedViewPin>(SAVED_VIEW_PIN) ?? (await pinSavedView(this.env, props));
+    await container.interceptOutboundHttp(STORAGE_API_HOST, this.ctx.exports.StorageApi({ props }));
+    await container.interceptOutboundHttp(LINKS_API_HOST, this.ctx.exports.LinksApi({ props }));
+    await container.interceptOutboundHttp(FILE_VIEW_API_HOST, this.ctx.exports.FileViewApi({ props: { ...props, pin } }));
+    if (starting) {
       this.ready = false;
-      // Not a secret: the public address panels load media links from.
-      container.start({ enableInternet: false, env: { RENKU_PUBLIC_ORIGIN: this.env.PUBLIC_ORIGIN } });
+      // Not secrets: the public address panels load media links from, and the saves this wake shows.
+      container.start({ enableInternet: false, env: { RENKU_PUBLIC_ORIGIN: this.env.PUBLIC_ORIGIN, RENKU_SAVED_VIEW: JSON.stringify(pin) } });
       const now = Date.now();
       this.awake.begin(now);
       this.activity.record(now);

@@ -1,8 +1,5 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 
-/** The front door intercepts this host for the account's own sandbox; the sandbox holds no storage keys. */
-export const STORAGE_API_ORIGIN = 'http://storage.renku.internal';
-
 /** One save of one project, as the front door records it. */
 export interface SaveRecord {
   saveId: string;
@@ -26,10 +23,16 @@ export interface TemporaryFileEntry {
 
 export type SavePiece = 'database' | 'file-list';
 
-/** The Saver's only network code: a client for the front door's internal storage API. */
-export class StorageClient {
-  /** The operator import script points this at the front door's operator route, with its token. */
-  constructor(private readonly origin: string = STORAGE_API_ORIGIN, private readonly headers: Readonly<Record<string, string>> = {}) {}
+export type CloudStorageHeaders = Readonly<Record<string, string>> | (() => Promise<Readonly<Record<string, string>>>);
+
+/**
+ * A client for Renku Cloud's storage API. The sandbox reaches it at its
+ * internal host with no credentials; `renku cloud upload` reaches the
+ * project-upload subset of it with the person's sign-in token.
+ */
+export class CloudStorageClient {
+  /** `headers` may be a function, so a long upload can renew its sign-in token between requests. */
+  constructor(private readonly origin: string, private readonly headers: CloudStorageHeaders = {}) {}
 
   async listProjects(): Promise<StoredProject[]> {
     return ((await this.json('GET', '/projects')) as { projects: StoredProject[] }).projects;
@@ -89,6 +92,19 @@ export class StorageClient {
     return bodyOf(await this.send('GET', `/projects/${projectId}/temporary-files/${encodePath(relativePath)}`));
   }
 
+  /**
+   * Project uploads only: refuses, before anything is sent, a project the
+   * account already has or a folder name another project uses.
+   */
+  async checkProjectUpload(projectId: string, projectFolder: string): Promise<void> {
+    await this.send('POST', `/projects/${projectId}/upload-check`, { body: JSON.stringify({ projectFolder }), headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** Puts the sample film release the sandbox shows into the account, inside storage; the account's sample project is then its latest save. */
+  async placeSampleFilm(release: { projectId: string; saveId: string }): Promise<SaveRecord> {
+    return ((await this.json('POST', '/sample-film/placements', JSON.stringify(release))) as { placed: SaveRecord }).placed;
+  }
+
   async putSettings(body: Buffer): Promise<void> {
     await this.send('PUT', '/settings', { body });
   }
@@ -103,14 +119,15 @@ export class StorageClient {
   }
 
   private async send(method: string, path: string, options: { body?: Buffer | string; headers?: Record<string, string>; allowNotFound?: boolean } = {}): Promise<Response> {
+    const headers = typeof this.headers === 'function' ? await this.headers() : this.headers;
     let response: Response;
     try {
-      response = await fetch(`${this.origin}${path}`, { method, body: options.body, headers: { ...this.headers, ...options.headers } });
+      response = await fetch(`${this.origin}${path}`, { method, body: options.body, headers: { ...headers, ...options.headers } });
     } catch (error) {
       throw new StructuredError({
-        code: 'SANDBOX_STORAGE_UNREACHABLE',
+        code: 'CORE_CLOUD_STORAGE_UNREACHABLE',
         message: `Could not reach Renku storage for ${method} ${path}: ${error instanceof Error ? error.message : String(error)}`,
-        suggestion: 'Saving retries on the next cycle.',
+        suggestion: 'Try again; files already in storage are not sent again.',
       });
     }
     if (response.ok || (options.allowNotFound && response.status === 404)) {
@@ -126,13 +143,13 @@ async function storageFailure(response: Response, method: string, path: string):
     const failure = (JSON.parse(text) as { error: { code: string; message: string; suggestion?: string } }).error;
     return new StructuredError({ code: failure.code, message: failure.message, suggestion: failure.suggestion });
   } catch {
-    return new StructuredError({ code: 'SANDBOX_STORAGE_REQUEST_FAILED', message: `Renku storage answered ${response.status} to ${method} ${path}: ${text.slice(0, 200)}` });
+    return new StructuredError({ code: 'CORE_CLOUD_STORAGE_REQUEST_FAILED', message: `Renku storage answered ${response.status} to ${method} ${path}: ${text.slice(0, 200)}` });
   }
 }
 
 function bodyOf(response: Response): ReadableStream<Uint8Array> {
   if (!response.body) {
-    throw new StructuredError({ code: 'SANDBOX_STORAGE_REQUEST_FAILED', message: 'Renku storage returned an empty body.' });
+    throw new StructuredError({ code: 'CORE_CLOUD_STORAGE_REQUEST_FAILED', message: 'Renku storage returned an empty body.' });
   }
   return response.body;
 }

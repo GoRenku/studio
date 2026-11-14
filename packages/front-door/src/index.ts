@@ -4,6 +4,7 @@ import { requestProjectArchive, serveProjectDownloads } from './pages/project-do
 import { serveCloudStatus, serveWaking } from './routes/cloud-pages.js';
 import { restoreFromHistory, serveHistory } from './routes/history.js';
 import { routeOperatorRequest } from './routes/operator.js';
+import { PROJECT_UPLOADS_PREFIX, routeProjectUpload } from './routes/project-uploads.js';
 import { serveDownloadLink, serveMediaLink, serveProviderInputLink, serveUploadLink } from './routes/links.js';
 import { routeAgentRequest } from './routes/mcp-proxy.js';
 import { serveProtectedResourceMetadata } from './routes/oauth-metadata.js';
@@ -12,7 +13,7 @@ import { routeBrowserRequest } from './routes/studio-proxy.js';
 import { applyRetention, listAccountIds } from './storage/retention.js';
 
 export { RenkuSandbox } from './sandbox-object/renku-sandbox.js';
-export { DownloadsApi } from './downloads/downloads-api.js';
+export { FileViewApi } from './file-view/file-view-api.js';
 export { LinksApi } from './links/links-api.js';
 export { StorageApi } from './storage/storage-api.js';
 
@@ -48,6 +49,7 @@ const PREFIX_ROUTES: ReadonlyArray<readonly [string, Route]> = [
   ['/cloud/links/provider-input/', serveProviderInputLink],
   ['/cloud/links/upload/', serveUploadLink],
   ['/operator/', routeOperatorRequest],
+  [`${PROJECT_UPLOADS_PREFIX}/`, routeProjectUpload],
 ];
 
 function findRoute(pathname: string): Route {

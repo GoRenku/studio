@@ -5,7 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import Database from 'better-sqlite3';
-import { resolveProjectDatabasePath } from '@gorenku/studio-core/server';
+import { resolveProjectDatabasePath } from '../files/project-paths.js';
 
 const gzipAsync = promisify(gzip);
 const gunzipAsync = promisify(gunzip);

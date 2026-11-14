@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises';
-import type { StorageClient } from './storage-client.js';
+import type { CloudStorageClient } from './cloud-storage-client.js';
 
 /** Files over this size go up in parts. */
 export const MULTIPART_THRESHOLD_BYTES = 64 * 1024 ** 2;
 const PART_BYTES = 32 * 1024 ** 2;
 
 /** Puts one file into storage under its SHA-256, in parts when it is large; an existing hash is left as it is. */
-export async function uploadStoredFile(client: StorageClient, projectId: string, absolutePath: string, file: { hash: string; size: number }): Promise<void> {
+export async function uploadStoredFile(client: CloudStorageClient, projectId: string, absolutePath: string, file: { hash: string; size: number }): Promise<void> {
   if (await client.hasStoredFile(projectId, file.hash)) {
     return;
   }

@@ -137,6 +137,7 @@ function headerRange(headers: Headers, size: number): { offset: number; length: 
 export function memoryEnv(options: { quotaBytes?: number } = {}) {
   const bucket = new MemoryBucket();
   const usage = new Map<string, number>();
+  const newSavesShown: string[] = [];
   const env = {
     RENKU_BUCKET: bucket,
     RENKU_SANDBOX: {
@@ -150,8 +151,12 @@ export function memoryEnv(options: { quotaBytes?: number } = {}) {
         releaseStoredBytes: async (bytes: number) => {
           usage.set(accountId, Math.max(0, (usage.get(accountId) ?? 0) - bytes));
         },
+        showNewSaves: async () => {
+          newSavesShown.push(accountId);
+          return 'next-wake' as const;
+        },
       }),
     },
   };
-  return { env: env as unknown as Env, bucket, usage };
+  return { env: env as unknown as Env, bucket, usage, newSavesShown };
 }

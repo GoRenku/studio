@@ -26,6 +26,9 @@
       ],
       "@gorenku/studio-core/server/project-selection": [
         "../core/dist/server/project-selection/index.d.ts"
+      ],
+      "@gorenku/studio-core/server/cloud-saves": [
+        "../core/dist/server/cloud-saves/index.d.ts"
       ]
     },
     "typeRoots": [

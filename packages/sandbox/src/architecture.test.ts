@@ -23,20 +23,20 @@ describe('cloud package boundaries', () => {
     }
   });
 
-  it('starts programs other than the renku CLI only from the tar archive module, besides the view tool\'s ffmpeg frames', async () => {
+  it('starts programs other than the renku CLI only from the tar archive module, the folder mounts and the view tool\'s ffmpeg frames', async () => {
     const programFiles = [];
     for (const file of await sourceFiles(sandboxSource)) {
       if ((await fs.readFile(file, 'utf8')).includes("from 'node:child_process'")) programFiles.push(path.relative(sandboxSource, file));
     }
-    expect(programFiles.sort()).toEqual([path.join('agent-tools', 'command-runs.ts'), path.join('agent-tools', 'view-tool.ts'), path.join('archives', 'tar-archive.ts')]);
+    expect(programFiles.sort()).toEqual([path.join('agent-tools', 'command-runs.ts'), path.join('agent-tools', 'view-tool.ts'), path.join('archives', 'tar-archive.ts'), path.join('project-folders', 'folder-mounts.ts')]);
   });
 
-  it('keeps network clients to the storage and links clients', async () => {
+  it('keeps network clients to the links client; storage goes through Core\'s cloud storage client', async () => {
     const networkFiles = [];
     for (const file of await sourceFiles(sandboxSource)) {
       if (/\bfetch\s*\(/.test(await fs.readFile(file, 'utf8'))) networkFiles.push(path.relative(sandboxSource, file));
     }
-    expect(networkFiles.sort()).toEqual([path.join('links', 'links-client.ts'), path.join('saver', 'storage-client.ts')]);
+    expect(networkFiles.sort()).toEqual([path.join('links', 'links-client.ts')]);
   });
 
   it('is imported by no other package, and the front door is imported by none', async () => {

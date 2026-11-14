@@ -1,7 +1,7 @@
 import { projectsPrefix, settingsArchiveKey, type AccountScope } from './bucket-layout.js';
 import { listAllObjects } from './bucket-listing.js';
 import { releaseStorage, requireContentLength, reserveStorage } from './quota.js';
-import { readLatestSave } from './saves.js';
+import { readLatestSave, type SaveRecord } from './saves.js';
 import { storageObjectMissing } from './storage-errors.js';
 import { objectResponse } from './stored-files.js';
 
@@ -26,9 +26,12 @@ export async function getSettingsArchive(env: Env, scope: AccountScope): Promise
 
 /** The account's projects with their latest saves; what the sandbox restores at start. */
 export async function listProjects(env: Env, scope: AccountScope): Promise<Response> {
+  return Response.json({ projects: await readAccountProjects(env, scope) });
+}
+
+export async function readAccountProjects(env: Env, scope: AccountScope): Promise<Array<{ projectId: string; latest: SaveRecord | null }>> {
   const prefix = projectsPrefix(scope);
   const { delimitedPrefixes } = await listAllObjects(env.RENKU_BUCKET, { prefix, delimiter: '/' });
   const projectIds = delimitedPrefixes.map((entry) => entry.slice(prefix.length).replace(/\/$/, ''));
-  const projects = await Promise.all(projectIds.map(async (projectId) => ({ projectId, latest: await readLatestSave(env, scope, projectId) })));
-  return Response.json({ projects });
+  return await Promise.all(projectIds.map(async (projectId) => ({ projectId, latest: await readLatestSave(env, scope, projectId) })));
 }

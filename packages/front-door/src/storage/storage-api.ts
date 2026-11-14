@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers';
 import { errorResponse } from '../http/error-response.js';
 import { getSettingsArchive, listProjects, putSettingsArchive } from './account-files.js';
 import { isSavePiece, type AccountScope } from './bucket-layout.js';
+import { placeSampleFilm } from '../sample-library/place-sample-film.js';
 import { getSavePiece, listSaves, putSavePiece, readLatestSave, recordSave } from './saves.js';
 import { StorageApiError, invalidStorageRequest } from './storage-errors.js';
 import { completeStoredFileUpload, createStoredFileUpload, getStoredFile, headStoredFile, putStoredFile, uploadStoredFilePart } from './stored-files.js';
@@ -43,6 +44,7 @@ const STORAGE_ROUTES: readonly StorageRoute[] = [
   { method: 'PUT', pattern: route(`${PROJECT}/temporary-files/(?<path>.+)`), handle: ({ env, scope, params, request }) => putTemporaryFile(env, scope, params.projectId!, decodePath(params.path!), request) },
   { method: 'GET', pattern: route(`${PROJECT}/temporary-files/(?<path>.+)`), handle: ({ env, scope, params }) => getTemporaryFile(env, scope, params.projectId!, decodePath(params.path!)) },
   { method: 'DELETE', pattern: route(`${PROJECT}/temporary-files/(?<path>.+)`), handle: ({ env, scope, params }) => deleteTemporaryFile(env, scope, params.projectId!, decodePath(params.path!)) },
+  { method: 'POST', pattern: /^\/sample-film\/placements$/, handle: ({ env, scope, request }) => placeSampleFilm(env, scope, request) },
   { method: 'PUT', pattern: /^\/settings$/, handle: ({ env, scope, request }) => putSettingsArchive(env, scope, request) },
   { method: 'GET', pattern: /^\/settings$/, handle: ({ env, scope }) => getSettingsArchive(env, scope) },
 ];

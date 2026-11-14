@@ -481,12 +481,9 @@ a version, and Studio release archives never contain the sample. A fresh
 installation resolves the latest published sample release when the user starts
 it, through Core's `sample-film-release.ts`
 ([ADR 0122](../decisions/0122-offer-a-pinned-sample-film-and-a-one-time-star-note.md)).
-The `RENKU_SAMPLE_FILM_SOURCE` process setting replaces GitHub with a mirror
-that serves GitHub's release document at `<source>/releases/latest` and the
-archives under `<source>/releases/download/`. The Renku Cloud sandbox, which
-has no Internet, sets it in its image to the front door's
-`http://downloads.renku.internal/sample-film`, which fetches only this
-repository's releases.
+Renku Cloud never downloads the sample: each release is published once into
+its sample library and copied into an account inside storage when the person
+opens it ([cloud deploy](cloud-deploy.md#publishing-the-sample-film)).
 
 Tag rules:
 
