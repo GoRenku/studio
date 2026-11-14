@@ -17,7 +17,9 @@ export async function readGenerationReference(state: GenerationReviewState, uri:
   if (!source || !reference || (variant === 'thumbnail' && reference.kind !== 'image')) throw reviewError('CODEX_REFERENCE_UNAVAILABLE', 'The reference is not declared by this review.');
   const projectRelativePath = source.references.get(referenceId)!;
   const file = await readMediaGenerationReferenceProjectFile({ projectName: binding.project, projectRelativePath, expectedProjectId: binding.projectId, homeDir });
-  const media = { uri, absolutePath: file.absolutePath, mimeType: file.mimeType, projectName: binding.project, projectRelativePath };
   const unavailable = () => reviewError('CODEX_REFERENCE_UNAVAILABLE', 'The declared reference could not be loaded.');
+  // Panels read their media from this computer.
+  if (file.delivery.kind !== 'localFile') throw unavailable();
+  const media = { uri, absolutePath: file.delivery.absolutePath, mimeType: file.mimeType, projectName: binding.project, projectRelativePath };
   return variant === 'thumbnail' ? await delivery.deliverThumbnail(media, unavailable) : await delivery.deliver(media, unavailable);
 }

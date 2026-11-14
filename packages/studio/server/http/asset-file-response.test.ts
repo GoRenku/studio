@@ -5,12 +5,13 @@ import { afterAll, expect, it } from 'vitest';
 import type { ResolvedProjectAssetFile } from '@gorenku/studio-core/server';
 import { makeAssetFile } from '../testing/route-fixtures.js';
 import { projectAssetFileResponse } from './asset-file-response.js';
+import { STORED_OBJECT_RESPONSE_HEADER } from './stored-object-response.js';
 
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-asset-range-'));
 const absolutePath = path.join(directory, 'clip.mp4');
 fs.writeFileSync(absolutePath, '0123456789');
 const resolved: ResolvedProjectAssetFile = {
-  absolutePath,
+  delivery: { kind: 'localFile', absolutePath },
   assetFile: { ...makeAssetFile('file'), projectRelativePath: 'clip.mp4' as ResolvedProjectAssetFile['assetFile']['projectRelativePath'], mediaKind: 'video', mimeType: 'video/mp4', sizeBytes: 10 },
 };
 afterAll(() => fs.rmSync(directory, { recursive: true, force: true }));
@@ -41,4 +42,19 @@ it.each<Record<string, string>>([{}, { Range: 'bytes=0-1,4-5' }, { Range: 'unkno
   const response = await projectAssetFileResponse(resolved, new Request('http://studio/file', { headers }));
   expect(response.status).toBe(200);
   expect(await response.text()).toBe('0123456789');
+});
+
+it('answers a stored object with no body and the stored-object header, for the front door to stream', async () => {
+  const sha256 = 'c'.repeat(64);
+  const response = await projectAssetFileResponse(
+    { ...resolved, delivery: { kind: 'storedObject', key: 'accounts/a/projects/p/blobs/b', sha256, size: 10, contentType: 'application/octet-stream' } },
+    new Request('http://studio/file', { headers: { Range: 'bytes=2-5' } }),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.text()).toBe('');
+  expect(response.headers.get('Cache-Control')).toBe('private, max-age=31536000, immutable');
+  // The asset file record's MIME type, not the store's, is what the file is served as.
+  expect(JSON.parse(response.headers.get(STORED_OBJECT_RESPONSE_HEADER)!)).toEqual({
+    key: 'accounts/a/projects/p/blobs/b', sha256, size: 10, contentType: 'video/mp4',
+  });
 });

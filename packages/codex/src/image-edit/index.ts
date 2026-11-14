@@ -11,19 +11,20 @@ import { ImageEditTargetChooserState } from './target-chooser/chooser-state.js';
 import { IMAGE_EDIT_TARGET_CHOOSER_URI, registerImageEditTargetChooserOpening } from './target-chooser/open.js';
 import { registerImageEditTargetChooserResources } from './target-chooser/resources.js';
 import { registerImageEditTools } from './tools.js';
+import type { PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
 
 export interface ImageEditOptions {
   editHtml: string;
   targetChooserHtml: string;
-  panelStateFolder: string;
+  panelState: PanelStateStorage;
   mediaDelivery: PanelMediaDelivery;
   providerCatalog: ProviderCatalog;
   homeDir?: string;
 }
 
 export function registerImageEdit(server: McpServer, options: ImageEditOptions): void {
-  const sessions = new ImageEditState(options.panelStateFolder);
-  const choosers = new ImageEditTargetChooserState(options.panelStateFolder);
+  const sessions = new ImageEditState(options.panelState);
+  const choosers = new ImageEditTargetChooserState(options.panelState);
   registerPanelAppResource(server, { uri: IMAGE_EDIT_URI, title: 'Image edit', file: options.editHtml, displayMode: 'fullscreen', resourceDomains: options.mediaDelivery.resourceDomains }, imageEditResourceResult);
   registerPanelAppResource(server, { uri: IMAGE_EDIT_TARGET_CHOOSER_URI, title: 'Choose an image to edit', file: options.targetChooserHtml, displayMode: 'inline', resourceDomains: options.mediaDelivery.resourceDomains }, imageEditResourceResult);
   registerImageEditOpening(server, sessions, options.providerCatalog, options.homeDir);

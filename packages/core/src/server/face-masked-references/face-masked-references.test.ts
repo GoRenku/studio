@@ -99,8 +99,8 @@ describe('face-masked reference copies', () => {
     await expect(read('cast/ottavio/sheet-g003.face-masked.png'))
       .rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_LOCAL_MEDIA_NOT_FOUND' });
     await fixture.write('cast/ottavio/sheet-g003.face-masked.png', 'masked pixels');
-    await expect(read('cast/ottavio/sheet-g003.face-masked.png')).resolves.toMatchObject({
-      absolutePath: path.join(fixture.projectFolder, 'cast/ottavio/sheet-g003.face-masked.png'),
+    await expect(read('cast/ottavio/sheet-g003.face-masked.png')).resolves.toEqual({
+      delivery: { kind: 'localFile', absolutePath: path.join(fixture.projectFolder, 'cast/ottavio/sheet-g003.face-masked.png') },
       mimeType: 'image/png',
     });
     await fixture.write('cast/ottavio/unregistered.face-masked.png', 'loose file');
@@ -195,7 +195,7 @@ describe('face-masked reference copies', () => {
     await fixture.service.emptyTrash({ ...input, confirmationToken: preview.confirmationToken });
     expect(await fixture.read('research/reference.face-masked.png')).toBe('independent asset');
     await expect(fixture.service.resolveProjectAssetFileById({ ...input, assetFileId: imported.assetFiles[1]!.id }))
-      .resolves.toMatchObject({ absolutePath: path.join(fixture.projectFolder, 'research/reference.face-masked.png') });
+      .resolves.toMatchObject({ delivery: { kind: 'localFile', absolutePath: path.join(fixture.projectFolder, 'research/reference.face-masked.png') } });
   });
 
   it('moves the copy with its source when Trash is emptied', async () => {

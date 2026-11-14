@@ -283,8 +283,7 @@ describe('assets Hono route', () => {
                         expect(input.assetFileId).toBe('asset_file_video_primary');
             return {
               assetFile: { ...makeAssetFile(videoFile.id), ...videoFile, mediaKind: 'video' },
-              absolutePath:
-                '/tmp/renku/constantinople/generated/media/generated-media.mp4',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/generated/media/generated-media.mp4' },
             };
           },
         },
@@ -414,8 +413,7 @@ describe('assets Hono route', () => {
           async resolveProjectAssetFileById(_input) {
             return {
               assetFile: locationAssetFile,
-              absolutePath:
-                '/tmp/renku/constantinople/locations/gate/location-sheets/gate/sheet.png',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/locations/gate/location-sheets/gate/sheet.png' },
             };
           },
         },
@@ -498,8 +496,7 @@ describe('assets Hono route', () => {
             expect(input.assetFileId).toBe('asset_file_shot_001');
             return {
               assetFile: sceneAssetFile,
-              absolutePath:
-                '/tmp/renku/constantinople/generated/storyboards/scene_hook/shot-001.png',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/generated/storyboards/scene_hook/shot-001.png' },
             };
           },
         },

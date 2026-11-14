@@ -12,6 +12,7 @@ import { createBlankMovieProject, writeConfig } from '../testing/project-data-fi
 import { projectMediaGenerationPreview } from './preview.js';
 import { readMediaGenerationReferenceProjectFile } from './local-media.js';
 import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 const temporaryRoots: string[] = [];
 
@@ -155,7 +156,7 @@ describe('media generation Preview and Inspection', () => {
       expect(preview.diagnostics).toEqual([]);
       const file = await readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath });
       expect(file.mimeType).toBe(mimeType);
-      expect(await fs.readFile(file.absolutePath)).toEqual(bytes);
+      expect(await fs.readFile(localFilePath(file.delivery))).toEqual(bytes);
     }
     const retained = await fixture.service.listAssetFiles({ ...input, owner: { kind: 'project' }, type: 'research_reference' });
     expect(retained.map((file) => file.id)).toEqual([imported.assetFiles[0]!.id]);
@@ -172,7 +173,7 @@ describe('media generation Preview and Inspection', () => {
     expect(preview.diagnostics).toEqual([]);
     const file = await readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath });
     expect(file.mimeType).toBe('image/jpeg');
-    expect(await fs.readFile(file.absolutePath, 'utf8')).toBe('inspiration bytes');
+    expect(await fs.readFile(localFilePath(file.delivery), 'utf8')).toBe('inspiration bytes');
     const session = openProjectStore({ projectFolder: fixture.projectFolder, create: false });
     try {
       expect(session.db.select().from(assetFiles).where(eq(assetFiles.projectRelativePath, fixture.imagePath)).all()).toHaveLength(1);

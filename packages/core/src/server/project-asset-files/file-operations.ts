@@ -1,5 +1,6 @@
 import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/index.js';
+import { PROJECT_MEDIA_CONTENT_TYPES } from '../project-files/project-file-content-types.js';
 import type { ProjectMediaKind } from './types.js';
 
 export function referenceMediaKindForProjectPath(projectRelativePath: ProjectRelativePath): ProjectMediaKind {
@@ -21,13 +22,6 @@ export function mimeTypeForProjectPath(
   mediaKind: ProjectMediaKind
 ): string {
   const extension = path.extname(projectRelativePath).toLowerCase();
-  const mimeTypes: Record<string, string> = {
-    '.apng': 'image/apng', '.avif': 'image/avif', '.gif': 'image/gif',
-    '.jpeg': 'image/jpeg', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
-    '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
-    '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg',
-    '.flac': 'audio/flac', '.m4a': 'audio/mp4',
-  };
-  return mimeTypes[extension] ?? (mediaKind === 'file' ? 'application/octet-stream'
+  return PROJECT_MEDIA_CONTENT_TYPES[extension] ?? (mediaKind === 'file' ? 'application/octet-stream'
     : mediaKind === 'audio' ? 'audio/mpeg' : mediaKind === 'video' ? 'video/mp4' : 'image/png');
 }

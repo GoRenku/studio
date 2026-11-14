@@ -3,6 +3,7 @@ import { PanelAnswerStore, type PanelAnswerRecord } from '../panel-sessions/answ
 import type { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { CastingWardrobeAnswer, CastingWardrobePanel } from './contracts.js';
 import { castingWardrobeError } from './diagnostics.js';
+import type { PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
 
 export const CASTING_WARDROBE_SCHEME = 'renku-casting-wardrobe';
 
@@ -18,11 +19,11 @@ export interface CastingWardrobeContext {
 export type CastingWardrobeRecord = PanelAnswerRecord<CastingWardrobeView, CastingWardrobeAnswer, CastingWardrobeContext>;
 
 export class CastingWardrobeState extends PanelAnswerStore<CastingWardrobeView, CastingWardrobeAnswer, CastingWardrobeContext> {
-  constructor(stateFolder: string) {
+  constructor(panelState: PanelStateStorage) {
     super({
       notFound: () => castingWardrobeError('CODEX_CASTING_WARDROBE_NOT_FOUND', 'This Looks and wardrobe panel does not exist or has expired.', 'Ask the agent to open the panel again.'),
       alreadyAnswered: () => castingWardrobeError('CODEX_CASTING_WARDROBE_INVALID', 'This Looks and wardrobe panel was already answered.'),
       notAnswered: () => castingWardrobeError('CODEX_CASTING_WARDROBE_INVALID', 'The user has not sent the plan yet.', 'End the turn and wait for the panel message.'),
-    }, stateFolder, 'casting-wardrobe');
+    }, panelState, 'casting-wardrobe');
   }
 }

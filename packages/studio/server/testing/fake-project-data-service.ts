@@ -139,7 +139,7 @@ export function fakeProjectDataService(): NonNullable<
       const assetFile = makeAssetFile(input.assetFileId);
       return {
         assetFile,
-        absolutePath: '/tmp/renku/constantinople/cast/reference.png',
+        delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/cast/reference.png' },
       };
     },
     async listAssetFiles() {

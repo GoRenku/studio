@@ -4,6 +4,7 @@ import type { GenerationReviewRequest, GenerationReviewResponse } from './client
 import { GenerationReviewState } from './generation-review-state.js';
 import { consumeGenerationReview, respondToGenerationReview } from './generation-review-responses.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
+import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
 import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const read = vi.hoisted(() => vi.fn());
@@ -18,7 +19,7 @@ beforeEach(() => {
 });
 
 function fixture() {
-  const state = new GenerationReviewState(temporaryPanelStateFolder());
+  const state = new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder()));
   const route = { provider: 'acme', providerLabel: 'Acme', model: 'image-model', label: 'Image model', mediaKind: 'image' as const };
   const request: GenerationReviewRequest = {
     requestId: 'request', requestSha256: 'a'.repeat(64), routes: [route], controls: { groups: [] },

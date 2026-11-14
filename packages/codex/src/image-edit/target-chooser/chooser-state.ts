@@ -3,6 +3,7 @@ import type { PanelMediaRegistry } from '../../panel-sessions/media-registry.js'
 import { PanelStateFiles } from '../../panel-sessions/panel-state-files.js';
 import type { ImageEditTargetCandidate, ImageEditTargetChoice, ImageEditTargetChooser } from '../contracts.js';
 import { imageEditError } from '../diagnostics.js';
+import type { PanelRecords, PanelStateStorage } from '../../panel-sessions/panel-state-storage.js';
 
 export const IMAGE_EDIT_TARGET_MEDIA_SCHEME = 'renku-image-target';
 
@@ -19,10 +20,10 @@ export interface ImageEditTargetChooserRecord {
 
 /** Choosers kept as files that expire after a day without use: the user answers once and the agent consumes that answer once. */
 export class ImageEditTargetChooserState {
-  private readonly choosers: PanelStateFiles<ImageEditTargetChooserRecord>;
+  private readonly choosers: PanelRecords<ImageEditTargetChooserRecord>;
 
-  constructor(stateFolder: string) {
-    this.choosers = new PanelStateFiles(stateFolder, 'image-edit-target-chooser');
+  constructor(panelState: PanelStateStorage) {
+    this.choosers = panelState.records('image-edit-target-chooser');
   }
 
   create(record: Omit<ImageEditTargetChooserRecord, 'revision' | 'choice' | 'consumed'>): ImageEditTargetChooser {

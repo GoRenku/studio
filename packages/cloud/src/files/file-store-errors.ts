@@ -8,3 +8,21 @@ export function fileBlobMissing(projectPath: string, blobKey: string): Structure
     suggestion: 'Write or upload the file again.',
   });
 }
+
+/** A Studio response named a stored object that the bucket does not hold. */
+export function storedObjectMissing(blobKey: string): StructuredError {
+  return new StructuredError({
+    code: 'CLOUD_FILE_BLOB_MISSING',
+    message: `The stored bytes of this file are missing (${blobKey}).`,
+    suggestion: 'Write or upload the file again.',
+  });
+}
+
+/** A Studio response's stored-object header does not describe a stored object. */
+export function storedObjectHeaderInvalid(): StructuredError {
+  return new StructuredError({
+    code: 'CLOUD_STORED_OBJECT_HEADER_INVALID',
+    message: 'A Project object answered with a stored-object header the front door cannot read.',
+    suggestion: 'This is a defect in Renku Cloud; report it.',
+  });
+}

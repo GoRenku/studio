@@ -7,6 +7,7 @@ import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { readMediaGenerationReferenceProjectFile } from '../media-generation-review/local-media.js';
 import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 async function fixture() {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-plan-references-'));
@@ -50,7 +51,7 @@ describe('prepared Shot Plan references', () => {
       expect(await fs.readFile(path.join(f.root, sourceProjectRelativePath), 'utf8')).toBe('exact opaque reference');
       const served = await readMediaGenerationReferenceProjectFile({ ...f.input, projectRelativePath: file.projectRelativePath });
       expect(served.mimeType).toBe(mimeType);
-      expect(await fs.readFile(served.absolutePath, 'utf8')).toBe('exact opaque reference');
+      expect(await fs.readFile(localFilePath(served.delivery), 'utf8')).toBe('exact opaque reference');
       const documentPath = 'tmp/operations/media-generation/request.json';
       await fs.writeFile(path.join(f.root, documentPath), JSON.stringify({ provider: 'fixture', model: 'reference', mediaKind: 'video', prompt: null,
         request: { input: { $file: file.projectRelativePath, mimeType, reviewLabel: 'Continuation' } } }));

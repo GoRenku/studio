@@ -2,6 +2,7 @@ import type { StudioProjectRef } from '@gorenku/studio-core/server';
 import type { RouteChoiceAnswer, RouteChooser } from './contracts.js';
 import { PanelStateFiles } from '../panel-sessions/panel-state-files.js';
 import { routeChoiceError } from './diagnostics.js';
+import type { PanelRecords, PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
 
 export interface RouteChooserRecord {
   chooser: Omit<RouteChooser, 'revision' | 'answer'>;
@@ -14,10 +15,10 @@ export interface RouteChooserRecord {
 
 /** Route Choosers kept as files that expire after a day without use: the user answers once and the agent consumes that answer once. */
 export class RouteChooserState {
-  private readonly choosers: PanelStateFiles<RouteChooserRecord>;
+  private readonly choosers: PanelRecords<RouteChooserRecord>;
 
-  constructor(stateFolder: string) {
-    this.choosers = new PanelStateFiles(stateFolder, 'route-choice');
+  constructor(panelState: PanelStateStorage) {
+    this.choosers = panelState.records('route-choice');
   }
 
   create(chooser: RouteChooserRecord['chooser'], projectRef: StudioProjectRef): RouteChooser {

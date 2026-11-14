@@ -1,38 +1,38 @@
-import { StructuredError } from '@gorenku/studio-diagnostics';
+import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
+import { resolveAccount } from '../accounts/accounts.js';
+import { createSessionCookie } from '../accounts/browser-sessions.js';
+import { listAllObjects } from '../files/bucket-listing.js';
 import { errorResponse } from '../http/error-response.js';
-import { listAllObjects } from '../storage/bucket-listing.js';
-import { handleStorageRequest } from '../storage/storage-api.js';
 
-const SANDBOX_SLEEP_PATH = /^\/operator\/sandboxes\/(?<accountId>[A-Za-z0-9-]{1,64})\/sleep$/;
+type OperatorRoute = (request: Request, env: Env) => Promise<Response>;
+
+/** Each operator route by method and path. */
+const OPERATOR_ROUTES: Readonly<Record<string, OperatorRoute>> = {
+  'GET /operator/accounts': findAccountByEmail,
+  'POST /operator/browser-sessions': createBrowserSession,
+};
+
+function notFound(): Response {
+  return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_NOT_FOUND', message: 'Not found.' }));
+}
 
 /**
- * Operator-only access for the import script and the end-to-end suite: the
- * storage API for a named account, finding an account by email, and putting
- * an account's sandbox to sleep now. Requires the OPERATOR_TOKEN secret;
- * without it these routes do not exist.
+ * Operator-only access: finding an account by email, and a browser session
+ * for an invited person without WorkOS, which the local end-to-end check
+ * signs in with. Requires the OPERATOR_TOKEN secret; without it these routes
+ * do not exist.
  */
 export async function routeOperatorRequest(request: Request, env: Env): Promise<Response> {
   if (!env.OPERATOR_TOKEN || !(await sameSecret(request.headers.get('Authorization') ?? '', `Bearer ${env.OPERATOR_TOKEN}`))) {
-    return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_NOT_FOUND', message: 'Not found.' }));
+    return notFound();
   }
-  const url = new URL(request.url);
-  if (url.pathname === '/operator/accounts') {
-    return await findAccountByEmail(env, url.searchParams.get('email') ?? '');
-  }
-  const sleep = SANDBOX_SLEEP_PATH.exec(url.pathname);
-  if (sleep?.groups && request.method === 'POST') {
-    return await sleepSandbox(env, sleep.groups.accountId!);
-  }
-  const match = /^\/operator\/storage\/(?<accountId>[A-Za-z0-9-]{1,64})(?<path>\/.*)$/.exec(url.pathname);
-  if (!match?.groups) {
-    return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_NOT_FOUND', message: 'Not found.' }));
-  }
-  const internal = new URL(`http://storage.renku.internal${match.groups.path}${url.search}`);
-  return await handleStorageRequest(env, { accountId: match.groups.accountId! }, new Request(internal, request));
+  const route = OPERATOR_ROUTES[`${request.method} ${new URL(request.url).pathname}`];
+  return route ? await route(request, env) : notFound();
 }
 
-/** Accounts exist once their person has signed in; the operator imports into an existing account. */
-async function findAccountByEmail(env: Env, email: string): Promise<Response> {
+/** Accounts exist once their person has signed in. */
+async function findAccountByEmail(request: Request, env: Env): Promise<Response> {
+  const email = new URL(request.url).searchParams.get('email') ?? '';
   const { objects } = await listAllObjects(env.RENKU_BUCKET, { prefix: 'directory/users/' });
   for (const object of objects) {
     const record = (await (await env.RENKU_BUCKET.get(object.key))?.json()) as { accountId: string; email: string } | undefined;
@@ -40,19 +40,31 @@ async function findAccountByEmail(env: Env, email: string): Promise<Response> {
       return Response.json({ accountId: record.accountId, email: record.email });
     }
   }
-  return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_ACCOUNT_UNKNOWN', message: `No account for ${email}.`, suggestion: 'The person signs in to Renku Cloud once; then import.' }));
+  return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_ACCOUNT_UNKNOWN', message: `No account for ${email}.`, suggestion: 'The person signs in to Renku Cloud once first.' }));
 }
 
-/** POST /operator/sandboxes/<accountId>/sleep: the same final save and stop as an idle sandbox gets. */
-async function sleepSandbox(env: Env, accountId: string): Promise<Response> {
-  if (!(await env.RENKU_SANDBOX.getByName(accountId).sleepNow())) {
-    return errorResponse(409, new StructuredError({
-      code: 'FRONT_DOOR_SANDBOX_SLEEP_REFUSED',
-      message: 'The sandbox has changes it cannot save right now, so it stays awake.',
-      suggestion: 'Try again once its saves succeed; the status page names the save problem.',
+/**
+ * POST /operator/browser-sessions with `{ workosUserId, email }`: signs an
+ * invited person in as if they had come back from AuthKit, creating their
+ * account on first use, and answers with the session cookie.
+ */
+async function createBrowserSession(request: Request, env: Env): Promise<Response> {
+  const body = (await request.json().catch(() => null)) as { workosUserId?: unknown; email?: unknown } | null;
+  if (typeof body?.workosUserId !== 'string' || body.workosUserId === '' || typeof body.email !== 'string' || body.email === '') {
+    return errorResponse(400, new StructuredError({
+      code: 'FRONT_DOOR_OPERATOR_REQUEST_INVALID',
+      message: 'A browser session needs a workosUserId and an email.',
+      suggestion: 'Send JSON with workosUserId and email strings.',
     }));
   }
-  return Response.json({ asleep: true });
+  try {
+    const account = await resolveAccount(env, { workosUserId: body.workosUserId, user: { id: body.workosUserId, email: body.email } });
+    const secure = new URL(request.url).protocol === 'https:';
+    return Response.json({ accountId: account.accountId }, { headers: { 'Set-Cookie': await createSessionCookie(env, { account }, secure) } });
+  } catch (error) {
+    if (isStructuredError(error)) return errorResponse(error.code === 'FRONT_DOOR_NOT_INVITED' ? 403 : 400, error);
+    throw error;
+  }
 }
 
 async function sameSecret(actual: string, expected: string): Promise<boolean> {

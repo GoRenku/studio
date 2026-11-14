@@ -27,8 +27,10 @@ export {
   projectFolderNotEmpty,
 } from './project-files/project-file-errors.js';
 export { validateProjectFilePath } from './project-files/project-file-paths.js';
-export { mimeTypeForProjectPath, referenceMediaKindForProjectPath } from './project-asset-files/file-operations.js';
+export { contentTypeForProjectFile } from './project-files/project-file-content-types.js';
 export { ProjectDataError } from './project-data-error.js';
+export { validateProjectName } from './commands/project-name-validation.js';
+export { readProjectLibrarySummary } from './resources/project-library-summary.js';
 export {
   STUDIO_EVENT_STORE_COMPACTION_SLACK,
   STUDIO_EVENT_STORE_KEPT_EVENTS,
@@ -222,6 +224,7 @@ export type {
   ResolveProjectAssetFileByIdInput,
   ResolveProjectAssetFileInput,
   ResolvedProjectAssetFile,
+  ResolvedProjectSupportingFile,
   ScreenplayAnalysisProjectInput,
   SceneBeatsProjectInput,
   SetLookbookImagePlacementInput,

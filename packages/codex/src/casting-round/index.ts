@@ -8,18 +8,19 @@ import { CASTING_ROUND_URI, registerCastingRoundOpening } from './opening.js';
 import { registerCastingRoundResources } from './resources.js';
 import { CastingRoundState } from './session-state.js';
 import { registerCastingRoundTools } from './tools.js';
+import type { PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
 
 export interface CastingRoundOptions {
   html: string;
   costEstimator: GenerationCostEstimator;
   providerAvailability: ProviderAvailabilityReader;
-  panelStateFolder: string;
+  panelState: PanelStateStorage;
   mediaDelivery: PanelMediaDelivery;
   homeDir?: string;
 }
 
 export function registerCastingRound(server: McpServer, options: CastingRoundOptions): void {
-  const state = new CastingRoundState(options.panelStateFolder);
+  const state = new CastingRoundState(options.panelState);
   registerPanelAppResource(server, { uri: CASTING_ROUND_URI, title: 'Casting round', file: options.html, displayMode: 'fullscreen', resourceDomains: options.mediaDelivery.resourceDomains }, castingRoundResourceResult);
   registerCastingRoundOpening(server, state, { estimator: options.costEstimator, providerAvailability: options.providerAvailability }, options.homeDir);
   registerCastingRoundTools(server, state, options.homeDir);

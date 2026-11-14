@@ -4,12 +4,38 @@
   "main": "src/index.ts",
   "account_id": "4a55d0dde9e497db01f1a934536c4eef",
   "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  // Halves the bundle (Core, Studio's server and the provider SDKs), which shortens cold starts.
+  "minify": true,
+  // Core's database code for this computer ships in the bundle but never runs in the cloud;
+  // these packages are replaced by a module that refuses to be used.
+  "alias": {
+    "better-sqlite3": "./src/bundling/local-database-refused.ts",
+    "drizzle-orm/better-sqlite3": "./src/bundling/local-database-refused.ts",
+    "drizzle-kit": "./src/bundling/local-database-refused.ts"
+  },
+  // Studio's web app. The Worker runs first, so a visitor who is not signed in goes to sign-in.
+  "assets": {
+    "directory": "../studio/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
   "durable_objects": {
-    "bindings": [{ "name": "RENKU_SANDBOX", "class_name": "RenkuSandbox" }]
+    "bindings": [
+      { "name": "ACCOUNT_OBJECT", "class_name": "AccountObject" },
+      { "name": "PROJECT_OBJECT", "class_name": "ProjectObject" }
+    ]
   },
   "exports": {
-    "RenkuSandbox": { "type": "durable-object", "storage": "sqlite" }
+    // One per account: the Project registry and the account state.
+    "AccountObject": { "type": "durable-object", "storage": "sqlite" },
+    // One per Project: the Project's database and file index.
+    "ProjectObject": { "type": "durable-object", "storage": "sqlite" },
+    // DELETES DATA: deploying this removes the old per-person sandbox class and all of its
+    // storage on Cloudflare. The person deploying confirms that first (plan 0261, slice 9).
+    "RenkuSandbox": { "type": "durable-object", "state": "deleted" }
   },
   "r2_buckets": [{ "binding": "RENKU_BUCKET", "bucket_name": "renku-cloud" }],
   "vars": {
@@ -19,12 +45,8 @@
     "R2_ACCOUNT_ID": "4a55d0dde9e497db01f1a934536c4eef",
     "R2_BUCKET_NAME": "renku-cloud",
     // The public address of this front door, for signed links.
-    "PUBLIC_ORIGIN": "https://app.gorenku.com",
-    // Pause switch: "true" stops new sandboxes from starting.
-    "CLOUD_PAUSED": "false"
+    "PUBLIC_ORIGIN": "https://app.gorenku.com"
   },
-  // Retention runs hourly.
-  "triggers": { "crons": ["17 * * * *"] },
   // Spend limit: CPU time per Worker request.
   "limits": { "cpu_ms": 30000 }
 }

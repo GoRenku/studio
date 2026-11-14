@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import type { CodexServerOptions, PanelMediaDelivery } from '@gorenku/studio-codex';
+import { PanelStateFolder, type CodexServerOptions, type PanelMediaDelivery } from '@gorenku/studio-codex';
 import { resolveRenkuStateDir } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { createGenerationCostEstimator } from '../commands/generation/cost-estimator.js';
@@ -21,7 +21,7 @@ export function createCodexServerOptions(options: { homeDir?: string; panelMedia
     ...resolveCodexAppAssetFiles(),
     costEstimator: createGenerationCostEstimator(),
     ...createProviderComposition({ homeDir: options.homeDir }),
-    panelStateFolder: resolveCodexPanelStateFolder({ homeDir: options.homeDir }),
+    panelState: new PanelStateFolder(resolveCodexPanelStateFolder({ homeDir: options.homeDir })),
     panelMediaDelivery: options.panelMediaDelivery,
     homeDir: options.homeDir,
   };

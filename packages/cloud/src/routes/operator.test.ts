@@ -1,30 +1,24 @@
 import { timingSafeEqual } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { MemoryBucket } from '../testing/memory-bucket.js';
 import { routeOperatorRequest } from './operator.js';
 
 const OPERATOR_TOKEN = 'test-operator-token';
 
-/** A sandbox namespace that records which accounts were put to sleep and answers as a sandbox with or without unsaved work would. */
-function sandboxEnv(canSleep: boolean) {
-  const slept: string[] = [];
-  const env = {
-    OPERATOR_TOKEN,
-    RENKU_SANDBOX: {
-      getByName: (accountId: string) => ({
-        sleepNow: async () => {
-          slept.push(accountId);
-          return canSleep;
-        },
-      }),
-    },
-  } as unknown as Env;
-  return { env, slept };
+const INVITED = 'person@example.test';
+
+/** An operator environment over an in-memory bucket. */
+function operatorEnv() {
+  const bucket = new MemoryBucket();
+  const env = { OPERATOR_TOKEN, SESSION_SIGNING_KEY: 'test-session-signing-key', INVITED_EMAILS: INVITED, RENKU_BUCKET: bucket } as unknown as Env;
+  return { env, bucket };
 }
 
-function sleepRequest(accountId: string, options: { method?: string; token?: string } = {}): Request {
-  return new Request(`https://renku.example/operator/sandboxes/${accountId}/sleep`, {
-    method: options.method ?? 'POST',
-    headers: options.token === undefined ? {} : { Authorization: `Bearer ${options.token}` },
+function sessionRequest(body: unknown, token: string | null = OPERATOR_TOKEN, method = 'POST'): Request {
+  return new Request('https://renku.example/operator/browser-sessions', {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token === null ? {} : { Authorization: `Bearer ${token}` }) },
+    ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
   });
 }
 
@@ -40,37 +34,40 @@ afterAll(() => {
   Reflect.deleteProperty(crypto.subtle, 'timingSafeEqual');
 });
 
-describe('operator sandbox sleep', () => {
-  it('puts the named account\'s sandbox to sleep after its final save', async () => {
-    const { env, slept } = sandboxEnv(true);
+describe('operator browser sessions', () => {
+  it('signs an invited person in, creating their account once, and finds the account by email', async () => {
+    const { env } = operatorEnv();
 
-    const response = await routeOperatorRequest(sleepRequest('acct-a', { token: OPERATOR_TOKEN }), env);
+    const first = await routeOperatorRequest(sessionRequest({ workosUserId: 'user_1', email: INVITED }), env);
+    const second = await routeOperatorRequest(sessionRequest({ workosUserId: 'user_1', email: INVITED }), env);
 
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ asleep: true });
-    expect(slept).toEqual(['acct-a']);
+    expect(first.status).toBe(200);
+    const { accountId } = (await first.json()) as { accountId: string };
+    expect(await second.json()).toEqual({ accountId });
+    expect(first.headers.get('Set-Cookie')).toMatch(/^renku_session=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800; Secure$/);
+    const found = await routeOperatorRequest(new Request(`https://renku.example/operator/accounts?email=${INVITED}`, { headers: { Authorization: `Bearer ${OPERATOR_TOKEN}` } }), env);
+    expect(await found.json()).toEqual({ accountId, email: INVITED });
   });
 
-  it('reports a sandbox that stays awake because it cannot save', async () => {
-    const { env } = sandboxEnv(false);
-
-    const response = await routeOperatorRequest(sleepRequest('acct-a', { token: OPERATOR_TOKEN }), env);
-
-    expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: { code: 'FRONT_DOOR_SANDBOX_SLEEP_REFUSED' } });
+  it('refuses a person who is not invited, and a request without the fields', async () => {
+    const { env } = operatorEnv();
+    const refused = await routeOperatorRequest(sessionRequest({ workosUserId: 'user_2', email: 'stranger@example.test' }), env);
+    expect(refused.status).toBe(403);
+    expect(await refused.json()).toMatchObject({ error: { code: 'FRONT_DOOR_NOT_INVITED' } });
+    const invalid = await routeOperatorRequest(sessionRequest({ email: INVITED }), env);
+    expect(invalid.status).toBe(400);
   });
 
   it.each([
-    ['no operator token', sleepRequest('acct-a')],
-    ['a wrong operator token', sleepRequest('acct-a', { token: 'guess' })],
-    ['a GET', sleepRequest('acct-a', { method: 'GET', token: OPERATOR_TOKEN })],
-    ['an invalid account id', sleepRequest('acct_a!', { token: OPERATOR_TOKEN })],
+    ['no operator token', sessionRequest({ workosUserId: 'user_1', email: INVITED }, null)],
+    ['a wrong operator token', sessionRequest({ workosUserId: 'user_1', email: INVITED }, 'guess')],
+    ['a GET', sessionRequest(null, OPERATOR_TOKEN, 'GET')],
   ])('does not exist for %s', async (_case, request) => {
-    const { env, slept } = sandboxEnv(true);
+    const { env, bucket } = operatorEnv();
 
     const response = await routeOperatorRequest(request, env);
 
     expect(response.status).toBe(404);
-    expect(slept).toEqual([]);
+    expect(bucket.objects.size).toBe(0);
   });
 });

@@ -16,6 +16,10 @@
     "./runtime-composition": {
       "types": "./dist/runtime-composition/index.d.ts",
       "import": "./dist/runtime-composition/index.js"
+    },
+    "./provider-composition": {
+      "types": "./dist/runtime-composition/provider-composition.d.ts",
+      "import": "./dist/runtime-composition/provider-composition.js"
     }
   },
   "engines": {

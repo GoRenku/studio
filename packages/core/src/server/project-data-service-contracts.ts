@@ -237,6 +237,7 @@ import type {
 } from './screenplay/supporting-material/contracts.js';
 import type { ScreenplayTextSelection } from './screenplay/text/screenplay-text.js';
 import type { ProviderCatalog } from './provider-catalog/contracts.js';
+import type { ProjectFileDelivery } from './project-files/project-file-store.js';
 
 export type { ProjectDatabasePreMigrationBackupReport };
 
@@ -244,7 +245,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   uploadScreenplaySupportingMaterial(input: import('./screenplay/supporting-material/uploads.js').UploadScreenplaySupportingMaterialInput): Promise<ImportScreenplaySupportingMaterialReport>;
   listProjectSupportingFiles(input: { projectName: string; homeDir?: string; cursor?: string | null; limit?: number }): Promise<import('../client/screenplay/supporting-files.js').ProjectSupportingFilePage>;
   readProjectSupportingFileInformation(input: { projectName: string; homeDir?: string; assetFileId: string }): Promise<import('../client/screenplay/supporting-files.js').ProjectSupportingFileInformation>;
-  resolveProjectSupportingFile(input: { projectName: string; homeDir?: string; assetFileId: string }): Promise<import('../client/screenplay/supporting-files.js').ProjectSupportingFileInformation>;
+  resolveProjectSupportingFile(input: { projectName: string; homeDir?: string; assetFileId: string }): Promise<ResolvedProjectSupportingFile>;
   discardProjectSupportingFile(input: { projectName: string; homeDir?: string; assetFileId: string }): Promise<RecoverableMutationReport>;
   createMovieProject(input: CreateMovieProjectInput): Promise<ProjectCreateReport>;
   deleteProject(input: DeleteProjectInput): Promise<ProjectDeleteReport>;
@@ -1180,9 +1181,16 @@ export interface ResolveProjectAssetFileInput extends RenkuConfigPathOptions {
   assetFileId: string;
 }
 
+export interface ResolvedProjectSupportingFile {
+  supportingFile: import('../client/screenplay/supporting-files.js').ProjectSupportingFile;
+  /** How the file's bytes reach a client: from this computer's disk, or as a stored object. */
+  delivery: ProjectFileDelivery;
+}
+
 export interface ResolvedProjectAssetFile {
   assetFile: AssetFile;
-  absolutePath: string;
+  /** How the file's bytes reach a client: from this computer's disk, or as a stored object. */
+  delivery: ProjectFileDelivery;
 }
 
 export interface ResolveProjectAssetFileByIdInput extends RenkuConfigPathOptions {

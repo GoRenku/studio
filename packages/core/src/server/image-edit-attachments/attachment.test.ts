@@ -8,6 +8,7 @@ import { createProjectDataService } from '../project-data-service.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 describe('image.edit source-derived attachment continuation', () => {
   let homeDir: string;
@@ -209,7 +210,7 @@ describe('image.edit source-derived attachment continuation', () => {
       const preview = await projectData.previewGarbageCollection(input);
       await projectData.emptyTrash({ ...input, confirmationToken: preview.confirmationToken });
       const retained = await projectData.resolveProjectAssetFileById({ ...input, assetFileId: edited.assetFile.id });
-      expect(await fs.readFile(retained.absolutePath, 'utf8')).toBe('edited image');
+      expect(await fs.readFile(localFilePath(retained.delivery), 'utf8')).toBe('edited image');
     },
   );
 

@@ -11,6 +11,7 @@ import type { GenerationReview, GenerationReviewReference } from './client.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
 import { createCodexServer } from './server.js';
+import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
 import { createResourceBlobMediaDelivery, panelMediaLinkResult, type PanelMediaDelivery, type PanelMediaFile } from './panel-sessions/media-delivery.js';
 
 const LINK_ORIGIN = 'https://links.renku.test';
@@ -68,7 +69,7 @@ async function connect(panelMediaDelivery: PanelMediaDelivery): Promise<Client> 
   const server = createCodexServer({
     version: '0.1.24', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html,
     routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html,
-    costEstimator: createFakeCostEstimator(), providerCatalog: FICTIONAL_PROVIDER_CATALOG, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), homeDir, panelStateFolder: await fs.mkdtemp(path.join(root, 'panel-state-')), panelMediaDelivery,
+    costEstimator: createFakeCostEstimator(), providerCatalog: FICTIONAL_PROVIDER_CATALOG, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), homeDir, panelState: new PanelStateFolder(await fs.mkdtemp(path.join(root, 'panel-state-'))), panelMediaDelivery,
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0', title: 'Codex' }, {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } },

@@ -73,3 +73,18 @@ export function projectDatabaseMigrationFailed(databasePath: string, cause: unkn
     { suggestion: 'The Project is unchanged. A migration Durable Object SQLite refuses must be fixed before release.' }
   );
 }
+
+/** The account's Project Library has no Project of this name. */
+export function projectNotInLibrary(projectName: string): ProjectDataError {
+  return new ProjectDataError('PROJECT_DATA020', `Project does not exist: ${projectName}`, {
+    issues: [
+      createDiagnosticError(
+        'PROJECT_DATA020',
+        `Project does not exist: ${projectName}`,
+        { path: ['projectName'] },
+        'Refresh the Project Library and choose an existing Project.'
+      ),
+    ],
+    suggestion: 'Refresh the Project Library and choose an existing Project.',
+  });
+}

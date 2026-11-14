@@ -54,8 +54,5 @@ export function resolveAssetFileInSession(input: { session: DatabaseSession; fil
     if (error instanceof ProjectDataError) { throw error; }
     throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_NOT_FOUND', `Retained file is missing or unreadable: ${assetFile.projectRelativePath}.`);
   }
-  if (delivery.kind !== 'localFile') {
-    throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_NOT_LOCAL', `Retained file is not stored on this computer: ${assetFile.projectRelativePath}.`);
-  }
-  return { assetFile, absolutePath: delivery.absolutePath };
+  return { assetFile, delivery };
 }

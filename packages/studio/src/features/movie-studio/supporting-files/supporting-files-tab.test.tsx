@@ -37,7 +37,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.readProjectSupportingFiles).mockResolvedValue({ items: [notes, fdx], nextCursor: null });
   vi.mocked(api.readSupportingFileInformation).mockResolvedValue({
-    supportingFile: notes, absolutePath: '/Projects/Basilica/screenplay/Research notes.md',
+    supportingFile: notes,
     folderActionLabel: 'Open in Finder',
   });
 });

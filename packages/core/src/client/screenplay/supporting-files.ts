@@ -13,5 +13,4 @@ export interface ProjectSupportingFilePage {
 
 export interface ProjectSupportingFileInformation {
   supportingFile: ProjectSupportingFile;
-  absolutePath: string;
 }

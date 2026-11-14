@@ -85,6 +85,22 @@ describe('provider composition', () => {
     }
   });
 
+  it('uses the edition a runtime passes instead of RENKU_EDITION', async () => {
+    vi.stubEnv('RENKU_EDITION', undefined);
+
+    const { providerAvailability } = createProviderComposition({
+      edition: 'cloud',
+      homeDir,
+      mediaEngine: createMediaEngine([createAcmeMediaProvider()]),
+      providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
+    });
+
+    expect(await providerAvailability.read()).toEqual([
+      { provider: 'acme', label: 'Acme', mediaKinds: ['image', 'video', 'audio'], available: true, reason: 'through-ai-app' },
+      { provider: 'globex', label: 'Globex', mediaKinds: ['model'], available: false, reason: 'not-in-cloud' },
+    ]);
+  });
+
   it('fails clearly when the edition is set to anything but the cloud', () => {
     vi.stubEnv('RENKU_EDITION', 'hosted');
     expect(() => createProviderComposition({ homeDir, providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS }))

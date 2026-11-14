@@ -8,6 +8,7 @@ import { createSupportingFilesRoute } from './supporting-files.js';
 import { createStudioApiTokenMiddleware } from '../http/studio-api-token.js';
 import { fakeProjectDataService } from '../testing/fake-project-data-service.js';
 import { makeAssetFile } from '../testing/route-fixtures.js';
+import { STORED_OBJECT_RESPONSE_HEADER } from '../http/stored-object-response.js';
 
 describe('supporting file routes', () => {
   it('requires a token for upload and delegates exact bytes to Core', async () => {
@@ -66,7 +67,8 @@ describe('supporting file routes', () => {
     const bytes = '<?xml-stylesheet href="https://example.com/style.xsl"?><FinalDraft/>';
     await fs.writeFile(absolutePath, bytes);
     projectData.resolveProjectSupportingFile = vi.fn().mockResolvedValue({
-      supportingFile: { assetFile: makeAssetFile('source'), sourceAssetFileId: 'file', deleteBlock: null }, absolutePath,
+      supportingFile: { assetFile: { ...makeAssetFile('source'), projectRelativePath: 'supporting-files/script.fdx' }, sourceAssetFileId: 'file', deleteBlock: null },
+      delivery: { kind: 'localFile', absolutePath },
     });
     const preview = await app.request('/projects/movie/supporting-files/source/content');
     expect(preview.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
@@ -77,6 +79,22 @@ describe('supporting file routes', () => {
     expect(download.headers.get('Content-Disposition')).toContain('attachment');
     expect(await download.text()).toBe(bytes);
   });
+  it('names a stored object for the front door, with the headers of a file on this computer', async () => {
+    const { projectData, app } = fixture();
+    const sha256 = 'd'.repeat(64);
+    projectData.resolveProjectSupportingFile = vi.fn().mockResolvedValue({
+      supportingFile: { assetFile: { ...makeAssetFile('source'), projectRelativePath: 'supporting-files/script.fdx' }, sourceAssetFileId: 'file', deleteBlock: null },
+      delivery: { kind: 'storedObject', key: 'blobs/script', sha256, size: 12, contentType: 'application/xml' },
+    });
+    const preview = await app.request('/projects/movie/supporting-files/source/content');
+    expect(await preview.text()).toBe('');
+    expect(preview.headers.get('Content-Security-Policy')).toContain("default-src 'none'");
+    expect(preview.headers.get('Content-Disposition')).toContain('inline');
+    expect(JSON.parse(preview.headers.get(STORED_OBJECT_RESPONSE_HEADER)!)).toEqual({ key: 'blobs/script', sha256, size: 12, contentType: 'text/plain; charset=utf-8' });
+    const download = await app.request('/projects/movie/supporting-files/source/download');
+    expect(JSON.parse(download.headers.get(STORED_OBJECT_RESPONSE_HEADER)!)).toMatchObject({ contentType: 'application/octet-stream' });
+    expect((await app.request('/projects/movie/supporting-files/source/open-folder', { method: 'POST', headers: { 'X-Renku-Studio-Token': 'test-token' } })).status).toBe(400);
+  });
   it('downloads formats the browser cannot display', async () => {
     const { projectData, app } = fixture();
     const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'supporting-binary-'));
@@ -84,7 +102,8 @@ describe('supporting file routes', () => {
     const bytes = Buffer.from([0xc3, 0x28]);
     await fs.writeFile(absolutePath, bytes);
     projectData.resolveProjectSupportingFile = vi.fn().mockResolvedValue({
-      supportingFile: { assetFile: makeAssetFile('source'), sourceAssetFileId: 'file', deleteBlock: null }, absolutePath,
+      supportingFile: { assetFile: { ...makeAssetFile('source'), projectRelativePath: 'supporting-files/notes.docx' }, sourceAssetFileId: 'file', deleteBlock: null },
+      delivery: { kind: 'localFile', absolutePath },
     });
     const response = await app.request('/projects/movie/supporting-files/source/content');
     expect(response.headers.get('Content-Disposition')).toContain('attachment');

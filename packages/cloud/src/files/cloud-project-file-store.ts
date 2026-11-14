@@ -1,13 +1,12 @@
 import {
+  contentTypeForProjectFile,
   externalProjectFileSourceUnavailable,
-  mimeTypeForProjectPath,
   projectFileContentInTransaction,
   projectFileExists,
   projectFileNotAFile,
   projectFileNotFound,
   projectFilePathInvalid,
   projectFolderNotEmpty,
-  referenceMediaKindForProjectPath,
   validateProjectFilePath,
   type ProjectFileDelivery,
   type ProjectFileEntry,
@@ -17,6 +16,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { DurableSqlStorage } from '../database/durable-database-session.js';
 import { fileBlobMissing } from './file-store-errors.js';
+import { projectBlobPrefix } from './project-blob-keys.js';
 
 /** Blobs of the shared sample film, which every account's copy names and none releases. */
 const SAMPLE_FILM_BLOB_PREFIX = 'sample-film/';
@@ -51,10 +51,6 @@ function isInside(projectPath: string, folder: string): boolean {
   return projectPath.startsWith(`${folder}/`);
 }
 
-function contentTypeFor(projectPath: ProjectRelativePath): string {
-  return mimeTypeForProjectPath(projectPath, referenceMediaKindForProjectPath(projectPath));
-}
-
 function toStat(row: FileRow): ProjectFileStat {
   return { kind: row.kind, size: row.size, modifiedMs: row.modified_ms };
 }
@@ -84,7 +80,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
   constructor(input: { storage: DurableSqlStorage; bucket: R2Bucket; accountId: string; projectId: string; inTransaction: () => boolean }) {
     this.#storage = input.storage;
     this.#bucket = input.bucket;
-    this.#blobPrefix = `accounts/${input.accountId}/projects/${input.projectId}/blobs/`;
+    this.#blobPrefix = projectBlobPrefix(input);
     this.#inTransaction = input.inTransaction;
   }
 
@@ -129,7 +125,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
         `UPDATE project_file SET path = ? || substr(path, length(?) + 1) WHERE ${SUBTREE}`,
         to, from, ...subtreeBindings(from),
       );
-      if (source.kind === 'file') this.#storage.sql.exec('UPDATE project_file SET content_type = ? WHERE path = ?', contentTypeFor(to), to);
+      if (source.kind === 'file') this.#storage.sql.exec('UPDATE project_file SET content_type = ? WHERE path = ?', contentTypeForProjectFile(to), to);
     });
   }
 
@@ -144,7 +140,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
          SELECT ? || substr(path, length(?) + 1), kind, blob_key, sha256, size, ?, content_type FROM project_file WHERE ${SUBTREE}`,
         to, from, Date.now(), ...subtreeBindings(from),
       );
-      if (source.kind === 'file') this.#storage.sql.exec('UPDATE project_file SET content_type = ? WHERE path = ?', contentTypeFor(to), to);
+      if (source.kind === 'file') this.#storage.sql.exec('UPDATE project_file SET content_type = ? WHERE path = ?', contentTypeForProjectFile(to), to);
     });
   }
 
@@ -193,7 +189,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
     const blobKey = `${this.#blobPrefix}${crypto.randomUUID()}`;
     await this.#bucket.put(blobKey, bytes, { sha256 });
     const row: StoredFileRow = {
-      path: projectPath, kind: 'file', blob_key: blobKey, sha256, size: bytes.byteLength, modified_ms: Date.now(), content_type: contentTypeFor(projectPath),
+      path: projectPath, kind: 'file', blob_key: blobKey, sha256, size: bytes.byteLength, modified_ms: Date.now(), content_type: contentTypeForProjectFile(projectPath),
     };
     try {
       this.#storage.transactionSync(() => this.#placeBlob(row));

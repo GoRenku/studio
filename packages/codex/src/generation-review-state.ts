@@ -5,6 +5,7 @@ import type { GenerationReview, GenerationReviewAction, GenerationReviewRequest,
 import { initialReviewDraft, validateReviewDraftIdentities, validateReviewDrafts } from './generation-review-contracts.js';
 import { reviewError } from './diagnostics.js';
 import { PanelStateFiles } from './panel-sessions/panel-state-files.js';
+import type { PanelRecords, PanelStateStorage } from './panel-sessions/panel-state-storage.js';
 
 export interface GenerationReviewSource {
   requestId: string;
@@ -24,10 +25,10 @@ interface ReviewSession {
 
 /** Generation reviews kept as files that expire after a day without use. */
 export class GenerationReviewState {
-  private readonly sessions: PanelStateFiles<ReviewSession>;
+  private readonly sessions: PanelRecords<ReviewSession>;
 
-  constructor(stateFolder: string) {
-    this.sessions = new PanelStateFiles(stateFolder, 'generation-review');
+  constructor(panelState: PanelStateStorage) {
+    this.sessions = panelState.records('generation-review');
   }
 
   create(reviewId: string, project: string, projectId: string, generationType: GenerationType, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {

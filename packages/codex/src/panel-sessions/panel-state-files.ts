@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
+import type { PanelRecords, PanelStateStorage } from './panel-state-storage.js';
 
 /** Panel and review state lasts this long after its last use. */
 export const PANEL_STATE_EXPIRY_MS = 24 * 60 * 60_000;
@@ -11,7 +12,7 @@ const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
  * agent reconnects or the server restarts. Reads and writes are synchronous so
  * the stores keep their synchronous API; every read or write counts as use.
  */
-export class PanelStateFiles<TRecord> {
+export class PanelStateFiles<TRecord> implements PanelRecords<TRecord> {
   private readonly folder: string;
 
   constructor(stateFolder: string, kind: string) {
@@ -66,5 +67,14 @@ export class PanelStateFiles<TRecord> {
         // Another server may have removed it first.
       }
     }
+  }
+}
+
+/** Panel records in a folder on this computer, one file per record. */
+export class PanelStateFolder implements PanelStateStorage {
+  constructor(private readonly folder: string) {}
+
+  records<TRecord>(kind: string): PanelRecords<TRecord> {
+    return new PanelStateFiles<TRecord>(this.folder, kind);
   }
 }

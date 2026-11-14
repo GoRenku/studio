@@ -21,6 +21,14 @@
     "./server-app": {
       "types": "./server-dist/app.d.ts",
       "import": "./server-dist/app.js"
+    },
+    "./server-stored-object": {
+      "types": "./server-dist/http/stored-object-response.d.ts",
+      "import": "./server-dist/http/stored-object-response.js"
+    },
+    "./server-runtime-token": {
+      "types": "./server-dist/studio-runtime-token.d.ts",
+      "import": "./server-dist/studio-runtime-token.js"
     }
   },
   "files": [

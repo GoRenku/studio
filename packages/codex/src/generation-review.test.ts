@@ -10,6 +10,7 @@ import { consumeGenerationReview, respondToGenerationReview } from './generation
 import { GenerationReviewState } from './generation-review-state.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
+import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
 import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const route = { provider: 'acme', providerLabel: 'Acme', model: 'model-a', label: 'Model A', mediaKind: 'image' as const };
@@ -44,7 +45,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await fs.writeFile(path.join(projectFolder, reviewFile), originalBytes);
-  state = new GenerationReviewState(temporaryPanelStateFolder());
+  state = new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder()));
   const review = await openGenerationReview(state, { project: 'movie', generationType: 'image', requests: [request] }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
   reviewId = review.reviewId;
 });

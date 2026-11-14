@@ -8,10 +8,13 @@ import type {
   ProjectDatabaseHost,
   ProjectLibrary,
   ProjectMigrationResult,
+  ProjectSummary,
 } from '@gorenku/studio-core/server';
+import { readProjectLibrarySummary } from '@gorenku/studio-core/server';
 import { CloudProjectFileStore } from '../files/cloud-project-file-store.js';
 import { createFileIndexTables } from '../files/file-index-schema.js';
 import type { AccountProjectLibrary } from './account-project-library.js';
+import { cloudProjectFolder } from './cloud-project-locations.js';
 import {
   assertBundledSchema,
   migrateToBundledSchema,
@@ -66,7 +69,7 @@ export class DurableProjectDatabaseHost implements ProjectDatabaseHost {
       projectId: input.projectId,
       inTransaction: () => this.#session.inTransaction(),
     });
-    this.#projectFolder = `renku-cloud://${input.accountId}/${input.projectName}`;
+    this.#projectFolder = cloudProjectFolder(input.accountId, input.projectName);
   }
 
   /**
@@ -105,6 +108,12 @@ export class DurableProjectDatabaseHost implements ProjectDatabaseHost {
     if (!projectDatabaseExists(this.#session.storage)) throw projectDatabaseNotFound(this.#session.databasePath);
     await migrateToBundledSchema(this.#session, this.#input.migrations);
     return { projectFolder: this.#projectFolder, databasePath: this.#session.databasePath, preMigrationBackup: null };
+  }
+
+  /** What the account's library shows of this object's Project, or null before the Project is created. */
+  readLibrarySummary(): ProjectSummary | null {
+    if (!this.#prepared || !projectDatabaseExists(this.#session.storage)) return null;
+    return readProjectLibrarySummary({ session: this.#session, projectFolder: this.#projectFolder });
   }
 
   async listProjects(): Promise<ProjectLibrary> {

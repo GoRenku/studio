@@ -6,14 +6,17 @@
   "type": "module",
   "description": "Renku Cloud: the Cloudflare Worker in front of each person, and the Project and account Durable Objects that run Core.",
   "scripts": {
-    "predev": "node scripts/generate-project-database.mjs",
+    "build:bundle-inputs": "pnpm --dir ../.. --filter \"@gorenku/studio-cloud^...\" build && node scripts/generate-project-database.mjs",
+    "predev": "pnpm run build:bundle-inputs",
     "dev": "wrangler dev",
-    "predeploy": "node scripts/generate-project-database.mjs",
+    "predeploy": "pnpm run build:bundle-inputs",
     "types": "wrangler types",
     "type-check": "wrangler types && tsc --noEmit",
-    "lint": "eslint src",
+    "lint": "eslint src scripts",
     "pretest": "node scripts/generate-project-database.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest:end-to-end": "pnpm run build:bundle-inputs",
+    "test:end-to-end": "node scripts/local-end-to-end-check.mjs"
   },
   "dependencies": {
     "@gorenku/studio": "workspace:*",

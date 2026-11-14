@@ -1,4 +1,3 @@
-import path from 'node:path';
 import type { AssetFile } from '../../../client/asset-files.js';
 import type {
   ProjectSupportingFile,
@@ -7,7 +6,9 @@ import type {
 } from '../../../client/screenplay/supporting-files.js';
 import { listAssetFilePageInSession, readOwnedAssetFile } from '../../asset-files/projection.js';
 import { openProjectSession } from '../../database/lifecycle/active-session.js';
+import type { DatabaseSession } from '../../database/lifecycle/store.js';
 import { normalizeProjectRelativePath } from '../../files/project-relative-paths.js';
+import type { ResolvedProjectSupportingFile } from '../../project-data-service-contracts.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { screenplaySourceDeleteBlock } from '../fdx/persistence/import-record.js';
 
@@ -36,38 +37,37 @@ export async function listProjectSupportingFiles(
 export async function readProjectSupportingFileInformation(
   input: SupportingFileInput & { assetFileId: string },
 ): Promise<ProjectSupportingFileInformation> {
-  const { projectFolder, session } = await openProjectSession(input);
+  const { session } = await openProjectSession(input);
   try {
-    const assetFile = readOwnedAssetFile(session, {
-      owner: { kind: 'project' }, assetFileId: input.assetFileId,
-    });
-    if (!assetFile) {
-      throw invalidSupportingFile();
-    }
-    const supportingFile = toSupportingFile(assetFile);
-    return {
-      supportingFile,
-      absolutePath: path.join(projectFolder, assetFile.projectRelativePath),
-    };
+    return { supportingFile: readSupportingFileInSession(session, input.assetFileId) };
   } finally {
     session.close();
   }
 }
 
+/** The supporting file and how its bytes reach a client. */
 export async function resolveProjectSupportingFile(
   input: SupportingFileInput & { assetFileId: string },
-): Promise<ProjectSupportingFileInformation> {
-  const information = await readProjectSupportingFileInformation(input);
+): Promise<ResolvedProjectSupportingFile> {
   const { session, files } = await openProjectSession(input);
   try {
-    const projectRelativePath = normalizeProjectRelativePath(information.supportingFile.assetFile.projectRelativePath);
+    const supportingFile = readSupportingFileInSession(session, input.assetFileId);
+    const projectRelativePath = normalizeProjectRelativePath(supportingFile.assetFile.projectRelativePath);
     if (files.stat(projectRelativePath)?.kind !== 'file') {
       throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_NOT_FOUND', 'The retained file is missing or unreadable.');
     }
+    return { supportingFile, delivery: files.deliver(projectRelativePath) };
   } finally {
     session.close();
   }
-  return information;
+}
+
+function readSupportingFileInSession(session: DatabaseSession, assetFileId: string): ProjectSupportingFile {
+  const assetFile = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId });
+  if (!assetFile) {
+    throw invalidSupportingFile();
+  }
+  return toSupportingFile(assetFile);
 }
 
 function toSupportingFile(assetFile: AssetFile): ProjectSupportingFile {

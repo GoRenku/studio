@@ -9,6 +9,7 @@ import { respondToGenerationReview } from './generation-review-responses.js';
 import { GenerationReviewState } from './generation-review-state.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
+import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
 import { temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 // Fictional routes: estimates depend only on the injected estimator.
@@ -41,7 +42,7 @@ beforeEach(async () => {
 });
 
 async function open(estimator = createFakeCostEstimator()) {
-  const state = new GenerationReviewState(temporaryPanelStateFolder());
+  const state = new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder()));
   const review = await openGenerationReview(state, {
     project: 'movie', generationType: 'video',
     requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
@@ -59,7 +60,7 @@ describe('generation review estimates', () => {
 
   it('leaves the billing decision to the estimator for every route', async () => {
     const estimator = createFakeCostEstimator();
-    await openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
+    await openGenerationReview(new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder())), {
       project: 'movie', generationType: 'image',
       requests: [{ reviewFile: 'tmp/operations/media-generation/image.json', routes: [hosted], controls: { groups: [] } }],
     }, estimator, FICTIONAL_PROVIDER_CATALOG, homeDir);
@@ -76,7 +77,7 @@ describe('generation review estimates', () => {
   });
 
   it('a new review requires the generation type', async () => {
-    await expect(openGenerationReview(new GenerationReviewState(temporaryPanelStateFolder()), {
+    await expect(openGenerationReview(new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder())), {
       project: 'movie',
       requests: [{ reviewFile: 'tmp/operations/media-generation/video.json', routes: [charged], controls }],
     }, createFakeCostEstimator(), FICTIONAL_PROVIDER_CATALOG, homeDir)).rejects.toMatchObject({ code: 'CODEX_REVIEW_INVALID' });
@@ -97,7 +98,7 @@ describe('generation review estimates', () => {
       provider: charged.provider, model: charged.model, mediaKind: 'video', prompt: 'Rain',
       request: { prompt: 'Rain', duration: 5, options: { 'count/~': 4, seed: 42 } },
     }));
-    const state = new GenerationReviewState(temporaryPanelStateFolder());
+    const state = new GenerationReviewState(new PanelStateFolder(temporaryPanelStateFolder()));
     const estimator = createFakeCostEstimator();
     const review = await openGenerationReview(state, {
       project: 'movie', generationType: 'video', requests: [{ reviewFile, routes: [charged], controls: {

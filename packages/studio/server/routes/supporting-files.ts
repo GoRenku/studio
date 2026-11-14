@@ -2,7 +2,7 @@ import { Hono, type MiddlewareHandler } from 'hono';
 import { projectErrorResponse } from '../errors.js';
 import { readPageRequest } from '../http/pagination-request.js';
 import { supportingFileResponse } from '../http/supporting-file-response.js';
-import { containingFolderActionLabel, openContainingFolder } from '../platform/open-containing-folder.js';
+import { containingFolderActionLabel, openFolderOfProjectFile } from '../platform/open-containing-folder.js';
 import type { ProjectsRouteProjectData } from './projects.js';
 
 export function createSupportingFilesRoute({ projectData, requireToken }: {
@@ -44,17 +44,17 @@ export function createSupportingFilesRoute({ projectData, requireToken }: {
   ));
   for (const action of ['content', 'download'] as const) {
     route.get(`/supporting-files/:assetFileId/${action}`, async (c) => {
-      const information = await projectData.resolveProjectSupportingFile({
+      const resolved = await projectData.resolveProjectSupportingFile({
         projectName: c.req.param('projectName')!, assetFileId: c.req.param('assetFileId'),
       });
-      return supportingFileResponse(information, action === 'download');
+      return supportingFileResponse(resolved, action === 'download');
     });
   }
   route.post('/supporting-files/:assetFileId/open-folder', requireToken, async (c) => {
-    const information = await projectData.resolveProjectSupportingFile({
+    const resolved = await projectData.resolveProjectSupportingFile({
       projectName: c.req.param('projectName')!, assetFileId: c.req.param('assetFileId'),
     });
-    await openContainingFolder(information.absolutePath);
+    await openFolderOfProjectFile(resolved.delivery);
     return c.json({ dispatched: true });
   });
   return route;

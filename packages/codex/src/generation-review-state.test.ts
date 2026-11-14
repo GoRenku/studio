@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { GenerationReviewState, type GenerationReviewSource } from './generation-review-state.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
+import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
 import { agePanelRecords, temporaryPanelStateFolder } from './testing/panel-state-folder.js';
 
 const route = { provider: 'acme', providerLabel: 'Acme', model: 'image-route', label: 'Image model', mediaKind: 'image' as const };
@@ -9,7 +10,7 @@ const alternative = { ...route, model: 'other-image-route', label: 'Other image 
 
 function fixture(project = 'movie', reviewId = 'review', requestId = 'request') {
   const folder = temporaryPanelStateFolder();
-  const state = new GenerationReviewState(folder);
+  const state = new GenerationReviewState(new PanelStateFolder(folder));
   const request: GenerationReviewRequest = {
     requestId, requestSha256: 'a'.repeat(64), routes: [route, alternative],
     controls: { groups: [{ label: 'Image', fields: [{ key: '/resolution', label: 'Resolution', kind: 'enum', initialValue: '2K', required: true, options: [{ label: '2K', value: '2K' }, { label: '4K', value: '4K', description: 'Larger output' }] }] }] },
@@ -135,7 +136,7 @@ describe('connection-scoped generation review', () => {
     expect(state.read('review').drafts[0]!.prompt).toBe(request.preview.prompt);
 
     state.respond(response, FICTIONAL_PROVIDER_CATALOG);
-    const restarted = new GenerationReviewState(folder);
+    const restarted = new GenerationReviewState(new PanelStateFolder(folder));
     expect(restarted.read('review').phase).toBe('submitted');
     expect(restarted.consume('review', 'response', 2)).toMatchObject({ action: 'submit' });
 

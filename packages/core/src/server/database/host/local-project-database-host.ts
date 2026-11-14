@@ -7,7 +7,7 @@ import { pathExists } from '../../files/path-existence.js';
 import { RENKU_PROJECT_DIR, isPathInside, resolveProjectDatabasePath, resolveProjectFolder } from '../../files/project-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
-import { readProjectFromSession } from '../../resources/full-project.js';
+import { readProjectLibrarySummary } from '../../resources/project-library-summary.js';
 import { migrateProjectDatabase } from '../lifecycle/migrator.js';
 import { closeProjectStore, openProjectStore, type DatabaseSession } from '../lifecycle/store.js';
 import type {
@@ -109,16 +109,7 @@ export class LocalProjectDatabaseHost implements ProjectDatabaseHost {
     let session: DatabaseSession | null = null;
     try {
       ({ session } = await this.openProject({ storageRoot, projectName, lifetime: 'operation' }));
-      const project = readProjectFromSession({ session, projectFolder });
-      return {
-        projectName: project.projectName,
-        title: project.title,
-        folderPath: projectFolder,
-        coverImage: project.coverImage,
-        logline: project.logline,
-        counts: project.counts,
-        validationError: null,
-      };
+      return readProjectLibrarySummary({ session, projectFolder });
     } catch (error) {
       return {
         projectName,

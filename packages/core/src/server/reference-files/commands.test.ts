@@ -12,6 +12,7 @@ import { closeProjectStore, openProjectStore } from '../database/lifecycle/store
 import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
 import { projects } from '../schema/project.js';
 import { trashItems } from '../schema/trash.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 describe('retained reference files', () => {
   const service = createProjectDataService();
@@ -189,7 +190,7 @@ describe('retained reference files', () => {
       files: [{ sourceProjectRelativePath: `research/${name}` }] });
     expect(imported.assetFiles[0]).toMatchObject({ mediaKind, mimeType });
     const resolved = await service.resolveProjectAssetFileById({ ...input(), assetFileId: imported.assetFiles[0]!.id });
-    expect(await fs.readFile(resolved.absolutePath, 'utf8')).toBe('opaque bytes');
+    expect(await fs.readFile(localFilePath(resolved.delivery), 'utf8')).toBe('opaque bytes');
   });
 
 

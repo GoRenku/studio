@@ -1,6 +1,7 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { describe, expect, it } from 'vitest';
 import { temporaryPanelStateFolder } from '../testing/panel-state-folder.js';
+import { PanelStateFolder } from './panel-state-files.js';
 import { PanelSessionStore } from './session-store.js';
 
 const error = (code: string) => () => new StructuredError({ code, message: code });
@@ -11,7 +12,7 @@ function store() {
     sessionNotFound: error('SESSION_NOT_FOUND'),
     actionNotFound: error('ACTION_NOT_FOUND'),
     invalid: (message) => new StructuredError({ code: 'INVALID', message }),
-  }, temporaryPanelStateFolder(), 'test-panel');
+  }, new PanelStateFolder(temporaryPanelStateFolder()), 'test-panel');
 }
 
 describe('PanelSessionStore', () => {

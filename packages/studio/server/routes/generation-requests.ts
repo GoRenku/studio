@@ -6,6 +6,7 @@ import {
 } from '@gorenku/studio-core/server';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { projectErrorResponse } from '../errors.js';
+import { storedObjectResponse } from '../http/stored-object-response.js';
 
 export function createGenerationRequestsRoute(options: {
   projectData?: Pick<ProjectDataService, 'readAssetFileMediaGenerationRequest'>;
@@ -31,11 +32,15 @@ export function createGenerationRequestsRoute(options: {
           projectName: c.req.param('projectName') as string,
           projectRelativePath: c.req.query('path') ?? '',
         });
-        return new Response(await fs.readFile(resolved.absolutePath), {
+        const cacheControl = 'private, max-age=31536000, immutable';
+        if (resolved.delivery.kind === 'storedObject') {
+          return storedObjectResponse(resolved.delivery, { contentType: resolved.mimeType, headers: { 'Cache-Control': cacheControl } });
+        }
+        return new Response(await fs.readFile(resolved.delivery.absolutePath), {
           status: 200,
           headers: {
             'Content-Type': resolved.mimeType,
-            'Cache-Control': 'private, max-age=31536000, immutable',
+            'Cache-Control': cacheControl,
           },
         });
       } catch (error) {

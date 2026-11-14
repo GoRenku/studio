@@ -60,8 +60,8 @@ export class MemoryBucket {
     return this.describe(object);
   }
 
-  async delete(key: string) {
-    this.objects.delete(key);
+  async delete(keys: string | string[]) {
+    for (const key of Array.isArray(keys) ? keys : [keys]) this.objects.delete(key);
   }
 
   async list(options: { prefix?: string; delimiter?: string; cursor?: string; limit?: number } = {}) {
@@ -131,32 +131,4 @@ function headerRange(headers: Headers, size: number): { offset: number; length: 
   if (!rangeHeader) return undefined;
   const [start, end] = rangeHeader.replace('bytes=', '').split('-').map(Number);
   return { offset: start!, length: (Number.isFinite(end) ? end! : size - 1) - start! + 1 };
-}
-
-/** An Env with the memory bucket and a per-account stored-bytes counter. */
-export function memoryEnv(options: { quotaBytes?: number } = {}) {
-  const bucket = new MemoryBucket();
-  const usage = new Map<string, number>();
-  const newSavesShown: string[] = [];
-  const env = {
-    RENKU_BUCKET: bucket,
-    RENKU_SANDBOX: {
-      getByName: (accountId: string) => ({
-        reserveStoredBytes: async (bytes: number, limit: number) => {
-          const current = usage.get(accountId) ?? 0;
-          if (current + bytes > Math.min(limit, options.quotaBytes ?? limit)) return false;
-          usage.set(accountId, current + bytes);
-          return true;
-        },
-        releaseStoredBytes: async (bytes: number) => {
-          usage.set(accountId, Math.max(0, (usage.get(accountId) ?? 0) - bytes));
-        },
-        showNewSaves: async () => {
-          newSavesShown.push(accountId);
-          return 'next-wake' as const;
-        },
-      }),
-    },
-  };
-  return { env: env as unknown as Env, bucket, usage, newSavesShown };
 }
