@@ -99,6 +99,8 @@ try {
   await step('unsigned visitor goes to sign-in (cold Worker)', async () => {
     const page = await call('/', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
     expect(page.status === 302 && page.headers.get('Location') === '/cloud/sign-in', 'an unsigned visitor was not sent to sign-in', page.status);
+    const deepLink = await call('/projects/the-glass-harbor/movie-studio', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+    expect(deepLink.status === 302 && deepLink.headers.get('Location') === '/cloud/sign-in', 'an unsigned visitor of a Studio path was not sent to sign-in', deepLink.status);
     const api = await call('/studio-api/projects');
     expect(api.status === 401 && api.json?.error?.code === 'FRONT_DOOR_SIGN_IN_REQUIRED', 'an unsigned Studio API call was not refused', api.json);
   });
@@ -114,6 +116,9 @@ try {
     expect(page.status === 200 && page.text.includes('window.__RENKU_STUDIO_BOOTSTRAP__') && page.text.includes('"edition":"cloud"'), 'the Studio page has no cloud bootstrap', page.text.slice(0, 400));
     const deepLink = await call('/projects/the-glass-harbor/movie-studio', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
     expect(deepLink.status === 200 && deepLink.text.includes('__RENKU_STUDIO_BOOTSTRAP__'), 'a Studio path did not fall back to the app', deepLink.status);
+    // The Codex panel pages sit among the static assets for the Project objects only.
+    const panelPage = await call('/codex-panels/image-edit-target-chooser.html', { headers: { 'Sec-Fetch-Mode': 'navigate' } });
+    expect(panelPage.status === 404, 'a panel page was served to a browser', panelPage.status);
   });
 
   await step('Studio bootstrap token (AccountObject, cold)', async () => {
@@ -330,7 +335,7 @@ try {
     return await panelTool('image.edit.target.choose', { project: agentProject.projectName, assetFileIds, suggestedAssetFileId: assetFileIds[0] });
   });
 
-  await step('panel: read its page (bundled HTML)', async () => {
+  await step('panel: read its page (static assets, through ASSETS in the object)', async () => {
     const [page] = (await codex.readResource({ uri: 'ui://renku/image-edit/target-chooser' })).contents;
     // Studio's built page, not its development entry.
     expect(page.text?.includes('<html') && !page.text.includes('src="/src/'), 'the panel page is not Studio\'s build', page.text?.slice(0, 400));

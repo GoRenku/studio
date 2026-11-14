@@ -1,9 +1,5 @@
-import type { CodexServerEditionParts } from '@gorenku/studio-cli/codex-server-composition';
+import type { PanelRecordLifetime, PanelRecords, PanelStateStorage } from '@gorenku/studio-codex';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-
-/** Codex's panel state contract, which this storage implements. */
-type PanelStateStorage = CodexServerEditionParts['panelState'];
-type PanelRecordLifetime = Parameters<PanelStateStorage['records']>[1];
 
 /** The same record ids the local panel state accepts. */
 const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -37,7 +33,7 @@ export class DurablePanelState implements PanelStateStorage {
     this.#now = input.now ?? Date.now;
   }
 
-  records<TRecord>(kind: string, lifetime: PanelRecordLifetime): { read(id: string): TRecord | undefined; write(id: string, record: TRecord): void } {
+  records<TRecord>(kind: string, lifetime: PanelRecordLifetime): PanelRecords<TRecord> {
     return {
       read: (id) => this.#read<TRecord>(kind, id, lifetime),
       write: (id, record) => this.#write(kind, id, record, lifetime),

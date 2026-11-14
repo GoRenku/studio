@@ -6,14 +6,14 @@
   "type": "module",
   "description": "Renku Cloud: the Cloudflare Worker in front of each person, and the Project and account Durable Objects that run Core.",
   "scripts": {
-    "build:bundle-inputs": "pnpm --dir ../.. --filter \"@gorenku/studio-cloud^...\" build && node scripts/generate-project-database.mjs && node scripts/generate-product-files.mjs && node scripts/generate-panel-pages.mjs",
+    "build:bundle-inputs": "pnpm --dir ../.. --filter \"@gorenku/studio-cloud^...\" build && node scripts/generate-project-database.mjs && node scripts/generate-product-files.mjs && node scripts/assemble-static-assets.mjs",
     "predev": "pnpm run build:bundle-inputs",
     "dev": "wrangler dev",
     "predeploy": "pnpm run build:bundle-inputs",
     "types": "wrangler types",
     "type-check": "wrangler types && tsc --noEmit",
     "lint": "eslint src scripts",
-    "pretest": "node scripts/generate-project-database.mjs && node scripts/generate-product-files.mjs && node scripts/generate-panel-pages.mjs",
+    "pretest": "node scripts/generate-project-database.mjs && node scripts/generate-product-files.mjs && node scripts/assemble-static-assets.mjs",
     "test": "vitest run",
     "pretest:end-to-end": "pnpm run build:bundle-inputs",
     "test:end-to-end": "node scripts/local-end-to-end-check.mjs"
@@ -21,6 +21,7 @@
   "dependencies": {
     "@gorenku/studio": "workspace:*",
     "@gorenku/studio-cli": "workspace:*",
+    "@gorenku/studio-codex": "workspace:*",
     "@gorenku/studio-core": "workspace:*",
     "@gorenku/studio-diagnostics": "workspace:*",
     "@modelcontextprotocol/sdk": "1.29.0",

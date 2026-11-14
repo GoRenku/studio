@@ -33,6 +33,30 @@ describe('/mcp', () => {
     expect(saved).toMatchObject({ ok: true, value: { clientInfo: { name: 'codex-mcp-client' } } });
   });
 
+  it('refuses an unsupported protocol version on the panel messages it answers or forwards itself, as its transport does on its own', async () => {
+    const cloud = await openTestCloud();
+    const agent = await cloud.connect('codex-mcp-client');
+    const { token } = await import('../accounts/agent-tokens.js').then(async ({ createOperatorAgentToken }) => await createOperatorAgentToken(cloud.env, { accountId: cloud.accountId, workosUserId: 'user_test_director', email: 'director@example.test' }, 'https://renku-cloud.test/mcp'));
+    const post = (version: string, message: Record<string, unknown>) => cloud.fetch('/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json', 'Mcp-Session-Id': agent.transport.sessionId!, 'Mcp-Protocol-Version': version },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, ...message }),
+    });
+    const messages = [
+      { method: 'tools/list' },
+      { method: 'resources/list' },
+      { method: 'resources/templates/list' },
+      { method: 'resources/read', params: { uri: 'ui://renku/image-edit/target-chooser' } },
+      { method: 'tools/call', params: { name: 'image.edit.target.consume', arguments: { chooserId: 'never-opened' } } },
+    ];
+    for (const message of messages) {
+      const refused = await post('1999-01-01', message);
+      expect(refused.status, message.method).toBe(400);
+      expect(await refused.json(), message.method).toMatchObject({ jsonrpc: '2.0', id: null, error: { code: -32000, message: expect.stringContaining('Unsupported protocol version: 1999-01-01') } });
+    }
+    expect((await post('2025-06-18', messages[1]!)).status).toBe(200);
+  });
+
   it('forgets a session its client ended, treats an id it did not hand out as unknown, and offers no standing stream', async () => {
     const cloud = await openTestCloud();
     const agent = await cloud.connect();

@@ -1,5 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { isInitializeRequest, type InitializeRequest, type JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
+import { isInitializeRequest, SUPPORTED_PROTOCOL_VERSIONS, type InitializeRequest, type JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
 import { resolveAccount } from '../accounts/accounts.js';
@@ -43,6 +43,18 @@ async function readBody(request: Request): Promise<{ json: unknown } | null> {
 function sessionNotFound(): Response {
   // The spec tells clients to start a new session when theirs is unknown, for example after it expired.
   return mcpError(404, 'CLOUD_MCP_SESSION_NOT_FOUND', 'This MCP session is not known to Renku Cloud. Start a new session.');
+}
+
+/**
+ * The transport's protocol version check, for the panel messages the front
+ * door answers or forwards itself: a version the SDK does not support is
+ * refused as the transport refuses it; no header means the default version.
+ */
+function unsupportedProtocolVersion(request: Request): Response | null {
+  const version = request.headers.get('mcp-protocol-version');
+  if (version === null || SUPPORTED_PROTOCOL_VERSIONS.includes(version)) return null;
+  const message = `Bad Request: Unsupported protocol version: ${version} (supported versions: ${SUPPORTED_PROTOCOL_VERSIONS.join(', ')})`;
+  return Response.json({ jsonrpc: '2.0', error: { code: -32000, message }, id: null }, { status: 400 });
 }
 
 /** An answer the front door gives itself, as its transport gives JSON answers. */
@@ -118,6 +130,8 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
   if (!SESSION_ID.test(sessionId)) return sessionNotFound();
   const catalog = await panelCatalog();
   const destination = mcpMessageDestination(body.json, catalog);
+  const refusedVersion = destination.kind === 'panelServer' || destination.kind === 'panelCatalog' ? unsupportedProtocolVersion(request) : null;
+  if (refusedVersion) return refusedVersion;
   if (destination.kind === 'panelServer') {
     const answer = await forwardPanelRequest({ env, account, accountId, sessionId, destination });
     return answer ? jsonRpcAnswer(answer, sessionId) : sessionNotFound();

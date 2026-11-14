@@ -1,10 +1,15 @@
 import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import panelPages from '../../generated/panel-pages.js';
+import { PANEL_RECORD_LIFETIME } from '@gorenku/studio-codex';
 import type { PreviewBindings } from '../agent-tools/media-previews.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import { MemoryBucket } from '../testing/memory-bucket.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
+import { staticAssetsFetcher } from '../testing/static-assets.js';
+import { createAssetPanelPages } from './asset-panel-pages.js';
 import { openTestCloud, TEST_ORIGIN, type TestAgent, type TestCloud } from '../testing/test-cloud.js';
 import { createImagesReferenceThumbnails } from './cloud-panel-media.js';
 import { DurablePanelState } from './durable-panel-state.js';
@@ -82,8 +87,8 @@ describe('Codex panels in Renku Cloud', () => {
     expect(panelRecordKeys(storage)).toEqual([`panel-record/image-edit-target-chooser/${chooser.chooserId}`]);
 
     const page = (await codex.client.readResource({ uri: 'ui://renku/image-edit/target-chooser' })).contents[0] as unknown as { text: string; _meta: { ui: unknown } };
-    // The page Studio builds, not its development entry.
-    expect(page.text).toBe(panelPages['image-edit-target-chooser']);
+    // The page Studio builds, read from the static assets, not its development entry.
+    expect(page.text).toBe(fs.readFileSync(new URL('../../generated/static-assets/codex-panels/image-edit-target-chooser.html', import.meta.url).pathname, 'utf8'));
     expect(page.text).not.toContain('src="/src/');
     expect(page._meta.ui).toEqual({ csp: { connectDomains: ['blob:'], resourceDomains: ['blob:', TEST_ORIGIN] } });
     const state = (await codex.client.readResource({ uri: `renku-image-target://${chooser.chooserId}` })).contents[0] as { text: string };
@@ -187,7 +192,7 @@ describe('Codex panels in Renku Cloud', () => {
 describe('panel state in a ProjectObject\'s key-value storage', () => {
   it('keeps structured clones, Maps and Sets intact, and refuses an id that is not a plain name', () => {
     const state = new DurablePanelState({ kv: sqliteDurableStorage().kv });
-    const records = state.records<{ seen: Set<string>; byId: Map<string, number> }>('board', { afterLastUseMs: DAY_MS });
+    const records = state.records<{ seen: Set<string>; byId: Map<string, number> }>('board', PANEL_RECORD_LIFETIME);
     records.write('session-1', { seen: new Set(['a']), byId: new Map([['x', 1]]) });
     const restored = records.read('session-1')!;
     expect(restored.seen.has('a')).toBe(true);
@@ -199,7 +204,7 @@ describe('panel state in a ProjectObject\'s key-value storage', () => {
   it('answers when the records it used expire, and sweeps only the expired ones', () => {
     let now = Date.parse('2026-11-14T09:00:00.000Z');
     const state = new DurablePanelState({ kv: sqliteDurableStorage().kv, now: () => now });
-    const records = state.records<{ value: number }>('board', { afterLastUseMs: DAY_MS });
+    const records = state.records<{ value: number }>('board', PANEL_RECORD_LIFETIME);
     records.write('first', { value: 1 });
     expect(state.takeExpiryDue()).toBe(now + DAY_MS);
     expect(state.takeExpiryDue()).toBeNull();
@@ -209,6 +214,28 @@ describe('panel state in a ProjectObject\'s key-value storage', () => {
     expect(state.sweepExpired()).toBe(Date.parse('2026-11-14T09:00:00.000Z') + 60 * 60_000 + DAY_MS);
     expect(records.read('first')).toBeUndefined();
     expect(records.read('second')).toEqual({ value: 2 });
+  });
+});
+
+describe('panel pages from the Worker\'s static assets', () => {
+  /** A static assets folder with Studio's page and the given panel pages folder files. */
+  function assetsWith(files: Record<string, string>): Fetcher {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'renku-cloud-assets-'));
+    fs.writeFileSync(path.join(folder, 'index.html'), '<!doctype html><title>Studio</title>');
+    fs.mkdirSync(path.join(folder, 'codex-panels'));
+    for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(folder, 'codex-panels', name), text);
+    return staticAssetsFetcher(`${folder}/`);
+  }
+
+  it('reads a listed page through the binding', async () => {
+    const pages = createAssetPanelPages(assetsWith({ 'pages.json': JSON.stringify({ pages: ['route-chooser'] }), 'route-chooser.html': '<!doctype html><title>Route chooser</title>' }));
+    expect(await pages.read('route-chooser')).toBe('<!doctype html><title>Route chooser</title>');
+  });
+
+  it('fails clearly, rather than serving Studio\'s page, when the pages are not among the assets', async () => {
+    await expect(createAssetPanelPages(assetsWith({})).read('route-chooser')).rejects.toMatchObject({ code: 'CLOUD_PANEL_PAGE_MISSING', message: expect.stringContaining('pages.json') });
+    const listed = createAssetPanelPages(assetsWith({ 'pages.json': JSON.stringify({ pages: ['route-chooser'] }), 'route-chooser.html': 'page' }));
+    await expect(listed.read('casting-board')).rejects.toMatchObject({ code: 'CLOUD_PANEL_PAGE_MISSING', message: expect.stringContaining('casting-board is not among them') });
   });
 });
 

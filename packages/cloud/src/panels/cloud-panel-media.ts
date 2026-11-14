@@ -1,11 +1,7 @@
 import path from 'node:path';
-import type { CodexServerEditionParts } from '@gorenku/studio-cli/codex-server-composition';
+import type { PanelMediaDelivery, ReferenceThumbnails } from '@gorenku/studio-codex';
 import { transformStoredImage, type PreviewBindings } from '../agent-tools/media-previews.js';
 import { linkUrl, signLink, type LinkSigningEnv } from '../links/link-tokens.js';
-
-/** Codex's contracts for panel media and reference thumbnails, which these implement. */
-type PanelMediaDelivery = CodexServerEditionParts['panelMediaDelivery'];
-type ReferenceThumbnails = CodexServerEditionParts['referenceThumbnails'];
 
 /**
  * Panel media in Renku Cloud: every panel media file and review reference by

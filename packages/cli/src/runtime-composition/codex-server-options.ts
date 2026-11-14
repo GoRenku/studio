@@ -4,7 +4,7 @@ import path from 'node:path';
 import { createSharpReferenceThumbnails, PANEL_PAGE_NAMES, PanelStateFolder, type CodexServerOptions, type PanelMediaDelivery, type PanelPageName, type PanelPages } from '@gorenku/studio-codex';
 import { resolveRenkuStateDir } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
-import { createCodexProviderComposition } from './codex-server-composition.js';
+import { createCodexProviderComposition } from './codex-provider-composition.js';
 
 const require = createRequire(import.meta.url);
 

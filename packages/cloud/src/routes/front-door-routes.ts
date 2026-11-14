@@ -1,3 +1,6 @@
+import { StructuredError } from '@gorenku/studio-diagnostics';
+import { errorResponse } from '../http/error-response.js';
+import { PANEL_PAGES_ASSET_FOLDER } from '../panels/asset-panel-pages.js';
 import { routeLinkRequest } from './agent-links.js';
 import { routeAgentRequest } from './agent-mcp.js';
 import { serveCloudStatus } from './cloud-pages.js';
@@ -20,11 +23,17 @@ const EXACT_ROUTES: Readonly<Record<string, FrontDoorRoute>> = {
   '/mcp': routeAgentRequest,
 };
 
+/** The Codex panel pages are among the static assets for the ProjectObjects to read; no visitor is served them. */
+async function servePanelPageNotFound(): Promise<Response> {
+  return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_NOT_FOUND', message: 'Not found.' }));
+}
+
 /** Path prefixes and who answers them. */
 const PREFIX_ROUTES: ReadonlyArray<readonly [string, FrontDoorRoute]> = [
   ['/studio-api/', routeStudioApiRequest],
   ['/cloud/links/', routeLinkRequest],
   ['/operator/', routeOperatorRequest],
+  [PANEL_PAGES_ASSET_FOLDER, servePanelPageNotFound],
 ];
 
 /** The route for a path; every other path is Studio's web app. */

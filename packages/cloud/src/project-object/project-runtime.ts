@@ -5,6 +5,7 @@ import { createProjectObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { BUNDLED_PROJECT_MIGRATIONS, BUNDLED_PROJECT_TEMPLATE } from '../database/bundled-project-database.js';
 import { DurableProjectDatabaseHost } from '../database/durable-project-database-host.js';
 import { PendingUploads } from '../files/pending-uploads.js';
+import { createAssetPanelPages } from '../panels/asset-panel-pages.js';
 import { createCloudPanelMediaDelivery, createImagesReferenceThumbnails } from '../panels/cloud-panel-media.js';
 import { createCloudPanelServer } from '../panels/cloud-panel-server.js';
 import { DurablePanelState } from '../panels/durable-panel-state.js';
@@ -64,6 +65,7 @@ export async function openProjectRuntime(input: {
     publicOrigin: env.PUBLIC_ORIGIN,
   });
   const panelState = new DurablePanelState({ kv: input.storage.kv });
+  const panelPages = createAssetPanelPages(env.ASSETS);
   const parts = {
     identity,
     databaseHost,
@@ -79,6 +81,7 @@ export async function openProjectRuntime(input: {
       state: panelState,
       scheduleExpiry: input.scheduleExpiry,
       createServer: () => createCloudPanelServer({
+        panelPages,
         panelState,
         panelMediaDelivery: createCloudPanelMediaDelivery({ env, accountId: identity.accountId }),
         referenceThumbnails: createImagesReferenceThumbnails({ bucket: env.RENKU_BUCKET, bindings: env }),

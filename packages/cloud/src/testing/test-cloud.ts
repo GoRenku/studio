@@ -13,6 +13,7 @@ import { ProjectObject } from '../project-object/project-object.js';
 import type { PreviewBindings } from '../agent-tools/media-previews.js';
 import { MemoryBucket } from './memory-bucket.js';
 import { sqliteDurableStorage } from './sqlite-durable-storage.js';
+import { staticAssetsFetcher } from './static-assets.js';
 
 export const TEST_ORIGIN = 'https://renku-cloud.test';
 const PERSON = { workosUserId: 'user_test_director', email: 'director@example.test' };
@@ -85,6 +86,7 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
   const bucket = new MemoryBucket();
   const env = {
     RENKU_BUCKET: bucket,
+    ASSETS: staticAssetsFetcher(),
     SESSION_SIGNING_KEY: 'test-session-signing-key',
     OPERATOR_TOKEN: 'test-operator-token',
     INVITED_EMAILS: PERSON.email,

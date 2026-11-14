@@ -6,6 +6,7 @@ export type { PanelMediaContent, PanelMediaDelivery, PanelMediaFile } from './pa
 export { PANEL_PAGE_NAMES } from './panel-sessions/panel-pages.js';
 export type { PanelPageName, PanelPages } from './panel-sessions/panel-pages.js';
 export { PanelStateFolder } from './panel-sessions/panel-state-files.js';
+export { PANEL_RECORD_LIFETIME } from './panel-sessions/panel-state-storage.js';
 export type { PanelRecordLifetime, PanelRecords, PanelStateStorage } from './panel-sessions/panel-state-storage.js';
 export { createSharpReferenceThumbnails } from './reference-thumbnails.js';
 export type { ReferenceThumbnails } from './reference-thumbnails.js';

@@ -20,8 +20,9 @@ function listingOnly(): never {
   });
 }
 
-/** A listing reads no panel record, media or thumbnail, so the front door's copy of the server refuses each. */
+/** A listing reads no panel page, record, media or thumbnail, so the front door's copy of the server refuses each. */
 const LISTING_PARTS: CloudPanelServerParts = {
+  panelPages: { read: listingOnly },
   panelState: { records: () => ({ read: listingOnly, write: listingOnly }) },
   panelMediaDelivery: { resourceDomains: [], deliver: listingOnly },
   referenceThumbnails: { create: listingOnly },

@@ -21,9 +21,11 @@
   // The Workers runtime gives bundled modules no import.meta.url; the CLI's argument parser (meow)
   // and its parser need one to start. It names the bundle, where no package.json is found.
   "define": { "import.meta.url": "\"file:///bundle/renku-cloud.js\"" },
-  // Studio's web app. The Worker runs first, so a visitor who is not signed in goes to sign-in.
+  // Studio's web app, and the Codex panel pages the ProjectObjects read, as
+  // scripts/assemble-static-assets.mjs puts them together. The Worker runs first, so a visitor
+  // who is not signed in goes to sign-in.
   "assets": {
-    "directory": "../studio/dist",
+    "directory": "./generated/static-assets",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
     "run_worker_first": true

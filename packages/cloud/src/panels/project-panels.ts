@@ -1,15 +1,13 @@
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { isJSONRPCErrorResponse, isJSONRPCResultResponse, type JSONRPCMessage, type JSONRPCRequest, type JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { runWithCoreHost, type CoreHost } from '@gorenku/studio-core/server';
 import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
-import type { createCloudPanelServer } from './cloud-panel-server.js';
 import type { DurablePanelState } from './durable-panel-state.js';
 
 /** At most this many client initializes keep a connected panel server; an AI app has one per version. */
 const CONNECTED_CLIENTS = 8;
-
-type PanelServer = ReturnType<typeof createCloudPanelServer>;
 
 function panelServerRefused(method: string, response: JSONRPCResponse): StructuredError {
   return new StructuredError({
@@ -42,7 +40,7 @@ class PanelConnection {
     };
   }
 
-  static async open(server: PanelServer, initialize: McpSessionInitialize): Promise<PanelConnection> {
+  static async open(server: McpServer, initialize: McpSessionInitialize): Promise<PanelConnection> {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     const connection = new PanelConnection(clientSide);
     await server.connect(serverSide);
@@ -71,12 +69,12 @@ class PanelConnection {
  */
 export class ProjectPanels {
   readonly #coreHost: CoreHost;
-  readonly #createServer: () => PanelServer;
+  readonly #createServer: () => McpServer;
   readonly #state: DurablePanelState;
   readonly #scheduleExpiry: (atMs: number) => Promise<void>;
   readonly #connections = new Map<string, Promise<PanelConnection>>();
 
-  constructor(input: { coreHost: CoreHost; createServer(): PanelServer; state: DurablePanelState; scheduleExpiry(atMs: number): Promise<void> }) {
+  constructor(input: { coreHost: CoreHost; createServer(): McpServer; state: DurablePanelState; scheduleExpiry(atMs: number): Promise<void> }) {
     this.#coreHost = input.coreHost;
     this.#createServer = input.createServer;
     this.#state = input.state;
