@@ -230,6 +230,7 @@ describe('video.edit source-derived attachment', () => {
         generationProvenance: provenance(sourcePath),
         session: session.session,
         projectFolder,
+        files: session.files,
         idGenerator,
       })).toThrow();
     } finally {

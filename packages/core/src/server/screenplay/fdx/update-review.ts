@@ -22,10 +22,10 @@ import { assertValidFdxUpdateReview } from './validation.js';
 import { readFdxUpdateImpact } from './update-impact.js';
 
 export async function reviewFdxUpdate(input: FdxUpdateProjectInput & { sourceSha256: string }): Promise<FdxUpdateReview> {
-  const { session, projectFolder } = await openProjectSession(input);
+  const { session, files } = await openProjectSession(input);
   try {
     const accepted = requireImportSourceSha256(session, requireFdxImport(session));
-    const candidate = await readStableFdxExport(session, projectFolder, accepted);
+    const candidate = await readStableFdxExport(files, accepted);
     if (candidate.sha256 !== input.sourceSha256) {
       throw sourceChanged();
     }

@@ -48,7 +48,7 @@ export async function readShotPlanStagingRecordingReport(
   input: ReadShotPlanStagingRecordingReportInput
 ): Promise<ShotPlanStagingRecordingReport | null> {
   const since = recordingSince(input.since);
-  return withProject(input, ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, files }) => {
     const plan = requireStagingPrevisPlan(session, input.shotPlanId);
     const row = session.db.select().from(shotPlanPrevisRevisions)
       .where(and(eq(shotPlanPrevisRevisions.shotPlanId, input.shotPlanId), gte(shotPlanPrevisRevisions.createdAt, since)))
@@ -57,7 +57,7 @@ export async function readShotPlanStagingRecordingReport(
     if (!row) {
       return null;
     }
-    const { playback } = readPrevisDisplay(session, projectFolder, row.sourceDirectory);
+    const { playback } = await readPrevisDisplay(session, files, row.sourceDirectory);
     if (!playback) {
       throw new ProjectDataError('CORE_STAGING_RECORDING_PLAYBACK_UNAVAILABLE', `Previs revision ${row.number} was saved, but its playback.json cannot be read.`, {
         suggestion: 'Record the staging again from the Staging tab in Studio.',

@@ -1,11 +1,10 @@
-import fs from 'node:fs';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import { eq, inArray } from 'drizzle-orm';
 import { assetFiles, shotPlanClips, shotPlanClipTakes } from '../schema/index.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { readAssetFileRecordByPath } from '../database/access/asset-files.js';
 import { faceMaskedPathFor } from '../project-asset-files/index.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import type {
   TrashFileDraft,
   TrashObjectDiscardContext,
@@ -77,7 +76,7 @@ export function collectAssetFile(
     : null;
   const faceMaskedCopy = faceMaskedPath !== null
     && !readAssetFileRecordByPath(input.session, faceMaskedPath)
-    && fs.existsSync(resolveProjectRelativePath(input.projectFolder, faceMaskedPath))
+    && input.files.exists(faceMaskedPath)
     ? [{ trashItemId: input.trashItem.id, originalProjectRelativePath: faceMaskedPath }]
     : [];
   return [{

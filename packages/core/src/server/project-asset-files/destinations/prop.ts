@@ -4,7 +4,6 @@ import { requireProp } from '../owner-lookups.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import {
   fixedFileStem,
@@ -18,26 +17,12 @@ import type {
 
 type PropDestinationKind = 'prop.sheet' | 'prop.hero';
 
-export async function resolvePropDestinationFile(
-  input: DestinationFileInput<PropDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolvePropDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: propGeneratedFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolvePropDestinationFileSync(
+export function resolvePropDestinationFile(
   input: DestinationFileInput<PropDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolvePropDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolvePropDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: propGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -46,25 +31,19 @@ export function resolvePropDestinationFileSync(
   });
 }
 
-export async function resolvePropDestinationRoot(
-  input: DestinationRootInput<PropDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolvePropDestinationRootSync(input);
-}
-
-export function resolvePropDestinationRootSync(
+export function resolvePropDestinationRoot(
   input: DestinationRootInput<PropDestinationKind>
 ): ProjectRelativePath {
   const prop = requireProp(input.session, input.destination.propId);
   return joinProjectRelativePath('props', prop.handle);
 }
 
-export async function resolvePropDestinationOutputNames(
+export function resolvePropDestinationOutputNames(
   input: DestinationOutputNamesInput<PropDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolvePropDestinationRoot(input),
+    files: input.files,
+    parent: resolvePropDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: propGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

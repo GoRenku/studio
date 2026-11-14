@@ -15,6 +15,7 @@ import { createRandomIdGenerator, createUniqueIdAllocator, type ProjectIdGenerat
 import { checkListItem, throwListIssues } from '../list-item-issues.js';
 import { readReviewDocumentFile } from '../media-generation-review/review-file.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 import { parseGenerationJobsDocument, type GenerationJobEntry } from './document.js';
 import { requireGenerationJobRecord, toGenerationJob } from './projection.js';
@@ -34,7 +35,7 @@ export async function recordGenerationJobs(input: RenkuConfigPathOptions & {
   providerCatalog: ProviderCatalog;
   idGenerator?: ProjectIdGenerator;
 }): Promise<GenerationJobRecordReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, files }) => {
     const parsed = parseGenerationJobsDocument(input.document);
     const issues = [...parsed.issues];
     const ids = createUniqueIdAllocator(input.idGenerator ?? createRandomIdGenerator());
@@ -45,7 +46,7 @@ export async function recordGenerationJobs(input: RenkuConfigPathOptions & {
         continue;
       }
       const result = await checkListItem(['jobs', String(index)], async () => {
-        const record = await checkGenerationJob({ projectFolder, entry, id: ids('genjob'), now, providerCatalog: input.providerCatalog });
+        const record = await checkGenerationJob({ files, entry, id: ids('genjob'), now, providerCatalog: input.providerCatalog });
         assertProviderJobNotRecorded(session, records, record);
         return record;
       });
@@ -80,14 +81,14 @@ export async function closeGenerationJob(input: RenkuConfigPathOptions & {
 }
 
 async function checkGenerationJob(input: {
-  projectFolder: string;
+  files: ProjectFileStore;
   entry: GenerationJobEntry;
   id: string;
   now: string;
   providerCatalog: ProviderCatalog;
 }): Promise<GenerationJobRecord> {
   const review = await readReviewDocumentFile({
-    projectFolder: input.projectFolder,
+    files: input.files,
     documentPath: input.entry.review,
     expectedRequestSha256: input.entry.expectedRequestSha256,
     providerCatalog: input.providerCatalog,

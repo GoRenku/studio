@@ -1,15 +1,15 @@
-import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
+import type { ProjectRelativePath } from '../../../client/index.js';
 import { FDX_EXPORT_PATH, type FdxExportReplacement } from '../../../client/screenplay/fdx-updates.js';
 import { readProjectRecord } from '../../database/access/project.js';
 import { openProjectSession } from '../../database/lifecycle/active-session.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import { createFdxExportFolders, requireFdxImport, resolveFdxExportPath, type FdxUpdateProjectInput } from './external-file.js';
 import { mapFdxScreenplay } from './mapping/screenplay.js';
 import { parseFdxDocument } from './parser/document.js';
 import { requireImportSourceSha256 } from './persistence/import-record.js';
-import { decodeFdxSource, MAX_FDX_SOURCE_BYTES, readFdxSourceBytes } from './source.js';
+import { decodeFdxSource, MAX_FDX_SOURCE_BYTES, readFdxSourceBytes, stageFdxSource } from './source.js';
 
 /** The handoff file's bytes, for editions where the person cannot open its folder. */
 export interface FdxExportFile {
@@ -25,11 +25,11 @@ export type ReplaceFdxExportFileInput = FdxUpdateProjectInput & (
 
 /** The current handoff file; a project without one fails with `SCREENPLAY_FDX_SOURCE_NOT_FOUND`. */
 export async function readFdxExportFile(input: FdxUpdateProjectInput): Promise<FdxExportFile> {
-  const { session, projectFolder } = await openProjectSession(input);
+  const { session, files } = await openProjectSession(input);
   try {
     requireFdxImport(session);
-    const exportPath = resolveFdxExportPath(session, projectFolder);
-    return { fileName: path.basename(exportPath), bytes: readFdxSourceBytes(exportPath) };
+    const exportPath = resolveFdxExportPath(files);
+    return { fileName: path.posix.basename(exportPath), bytes: await readFdxSourceBytes(files, exportPath) };
   } finally {
     session.close();
   }
@@ -38,22 +38,21 @@ export async function readFdxExportFile(input: FdxUpdateProjectInput): Promise<F
 /**
  * Puts an updated FDX export in place of the project's handoff file, as
  * exporting from Final Draft into that folder does locally. The bytes must
- * be a Final Draft screenplay Renku can read. They replace the file by
- * rename, so a status check never reads half a file. Nothing is accepted:
- * the person reviews and applies the update in Studio.
+ * be a Final Draft screenplay Renku can read. They replace the file whole,
+ * so a status check never reads half a file. Nothing is accepted: the
+ * person reviews and applies the update in Studio.
  */
 export async function replaceFdxExportFile(input: ReplaceFdxExportFileInput): Promise<FdxExportReplacement> {
-  const bytes = input.sourcePath === undefined
-    ? requireFdxExportBytes(input.bytes)
-    : readFdxSourceBytes(path.resolve(input.sourcePath));
-  const source = decodeFdxSource(FDX_EXPORT_PATH, bytes);
-  mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
-  const { session, projectFolder } = await openProjectSession(input);
+  const { session, files } = await openProjectSession(input);
   try {
+    const bytes = input.sourcePath === undefined
+      ? requireFdxExportBytes(input.bytes)
+      : await readOutsideFdxExport(files, path.resolve(input.sourcePath));
+    const source = decodeFdxSource(FDX_EXPORT_PATH, bytes);
+    mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
     const accepted = requireImportSourceSha256(session, requireFdxImport(session));
-    const exportPath = createFdxExportFolders(session, projectFolder);
-    writeFdxExportByRename(exportPath, bytes);
-    resolveFdxExportPath(session, projectFolder);
+    const exportPath = createFdxExportFolders(files);
+    await writeFdxExport(files, exportPath, bytes);
     const project = readProjectRecord(session);
     if (!project) {
       throw new ProjectDataError('PROJECT_DATA021', 'Project database has no project row.');
@@ -83,17 +82,25 @@ function requireFdxExportBytes(bytes: Uint8Array): Buffer {
   return Buffer.from(bytes);
 }
 
-/** Writes beside the handoff file, then renames over it. */
-function writeFdxExportByRename(exportPath: string, bytes: Buffer): void {
-  const staging = path.join(path.dirname(exportPath), `.${path.basename(exportPath)}.${randomUUID()}.writing`);
+/** Reads an export from a file outside the Project through a copy in tmp/imports. */
+async function readOutsideFdxExport(files: ProjectFileStore, absolutePath: string): Promise<Buffer> {
+  const stagedSourcePath = await stageFdxSource(files, absolutePath);
   try {
-    fs.writeFileSync(staging, bytes, { flag: 'wx' });
-    fs.renameSync(staging, exportPath);
-  } catch {
+    return await readFdxSourceBytes(files, stagedSourcePath);
+  } finally {
+    files.remove(stagedSourcePath, { recursive: false });
+  }
+}
+
+async function writeFdxExport(files: ProjectFileStore, exportPath: ProjectRelativePath, bytes: Buffer): Promise<void> {
+  try {
+    await files.writeBytes(exportPath, bytes);
+  } catch (error) {
+    if (error instanceof ProjectDataError) {
+      throw error;
+    }
     throw new ProjectDataError('SCREENPLAY_FDX_EXPORT_WRITE_FAILED', `Cannot write the FDX export: ${exportPath}.`, {
       suggestion: 'Check that the project folder is writable, then put the export in place again.',
     });
-  } finally {
-    fs.rmSync(staging, { force: true });
   }
 }

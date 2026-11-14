@@ -22,9 +22,9 @@ export const buildScenePurposeContext: MediaGenerationPurposeBuilder = (input) =
     targetContext: sceneContext,
     visualLanguage,
     suggestedReferences: [
-      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }),
-      ...suggestSceneSubjectMedia({ sceneContext, projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }),
-      ...suggestBeatStoryboards({ session: input.session, sceneId: sceneContext.scene.id, beatIds: sceneContext.selectedBeatIds, projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }),
+      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: input.assetFiles, warnings: input.warnings }),
+      ...suggestSceneSubjectMedia({ sceneContext, files: input.files, collection: input.assetFiles, warnings: input.warnings }),
+      ...suggestBeatStoryboards({ session: input.session, sceneId: sceneContext.scene.id, beatIds: sceneContext.selectedBeatIds, files: input.files, collection: input.assetFiles, warnings: input.warnings }),
     ],
     resourceKeys: sceneBeatsResourceKeys({
       sceneId: sceneContext.scene.id,

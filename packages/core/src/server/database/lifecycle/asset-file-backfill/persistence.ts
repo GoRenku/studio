@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
@@ -7,9 +6,9 @@ import { projects } from '../../../schema/project.js';
 import { readProjectRecord } from '../../access/project.js';
 import { listInspirationFolderRecordsIncludingDiscarded } from '../../access/inspiration-folders.js';
 import { readAssetFileRecordByPath } from '../../access/asset-files.js';
-import { resolveProjectRelativePath } from '../../../files/project-relative-paths.js';
-import { hashFileSync, mimeTypeForProjectPath, referenceMediaKindForProjectPath } from '../../../project-asset-files/file-operations.js';
+import { mimeTypeForProjectPath, referenceMediaKindForProjectPath } from '../../../project-asset-files/file-operations.js';
 import { ProjectDataError } from '../../../project-data-error.js';
+import type { ProjectFileStore } from '../../../project-files/project-file-store.js';
 import { createProjectDatabasePreMigrationBackup } from '../project-database-backups.js';
 import type { ProjectDatabasePreMigrationBackupReport } from '../project-database-backups.js';
 import type { DatabaseSession } from '../store.js';
@@ -18,7 +17,7 @@ import { projectUpgradeFailure } from '../project-upgrade-errors.js';
 
 export function completeAssetFileBackfill(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   preMigrationBackup?: ProjectDatabasePreMigrationBackupReport | null;
 }): void {
   const project = readProjectRecord(input.session);
@@ -30,10 +29,9 @@ export function completeAssetFileBackfill(input: {
   const now = new Date().toISOString();
   const records = candidates.flatMap((candidate) => {
     try {
-      const absolute = resolveProjectRelativePath(input.projectFolder, candidate.projectRelativePath);
-      const stats = fs.lstatSync(absolute);
-      if (!stats.isFile() || stats.isSymbolicLink()) { throw new TypeError('Reference must be a regular file.'); }
-      const contentHash = hashFileSync(absolute);
+      const stats = input.files.stat(candidate.projectRelativePath);
+      if (stats?.kind !== 'file') { throw new TypeError('Reference must be a regular file.'); }
+      const contentHash = input.files.fingerprint(candidate.projectRelativePath);
       const mediaKind = referenceMediaKindForProjectPath(candidate.projectRelativePath);
       const existing = readAssetFileRecordByPath(input.session, candidate.projectRelativePath);
       if (existing) {

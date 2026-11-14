@@ -1,4 +1,6 @@
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
+import type { ProjectRelativePath } from '../../../client/index.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../../entity-ids.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import type { ProjectAssetFileWriteSet } from '../../project-asset-files/types.js';
@@ -24,10 +26,11 @@ import type { FdxSource } from './source.js';
 
 export function refreshFdxScreenplay(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   project: { id: string; projectName: string };
   source: FdxSource;
+  stagedSourcePath: ProjectRelativePath;
   mapped: MappedFdxScreenplay;
   reviewFingerprint?: string;
 }): ImportFdxScreenplayReport {
@@ -49,7 +52,7 @@ export function refreshFdxScreenplay(input: {
   if (input.source.sha256 === currentSourceSha256) {
     assertRetainedFdxSourceAssetFile({
       session: input.session,
-      projectFolder: input.projectFolder,
+      files: input.files,
       source: input.source,
       assetFileId: currentImport.sourceAssetFileId,
     });
@@ -73,9 +76,10 @@ export function refreshFdxScreenplay(input: {
   if (equal) {
     persistSourceOnlyRefresh({
       session: input.session,
-      projectFolder: input.projectFolder,
+      files: input.files,
       writeSet: input.writeSet,
       source: input.source,
+      stagedSourcePath: input.stagedSourcePath,
       screenplayImport: nextImport,
     });
     return createFdxImportReport({
@@ -101,9 +105,10 @@ export function refreshFdxScreenplay(input: {
   const nextRevisionId = createUniqueIdAllocator(createRandomIdGenerator())('screenplay_revision');
   persistSemanticRefresh({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     writeSet: input.writeSet,
     source: input.source,
+    stagedSourcePath: input.stagedSourcePath,
     screenplayImport: nextImport,
     screenplay: reused.screenplay,
     revisionId: nextRevisionId,

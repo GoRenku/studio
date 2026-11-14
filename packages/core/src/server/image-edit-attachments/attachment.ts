@@ -3,6 +3,7 @@ import type { MediaGenerationProvenance } from '../../client/media-generation-re
 import { normalizeAssetFileMetadata } from '../asset-files/metadata.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { readProjectRecord } from '../database/access/project.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { attachmentOrigin } from '../generation/attachment-origin.js';
@@ -21,6 +22,7 @@ export function attachImageEditMedia(input: {
   generationProvenance: MediaGenerationProvenance | null;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
 }) {
   const source = readImageEditSource({
@@ -31,7 +33,7 @@ export function attachImageEditMedia(input: {
   const continuation = resolveImageEditContinuation({
     source,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
   const selection = imageEditResultSelection(input.session, {
     owner: continuation.owner,
@@ -51,7 +53,7 @@ export function attachImageEditMedia(input: {
     imageEditSourceAssetFileId: source.id,
     previsRevisionId: source.authoredFrom?.previsRevisionId,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     idGenerator: input.idGenerator,
     now: new Date().toISOString(),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

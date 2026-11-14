@@ -1,15 +1,14 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { eq, max } from 'drizzle-orm';
 import type { ProjectRelativePath } from '../../client/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
-import { joinProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { createProjectAssetFileWriteSet, persistProjectAssetFileSync, rollbackProjectAssetFileWriteSetSync } from '../project-asset-files/index.js';
+import { joinProjectRelativePath } from '../files/project-relative-paths.js';
+import { createProjectAssetFileWriteSet, persistProjectAssetFile, rollbackProjectAssetFileWriteSet } from '../project-asset-files/index.js';
 import { requireShotPlanStorageContext } from '../project-asset-files/destinations/shot-plan.js';
-import { assertDurableProjectDirectorySync } from '../project-asset-files/path-guards.js';
+import { assertDurableProjectDirectory } from '../project-asset-files/path-guards.js';
 import { copyPrevisSource, type inspectPrevisSource } from '../project-asset-files/previs-sources.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { shotPlanPrevisCoverageVideos, shotPlanPrevisRevisions } from '../schema/shot-plan-previs.js';
 
 export interface WrittenPrevisCoverageVideo {
@@ -49,7 +48,7 @@ export interface PrevisCoverageVideoSource {
  */
 export function writePrevisRevision(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   shotPlanId: string;
   source: ReturnType<typeof inspectPrevisSource>;
   renderPath: string;
@@ -57,8 +56,8 @@ export function writePrevisRevision(input: {
   title?: string;
   coverageVideos?: PrevisCoverageVideoSource[];
 }): WrittenPrevisRevision {
-  const { session, projectFolder } = input;
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+  const { session, files } = input;
+  const writeSet = createProjectAssetFileWriteSet({ files });
   let sourceDestination: ProjectRelativePath | undefined;
   let written: WrittenPrevisRevision | undefined;
   try {
@@ -68,18 +67,18 @@ export function writePrevisRevision(input: {
         .where(eq(shotPlanPrevisRevisions.shotPlanId, input.shotPlanId)).get();
       const number = (last?.number ?? 0) + 1;
       const root = requireShotPlanStorageContext(current, input.shotPlanId).root;
-      assertDurableProjectDirectorySync(projectFolder, path.join(projectFolder, root, 'previs', 'renders'));
+      assertDurableProjectDirectory(joinProjectRelativePath(root, 'previs', 'renders'));
       const destination = joinProjectRelativePath(root, 'previs', 'revisions', `r${String(number).padStart(3, '0')}`);
-      copyPrevisSource({ projectFolder, destination, source: input.source, writeSet });
+      copyPrevisSource({ files, destination, source: input.source, writeSet });
       sourceDestination = destination;
       const now = new Date().toISOString();
       const ids = createRandomIdGenerator();
       const revisionTitle = input.title?.trim() || `Previs revision ${number}`;
       const retainVideo = (renderPath: string, renderHash: string, title: string) => {
-        const file = persistProjectAssetFileSync({
+        const file = persistProjectAssetFile({
           owner: { kind: 'project' },
           assetFileMetadata: { type: 'shot_plan_previs', title, origin: 'rendered', authoredFromShotPlanId: input.shotPlanId },
-          session: current, projectFolder, writeSet, assetFileId: ids.next('asset_file'),
+          session: current, files, writeSet, assetFileId: ids.next('asset_file'),
           sourceProjectRelativePath: renderPath, destination: { kind: 'shotPlan.previs', shotPlanId: input.shotPlanId },
           namingMode: { kind: 'generated' }, mediaKind: 'video', now,
         });
@@ -110,9 +109,9 @@ export function writePrevisRevision(input: {
     });
     writeSet.markCommitted();
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     if (sourceDestination) {
-      fs.rmSync(resolveProjectRelativePath(projectFolder, sourceDestination), { recursive: true, force: true });
+      files.remove(sourceDestination, { recursive: true });
     }
     if (error instanceof ProjectDataError) {
       throw error;

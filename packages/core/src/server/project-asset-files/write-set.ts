@@ -1,8 +1,6 @@
 import { ProjectDataError } from '../project-data-error.js';
-import {
-  removeCopiedProjectAssetFile,
-  removeCopiedProjectAssetFileSync,
-} from './persistence.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
+import { removeCopiedProjectAssetFile } from './persistence.js';
 import type { ProjectAssetFileWriteSet } from './types.js';
 import type { ProjectRelativePath } from '../../client/index.js';
 
@@ -10,7 +8,7 @@ class ProjectAssetFileWriteSetState implements ProjectAssetFileWriteSet {
   readonly #createdProjectRelativePaths: ProjectRelativePath[] = [];
   #committed = false;
 
-  constructor(readonly projectFolder: string) {}
+  constructor(readonly files: ProjectFileStore) {}
 
   get createdProjectRelativePaths(): readonly ProjectRelativePath[] {
     return this.#createdProjectRelativePaths;
@@ -36,9 +34,9 @@ class ProjectAssetFileWriteSetState implements ProjectAssetFileWriteSet {
 }
 
 export function createProjectAssetFileWriteSet(input: {
-  projectFolder: string;
+  files: ProjectFileStore;
 }): ProjectAssetFileWriteSet {
-  return new ProjectAssetFileWriteSetState(input.projectFolder);
+  return new ProjectAssetFileWriteSetState(input.files);
 }
 
 export function commitProjectAssetFileWriteSet(
@@ -47,24 +45,13 @@ export function commitProjectAssetFileWriteSet(
   writeSet.markCommitted();
 }
 
-export async function rollbackProjectAssetFileWriteSet(
-  writeSet: ProjectAssetFileWriteSet
-): Promise<void> {
-  if (writeSet.committed) {
-    return;
-  }
-  for (const projectRelativePath of [...writeSet.createdProjectRelativePaths].reverse()) {
-    await removeCopiedProjectAssetFile(writeSet.projectFolder, projectRelativePath);
-  }
-}
-
-export function rollbackProjectAssetFileWriteSetSync(
+export function rollbackProjectAssetFileWriteSet(
   writeSet: ProjectAssetFileWriteSet
 ): void {
   if (writeSet.committed) {
     return;
   }
   for (const projectRelativePath of [...writeSet.createdProjectRelativePaths].reverse()) {
-    removeCopiedProjectAssetFileSync(writeSet.projectFolder, projectRelativePath);
+    removeCopiedProjectAssetFile(writeSet.files, projectRelativePath);
   }
 }

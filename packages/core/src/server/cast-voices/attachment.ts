@@ -18,8 +18,8 @@ import {
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  persistProjectAssetFileSync,
-  rollbackProjectAssetFileWriteSetSync,
+  persistProjectAssetFile,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import type { GenerationJobImport } from '../../client/generation-jobs.js';
 import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
@@ -42,8 +42,8 @@ export interface CastVoiceAttachmentInput extends CastVoiceProjectInput {
 export async function validateCastVoiceAttachment(
   input: CastVoiceAttachmentInput
 ): Promise<CastVoiceValidationReport> {
-  return withCastVoiceProjectSession(input, async ({ projectFolder, session }) => {
-    await validateCastVoiceFileAttachment({ projectFolder, session, document: input.document, providerCatalog: input.providerCatalog });
+  return withCastVoiceProjectSession(input, ({ files, session }) => {
+    validateCastVoiceFileAttachment({ files, session, document: input.document, providerCatalog: input.providerCatalog });
     return { valid: true, warnings: [] };
   });
 }
@@ -53,10 +53,10 @@ export async function attachCastVoice(
 ): Promise<CastVoiceAttachmentReport> {
   return withCastVoiceProjectSession(
     input,
-    async ({ currentProject, projectFolder, session }) => {
+    async ({ currentProject, session, files }) => {
       const source = await resolveImportedMediaSource({
         session,
-        projectFolder,
+        files,
         source: {
           ...(input.document?.sample?.generationProvenance === undefined
             ? {}
@@ -65,8 +65,8 @@ export async function attachCastVoice(
         },
         providerCatalog: input.providerCatalog,
       });
-      const validated = await validateCastVoiceFileAttachment({
-        projectFolder,
+      const validated = validateCastVoiceFileAttachment({
+        files,
         session,
         document: withSampleProvenance(input.document, source.generationProvenance),
         providerCatalog: input.providerCatalog,
@@ -76,11 +76,11 @@ export async function attachCastVoice(
       const assetFileId = ids('asset_file');
       const voiceId = ids('cast_voice');
       const target = { kind: 'castMember' as const, id: validated.castMember.id };
-      const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+      const writeSet = createProjectAssetFileWriteSet({ files });
       try {
         withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) => current.db.transaction((tx) => {
           const txSession = { ...current, db: tx };
-          persistProjectAssetFileSync({
+          persistProjectAssetFile({
             owner: target,
             assetFileMetadata: {
               type: 'cast_voice_sample',
@@ -93,7 +93,7 @@ export async function attachCastVoice(
               : {})
             },
             session: txSession,
-            projectFolder,
+            files,
             writeSet,
             assetFileId,
             sourceProjectRelativePath: validated.sourceProjectRelativePath,
@@ -131,7 +131,7 @@ export async function attachCastVoice(
         }));
         commitProjectAssetFileWriteSet(writeSet);
       } catch (error) {
-        rollbackProjectAssetFileWriteSetSync(writeSet);
+        rollbackProjectAssetFileWriteSet(writeSet);
         throw error;
       }
       const record = readCastVoiceRecord(session, {

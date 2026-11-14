@@ -3,11 +3,13 @@ import { openProjectSession } from '../../database/lifecycle/active-session.js';
 import { createRandomIdGenerator, type ProjectIdGenerator } from '../../entity-ids.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { studioProjectAssetFilesResourceKey } from '../../studio-coordination/resource-keys.js';
+import type { DatabaseSession } from '../../database/lifecycle/store.js';
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
+  rollbackProjectAssetFileWriteSet,
 } from '../../project-asset-files/index.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type {
   ImportScreenplaySupportingMaterialInput,
   ImportScreenplaySupportingMaterialReport,
@@ -22,20 +24,45 @@ import {
   persistScreenplaySupportingMaterial,
 } from './persistence.js';
 import {
-  readScreenplaySupportingMaterialSource,
+  importScreenplaySupportingMaterialSource,
   supportingMaterialInvalidSource,
+  type ScreenplaySupportingMaterialSource,
 } from './source.js';
+
+interface ScreenplaySupportingMaterialDependencies {
+  idGenerator?: ProjectIdGenerator;
+  now?: () => string;
+}
 
 export async function importScreenplaySupportingMaterial(
   input: ImportScreenplaySupportingMaterialInput,
-  dependencies: {
-    idGenerator?: ProjectIdGenerator;
-    now?: () => string;
-  } = {},
+  dependencies: ScreenplaySupportingMaterialDependencies = {},
 ): Promise<ImportScreenplaySupportingMaterialReport> {
-  const source = await readScreenplaySupportingMaterialSource(input.sourcePath);
-  const { projectFolder, session } = await openProjectSession(input);
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+  const { projectFolder, session, files } = await openProjectSession(input);
+  try {
+    const source = await importScreenplaySupportingMaterialSource(files, input.sourcePath);
+    try {
+      return retainScreenplaySupportingMaterial({ session, projectFolder, files, source }, dependencies);
+    } finally {
+      files.remove(source.stagedSourcePath, { recursive: false });
+    }
+  } finally {
+    session.close();
+  }
+}
+
+/** Retains staged material as a Project Asset, or returns the Asset that already holds the same bytes. */
+export function retainScreenplaySupportingMaterial(
+  input: {
+    session: DatabaseSession;
+    projectFolder: string;
+    files: ProjectFileStore;
+    source: ScreenplaySupportingMaterialSource;
+  },
+  dependencies: ScreenplaySupportingMaterialDependencies = {},
+): ImportScreenplaySupportingMaterialReport {
+  const { projectFolder, session, files, source } = input;
+  const writeSet = createProjectAssetFileWriteSet({ files });
   try {
     const project = readProjectRecord(session);
     if (!project) {
@@ -46,7 +73,7 @@ export async function importScreenplaySupportingMaterial(
     }
     const existing = findExistingScreenplaySupportingMaterial({
       session,
-      projectFolder,
+      files,
       sha256: source.sha256,
     });
     if (existing) {
@@ -64,7 +91,7 @@ export async function importScreenplaySupportingMaterial(
     session.db.transaction((tx) => {
       material = persistScreenplaySupportingMaterial({
         session: { ...session, db: tx },
-        projectFolder,
+        files,
         source,
         assetFileId: ids.next('asset_file'),
         now,
@@ -82,21 +109,19 @@ export async function importScreenplaySupportingMaterial(
       material,
     });
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     if (isProjectAssetFileDestinationConflict(error)) {
       throw destinationConflict('Could not allocate a supporting-material destination under screenplay/.');
     }
     if (isProjectAssetFileSourceReadFailure(error)) {
       throw supportingMaterialInvalidSource(
-        `Supporting material became unreadable during import: ${source.absolutePath}.`,
+        `Supporting material became unreadable during import: ${source.filename}.`,
       );
     }
     if (isProjectAssetFileDestinationWriteFailure(error)) {
       throw destinationWriteFailure();
     }
     throw error;
-  } finally {
-    session.close();
   }
 }
 

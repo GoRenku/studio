@@ -28,10 +28,11 @@ Date: 2026-11-14
 - **One new rule in both editions:** file *contents* are never read or
   written inside a database transaction. File *metadata* operations (exists,
   size, list, move, copy, remove, fingerprint of an existing file) may be.
-  The five commands that accept a path outside the project locally (media
-  import, job output import, reference import, Previs registration, face
-  masks) bring those bytes in through `importExternal` before their
-  transaction. The store refuses content calls inside a transaction with
+  The commands that accept a path outside the project locally (Final Draft
+  import, supporting materials, voice files, face masks, reference images)
+  bring those bytes in through `importExternal` before their transaction.
+  Media import takes Project paths only, so its copy and fingerprint stay
+  inside its transaction as metadata operations. The store refuses content calls inside a transaction with
   `CORE_PROJECT_FILE_CONTENT_IN_TRANSACTION`. In the cloud, `importExternal`
   is refused with `CORE_PROJECT_FILE_EXTERNAL_SOURCE_UNAVAILABLE` (upload
   first), which is today's cloud behavior for laptop paths.
@@ -57,6 +58,24 @@ Date: 2026-11-14
     (`renku cloud sign-in`, token refresh) and the sample film's delivery
     split; discard the file view, mounts, layered Saver and `cloud-saves`.
   - D4: delete the existing cloud data only after the new edition works.
+- **Slice 0 ran on Cloudflare on 2026-11-14** (see Slice 0 Results). It
+  passed its timing criteria. It also found three refusals by the platform
+  that change the plan:
+  - Core's schema generation moves from `PRAGMA user_version` to a one-row
+    table, in both editions.
+  - The cloud never replays old migrations: projects arrive at the current
+    schema, and new and sample projects start from a template made by the
+    cloud build. Migrations newer than the template are tested in a Durable
+    Object.
+  - Core's JSON validators cannot compile at runtime.
+- **Decisions after slice 0, approved by the user on 2026-11-14:**
+  - D5: for files over 95 MB, `renku_upload` also takes `sha256`, which the
+    agent computes on the person's computer. The presigned URL is signed
+    with it, R2 refuses mismatched bytes, and nothing is read back. This
+    changes the `renku_upload` contract.
+  - D6: Core's validators are generated ahead of time with Ajv's standalone
+    mode, as committed generated files outside `src/` (like Drizzle Kit
+    migrations). A test fails when a schema changes without regenerating.
 - **Checks only the real cloud can answer** (slice 0, before the refactor):
   Durable Object cold start with Core loaded, SQLite `PRAGMA` support
   (`user_version`, `foreign_keys`), and end-to-end Studio timings. Each has a
@@ -176,6 +195,85 @@ Each command also pays about 0.5–0.8 s of process start locally.
   SQL a few ms); a cold start adds 50–300 ms; an image's first view
   75–320 ms. Today every local agent command pays 0.5–0.8 s of process start.
 
+## Slice 0 Results
+
+Run on 2026-11-14 with the `renku-spike` Worker
+(`renku-spike.kkaratal.workers.dev`), from Madrid; the Worker and the object
+were both in Madrid. One ProjectObject held Urban Basilica's 55 tables and
+823 rows (2.3 MB). It ran Core's real readers from source, with three things
+swapped in for the spike:
+
+- the database store, replaced by Drizzle `durable-sqlite`;
+- `node:fs`, answered from the real file list;
+- Ajv, replaced by validators that accept everything, so the timings leave
+  out validation.
+
+| Check | Pass | Result |
+| --- | --- | --- |
+| Cold project open | < 1 s | 155, 339, 160 ms (object rebuilt; the isolate stayed loaded) |
+| Warm project open / beat gallery / `generation context` | < 100 ms | 49 / 86 / 76 ms per request; Core's own work 9 / 39 / 30 ms |
+| Statements per request | — | 27 / 120 / 88 |
+| Worker → object call | record | ≈ 7 ms (fastest samples) |
+| R2 get, 2.6 MB, from the object | record | 93 ms |
+| SHA-256 while streaming from R2 | record | 33.5 MB/s (256 MB in 7.7 s) |
+| `PRAGMA user_version` | readable, writable | refused (`SQLITE_AUTH`) |
+| `PRAGMA foreign_keys` | on, enforced | on by default, enforced; `defer_foreign_keys`, `pragma_foreign_key_check`, `pragma_quick_check` work |
+| Core's 102 migrations on an empty object | — | 83 refused: `PRAGMA user_version` (81), `CREATE TEMP TABLE` (23), and 2 over the compound-SELECT limit |
+| Ajv | — | refused: Workers forbids runtime code generation |
+| `renku_view` (Images, Media Transformations) | works | not tested yet; checked before slice 6 |
+
+Consequences, built into the slices below:
+
+- **Schema generation table.** A new migration creates a one-row
+  `project_store_schema` table holding the schema generation. Core's
+  compatibility check reads it in both editions. Later migrations update that
+  row instead of setting `PRAGMA user_version`.
+- **No replay of old migrations.**
+  - A moved-in project is at the current schema already
+    (`renku cloud upload` migrates it first) and carries its
+    `__drizzle_migrations` rows.
+  - New projects and the sample film start from
+    `project-template.json`, which the cloud build makes by migrating an
+    empty database locally and exporting its rows.
+  - A migration test applies every migration newer than the template inside
+    a Durable Object under `wrangler dev`, so a migration the cloud refuses
+    fails before release.
+- **Validators** are produced ahead of time (D6).
+- **Large uploads** avoid reading bytes back (D5).
+
+## Slice 1 Results
+
+Built 2026-11-14 (uncommitted at the time of writing). Every Core module that
+touches Project files goes through `ProjectFileStore`; 144 files changed,
+about 900 lines fewer. Checks: Core 1,054 unit and 41 integration tests, CLI
+263, Studio server 185, lint and architecture checks pass; a smoke read of
+Urban Basilica through Core's built output gives the project shell, beat
+gallery, `generation context`, library and an image file.
+
+Deliberate local behavior changes:
+
+- No Project path may pass through a symbolic link, on any operation; a
+  folder listing that meets one is refused (only tmp cleanup skips links and
+  removes them without following). Before, about half the call sites checked.
+  Link refusals now report `CORE_PROJECT_FILE_PATH_INVALID`.
+- Files from outside the Project (Final Draft import, `fdx update --source`,
+  supporting materials) are copied into `tmp/imports/` before any
+  transaction and read from there; a missing, non-regular or
+  changed-while-copying outside file reports
+  `CORE_PROJECT_FILE_EXTERNAL_SOURCE_INVALID`. Supporting-material uploads no
+  longer use the operating system's temporary folder.
+- Temporary file names carry a random token, so concurrent operations never
+  share a temporary path.
+- Replacing a file keeps its permissions.
+- Small changes: a permission error on an untracked reference stops the
+  command; a trash move onto an existing path fails instead of overwriting;
+  the Final Draft hard-link refusal is gone (writes replace files whole).
+
+Left for later slices: `generation execute`/`recover` still write downloads
+into a Project folder with `node:fs` (local only; the cloud refuses those
+commands); the static check that only the local implementations import
+`node:fs` lands with slice 3, when account state has moved too.
+
 ## Design
 
 ### Project Object (one per project)
@@ -224,11 +322,13 @@ R2:
 - `writeBytes`/`writeText`: SHA-256 in memory, R2 `put` to a new blob key
   with the `sha256` option, then one upsert of the path's row, outside any
   transaction.
-- Uploads keep the `renku_upload` contract. Up to 95 MB the bytes pass
-  through the front door, which hashes them while streaming into the blob
-  key; larger uploads go to a presigned R2 URL and are hashed by one
-  streaming read when placed. Pending uploads become `project_file` rows
-  before the next `renku_command`, as today.
+- Uploads: up to 95 MB the bytes pass through the front door, which hashes
+  them while streaming into the blob key. Larger uploads carry the agent's
+  `sha256` (D5) and go to a presigned R2 URL signed with it, so R2 checks the
+  bytes on arrival and nothing is read back. Pending uploads become
+  `project_file` rows before the next `renku_command`, as today. A tar upload
+  with `unpack` is read once in the object to split it into blobs, at about
+  31 s per GB (measured hashing rate).
 - When an overwrite or remove leaves a `blob_key` no row points to, it goes
   into `released_blob`; the blob is deleted 30 days later, so any
   point-in-time restore finds its bytes. Pending uploads older than 7 days
@@ -329,6 +429,9 @@ R2:
   - `account-state/account-state-store.ts` and
     `account-state/local-account-state-store.ts`: app-level state that the
     cloud also needs.
+  - `packages/core/json-validators/`: generated Ajv standalone validators,
+    committed, made by `packages/core/scripts/generate-json-validators.mjs`
+    from Core's schema objects (D6); a test fails when they are stale.
   - Composition: the store, database host and account state are passed in by
     the runtime that composes Core (CLI runtime composition locally, the
     cloud package in the cloud), never read from globals.
@@ -360,7 +463,9 @@ R2:
 ## Contracts
 
 - `ProjectFileStore` (sync, allowed inside a transaction): `exists`, `stat` →
-  `{ kind, size, modifiedMs }`, `list(folder, { recursive })`, `makeFolder`
+  `{ kind, size, modifiedMs }`, `list(folder, { recursive, symbolicLinks? })`
+  (a symbolic link in the folder is refused unless `'skip'`; only tmp cleanup
+  skips), `makeFolder`
   (creates missing ancestors), `move`, `copy`, `remove(path, { recursive })`,
   `fingerprint` (SHA-256 of an existing file), `deliver(path)` →
   `{ kind: 'localFile', absolutePath } | { kind: 'storedObject', key, sha256,
@@ -374,6 +479,10 @@ R2:
 - `ProjectDatabaseHost`: `open(projectId)`, `migrate()`,
   `backupBeforeMigration()`, `currentGeneration()`.
 - CLI: `renku cloud sign-in | sign-out | upload --project | download --project`.
+- `renku_upload`: an entry over 95 MB also takes `sha256` (64 hex
+  characters); the presigned URL is signed with it and R2 refuses bytes that
+  do not match (D5). A large entry without it is refused with a structured
+  error that says how to compute it.
 - Routes: `/studio-api/*`, `/mcp`, `/cloud/files/<token>` (agent download
   links and the downloads page only; Studio uses `Renku-Stored-Object`),
   `/cloud/project-transfers/*`, `/cloud/history`, sign-in routes (kept).
@@ -399,12 +508,16 @@ R2:
    by Core if the pragma is refused; frames extracted on the person's
    computer if Media Transformations cannot read a stored object.
 1. **`ProjectFileStore` in Core, local implementation.** Move the 62 modules
-   onto it, behavior unchanged; the five commands that accept a path outside
-   the project (media import, job output import, reference import, Previs
-   registration, face masks) bring those bytes in with `importExternal`
+   onto it, behavior unchanged; the commands that accept a path outside the
+   project (Final Draft import, supporting materials, voice files, face
+   masks, reference images) bring those bytes in with `importExternal`
    before their transaction.
 2. **`ProjectDatabaseHost` in Core**, local host from today's lifecycle;
-   remove the raw `better-sqlite3` use outside the host.
+   remove the raw `better-sqlite3` use outside the host. The schema
+   generation moves to the `project_store_schema` table (a new Drizzle Kit
+   migration). Core's validators come from
+   `packages/core/scripts/generate-json-validators.mjs`, which writes Ajv
+   standalone validators to `packages/core/json-validators/` (D6).
 3. **Account state store in Core**, local implementation from today's files.
 4. **Rename `packages/front-door` to `packages/cloud`**; delete the sandbox
    paths; add the account object, project object, R2 file store and Durable
@@ -442,6 +555,8 @@ R2:
 - Store contract tests run against both implementations (local on a temp
   folder; cloud on an in-memory index and bucket).
 - A runtime test that content calls inside a transaction fail.
+- Migration test: every migration newer than the cloud project template runs
+  inside a Durable Object under `wrangler dev`.
 - Restore tests under `wrangler dev`: rewind to a point before a migration
   and before a file was added; the project opens on today's schema, the
   added file's blob is in `released_blob`, the library summary matches;
@@ -493,8 +608,12 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
 
 ### Implementation Slices
 
-- [ ] Slice 0 spike measured and recorded; fallbacks decided.
-- [ ] Slices 1–3 (Core contracts, local implementations).
+- [x] Slice 0 spike measured and recorded (2026-11-14).
+- [x] D5 and D6 decided (2026-11-14).
+- [ ] `renku_view` media checks run before slice 6.
+- [x] Slice 1 (2026-11-14): `ProjectFileStore`, `LocalProjectFileStore` and
+      its contract tests; every Core Project-file module on the store.
+- [ ] Slices 2–3 (database host, account state).
 - [ ] Slices 4–7 (cloud runtime, Studio, agent tools, sample, transfers,
       history).
 - [ ] Slice 8 source cleanup.

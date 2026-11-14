@@ -10,7 +10,7 @@ import { projectConfiguration } from './preview.js';
 export async function readAssetFileMediaGenerationRequest(
   input: RenkuConfigPathOptions & { projectName?: string; assetFileId: string },
 ): Promise<MediaGenerationPreviewResource> {
-  return withProject(input, async ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, projectFolder, files }) => {
     const assetFile = readAssetFileRecordIncludingDiscarded(session, input.assetFileId);
     if (!assetFile || assetFile.discardedAt || !assetFile.generationProvenance) {
       throw new ProjectDataError(
@@ -27,6 +27,7 @@ export async function readAssetFileMediaGenerationRequest(
       request: provenance.request,
       session,
       projectFolder,
+      files,
       projectName: project.projectName,
     });
     return {

@@ -6,7 +6,6 @@ import { ProjectDataError } from '../../project-data-error.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import type {
   DestinationFileInput,
@@ -16,33 +15,17 @@ import type {
 
 type ImageEditDestinationKind = 'assetFile.imageEdit';
 
-export async function resolveAssetFileImageEditDestinationFile(
-  input: DestinationFileInput<ImageEditDestinationKind>,
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    ...input,
-    parent: resolveAssetFileImageEditDestinationRootSync(input),
-    generatedBaseName: 'edited-image',
-  });
-}
-
-export function resolveAssetFileImageEditDestinationFileSync(
+export function resolveAssetFileImageEditDestinationFile(
   input: DestinationFileInput<ImageEditDestinationKind>,
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
+  return allocateProjectAssetFilePath({
     ...input,
-    parent: resolveAssetFileImageEditDestinationRootSync(input),
+    parent: resolveAssetFileImageEditDestinationRoot(input),
     generatedBaseName: 'edited-image',
   });
 }
 
-export async function resolveAssetFileImageEditDestinationRoot(
-  input: DestinationRootInput<ImageEditDestinationKind>,
-): Promise<ProjectRelativePath> {
-  return resolveAssetFileImageEditDestinationRootSync(input);
-}
-
-export function resolveAssetFileImageEditDestinationRootSync(
+export function resolveAssetFileImageEditDestinationRoot(
   input: DestinationRootInput<ImageEditDestinationKind>,
 ): ProjectRelativePath {
   const { assetFile } = resolveAssetFileInSession({
@@ -58,12 +41,12 @@ export function resolveAssetFileImageEditDestinationRootSync(
   return normalizeProjectRelativePath(path.posix.dirname(assetFile.projectRelativePath));
 }
 
-export async function resolveAssetFileImageEditDestinationOutputNames(
+export function resolveAssetFileImageEditDestinationOutputNames(
   input: DestinationOutputNamesInput<ImageEditDestinationKind>,
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
     ...input,
-    parent: resolveAssetFileImageEditDestinationRootSync(input),
+    parent: resolveAssetFileImageEditDestinationRoot(input),
     generatedBaseName: 'edited-image',
     count: input.outputCount,
   });

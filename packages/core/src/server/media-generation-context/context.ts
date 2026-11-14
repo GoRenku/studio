@@ -68,7 +68,7 @@ async function readGenerationHostSetup(homeDir: string | undefined): Promise<Gen
 }
 
 function projectMediaGenerationContextReport(
-  { session, projectFolder }: ProjectOperationHandle,
+  { session, projectFolder, files }: ProjectOperationHandle,
   { config, codexPluginInstalled }: GenerationHostSetup,
   input: ReadMediaGenerationContextInput,
 ): MediaGenerationContextReport {
@@ -89,6 +89,7 @@ function projectMediaGenerationContextReport(
     assetFiles,
     session,
     projectFolder,
+    files,
     screenplay: readCanonicalScreenplay(session),
     purpose: input.purpose,
     target: input.target,

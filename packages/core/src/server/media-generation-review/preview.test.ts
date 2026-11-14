@@ -22,7 +22,7 @@ afterEach(async () => {
 describe('media generation Preview and Inspection', () => {
   it('hashes and parses the same exact bytes even when the file changes after the read', async () => {
     const fixture = await createFixture();
-    const file = await fs.realpath(path.join(fixture.projectFolder, fixture.documentPath));
+    const file = path.join(fixture.projectFolder, fixture.documentPath);
     const original = await fs.readFile(file);
     const readFile = fs.readFile.bind(fs);
     const read = vi.spyOn(fs, 'readFile').mockImplementation(async (...args: Parameters<typeof fs.readFile>) => {
@@ -56,7 +56,7 @@ describe('media generation Preview and Inspection', () => {
     await expect(fixture.service.readMediaGenerationReview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath,
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
-    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_REVIEW_PATH_INVALID' });
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('checks the bound hash before parsing changed request bytes', async () => {
@@ -91,7 +91,7 @@ describe('media generation Preview and Inspection', () => {
     await fs.symlink(outside, registeredPath);
     await expect(readMediaGenerationReferenceProjectFile({
       homeDir: fixture.homeDir, projectName: fixture.projectName, projectRelativePath: 'media/reference.png',
-    })).rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('keeps the preview available when a registered reference file is missing on disk', async () => {
@@ -227,9 +227,9 @@ describe('media generation Preview and Inspection', () => {
     await fs.symlink(linked === 'file' ? path.join(outside, 'Coco_060.JPG') : outside, original);
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
     await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('rejects an Inspiration folder symlink to unrelated files inside the Project', async () => {
@@ -241,9 +241,9 @@ describe('media generation Preview and Inspection', () => {
     await fs.symlink(path.join(fixture.projectFolder, 'private'), original);
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
     await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('projects the supplied document even when its file has changed', async () => {

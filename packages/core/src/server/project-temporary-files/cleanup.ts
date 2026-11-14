@@ -1,55 +1,41 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import type {
   CleanProjectTemporaryFilesInput,
   ProjectTemporaryFilesCleanupReport,
 } from '../../client/project-temporary-files.js';
 import { assetFiles } from '../schema/asset-files.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
+import { PROJECT_TMP_ROOT } from '../files/asset-paths.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 
 export async function cleanProjectTemporaryFiles(
   input: CleanProjectTemporaryFilesInput
 ): Promise<ProjectTemporaryFilesCleanupReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
+  return withProject(input, ({ session, files }) => {
     const report = { removedFiles: 0, removedBytes: 0 };
-    const root = path.join(await fs.realpath(projectFolder), 'tmp');
     try {
-      const stat = await fs.lstat(root).catch((error: { code?: string }) => {
-        if (error.code === 'ENOENT') {
-          return null;
-        }
-        throw error;
-      });
-      if (!stat) {
+      const root = files.stat(PROJECT_TMP_ROOT);
+      if (!root) {
         return report;
       }
-      if (!stat.isDirectory() || stat.isSymbolicLink()) {
+      if (root.kind !== 'folder') {
         throw new ProjectDataError('CORE_PROJECT_TMP_INVALID', 'Project tmp must be a directory, not a link.');
       }
       const registered = session.db.select({ path: assetFiles.projectRelativePath }).from(assetFiles).all();
       for (const file of registered) {
-        const absolutePath = resolveProjectRelativePath(projectFolder, normalizeProjectRelativePath(file.path));
-        const resolved = await fs.realpath(absolutePath).catch((error: { code?: string }) => {
-          // Missing registered files have no bytes for cleanup to remove.
-          if (error.code === 'ENOENT') {
-            return null;
-          }
-          throw error;
-        });
-        const relative = resolved === null ? null : path.relative(root, resolved);
-        const insideTmp = relative !== null && relative !== '..'
-          && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-        if (file.path === 'tmp' || file.path.startsWith('tmp/') || insideTmp) {
+        const projectRelativePath = normalizeProjectRelativePath(file.path);
+        // A registered path through a symbolic link may keep its bytes inside tmp; the store refuses it before anything is removed.
+        files.stat(projectRelativePath);
+        if (projectRelativePath === PROJECT_TMP_ROOT || projectRelativePath.startsWith(`${PROJECT_TMP_ROOT}/`)) {
           throw new ProjectDataError(
             'CORE_PROJECT_TMP_REGISTERED_ASSET',
             `Temporary files contain registered media: ${file.path}. Cleanup was not performed.`,
-            { suggestion: 'Ensure this registered file is retained outside Project tmp, correcting any directory links, before retrying cleanup.' }
+            { suggestion: 'Ensure this registered file is retained outside Project tmp before retrying cleanup.' }
           );
         }
       }
-      await clearDirectory(root, report);
+      clearTemporaryFiles(files, report);
       return report;
     } catch (error) {
       if (error instanceof ProjectDataError) {
@@ -64,17 +50,14 @@ export async function cleanProjectTemporaryFiles(
   });
 }
 
-async function clearDirectory(directory: string, report: ProjectTemporaryFilesCleanupReport): Promise<void> {
-  for (const name of await fs.readdir(directory)) {
-    const target = path.join(directory, name);
-    const stat = await fs.lstat(target);
-    if (stat.isDirectory() && !stat.isSymbolicLink()) {
-      await clearDirectory(target, report);
-      await fs.rmdir(target);
-    } else {
-      await fs.unlink(target);
+function clearTemporaryFiles(files: ProjectFileStore, report: ProjectTemporaryFilesCleanupReport): void {
+  for (const entry of files.list(PROJECT_TMP_ROOT, { recursive: true, symbolicLinks: 'skip' })) {
+    if (entry.kind === 'file') {
+      files.remove(entry.path, { recursive: false });
       report.removedFiles += 1;
-      report.removedBytes += stat.size;
+      report.removedBytes += entry.size;
     }
   }
+  files.remove(PROJECT_TMP_ROOT, { recursive: true });
+  files.makeFolder(PROJECT_TMP_ROOT);
 }

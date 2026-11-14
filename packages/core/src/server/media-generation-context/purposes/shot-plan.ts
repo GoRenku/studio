@@ -55,13 +55,13 @@ export const buildShotPlanPurposeContext: MediaGenerationPurposeBuilder = (input
       ...suggestLookbookMedia({
         lookbooks: visualLanguage,
         role: 'appearance',
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
       ...suggestSceneSubjectMedia({
         sceneContext,
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -69,13 +69,13 @@ export const buildShotPlanPurposeContext: MediaGenerationPurposeBuilder = (input
         session: input.session,
         sceneId: plan.shotPlan.sceneId,
         beatIds: plan.coveredBeats.map(({ beat }) => beat.id),
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
       ...suggestSelectedShotImages({
         shots: plan.shotPlan.shots,
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -83,7 +83,7 @@ export const buildShotPlanPurposeContext: MediaGenerationPurposeBuilder = (input
         session: input.session,
         shotPlanId: plan.shotPlan.id,
         roles: auxiliaryRoles(input.purpose),
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -135,7 +135,7 @@ function dialogueAudioSuggestions(input: {
     dialogueTurnRangesByAssetFileId: new Map(
       resource.takes.map((take) => [take.assetFile.id, take.turnRange])
     ),
-    projectFolder: input.input.projectFolder,
+    files: input.input.files,
     collection: input.input.assetFiles,
     warnings: input.input.warnings,
   })];
@@ -154,7 +154,7 @@ function dialogueVoiceSampleSuggestions(input: {
       workflowSelectedAssetFileIds: voices
         .filter((voice) => voice.isDefault)
         .map((voice) => voice.sampleAssetFileId),
-      projectFolder: input.input.projectFolder,
+      files: input.input.files,
       collection: input.input.assetFiles,
       warnings: input.input.warnings,
     })

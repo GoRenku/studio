@@ -1,6 +1,7 @@
+import path from 'node:path';
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { InspirationFolderWithResolvedPath } from '../../../client/index.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../../files/project-relative-paths.js';
 import { inspirationFolders, lookbookInspirations } from '../../schema/index.js';
 import type { DatabaseSession } from '../lifecycle/store.js';
 
@@ -43,7 +44,7 @@ export function listLookbookSourceInspirationFolders(
       id: row.id,
       name: row.name,
       projectRelativePath,
-      absolutePath: resolveProjectRelativePath(
+      absolutePath: path.join(
         input.projectFolder,
         projectRelativePath
       ),
@@ -88,7 +89,7 @@ export function listLookbookSourceFoldersByLookbookId(
       id: row.id,
       name: row.name,
       projectRelativePath,
-      absolutePath: resolveProjectRelativePath(input.projectFolder, projectRelativePath),
+      absolutePath: path.join(input.projectFolder, projectRelativePath),
     });
     sourceFoldersByLookbookId.set(row.lookbookId, existing);
   }

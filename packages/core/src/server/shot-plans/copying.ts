@@ -9,6 +9,7 @@ import {
   listShotRecords,
 } from '../database/access/shot-plans/shot-records.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import {
   createRandomIdGenerator,
   createUniqueIdAllocator,
@@ -19,7 +20,7 @@ import { requireScene } from './scene-ownership.js';
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import { copySelectedShotImage } from './image-copying.js';
 import { allocateShotPlanNumber } from './plan-numbering.js';
@@ -28,7 +29,7 @@ import { reserveInitialShotNumbers } from './shot-numbering.js';
 export function copyShotPlanAuthoring(input: {
   command: CopyShotPlanInput;
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   idGenerator?: ProjectIdGenerator;
   now: string;
 }): string {
@@ -46,7 +47,7 @@ export function copyShotPlanAuthoring(input: {
   );
   const shotPlanId = ids('shot_plan');
   const writeSet = createProjectAssetFileWriteSet({
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
   try {
     input.session.db.transaction((tx) => {
@@ -85,7 +86,7 @@ export function copyShotPlanAuthoring(input: {
       for (const copiedShot of copiedShots) {
         copySelectedShotImage({
           session,
-          projectFolder: input.projectFolder,
+          files: input.files,
           writeSet,
           sourceShotId: copiedShot.sourceShotId,
           destinationShotId: copiedShot.id,
@@ -97,7 +98,7 @@ export function copyShotPlanAuthoring(input: {
     });
     commitProjectAssetFileWriteSet(writeSet);
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     throw error;
   }
   return shotPlanId;

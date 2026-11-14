@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { formatPrevisVideoName, type PrevisVideoIdentity } from '../../client/previs-video-name.js';
 import type { StudioSelection, StudioSelectionPrevisVideo } from '../../client/resources.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { shotPlanPrevisRevisions } from '../schema/shot-plan-previs.js';
 import { readRevisionCoverageVideoRecord } from '../shot-plan-previs/coverage-videos.js';
 import { readPrevisDisplay } from '../shot-plan-previs/playback.js';
@@ -12,11 +13,11 @@ import { readPrevisDisplay } from '../shot-plan-previs/playback.js';
  * `null` when the revision is not the plan's or the coverage video is not the
  * revision's.
  */
-export function readSelectionPrevisVideo(
+export async function readSelectionPrevisVideo(
   session: DatabaseSession,
-  projectFolder: string,
+  files: ProjectFileStore,
   selection: Extract<StudioSelection, { type: 'scene' }>,
-): StudioSelectionPrevisVideo | null | undefined {
+): Promise<StudioSelectionPrevisVideo | null | undefined> {
   if (!selection.previsRevisionId || !selection.shotPlanId) {
     return undefined;
   }
@@ -36,7 +37,7 @@ export function readSelectionPrevisVideo(
   // Coverage times need the revision's frame rate from its playback.json. The
   // Previs tab shows a revision whose playback.json is unavailable with a
   // warning; its coverage video is then named by camera only.
-  const frameRate = coverage ? readPrevisDisplay(session, projectFolder, revision.sourceDirectory).playback?.frameRate : undefined;
+  const frameRate = coverage ? (await readPrevisDisplay(session, files, revision.sourceDirectory)).playback?.frameRate : undefined;
   const video: PrevisVideoIdentity | null = !coverage
     ? { kind: 'edit' }
     : frameRate

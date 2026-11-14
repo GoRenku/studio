@@ -3,7 +3,6 @@ import type { ProjectRelativePath } from '../../../client/index.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { requireShotPlanStorageContext } from './shot-plan.js';
 import type {
@@ -12,26 +11,12 @@ import type {
   DestinationRootInput,
 } from './types.js';
 
-export async function resolveShotPlanVideoDestinationFile(
-  input: DestinationFileInput<'shotPlan.video'> | DestinationFileInput<'shotPlan.previs'>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanVideoDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: videoFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveShotPlanVideoDestinationFileSync(
+export function resolveShotPlanVideoDestinationFile(
   input: DestinationFileInput<'shotPlan.video'> | DestinationFileInput<'shotPlan.previs'>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveShotPlanVideoDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveShotPlanVideoDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: videoFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -40,13 +25,7 @@ export function resolveShotPlanVideoDestinationFileSync(
   });
 }
 
-export async function resolveShotPlanVideoDestinationRoot(
-  input: DestinationRootInput<'shotPlan.video'> | DestinationRootInput<'shotPlan.previs'>
-): Promise<ProjectRelativePath> {
-  return resolveShotPlanVideoDestinationRootSync(input);
-}
-
-export function resolveShotPlanVideoDestinationRootSync(
+export function resolveShotPlanVideoDestinationRoot(
   input: DestinationRootInput<'shotPlan.video'> | DestinationRootInput<'shotPlan.previs'>
 ): ProjectRelativePath {
   const root = requireShotPlanStorageContext(input.session, input.destination.shotPlanId).root;
@@ -55,12 +34,12 @@ export function resolveShotPlanVideoDestinationRootSync(
     : root;
 }
 
-export async function resolveShotPlanVideoDestinationOutputNames(
+export function resolveShotPlanVideoDestinationOutputNames(
   input: DestinationOutputNamesInput<'shotPlan.video'> | DestinationOutputNamesInput<'shotPlan.previs'>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanVideoDestinationRoot(input),
+    files: input.files,
+    parent: resolveShotPlanVideoDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: videoFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

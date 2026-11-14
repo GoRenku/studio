@@ -1,3 +1,4 @@
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +32,7 @@ describe('Explicit project temporary-file cleanup', () => {
     await fs.writeFile(path.join(outside, 'keep'), 'keep');
     await fs.symlink(outside, path.join(f.root, 'tmp/link'));
     const result = await f.service.cleanProjectTemporaryFiles(f.input);
-    expect(result.removedFiles).toBe(2);
+    expect(result.removedFiles).toBe(1);
     expect(result.removedBytes).toBeGreaterThanOrEqual(5);
     expect(await fs.readdir(path.join(f.root, 'tmp'))).toEqual([]);
     expect(await fs.readFile(path.join(outside, 'keep'), 'utf8')).toBe('keep');
@@ -43,7 +44,7 @@ describe('Explicit project temporary-file cleanup', () => {
     const f = await fixture();
     expect(await f.service.cleanProjectTemporaryFiles(f.input)).toEqual({ removedFiles: 0, removedBytes: 0 });
     await fs.symlink(f.homeDir, path.join(f.root, 'tmp'));
-    await expect(f.service.cleanProjectTemporaryFiles(f.input)).rejects.toMatchObject({ code: 'CORE_PROJECT_TMP_INVALID' });
+    await expect(f.service.cleanProjectTemporaryFiles(f.input)).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('reports a partial failure with removed counts and leaves remaining files', async () => {
@@ -51,12 +52,12 @@ describe('Explicit project temporary-file cleanup', () => {
     await fs.mkdir(path.join(f.root, 'tmp'));
     await fs.writeFile(path.join(f.root, 'tmp/a'), 'abc');
     await fs.writeFile(path.join(f.root, 'tmp/b'), 'def');
-    const unlink = fs.unlink.bind(fs);
-    vi.spyOn(fs, 'unlink').mockImplementation(async (target) => {
+    const rmSync = fsSync.rmSync.bind(fsSync);
+    vi.spyOn(fsSync, 'rmSync').mockImplementation((target, options) => {
       if (String(target).endsWith('/b')) {
         throw new Error('permission denied');
       }
-      return unlink(target);
+      return rmSync(target, options);
     });
     await expect(f.service.cleanProjectTemporaryFiles(f.input)).rejects.toMatchObject({
       code: 'CORE_PROJECT_TMP_CLEANUP_FAILED', message: expect.stringContaining('1 files (3 bytes)'),

@@ -1,6 +1,8 @@
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../../entity-ids.js';
 import type { ProjectAssetFileWriteSet } from '../../project-asset-files/types.js';
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
+import type { ProjectRelativePath } from '../../../client/index.js';
 import { insertScreenplayRevision } from '../persistence/revisions.js';
 import { replaceScreenplayAggregate } from '../persistence/screenplay.js';
 import { readScreenplaySubjectIds } from '../persistence/references.js';
@@ -15,10 +17,11 @@ import type { FdxSource } from './source.js';
 
 export function applyInitialFdxImport(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   project: { id: string; projectName: string };
   source: FdxSource;
+  stagedSourcePath: ProjectRelativePath;
   mapped: MappedFdxScreenplay;
 }): ImportFdxScreenplayReport {
   assertValidScreenplay(input.mapped.screenplay, {
@@ -37,8 +40,9 @@ export function applyInitialFdxImport(input: {
   const revisionId = createUniqueIdAllocator(createRandomIdGenerator())('screenplay_revision');
   persistFdxSourceAssetFile({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     source: input.source,
+    stagedSourcePath: input.stagedSourcePath,
     assetFileId: screenplayImport.sourceAssetFileId,
     now,
     writeSet: input.writeSet,

@@ -13,6 +13,7 @@ import { assetFileSelectionTargetForOwnerType } from '../asset-files/selection.j
 import { readProjectRecord } from '../database/access/project.js';
 import { readCastingRoundRecord } from '../database/access/casting/rounds.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { requireLookbookRecordById } from '../database/access/lookbook.js';
 import { ProjectDataError } from '../project-data-error.js';
@@ -61,6 +62,7 @@ export interface GenerationMediaAttachmentReport {
 export function attachGenerationMedia(request: AttachGenerationMediaInput & {
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
   providerCatalog: ProviderCatalog;
 }): GenerationMediaAttachmentReport {
@@ -158,7 +160,7 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     previsRevisionId,
     clipTake: input.clipId ? { clipId: input.clipId, title: input.takeTitle, sourceTakeId: input.sourceTakeId } : undefined,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     idGenerator: input.idGenerator,
     now: new Date().toISOString(),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

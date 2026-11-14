@@ -33,7 +33,7 @@ export const buildAssetFilePurposeContext: MediaGenerationPurposeBuilder = (inpu
       role: input.purpose === 'video.edit' ? 'source-video' : 'source-image',
       assetFiles: [assetFile],
       fileIds: [assetFile.id],
-      projectFolder: input.projectFolder,
+      files: input.files,
       collection: input.assetFiles,
       warnings: input.warnings,
     })],

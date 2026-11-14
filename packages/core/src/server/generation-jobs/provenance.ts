@@ -5,6 +5,7 @@ import { validateMediaGenerationProvenance } from '../asset-files/generation-pro
 import type { GenerationJobRecord } from '../database/access/generation-jobs.js';
 import { readReviewDocumentFile } from '../media-generation-review/review-file.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 /**
@@ -13,13 +14,13 @@ import type { ProviderCatalog } from '../provider-catalog/contracts.js';
  * receipt. It has the shape a local run writes, and the same safety checks.
  */
 export async function buildGenerationJobProvenance(input: {
-  projectFolder: string;
+  files: ProjectFileStore;
   job: GenerationJobRecord;
   receipt: JsonValue;
   providerCatalog: ProviderCatalog;
 }): Promise<MediaGenerationProvenance> {
   const review = await readReviewDocumentFile({
-    projectFolder: input.projectFolder,
+    files: input.files,
     documentPath: input.job.reviewPath,
     expectedRequestSha256: input.job.requestSha256,
     providerCatalog: input.providerCatalog,

@@ -8,6 +8,7 @@ import type {
 } from '../../client/index.js';
 import type { ProjectRecord } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export interface TrashProjectContext {
   project: Pick<ProjectRecord, 'id' | 'projectName'>;
@@ -38,8 +39,9 @@ export interface TrashObjectRestoreContext extends TrashProjectContext {
   now: string;
 }
 
-export interface TrashObjectGarbageCollectionContext extends TrashProjectContext {
+export interface TrashObjectGarbageCollectionContext extends Pick<TrashProjectContext, 'project'> {
   session: DatabaseSession;
+  files: ProjectFileStore;
   trashItem: TrashItem;
   snapshot: Record<string, unknown>;
 }

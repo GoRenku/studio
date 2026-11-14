@@ -46,11 +46,27 @@ Use readable domain prefixes:
 
 Do not add aliases for obsolete short codes.
 
+Project file access (`ProjectFileStore`) uses stable `CORE_PROJECT_FILE_...`
+codes, whichever module asked:
+
+- `CORE_PROJECT_FILE_NOT_FOUND`, `CORE_PROJECT_FILE_NOT_A_FILE` and
+  `CORE_PROJECT_FILE_EXISTS` for the path itself;
+- `CORE_PROJECT_FILE_PATH_INVALID` for a path that is not a normalized
+  Project path, or that passes through or lists a symbolic link;
+- `CORE_PROJECT_FILE_CONTENT_IN_TRANSACTION` when file contents are read or
+  written inside a database transaction;
+- `CORE_PROJECT_FILE_EXTERNAL_SOURCE_INVALID` for a file from outside the
+  Project that is missing, not a regular file, or changed while it was being
+  copied in, and `CORE_PROJECT_FILE_EXTERNAL_SOURCE_UNAVAILABLE` where a
+  Project cannot read outside files at all (upload it first).
+
 FDX import uses stable `SCREENPLAY_FDX_...` codes:
 
 - source envelope: `SCREENPLAY_FDX_SOURCE_NOT_FOUND`,
   `SCREENPLAY_FDX_SOURCE_NOT_FILE`, `SCREENPLAY_FDX_SOURCE_INVALID`,
-  `SCREENPLAY_FDX_SOURCE_UNREADABLE`, and `SCREENPLAY_FDX_SOURCE_TOO_LARGE`;
+  `SCREENPLAY_FDX_SOURCE_UNREADABLE`, and `SCREENPLAY_FDX_SOURCE_TOO_LARGE`
+  for the copy inside the Project; a source file from outside the Project
+  that cannot be brought in reports `CORE_PROJECT_FILE_EXTERNAL_SOURCE_INVALID`;
 - parser safety/shape: `SCREENPLAY_FDX_UNSAFE_XML`,
   `SCREENPLAY_FDX_INVALID_XML`, `SCREENPLAY_FDX_INVALID_DOCUMENT`, and
   `SCREENPLAY_FDX_LIMIT_EXCEEDED`;
@@ -120,7 +136,7 @@ on package-specific error classes.
 ## Detected FDX Update Diagnostics
 
 - `SCREENPLAY_FDX_UPDATE_NOT_APPLICABLE`: the focused operation requires an FDX-backed Project; status returns `notApplicable` instead.
-- `SCREENPLAY_FDX_EXPORT_PATH_INVALID`: the fixed handoff is unsafe, has the wrong kind, uses symlinked segments, or aliases retained history.
+- `SCREENPLAY_FDX_EXPORT_PATH_INVALID`: the fixed handoff has the wrong kind. A handoff path through a symbolic link reports `CORE_PROJECT_FILE_PATH_INVALID`.
 - `SCREENPLAY_FDX_UPDATE_REVIEW_STALE`: source, baseline, revision, or material impact changed; review the latest export before confirming.
 - `SCREENPLAY_FDX_UPDATE_REPLACES_SCENES` (warning): current Scene identities disappear; retained production work does not automatically attach to replacements.
 

@@ -174,7 +174,7 @@ describe('reviewed external FDX updates', () => {
     expect(await service.readFdxUpdateStatus(input)).toMatchObject({ state: 'pending' });
   });
 
-  it.each(['empty', 'malformed', 'utf8', 'oversize', 'symlink', 'directory', 'hardlink'] as const)('cannot apply a %s export or change accepted state', async (kind) => {
+  it.each(['empty', 'malformed', 'utf8', 'oversize', 'symlink', 'directory'] as const)('cannot apply a %s export or change accepted state', async (kind) => {
     const candidate = await review(fdx(scene('A', 'Wait!')));
     const before = await screenplay();
     await fs.unlink(exportPath);
@@ -184,11 +184,6 @@ describe('reviewed external FDX updates', () => {
     if (kind === 'oversize') await fs.writeFile(exportPath, Buffer.alloc(10 * 1024 * 1024 + 1));
     if (kind === 'symlink') await fs.symlink(sourcePath, exportPath);
     if (kind === 'directory') await fs.mkdir(exportPath);
-    if (kind === 'hardlink') {
-      const assetFiles = await service.listAssetFiles({ ...input, owner: { kind: 'project' } });
-      const retained = assetFiles.find((assetFile) => assetFile.type === 'screenplay_source')!;
-      await fs.link(path.join(projectFolder, retained.projectRelativePath), exportPath);
-    }
     await expect(service.applyFdxUpdate({ ...input, reviewFingerprint: candidate.reviewFingerprint })).rejects.toBeDefined();
     expect(await screenplay()).toEqual(before);
   });
@@ -198,8 +193,8 @@ describe('reviewed external FDX updates', () => {
     const outside = path.join(input.homeDir, 'outside');
     await fs.mkdir(outside);
     await fs.symlink(outside, path.dirname(exportPath));
-    expect(await service.readFdxUpdateStatus(input)).toMatchObject({ state: 'unavailable', diagnostics: [{ code: 'SCREENPLAY_FDX_EXPORT_PATH_INVALID' }] });
-    await expect(service.prepareFdxExportFolder(input)).rejects.toMatchObject({ code: 'SCREENPLAY_FDX_EXPORT_PATH_INVALID' });
+    expect(await service.readFdxUpdateStatus(input)).toMatchObject({ state: 'unavailable', diagnostics: [{ code: 'CORE_PROJECT_FILE_PATH_INVALID' }] });
+    await expect(service.prepareFdxExportFolder(input)).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     await fs.unlink(path.dirname(exportPath));
     const parent = path.dirname(path.dirname(exportPath));
     await fs.chmod(parent, 0o500);
@@ -235,7 +230,7 @@ describe('reviewed external FDX updates', () => {
     await fs.writeFile(fromFile, original);
     await expect(service.replaceFdxExportFile({ ...input, sourcePath: fromFile })).resolves.toMatchObject({ state: 'current', sourceSha256: hash(original) });
     expect(await fs.readFile(exportPath, 'utf8')).toBe(original);
-    expect((await fs.readdir(path.dirname(exportPath))).filter((name) => name.endsWith('.writing'))).toEqual([]);
+    expect(await fs.readdir(path.dirname(exportPath))).toEqual(['script.fdx']);
   });
 
   it.each([

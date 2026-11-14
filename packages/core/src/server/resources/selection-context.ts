@@ -8,6 +8,7 @@ import { readLookbookRecordByKind } from '../database/access/lookbook.js';
 import { readInspirationFolderRecord } from '../database/access/inspiration-folders.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js';
 import { projectScreenplayScene } from '../screenplay/projections/scene.js';
 import {
@@ -35,18 +36,18 @@ export async function readStudioSelectionContext(input: {
   selection: StudioSelection;
   homeDir?: string;
 }): Promise<StudioSelectionContextResult> {
-  const { session, projectFolder } = await openProjectSession(input);
+  const { session, files } = await openProjectSession(input);
   try {
-    return readStudioSelectionContextProjection(session, { selection: input.selection, projectFolder });
+    return await readStudioSelectionContextProjection(session, { selection: input.selection, files });
   } finally {
     session.close();
   }
 }
 
-export function readStudioSelectionContextProjection(
+export async function readStudioSelectionContextProjection(
   session: DatabaseSession,
-  input: { selection: StudioSelection; projectFolder: string },
-): StudioSelectionContextResult {
+  input: { selection: StudioSelection; files: ProjectFileStore },
+): Promise<StudioSelectionContextResult> {
   const parsed = parseStudioSelection(input.selection, {
     path: ['selection'],
     context: 'movie studio selection',
@@ -110,7 +111,7 @@ export function readStudioSelectionContextProjection(
       if (selection.shotPlanId && !sceneShotPlanFocusExists(session, selection)) {
         return selectionNotFound(selection);
       }
-      const previsVideo = readSelectionPrevisVideo(session, input.projectFolder, selection);
+      const previsVideo = await readSelectionPrevisVideo(session, input.files, selection);
       if (previsVideo === null) {
         return selectionNotFound(selection);
       }

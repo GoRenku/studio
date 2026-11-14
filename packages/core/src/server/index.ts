@@ -95,7 +95,6 @@ export { validateMediaGenerationProvenance } from './asset-files/generation-prov
 export { assertSafeMediaGenerationRequest } from './media-generation-review/safety.js';
 export {
   normalizeReviewDocumentPath,
-  resolveReviewDocumentPath,
 } from './media-generation-review/review-path.js';
 export {
   readMediaGenerationReferenceProjectFile,

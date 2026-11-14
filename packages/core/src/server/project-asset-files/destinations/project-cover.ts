@@ -3,7 +3,6 @@ import { normalizeProjectRelativePath } from '../../files/project-relative-paths
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { fixedFileStem } from '../naming/safe-segments.js';
 import type {
@@ -14,26 +13,12 @@ import type {
 
 type ProjectCoverDestinationKind = 'project.cover';
 
-export async function resolveProjectCoverDestinationFile(
-  input: DestinationFileInput<ProjectCoverDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveProjectCoverDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: fixedFileStem('cover'),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveProjectCoverDestinationFileSync(
+export function resolveProjectCoverDestinationFile(
   input: DestinationFileInput<ProjectCoverDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveProjectCoverDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveProjectCoverDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('cover'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -42,24 +27,18 @@ export function resolveProjectCoverDestinationFileSync(
   });
 }
 
-export async function resolveProjectCoverDestinationRoot(
-  input: DestinationRootInput<ProjectCoverDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveProjectCoverDestinationRootSync(input);
-}
-
-export function resolveProjectCoverDestinationRootSync(
+export function resolveProjectCoverDestinationRoot(
   _input: DestinationRootInput<ProjectCoverDestinationKind>
 ): ProjectRelativePath {
   return normalizeProjectRelativePath('covers');
 }
 
-export async function resolveProjectCoverDestinationOutputNames(
+export function resolveProjectCoverDestinationOutputNames(
   input: DestinationOutputNamesInput<ProjectCoverDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveProjectCoverDestinationRoot(input),
+    files: input.files,
+    parent: resolveProjectCoverDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('cover'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

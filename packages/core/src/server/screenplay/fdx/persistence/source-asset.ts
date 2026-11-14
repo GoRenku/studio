@@ -3,20 +3,19 @@ import { readAssetFileOwner } from '../../../asset-files/ownership.js';
 import { readAssetFileRecordIncludingDiscarded } from '../../../database/access/asset-files.js';
 import type { DatabaseSession } from '../../../database/lifecycle/store.js';
 import { ProjectDataError } from '../../../project-data-error.js';
-import {
-  normalizeProjectRelativePath,
-  resolveProjectRelativePath,
-} from '../../../files/project-relative-paths.js';
-import { resolveDurableDestinationFileSync } from '../../../project-asset-files/destinations/registry.js';
-import { hashFileSync, projectPathExistsSync } from '../../../project-asset-files/file-operations.js';
-import { persistProjectAssetFileAtDestinationSync } from '../../../project-asset-files/persistence.js';
+import { normalizeProjectRelativePath } from '../../../files/project-relative-paths.js';
+import { resolveDurableDestinationFile } from '../../../project-asset-files/destinations/registry.js';
+import { persistProjectAssetFileAtDestination } from '../../../project-asset-files/persistence.js';
 import type { ProjectAssetFileWriteSet } from '../../../project-asset-files/types.js';
+import type { ProjectFileStore } from '../../../project-files/project-file-store.js';
 import type { FdxSource } from '../source.js';
 
 export function persistFdxSourceAssetFile(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   source: FdxSource;
+  /** The Project file holding the source's bytes. */
+  stagedSourcePath: ProjectRelativePath;
   assetFileId: string;
   now: string;
   writeSet: ProjectAssetFileWriteSet;
@@ -27,16 +26,16 @@ export function persistFdxSourceAssetFile(input: {
     return;
   }
   const sourceProjectRelativePath = input.source.filename as ProjectRelativePath;
-  const destinationProjectRelativePath = resolveDurableDestinationFileSync({
+  const destinationProjectRelativePath = resolveDurableDestinationFile({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     destination: { kind: 'screenplay.source' },
     namingMode: { kind: 'external' },
     sourceProjectRelativePath,
     mediaKind: 'document',
     now: input.now,
   });
-  const file = persistProjectAssetFileAtDestinationSync({
+  const file = persistProjectAssetFileAtDestination({
     owner: { kind: 'project' },
     assetFileMetadata: {
       type: 'screenplay_source',
@@ -44,11 +43,10 @@ export function persistFdxSourceAssetFile(input: {
       origin: 'imported'
     },
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     assetFileId: input.assetFileId,
     mediaKind: 'document',
-    sourcePath: input.source.absolutePath,
-    sourceProjectRelativePath,
+    sourceProjectRelativePath: input.stagedSourcePath,
     destinationProjectRelativePath,
     mimeType: 'application/xml',
     now: input.now,
@@ -65,7 +63,7 @@ export function persistFdxSourceAssetFile(input: {
 
 export function assertRetainedFdxSourceAssetFile(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   source: FdxSource;
   assetFileId: string;
 }): void {
@@ -79,14 +77,8 @@ export function assertRetainedFdxSourceAssetFile(input: {
     || owner?.kind !== 'project'
     || existingAssetFile.mimeType !== 'application/xml'
     || existingAssetFile.contentHash !== input.source.sha256
-    || !projectPathExistsSync(
-      input.projectFolder,
-      normalizeProjectRelativePath(existingAssetFile.projectRelativePath),
-    )
-    || hashFileSync(resolveProjectRelativePath(
-      input.projectFolder,
-      normalizeProjectRelativePath(existingAssetFile.projectRelativePath),
-    )) !== input.source.sha256) {
+    || !input.files.exists(normalizeProjectRelativePath(existingAssetFile.projectRelativePath))
+    || input.files.fingerprint(normalizeProjectRelativePath(existingAssetFile.projectRelativePath)) !== input.source.sha256) {
     throw new ProjectDataError(
       'SCREENPLAY_FDX_SOURCE_DESTINATION_CONFLICT',
       `Retained FDX source identity conflicts with SHA-256 ${input.source.sha256}.`,

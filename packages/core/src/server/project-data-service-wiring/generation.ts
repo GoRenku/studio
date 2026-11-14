@@ -64,11 +64,11 @@ export function createGenerationServiceWiring() {
       assetFileMetadata?: AssetFileMetadataInput;
       providerCatalog: ProviderCatalog;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
+      const report = await withProject(input, ({ session, files }) =>
         attachShotPlanDialogueAudio({
           ...input,
           session,
-          projectFolder,
+          files,
           idGenerator: createRandomIdGenerator(),
         })
       );
@@ -142,10 +142,10 @@ export function createGenerationServiceWiring() {
       providerCatalog: ProviderCatalog;
     }) {
       const { generationProvenance, generationJob, ...attachment } = input;
-      const report = await withProject(input, async ({ session, projectFolder }) => {
+      const report = await withProject(input, async ({ session, projectFolder, files }) => {
         const source = await resolveImportedMediaSource({
           session,
-          projectFolder,
+          files,
           source: {
             ...(generationProvenance === undefined ? {} : { generationProvenance }),
             ...(generationJob === undefined ? {} : { generationJob }),
@@ -158,6 +158,7 @@ export function createGenerationServiceWiring() {
             ...(source.generationProvenance ? { generationProvenance: source.generationProvenance } : {}),
             session: current,
             projectFolder,
+            files,
             idGenerator: createRandomIdGenerator(),
           })
         );
@@ -177,14 +178,15 @@ export function createGenerationServiceWiring() {
       document: SceneStoryboardImagesImportDocument;
       providerCatalog: ProviderCatalog;
     }) {
-      const report = await withProject(input, async ({ session, projectFolder }) => {
-        const sources = await resolveSceneStoryboardSources({ session, projectFolder, document: input.document, providerCatalog: input.providerCatalog });
+      const report = await withProject(input, async ({ session, projectFolder, files }) => {
+        const sources = await resolveSceneStoryboardSources({ session, files, document: input.document, providerCatalog: input.providerCatalog });
         return withGenerationJobImports(session, sources.jobIds, (current) =>
           attachSceneStoryboardImages({
             ...input,
             document: sources.document,
             session: current,
             projectFolder,
+            files,
             idGenerator: createRandomIdGenerator(),
           })
         );

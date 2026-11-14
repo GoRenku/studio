@@ -18,15 +18,16 @@ import { persistOwnedGeneratedMediaAssetFileInSession } from '../generation/atta
 import { ProjectDataError } from '../project-data-error.js';
 import {
   createProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { readShotPlanDialogueAudio } from './projection.js';
 import { validateDialogueTurnRange } from './validation.js';
 import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export function attachShotPlanDialogueAudio(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   shotPlanId: string;
   sourceProjectRelativePath: string;
   turnRange: DialogueTurnRange;
@@ -51,13 +52,13 @@ export function attachShotPlanDialogueAudio(input: {
   const assetFileId = input.idGenerator.next('asset_file');
   const takeId = input.idGenerator.next('shot_plan_dialogue_audio_take');
   const now = new Date().toISOString();
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder: input.projectFolder });
+  const writeSet = createProjectAssetFileWriteSet({ files: input.files });
   try {
     input.session.db.transaction((tx) => {
       const session = { ...input.session, db: tx };
       persistOwnedGeneratedMediaAssetFileInSession({
         session,
-        projectFolder: input.projectFolder,
+        files: input.files,
         writeSet,
         assetFileId,
         now,
@@ -99,7 +100,7 @@ export function attachShotPlanDialogueAudio(input: {
       writeSet.markCommitted();
     });
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     throw error;
   }
   const resource = readShotPlanDialogueAudio({ session: input.session, shotPlanId: shotPlan.id });

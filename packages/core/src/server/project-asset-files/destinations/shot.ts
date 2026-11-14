@@ -6,7 +6,6 @@ import { ProjectDataError } from '../../project-data-error.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { requireShotPlanStorageContext } from './shot-plan.js';
 import type {
@@ -17,26 +16,12 @@ import type {
 
 type ShotDestinationKind = 'shot.image';
 
-export async function resolveShotDestinationFile(
-  input: DestinationFileInput<ShotDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: shotFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveShotDestinationFileSync(
+export function resolveShotDestinationFile(
   input: DestinationFileInput<ShotDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveShotDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveShotDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: shotFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -45,13 +30,7 @@ export function resolveShotDestinationFileSync(
   });
 }
 
-export async function resolveShotDestinationRoot(
-  input: DestinationRootInput<ShotDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveShotDestinationRootSync(input);
-}
-
-export function resolveShotDestinationRootSync(
+export function resolveShotDestinationRoot(
   input: DestinationRootInput<ShotDestinationKind>
 ): ProjectRelativePath {
   requireShotInPlan(input.session, {
@@ -64,12 +43,12 @@ export function resolveShotDestinationRootSync(
   );
 }
 
-export async function resolveShotDestinationOutputNames(
+export function resolveShotDestinationOutputNames(
   input: DestinationOutputNamesInput<ShotDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotDestinationRoot(input),
+    files: input.files,
+    parent: resolveShotDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: shotFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

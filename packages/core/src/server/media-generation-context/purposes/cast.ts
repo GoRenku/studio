@@ -24,7 +24,7 @@ export const buildCastPurposeContext: MediaGenerationPurposeBuilder = (input) =>
     role: 'continuity',
     subject: { kind: 'castMember', id: record.id },
     assetFiles: context.assetFileIds.map((id) => input.assetFiles.get(id)).filter((assetFile) => assetFile.type === 'character_sheet'),
-    projectFolder: input.projectFolder,
+    files: input.files,
     collection: input.assetFiles,
     warnings: input.warnings,
   });
@@ -38,7 +38,7 @@ export const buildCastPurposeContext: MediaGenerationPurposeBuilder = (input) =>
     visualLanguage,
     suggestedReferences: input.purpose === 'cast.voice-sample'
       ? []
-      : [...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }), continuity],
+      : [...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: input.assetFiles, warnings: input.warnings }), continuity],
     resourceKeys: [],
   };
 };

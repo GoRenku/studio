@@ -12,11 +12,12 @@ import {
   nextLookbookSheetSortOrder,
 } from '../database/access/lookbook-sheets.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import {
   createProjectAssetFileWriteSet,
-  persistProjectAssetFileSync,
-  rollbackProjectAssetFileWriteSetSync,
+  persistProjectAssetFile,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import type { GeneratedMediaAttachmentDestination } from './attachment-destinations.js';
 import type {
@@ -27,7 +28,7 @@ import type { MediaGenerationProvenance } from '../../client/media-generation-re
 
 export interface PersistGeneratedMediaAttachmentInput {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
   now: string;
   sourceProjectRelativePath: string;
@@ -63,7 +64,7 @@ export interface PersistedGeneratedMediaAttachment {
 
 export interface PersistGeneratedMediaAssetFileInSessionInput {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   assetFileId: string;
   now: string;
@@ -80,8 +81,8 @@ export interface PersistGeneratedMediaAssetFileInSessionInput {
 
 export function persistOwnedGeneratedMediaAssetFileInSession(
   input: PersistGeneratedMediaAssetFileInSessionInput
-): ReturnType<typeof persistProjectAssetFileSync> {
-  const assetFile = persistProjectAssetFileSync({
+): ReturnType<typeof persistProjectAssetFile> {
+  const assetFile = persistProjectAssetFile({
     owner: input.owner,
     assetFileMetadata: {
       previsRevisionId: input.previsRevisionId,
@@ -107,7 +108,7 @@ export function persistOwnedGeneratedMediaAssetFileInSession(
         : {}),
     },
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     writeSet: input.writeSet,
     assetFileId: input.assetFileId,
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -155,7 +156,7 @@ export function persistGeneratedMediaAttachment(
       }
     : undefined;
   const writeSet = createProjectAssetFileWriteSet({
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
   let take: ShotPlanClipTake | undefined;
   try {
@@ -165,7 +166,7 @@ export function persistGeneratedMediaAttachment(
         previsRevisionId: input.previsRevisionId,
         imageEditSourceAssetFileId: input.imageEditSourceAssetFileId,
         session,
-        projectFolder: input.projectFolder,
+        files: input.files,
         writeSet,
         assetFileId,
         now: input.now,
@@ -206,7 +207,7 @@ export function persistGeneratedMediaAttachment(
     });
     writeSet.markCommitted();
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     throw error;
   }
 

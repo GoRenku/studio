@@ -296,7 +296,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   readLocationResource(input: ReadLocationResourceInput): Promise<LocationResource>;
   prepareLocationWorldGeneration(
     input: PrepareLocationWorldGenerationInput
-  ): Promise<import('./location-worlds/input.js').ValidatedLocationWorldInput>;
+  ): Promise<import('./location-worlds/input.js').PreparedLocationWorldGeneration>;
   persistLocationWorldGeneration(
     input: PersistLocationWorldGenerationInput
   ): Promise<LocationWorldGenerationReport>;
@@ -1134,7 +1134,8 @@ export interface PrepareLocationWorldGenerationInput extends RenkuConfigPathOpti
 
 export interface PersistLocationWorldGenerationInput
   extends PrepareLocationWorldGenerationInput {
-  sourceProjectRelativePath: string;
+  /** The SPZ file the World provider generated. */
+  world: Uint8Array;
   /** The provider id and model that made the World, as the provider reported them. */
   provider: { name: string; model: string; operationId: string; worldId: string };
 }

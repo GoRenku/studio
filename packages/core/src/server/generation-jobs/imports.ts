@@ -3,6 +3,7 @@ import type { MediaGenerationProvenance } from '../../client/media-generation-re
 import { updateGenerationJobStatus, type GenerationJobRecord } from '../database/access/generation-jobs.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { buildGenerationJobProvenance } from './provenance.js';
 import { requireGenerationJobRecord } from './projection.js';
 import type { ProviderCatalog } from '../provider-catalog/contracts.js';
@@ -21,7 +22,7 @@ export interface ResolvedImportedMediaSource {
 
 export async function resolveImportedMediaSource(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   source: ImportedMediaSource;
   providerCatalog: ProviderCatalog;
 }): Promise<ResolvedImportedMediaSource> {
@@ -38,7 +39,7 @@ export async function resolveImportedMediaSource(input: {
   }
   const job = requireImportableGenerationJob(input.session, generationJob.jobId);
   return {
-    generationProvenance: await buildGenerationJobProvenance({ projectFolder: input.projectFolder, job, receipt: generationJob.receipt, providerCatalog: input.providerCatalog }),
+    generationProvenance: await buildGenerationJobProvenance({ files: input.files, job, receipt: generationJob.receipt, providerCatalog: input.providerCatalog }),
     generationJobId: job.id,
   };
 }

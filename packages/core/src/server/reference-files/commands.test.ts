@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { renameSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -9,13 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { closeProjectStore, openProjectStore } from '../database/lifecycle/store.js';
+import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
 import { projects } from '../schema/project.js';
 import { trashItems } from '../schema/trash.js';
-
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  return { ...actual, renameSync: vi.fn(actual.renameSync) };
-});
 
 describe('retained reference files', () => {
   const service = createProjectDataService();
@@ -227,14 +222,20 @@ describe('retained reference files', () => {
     const session = openProjectStore({ projectFolder, create: false });
     session.db.run(sql.raw("CREATE TRIGGER fail_folder_rename BEFORE UPDATE ON inspiration_folder BEGIN SELECT RAISE(ABORT, 'injected metadata failure'); END"));
     session.close();
-    const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
-    vi.mocked(renameSync).mockImplementationOnce(actual.renameSync).mockImplementationOnce(() => {
-      throw new Error('Injected rollback move failure');
-    });
-    await expect(service.renameInspirationFolder({ ...input(), folderId: inspiration.id, name: 'New room' }))
-      .rejects.toMatchObject({ code: 'CORE_INSPIRATION_FOLDER_RENAME_ROLLBACK_FAILED',
-        issues: [expect.objectContaining({ location: expect.objectContaining({ path: ['folderId'] }) })],
-        suggestion: expect.stringContaining(inspiration.projectRelativePath) });
+    const move = LocalProjectFileStore.prototype.move;
+    const moves = vi.spyOn(LocalProjectFileStore.prototype, 'move')
+      .mockImplementationOnce(function (this: LocalProjectFileStore, from, to) { move.call(this, from, to); })
+      .mockImplementationOnce(() => {
+        throw new Error('Injected rollback move failure');
+      });
+    try {
+      await expect(service.renameInspirationFolder({ ...input(), folderId: inspiration.id, name: 'New room' }))
+        .rejects.toMatchObject({ code: 'CORE_INSPIRATION_FOLDER_RENAME_ROLLBACK_FAILED',
+          issues: [expect.objectContaining({ location: expect.objectContaining({ path: ['folderId'] }) })],
+          suggestion: expect.stringContaining(inspiration.projectRelativePath) });
+    } finally {
+      moves.mockRestore();
+    }
     const resource = await service.readInspirationFolder({ ...input(), folderId: inspiration.id });
     expect(resource.folder).toEqual(inspiration);
     expect(await fs.readdir(path.dirname(path.join(projectFolder, inspiration.projectRelativePath))))

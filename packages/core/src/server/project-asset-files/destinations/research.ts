@@ -3,7 +3,6 @@ import { normalizeProjectRelativePath } from '../../files/project-relative-paths
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { fixedFileStem } from '../naming/safe-segments.js';
 import type {
@@ -14,26 +13,12 @@ import type {
 
 type ResearchDestinationKind = 'research';
 
-export async function resolveResearchDestinationFile(
-  input: DestinationFileInput<ResearchDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveResearchDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: fixedFileStem('research'),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveResearchDestinationFileSync(
+export function resolveResearchDestinationFile(
   input: DestinationFileInput<ResearchDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveResearchDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveResearchDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('research'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -42,24 +27,18 @@ export function resolveResearchDestinationFileSync(
   });
 }
 
-export async function resolveResearchDestinationRoot(
-  input: DestinationRootInput<ResearchDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveResearchDestinationRootSync(input);
-}
-
-export function resolveResearchDestinationRootSync(
+export function resolveResearchDestinationRoot(
   _input: DestinationRootInput<ResearchDestinationKind>
 ): ProjectRelativePath {
   return normalizeProjectRelativePath('research');
 }
 
-export async function resolveResearchDestinationOutputNames(
+export function resolveResearchDestinationOutputNames(
   input: DestinationOutputNamesInput<ResearchDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveResearchDestinationRoot(input),
+    files: input.files,
+    parent: resolveResearchDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('research'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

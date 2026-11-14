@@ -11,11 +11,14 @@ import {
 import { currentProjectStoreSchemaGeneration } from './project-store-schema-generation.js';
 import { UPDATE_RENKU_SUGGESTION } from './project-database-compatibility.js';
 import { completeAssetFileBackfill } from './asset-file-backfill/index.js';
+import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
 import type { ProjectDatabasePreMigrationBackupReport } from './project-database-backups.js';
 
 export interface DatabaseSession {
   databasePath: string;
   db: BetterSQLite3Database;
+  /** Whether a database transaction is open on this session right now. */
+  inTransaction(): boolean;
   close(): void;
 }
 
@@ -61,7 +64,7 @@ export function openProjectStore(input: {
         }
         if (projectSessions.has(databasePath)) {
           try {
-            completeAssetFileBackfill({ session: existing, projectFolder: input.projectFolder });
+            completeAssetFileBackfill({ session: existing, files: openProjectFileStore(input.projectFolder, existing) });
           } catch (error) {
             projectSessions.delete(databasePath);
             existing.sqlite.close();
@@ -83,6 +86,7 @@ export function openProjectStore(input: {
       databasePath,
       sqlite,
       db,
+      inTransaction: () => sqlite.inTransaction,
       close:
         input.lifetime === 'project'
           ? () => {
@@ -94,7 +98,7 @@ export function openProjectStore(input: {
     };
 
     try {
-      completeAssetFileBackfill({ session, projectFolder: input.projectFolder,
+      completeAssetFileBackfill({ session, files: openProjectFileStore(input.projectFolder, session),
         preMigrationBackup: opened.preMigrationBackup ?? input.preMigrationBackup });
     } catch (error) {
       sqlite.close();

@@ -30,6 +30,7 @@ import { readProductionDesignReadiness } from '../production-readiness/productio
 import { readVisualLanguageReadiness } from '../production-readiness/visual-language.js';
 import { withProject, type ProjectOperationHandle } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ReadDirectorContextInput } from '../project-data-service-contracts.js';
 import {
   studioCastNavigationResourceKey,
@@ -50,7 +51,7 @@ import { readProjectSettingsFromSession } from '../project-settings/index.js';
 export async function readDirectorContext(
   input: ReadDirectorContextInput = {}
 ): Promise<DirectorContextReport> {
-  return await withProject(input, async ({ project, projectFolder, session }) => {
+  return await withProject(input, async ({ project, files, session }) => {
     const diagnostics: DiagnosticIssue[] = [...(input.studioCurrent?.warnings ?? [])];
     const projectInformation = readProjectInformationResourceFromDatabase(session);
     const projectSettings = readProjectSettingsFromSession(session).settings;
@@ -58,10 +59,10 @@ export async function readDirectorContext(
     const visualLanguage = readVisualLanguageReadiness(session);
     const cast = readCastReadiness(session);
     const productionDesign = readProductionDesignReadiness(session);
-    const currentSelection = readDirectorSelection({
+    const currentSelection = await readDirectorSelection({
       session,
       project,
-      projectFolder,
+      files,
       selection: input.selection,
       studioCurrent: input.studioCurrent,
       diagnostics,
@@ -140,21 +141,21 @@ function readScreenplayReadiness(
   };
 }
 
-function readDirectorSelection(input: {
+async function readDirectorSelection(input: {
   session: DatabaseSession;
   project: ProjectOperationHandle['project'];
-  projectFolder: string;
+  files: ProjectFileStore;
   selection?: StudioSelection;
   studioCurrent?: ReadDirectorContextInput['studioCurrent'];
   diagnostics: DiagnosticIssue[];
-}): StudioSelectionContextResult | null {
+}): Promise<StudioSelectionContextResult | null> {
   const selection = input.selection ?? selectionFromStudioCurrent(input);
   if (!selection) {
     return null;
   }
-  const result = readStudioSelectionContextProjection(input.session, {
+  const result = await readStudioSelectionContextProjection(input.session, {
     selection,
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
   if (!result.valid) {
     input.diagnostics.push(...result.diagnostics);

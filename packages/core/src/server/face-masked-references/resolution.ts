@@ -1,12 +1,11 @@
-import fs from 'node:fs';
+import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readAssetFileRecordByPath } from '../database/access/asset-files.js';
 import { isAssetFileAvailableInSession } from '../asset-files/projection.js';
-import { resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { assertProjectFilePathWithoutSymlinks } from '../project-asset-files/path-guards.js';
 import { mimeTypeForProjectPath } from '../project-asset-files/file-operations.js';
 import { faceMaskedSourcePath } from '../project-asset-files/index.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export type FaceMaskedReferenceResolution =
   | {
@@ -26,6 +25,7 @@ export type FaceMaskedReferenceResolution =
 export function resolveFaceMaskedReferenceFile(input: {
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   projectRelativePath: ProjectRelativePath;
 }): FaceMaskedReferenceResolution | null {
   const sourcePath = faceMaskedSourcePath(input.projectRelativePath);
@@ -39,22 +39,21 @@ export function resolveFaceMaskedReferenceFile(input: {
   if (source.mediaKind !== 'image' || !isAssetFileAvailableInSession(input.session, source)) {
     return { status: 'unavailable' };
   }
-  if (!isRegularProjectFile(input.projectFolder, input.projectRelativePath)) {
+  if (!isRegularProjectFile(input.files, input.projectRelativePath)) {
     return { status: 'unavailable' };
   }
   return {
     status: 'available',
-    absolutePath: resolveProjectRelativePath(input.projectFolder, input.projectRelativePath),
+    absolutePath: path.join(input.projectFolder, input.projectRelativePath),
     mimeType: mimeTypeForProjectPath(input.projectRelativePath, 'image'),
     mediaKind: 'image',
     faceMaskedSource: sourcePath,
   };
 }
 
-function isRegularProjectFile(projectFolder: string, projectRelativePath: ProjectRelativePath): boolean {
+function isRegularProjectFile(files: ProjectFileStore, projectRelativePath: ProjectRelativePath): boolean {
   try {
-    assertProjectFilePathWithoutSymlinks(projectFolder, projectRelativePath);
-    return fs.lstatSync(resolveProjectRelativePath(projectFolder, projectRelativePath)).isFile();
+    return files.stat(projectRelativePath)?.kind === 'file';
   } catch (error) {
     if (error instanceof Error && 'code' in error
       && ['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(String(error.code))) {

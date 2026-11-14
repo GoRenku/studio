@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   createDiagnosticError,
@@ -8,19 +7,19 @@ import type { GarbageCollectionReport } from '../../client/index.js';
 import {
   joinProjectRelativePath,
   normalizeProjectRelativePath,
-  resolveProjectRelativePath,
 } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export interface StageTrashFilesInput {
-  projectFolder: string;
+  files: ProjectFileStore;
   operationId: string;
-  files: GarbageCollectionReport['files'];
+  trashFiles: GarbageCollectionReport['files'];
   dryRun: boolean;
 }
 
-export async function stageTrashFiles(input: StageTrashFilesInput): Promise<void> {
-  const issues = await validateTrashFiles(input);
+export function stageTrashFiles(input: StageTrashFilesInput): void {
+  const issues = validateTrashFiles(input);
   if (issues.length > 0) {
     throw new ProjectDataError('PROJECT_DATA281', 'Trash files could not be staged.', {
       issues,
@@ -28,28 +27,22 @@ export async function stageTrashFiles(input: StageTrashFilesInput): Promise<void
         'Resolve the reported trash file blockers, then preview and run Empty Trash again.',
     });
   }
-  for (const file of input.files) {
+  for (const file of input.trashFiles) {
     if (input.dryRun) {
       continue;
     }
-    const sourcePath = resolveProjectRelativePath(
-      input.projectFolder,
-      normalizeProjectRelativePath(file.originalProjectRelativePath)
-    );
-    const targetPath = resolveProjectRelativePath(
-      input.projectFolder,
+    input.files.move(
+      normalizeProjectRelativePath(file.originalProjectRelativePath),
       normalizeProjectRelativePath(file.trashProjectRelativePath)
     );
-    await fs.mkdir(path.dirname(targetPath), { recursive: true });
-    await fs.rename(sourcePath, targetPath);
   }
 }
 
-async function validateTrashFiles(
+function validateTrashFiles(
   input: StageTrashFilesInput
-): Promise<DiagnosticIssue[]> {
+): DiagnosticIssue[] {
   const issues: DiagnosticIssue[] = [];
-  for (const file of input.files) {
+  for (const file of input.trashFiles) {
     pushSafePathIssues(issues, file.originalProjectRelativePath, [
       'trashFile',
       file.trashItemId,
@@ -64,16 +57,9 @@ async function validateTrashFiles(
   if (issues.length > 0) {
     return issues;
   }
-  for (const file of input.files) {
-    const sourcePath = resolveProjectRelativePath(
-      input.projectFolder,
-      normalizeProjectRelativePath(file.originalProjectRelativePath)
-    );
+  for (const file of input.trashFiles) {
     try {
-      await fs.stat(sourcePath);
-    } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code === 'ENOENT') {
+      if (!input.files.exists(normalizeProjectRelativePath(file.originalProjectRelativePath))) {
         issues.push(
           createDiagnosticError(
             'PROJECT_DATA282',
@@ -82,7 +68,10 @@ async function validateTrashFiles(
             'Restore or remove the missing file reference before emptying Trash.'
           )
         );
-        continue;
+      }
+    } catch (error) {
+      if (error instanceof ProjectDataError) {
+        throw error;
       }
       issues.push(
         createDiagnosticError(

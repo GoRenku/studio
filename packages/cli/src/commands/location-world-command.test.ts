@@ -50,10 +50,13 @@ describe('Location World command', () => {
     };
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'location-world-cli-'));
     const projectName = 'world-project';
-    const projectFolder = path.join(directory, projectName);
-    await fs.mkdir(projectFolder, { recursive: true });
-    const imagePath = path.join(projectFolder, 'source.png');
-    await fs.writeFile(imagePath, 'image');
+    const image = {
+      projectRelativePath: 'tmp/media/location-world/gate/panorama.png',
+      fileName: 'panorama.png',
+      extension: 'png',
+      mimeType: 'image/png',
+      bytes: new TextEncoder().encode('image'),
+    };
     const file = path.join(directory, 'generation.json');
     await fs.writeFile(file, JSON.stringify(document), 'utf8');
     const report = {
@@ -64,7 +67,7 @@ describe('Location World command', () => {
     prepareLocationWorldGeneration.mockResolvedValue({
       document,
       location: { id: 'location_gate', name: 'Gate' },
-      source: { kind: 'panorama', image: { fileName: 'source.png', extension: 'png', mimeType: 'image/png', absolutePath: imagePath } },
+      source: { kind: 'panorama', image },
     });
     vi.mocked(resolveRenkuProviderCredential).mockResolvedValue('world-key');
     generate.mockResolvedValue({
@@ -105,13 +108,18 @@ describe('Location World command', () => {
       providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
     });
     expect(generate).toHaveBeenCalledOnce();
-    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'Gate 3D World', credential: 'world-key' }));
-    expect(persistLocationWorldGeneration).toHaveBeenCalledWith(expect.objectContaining({
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      displayName: 'Gate 3D World',
+      credential: 'world-key',
+      source: { kind: 'panorama', image },
+    }));
+    expect(persistLocationWorldGeneration).toHaveBeenCalledWith({
       homeDir: '/tmp/home',
       projectName,
       document,
+      world: new TextEncoder().encode('spz'),
       provider: { name: 'globex', model: 'globex-world-1', operationId: 'operation_1', worldId: 'world_1' },
-    }));
+    });
     expect(appendStudioResourceChangedEvent).toHaveBeenCalledOnce();
     expect(JSON.parse(stdout[0]!)).toEqual(report);
   });

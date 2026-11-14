@@ -1,14 +1,11 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { CastVoiceFileAttachmentDocument } from '../../client/cast-voices.js';
 import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
 import { validateMediaGenerationProvenance } from '../asset-files/generation-provenance.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import {
-  normalizeProjectRelativePath,
-  resolveProjectRelativePath,
-} from '../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { castVoiceNameExists } from '../database/access/cast-voices.js';
 import { requireCastMember } from './projection.js';
 import { validateVoiceIdentity } from './voice-identity.js';
@@ -32,12 +29,12 @@ export interface ValidatedCastVoiceAttachment {
   sizeBytes: number;
 }
 
-export async function validateCastVoiceFileAttachment(input: {
-  projectFolder: string;
+export function validateCastVoiceFileAttachment(input: {
+  files: ProjectFileStore;
   session: DatabaseSession;
   document: CastVoiceFileAttachmentDocument;
   providerCatalog: ProviderCatalog;
-}): Promise<ValidatedCastVoiceAttachment> {
+}): ValidatedCastVoiceAttachment {
   const document = input.document;
   if (document.kind !== 'castVoiceFileAttachment') {
     throw new ProjectDataError(
@@ -70,9 +67,7 @@ export async function validateCastVoiceFileAttachment(input: {
   const sourceProjectRelativePath = normalizeProjectRelativePath(
     document.sample.sourceProjectRelativePath
   );
-  const sourcePath = resolveProjectRelativePath(input.projectFolder, sourceProjectRelativePath);
-  assertResolvedPathInsideProject(input.projectFolder, sourcePath);
-  const stats = await statExistingFile(sourcePath);
+  const stats = statExistingFile(input.files, sourceProjectRelativePath);
   return {
     castMember,
     name,
@@ -117,27 +112,16 @@ function mimeTypeForAudioPath(projectRelativePath: string): string {
   return mimeType;
 }
 
-async function statExistingFile(absolutePath: string): Promise<{ size: number }> {
-  try {
-    const stats = await fs.stat(absolutePath);
-    if (!stats.isFile()) {
-      throw new Error('not a regular file');
-    }
-    return { size: stats.size };
-  } catch {
+function statExistingFile(
+  files: ProjectFileStore,
+  projectRelativePath: ReturnType<typeof normalizeProjectRelativePath>
+): { size: number } {
+  const stats = files.stat(projectRelativePath);
+  if (stats?.kind !== 'file') {
     throw new ProjectDataError(
       'PROJECT_DATA349',
-      `Cast Voice sample file does not exist: ${absolutePath}.`
+      `Cast Voice sample file does not exist: ${projectRelativePath}.`
     );
   }
-}
-
-function assertResolvedPathInsideProject(projectFolder: string, absolutePath: string): void {
-  const relative = path.relative(projectFolder, absolutePath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new ProjectDataError(
-      'PROJECT_DATA351',
-      `Cast Voice sample file must be inside the project folder: ${absolutePath}.`
-    );
-  }
+  return { size: stats.size };
 }

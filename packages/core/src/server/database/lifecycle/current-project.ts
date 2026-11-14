@@ -9,6 +9,8 @@ import {
   resolveRenkuStorageRoot,
   type RenkuConfigPathOptions,
 } from '../../config/index.js';
+import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type { DatabaseSession } from './store.js';
 
 const CURRENT_PROJECT_FILE = 'current-project.json';
@@ -32,6 +34,7 @@ export interface CurrentProjectReport extends CurrentProject {
 export interface CurrentProjectHandle {
   currentProject: CurrentProject;
   session: DatabaseSession;
+  files: ProjectFileStore;
 }
 
 export async function openCurrentProject(
@@ -117,7 +120,7 @@ export async function openCurrentProjectHandle(
       projectFolder: currentProject.projectFolder,
       create: false,
     });
-    return { currentProject, session };
+    return { currentProject, session, files: openProjectFileStore(currentProject.projectFolder, session) };
   } catch (error) {
     throw new ProjectDataError(
       'PROJECT_DATA203',

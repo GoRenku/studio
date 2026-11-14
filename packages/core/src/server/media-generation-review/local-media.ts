@@ -13,7 +13,7 @@ import {
 import { ProjectDataError } from '../project-data-error.js';
 import { withProject } from '../project-operation.js';
 import { readProjectRecord } from '../database/access/project.js';
-import { hashFile } from '../project-asset-files/file-operations.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { resolveMediaGenerationReferenceFile } from './reference-files.js';
 
 interface Marker {
@@ -36,6 +36,7 @@ export async function projectLocalMediaReferences(input: {
   request: JsonValue;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   projectName: string;
 }): Promise<{
   references: MediaGenerationReferenceView[];
@@ -82,7 +83,7 @@ export async function projectLocalMediaReferences(input: {
     }
     const previewVersion = file?.faceMaskedSource === undefined
       ? ''
-      : `&v=${await hashFile(file.absolutePath)}`;
+      : `&v=${input.files.fingerprint(projectRelativePath)}`;
     references.push({
       requestPointer,
       kind,
@@ -169,12 +170,12 @@ export function replaceLocalMediaMarkers(
 export async function readMediaGenerationReferenceProjectFile(
   input: RenkuConfigPathOptions & { projectName?: string; projectRelativePath: string; expectedProjectId?: string },
 ): Promise<{ absolutePath: string; mimeType: string }> {
-  return withProject(input, async ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, projectFolder, files }) => {
     if (input.expectedProjectId !== undefined && readProjectRecord(session)?.id !== input.expectedProjectId) {
       throw new ProjectDataError('CORE_MEDIA_GENERATION_LOCAL_MEDIA_NOT_FOUND', 'The referenced Project is no longer available.');
     }
     const projectRelativePath = normalizeReferencePath(input.projectRelativePath);
-    const file = await resolveMediaGenerationReferenceFile({ session, projectFolder, projectRelativePath });
+    const file = await resolveMediaGenerationReferenceFile({ session, projectFolder, files, projectRelativePath });
     if (file.status === 'untracked') {
       throw new ProjectDataError(
         'PROJECT_ASSET_FILE_REFERENCE_NOT_TRACKED',

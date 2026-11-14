@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import type {
   ImportShotPlanReferenceInput,
@@ -14,10 +13,10 @@ import { requireShotPlanRecord, type ShotPlanRecord } from '../database/access/s
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
 import { checkListItem, throwListIssues } from '../list-item-issues.js';
-import { createProjectAssetFileWriteSet, persistProjectAssetFileSync, rollbackProjectAssetFileWriteSetSync } from '../project-asset-files/index.js';
-import { assertResolvedPathInsideProject } from '../project-asset-files/path-guards.js';
+import { createProjectAssetFileWriteSet, persistProjectAssetFile, rollbackProjectAssetFileWriteSet } from '../project-asset-files/index.js';
 import { validateProjectReferenceFileInput } from '../project-asset-files/reference-validation.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 import { requirePrevisRevisionForPlan } from '../shot-plan-previs/generation-source.js';
 import { shotPlanHasStaging } from '../shot-plan-staging/plan-rules.js';
@@ -45,6 +44,7 @@ const referenceFormats: Record<string, { kind: ImportShotPlanReferenceInput['med
 interface ShotPlanReferenceContext {
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   plan: ShotPlanRecord;
 }
 
@@ -59,9 +59,9 @@ interface CheckedShotPlanReference {
 }
 
 export async function importShotPlanReference(input: ImportShotPlanReferenceInput): Promise<ShotPlanReferenceImportReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
-    const context = { session, projectFolder, plan: requireShotPlanRecord(session, input.shotPlanId) };
-    const [assetFile] = writeShotPlanReferences(context, [await checkShotPlanReference(context, input)]);
+  return withProject(input, ({ session, projectFolder, files }) => {
+    const context = { session, projectFolder, files, plan: requireShotPlanRecord(session, input.shotPlanId) };
+    const [assetFile] = writeShotPlanReferences(context, [checkShotPlanReference(context, input)]);
     return { valid: true, assetFile: assetFile!, ...referenceReportBase(context) };
   });
 }
@@ -72,8 +72,8 @@ export async function importShotPlanReference(input: ImportShotPlanReferenceInpu
  * of them are written together, or none.
  */
 export async function importShotPlanReferences(input: ImportShotPlanReferencesInput): Promise<ShotPlanReferenceListImportReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
-    const context = { session, projectFolder, plan: requireShotPlanRecord(session, input.shotPlanId) };
+  return withProject(input, async ({ session, projectFolder, files }) => {
+    const context = { session, projectFolder, files, plan: requireShotPlanRecord(session, input.shotPlanId) };
     const list = parseShotPlanReferenceImportList(input.document);
     const issues = [...list.issues];
     const checked: CheckedShotPlanReference[] = [];
@@ -93,10 +93,10 @@ export async function importShotPlanReferences(input: ImportShotPlanReferencesIn
   });
 }
 
-async function checkShotPlanReference(
-  { session, projectFolder, plan }: ShotPlanReferenceContext,
+function checkShotPlanReference(
+  { session, files, plan }: ShotPlanReferenceContext,
   input: ShotPlanReferenceImport,
-): Promise<CheckedShotPlanReference> {
+): CheckedShotPlanReference {
   if (typeof input.title !== 'string' || !input.title.trim()
     || typeof input.sourceProjectRelativePath !== 'string') {
     throw new ProjectDataError('CORE_SHOT_PLAN_REFERENCE_INVALID', 'Reference import requires a title and source path.');
@@ -112,8 +112,7 @@ async function checkShotPlanReference(
     throw new ProjectDataError('CORE_SHOT_PLAN_REFERENCE_MEDIA_INVALID', 'Reference file extension must match the supplied image, video, or audio kind.');
   }
   const metadata = normalizeAssetFileMetadata({ oneLineSummary: input.summary });
-  const source = await validateProjectReferenceFileInput({ projectFolder, projectRelativePath: input.sourceProjectRelativePath });
-  assertResolvedPathInsideProject(fs.realpathSync(projectFolder), fs.realpathSync(source.absolutePath));
+  const source = validateProjectReferenceFileInput({ files, projectRelativePath: input.sourceProjectRelativePath });
   return {
     sourceProjectRelativePath: source.projectRelativePath,
     mediaKind: input.mediaKind,
@@ -126,18 +125,18 @@ async function checkShotPlanReference(
 
 /** Writes checked references in one transaction; a failure leaves no file and no row behind. */
 function writeShotPlanReferences(
-  { session, projectFolder, plan }: ShotPlanReferenceContext,
+  { session, files, plan }: ShotPlanReferenceContext,
   references: CheckedShotPlanReference[],
 ): AssetFile[] {
   const ids = createRandomIdGenerator();
   const now = new Date().toISOString();
   const assetFileIds = references.map(() => ids.next('asset_file'));
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+  const writeSet = createProjectAssetFileWriteSet({ files });
   try {
     session.db.transaction((tx) => {
       const current = { ...session, db: tx };
       references.forEach((reference, index) => {
-        persistProjectAssetFileSync({
+        persistProjectAssetFile({
           owner: { kind: 'project' },
           assetFileMetadata: {
             type: 'shot_plan_video_reference',
@@ -147,7 +146,7 @@ function writeShotPlanReferences(
             authoredFromShotPlanId: plan.id,
             previsRevisionId: reference.previsRevisionId
           },
-          session: current, projectFolder, writeSet, assetFileId: assetFileIds[index]!,
+          session: current, files, writeSet, assetFileId: assetFileIds[index]!,
           sourceProjectRelativePath: reference.sourceProjectRelativePath,
           destination: { kind: 'shotPlan.videoReference', shotPlanId: plan.id, role: 'reference' },
           namingMode: { kind: 'external' }, mediaKind: reference.mediaKind,
@@ -157,7 +156,7 @@ function writeShotPlanReferences(
     });
     writeSet.markCommitted();
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     if (error instanceof ProjectDataError) {
       throw error;
     }

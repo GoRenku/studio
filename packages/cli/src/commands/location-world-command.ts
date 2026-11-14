@@ -1,9 +1,3 @@
-import fs from 'node:fs/promises';
-import fsSync from 'node:fs';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import {
   createProjectDataService,
   resolveRenkuProviderCredential,
@@ -13,7 +7,6 @@ import {
 import {
   createLocationWorldProvider,
   isEngineError,
-  type LocationWorldImage,
 } from '@gorenku/studio-engines';
 import {
   createDiagnosticError,
@@ -62,18 +55,12 @@ export async function runLocationWorldCommand(options: {
         ...(descriptor ? { suggestion: `Configure ${descriptor.environmentVariable} in Renku Settings and try again.` } : {}),
       });
     }
-    const source = prepared.source.kind === 'panorama'
-      ? { kind: 'panorama' as const, image: await readWorldImage(prepared.source.image) }
-      : {
-          kind: 'multiImage' as const,
-          images: await Promise.all(prepared.source.images.map(readWorldImage)),
-        };
     let generated;
     try {
       generated = await provider.generate({
         displayName: `${prepared.location.name} 3D World`.slice(0, 64),
         ...(prepared.document.prompt === undefined ? {} : { prompt: prepared.document.prompt }),
-        source,
+        source: prepared.source,
         credential,
         signal: new AbortController().signal,
       });
@@ -83,42 +70,30 @@ export async function runLocationWorldCommand(options: {
       }
       throw error;
     }
-    const projectFolder = path.join(projectRef.storageRoot, projectRef.name);
-    const stagingRelativePath = `tmp/operations/location-world/${randomUUID()}.spz`;
-    const stagingPath = path.join(projectFolder, stagingRelativePath);
-    try {
-      await fs.mkdir(path.dirname(stagingPath), { recursive: true });
-      await pipeline(
-        Readable.fromWeb(generated.body),
-        fsSync.createWriteStream(stagingPath, { flags: 'wx' }),
-      );
-      const report = await service.persistLocationWorldGeneration({
+    const report = await service.persistLocationWorldGeneration({
+      homeDir: options.homeDir,
+      projectName: projectRef.name,
+      document,
+      world: new Uint8Array(await new Response(generated.body).arrayBuffer()),
+      provider: {
+        name: generated.provider,
+        model: generated.model,
+        operationId: generated.operationId,
+        worldId: generated.worldId,
+      },
+    });
+    await appendStudioResourceChangedEvent({
+      runtime: {
         homeDir: options.homeDir,
-        projectName: projectRef.name,
-        document,
-        sourceProjectRelativePath: stagingRelativePath,
-        provider: {
-          name: generated.provider,
-          model: generated.model,
-          operationId: generated.operationId,
-          worldId: generated.worldId,
-        },
-      });
-      await appendStudioResourceChangedEvent({
-        runtime: {
-          homeDir: options.homeDir,
-          json: options.json,
-          io: options.io,
-          projectDataService: service,
-        },
-        report,
-        command: 'location world generate',
-      });
-      writeJson(options.io, report);
-      return 0;
-    } finally {
-      await fs.unlink(stagingPath).catch(() => undefined);
-    }
+        json: options.json,
+        io: options.io,
+        projectDataService: service,
+      },
+      report,
+      command: 'location world generate',
+    });
+    writeJson(options.io, report);
+    return 0;
   }
   if (subcommand === 'show') {
     writeJson(
@@ -144,13 +119,4 @@ export async function runLocationWorldCommand(options: {
     ],
     suggestion: 'Use `renku location world generate` or `renku location world show`.',
   });
-}
-
-async function readWorldImage(image: {
-  fileName: string;
-  extension: 'jpg' | 'jpeg' | 'png' | 'webp';
-  mimeType: string;
-  absolutePath: string;
-}): Promise<LocationWorldImage> {
-  return { ...image, bytes: await fs.readFile(image.absolutePath) };
 }

@@ -7,7 +7,6 @@ import { ProjectDataError } from '../../project-data-error.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { fixedFileStem } from '../naming/safe-segments.js';
 import type {
@@ -18,26 +17,12 @@ import type {
 
 type AssetFileVideoEditDestinationKind = 'assetFile.videoEdit';
 
-export async function resolveAssetFileVideoEditDestinationFile(
-  input: DestinationFileInput<AssetFileVideoEditDestinationKind>,
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveAssetFileVideoEditDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: fixedFileStem('edited-video'),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveAssetFileVideoEditDestinationFileSync(
+export function resolveAssetFileVideoEditDestinationFile(
   input: DestinationFileInput<AssetFileVideoEditDestinationKind>,
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveAssetFileVideoEditDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveAssetFileVideoEditDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('edited-video'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -46,13 +31,7 @@ export function resolveAssetFileVideoEditDestinationFileSync(
   });
 }
 
-export async function resolveAssetFileVideoEditDestinationRoot(
-  input: DestinationRootInput<AssetFileVideoEditDestinationKind>,
-): Promise<ProjectRelativePath> {
-  return resolveAssetFileVideoEditDestinationRootSync(input);
-}
-
-export function resolveAssetFileVideoEditDestinationRootSync(
+export function resolveAssetFileVideoEditDestinationRoot(
   input: DestinationRootInput<AssetFileVideoEditDestinationKind>,
 ): ProjectRelativePath {
   const assetFile = readAssetFileRecordIncludingDiscarded(input.session, input.destination.sourceAssetFileId);
@@ -78,12 +57,12 @@ export function resolveAssetFileVideoEditDestinationRootSync(
   return normalizeProjectRelativePath(parent);
 }
 
-export async function resolveAssetFileVideoEditDestinationOutputNames(
+export function resolveAssetFileVideoEditDestinationOutputNames(
   input: DestinationOutputNamesInput<AssetFileVideoEditDestinationKind>,
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveAssetFileVideoEditDestinationRoot(input),
+    files: input.files,
+    parent: resolveAssetFileVideoEditDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('edited-video'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

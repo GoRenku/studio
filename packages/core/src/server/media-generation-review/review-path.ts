@@ -2,7 +2,6 @@ import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/project/index.js';
 import {
   normalizeProjectRelativePath,
-  resolveProjectRelativePath,
 } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
 
@@ -19,18 +18,6 @@ export function normalizeReviewDocumentPath(value: string): ProjectRelativePath 
     throw invalidPath(value);
   }
   return normalized;
-}
-
-export function resolveReviewDocumentPath(
-  projectFolder: string,
-  documentPath: ProjectRelativePath,
-): string {
-  const absolutePath = resolveProjectRelativePath(projectFolder, documentPath);
-  const relative = path.relative(path.resolve(projectFolder), absolutePath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw invalidPath(documentPath);
-  }
-  return absolutePath;
 }
 
 function invalidPath(value: string, cause?: unknown): ProjectDataError {

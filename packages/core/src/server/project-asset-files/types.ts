@@ -2,6 +2,7 @@ import type { AssetFileOwner } from '../../client/asset-files.js';
 import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
 import type { ProjectRelativePath } from '../../client/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export type ProjectMediaKind = 'image' | 'audio' | 'video' | 'model' | 'text' | 'json' | 'document' | 'file';
 
@@ -67,19 +68,19 @@ export type ProjectAssetFileDestination =
 export type ProjectTemporaryFileDestination =
   | { kind: 'location.world' }
   | { kind: 'operation' }
+  | { kind: 'import' }
   | { kind: 'qa' }
   | { kind: 'scratch' }
   | { kind: 'scene.storyboardSourceSheet'; sceneId: string };
 
 export interface ProjectReferenceFileValidation {
   projectRelativePath: ProjectRelativePath;
-  absolutePath: string;
   sizeBytes: number;
 }
 
 export interface PersistProjectAssetFileInput {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   assetFileId: string;
   sourceProjectRelativePath: string;
   destination: ProjectAssetFileDestination;
@@ -95,7 +96,7 @@ export interface PersistProjectAssetFileInput {
 }
 
 export interface ProjectAssetFileWriteSet {
-  readonly projectFolder: string;
+  readonly files: ProjectFileStore;
   readonly createdProjectRelativePaths: readonly ProjectRelativePath[];
   readonly committed: boolean;
   recordCreatedFile(projectRelativePath: ProjectRelativePath): void;

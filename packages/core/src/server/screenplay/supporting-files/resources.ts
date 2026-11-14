@@ -1,4 +1,4 @@
-import fs from 'node:fs/promises';
+import path from 'node:path';
 import type { AssetFile } from '../../../client/asset-files.js';
 import type {
   ProjectSupportingFile,
@@ -7,8 +7,7 @@ import type {
 } from '../../../client/screenplay/supporting-files.js';
 import { listAssetFilePageInSession, readOwnedAssetFile } from '../../asset-files/projection.js';
 import { openProjectSession } from '../../database/lifecycle/active-session.js';
-import { isPathInside } from '../../files/project-paths.js';
-import { resolveProjectRelativePath } from '../../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../../files/project-relative-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import { screenplaySourceDeleteBlock } from '../fdx/persistence/import-record.js';
 
@@ -48,7 +47,7 @@ export async function readProjectSupportingFileInformation(
     const supportingFile = toSupportingFile(assetFile);
     return {
       supportingFile,
-      absolutePath: resolveProjectRelativePath(projectFolder, assetFile.projectRelativePath),
+      absolutePath: path.join(projectFolder, assetFile.projectRelativePath),
     };
   } finally {
     session.close();
@@ -59,24 +58,16 @@ export async function resolveProjectSupportingFile(
   input: SupportingFileInput & { assetFileId: string },
 ): Promise<ProjectSupportingFileInformation> {
   const information = await readProjectSupportingFileInformation(input);
-  const { projectFolder, session } = await openProjectSession(input);
-  session.close();
-  let realPath: string;
-  let realProject: string;
+  const { session, files } = await openProjectSession(input);
   try {
-    [realPath, realProject] = await Promise.all([
-      fs.realpath(information.absolutePath), fs.realpath(projectFolder),
-    ]);
-    if (!(await fs.stat(realPath)).isFile()) {
-      throw invalidSupportingFile();
+    const projectRelativePath = normalizeProjectRelativePath(information.supportingFile.assetFile.projectRelativePath);
+    if (files.stat(projectRelativePath)?.kind !== 'file') {
+      throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_NOT_FOUND', 'The retained file is missing or unreadable.');
     }
-  } catch {
-    throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_NOT_FOUND', 'The retained file is missing or unreadable.');
+  } finally {
+    session.close();
   }
-  if (!isPathInside(realProject, realPath)) {
-    throw new ProjectDataError('CORE_PROJECT_ASSET_FILE_PATH_INVALID', 'The retained file must be inside its Project folder.');
-  }
-  return { ...information, absolutePath: realPath };
+  return information;
 }
 
 function toSupportingFile(assetFile: AssetFile): ProjectSupportingFile {

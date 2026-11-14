@@ -181,8 +181,16 @@ describe('Previs registration', () => {
     const f = await fixture();
     const request = { ...f.input, sourceDirectory: '../outside', renderPath: 'tmp/previs.mp4' };
     await expect(f.service.registerShotPlanPrevis(request)).rejects.toMatchObject({ code: 'PROJECT_DATA060' });
+    expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
+  });
+
+  it('refuses a source snapshot that contains a symbolic link', async () => {
+    const f = await fixture();
     await fs.symlink('/tmp', path.join(f.root, f.sourceDirectory, 'external'));
-    await expect(f.service.registerShotPlanPrevis({ ...request, sourceDirectory: f.sourceDirectory })).rejects.toMatchObject({ code: 'CORE_PREVIS_SOURCE_INVALID' });
+    await expect(f.service.registerShotPlanPrevis({ ...f.input,
+      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
+    });
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
   });
 
@@ -193,7 +201,7 @@ describe('Previs registration', () => {
     await fs.symlink(target, path.join(f.root, f.sourceDirectory, '..', directory));
     await expect(f.service.registerShotPlanPrevis({ ...f.input,
       sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({
-      code: 'PROJECT_ASSET_FILE_DESTINATION_FORBIDDEN',
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
     });
     expect(await fs.readdir(target)).toEqual([]);
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
@@ -210,7 +218,7 @@ describe('Previs registration', () => {
     await fs.rename(linkedPath, target);
     await fs.symlink(target, linkedPath);
     await expect(f.service.cleanProjectTemporaryFiles(f.input)).rejects.toMatchObject({
-      code: 'CORE_PROJECT_TMP_REGISTERED_ASSET',
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
       message: expect.stringContaining(registered.revisions[0]!.render!!.projectRelativePath),
     });
     expect(await fs.readFile(renderPath, 'utf8')).toBe('procedural video fixture');
@@ -289,7 +297,7 @@ describe('Previs registration', () => {
     const renders = path.join(f.root, f.sourceDirectory, '..', 'renders');
     await fs.symlink(outside, renders);
     await expect(f.service.registerShotPlanPrevis({ ...f.input,
-      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_OUTSIDE_PROJECT' });
+      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     expect(await fs.readdir(outside)).toEqual([]);
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
   });

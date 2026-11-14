@@ -321,12 +321,12 @@ describe('Screenplay supporting material import', () => {
       projectName: 'source-context',
       sourcePath: path.join(homeDir, 'missing.pdf'),
       homeDir,
-    })).rejects.toMatchObject({ code: 'SCREENPLAY_SUPPORTING_MATERIAL_INVALID_SOURCE' });
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_EXTERNAL_SOURCE_INVALID' });
     await expect(service.importScreenplaySupportingMaterial({
       projectName: 'source-context',
       sourcePath: homeDir,
       homeDir,
-    })).rejects.toMatchObject({ code: 'SCREENPLAY_SUPPORTING_MATERIAL_INVALID_SOURCE' });
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_EXTERNAL_SOURCE_INVALID' });
     await expect(service.listAssetFiles({
       projectName: 'source-context',
       owner: { kind: 'project' },

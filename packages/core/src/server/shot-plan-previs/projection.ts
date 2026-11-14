@@ -7,6 +7,7 @@ import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { readProjectRecord } from '../database/access/project.js';
 import { requireShotPlanRecord } from '../database/access/shot-plans/plan-records.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { joinProjectRelativePath } from '../files/project-relative-paths.js';
 import { requireShotPlanStorageContext } from '../project-asset-files/destinations/shot-plan.js';
 import { ProjectDataError } from '../project-data-error.js';
@@ -14,7 +15,7 @@ import { shotPlanPrevisRevisions } from '../schema/shot-plan-previs.js';
 import { studioSceneShotPlansResourceKey } from '../studio-coordination/resource-keys.js';
 
 /** The plan's Previs revisions, or only `revision`: its id, or `latest`. */
-export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: string, shotPlanId: string, revision?: string): ShotPlanPrevisReport {
+export async function projectShotPlanPrevis(session: DatabaseSession, projectFolder: string, files: ProjectFileStore, shotPlanId: string, revision?: string): Promise<ShotPlanPrevisReport> {
   const plan = requireShotPlanRecord(session, shotPlanId);
   if (plan.type !== 'previs') {
     throw new ProjectDataError('CORE_SHOT_PLAN_TYPE_INVALID', 'This operation requires a Previs plan.');
@@ -26,7 +27,7 @@ export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: s
     .orderBy(asc(shotPlanPrevisRevisions.number)).all();
   const rows = revision === undefined ? allRows : [selectPrevisRevision(allRows, revision)];
   const resourceKeys = new Set([studioSceneShotPlansResourceKey(plan.sceneId)]);
-  const revisions = rows.map((row) => {
+  const revisions = await Promise.all(rows.map(async (row) => {
     const render = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId: row.assetFileId });
     const clips = projectShotPlanClips(session, shotPlanId, row.id);
     for (const key of clips.resourceKeys) {
@@ -35,10 +36,10 @@ export function projectShotPlanPrevis(session: DatabaseSession, projectFolder: s
     return {
       id: row.id, number: row.number, sourceDirectory: row.sourceDirectory, createdAt: row.createdAt, render,
       coverageVideos: projectPrevisCoverageVideos(session, row.id),
-      ...readPrevisDisplay(session, projectFolder, row.sourceDirectory),
+      ...await readPrevisDisplay(session, files, row.sourceDirectory),
       clips,
     };
-  });
+  }));
   return {
     project: { projectName: project.projectName, projectFolder },
     shotPlanId,

@@ -3,7 +3,6 @@ import { joinProjectRelativePath } from '../../files/project-relative-paths.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { requireShotPlanStorageContext } from './shot-plan.js';
 import type {
@@ -12,26 +11,12 @@ import type {
   DestinationRootInput,
 } from './types.js';
 
-export async function resolveShotPlanDialogueAudioDestinationFile(
-  input: DestinationFileInput<'shotPlan.dialogueAudio'>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanDialogueAudioDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: dialogueAudioFileStem(input.destination),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveShotPlanDialogueAudioDestinationFileSync(
+export function resolveShotPlanDialogueAudioDestinationFile(
   input: DestinationFileInput<'shotPlan.dialogueAudio'>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveShotPlanDialogueAudioDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveShotPlanDialogueAudioDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: dialogueAudioFileStem(input.destination),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -40,25 +25,19 @@ export function resolveShotPlanDialogueAudioDestinationFileSync(
   });
 }
 
-export async function resolveShotPlanDialogueAudioDestinationRoot(
-  input: DestinationRootInput<'shotPlan.dialogueAudio'>
-): Promise<ProjectRelativePath> {
-  return resolveShotPlanDialogueAudioDestinationRootSync(input);
-}
-
-export function resolveShotPlanDialogueAudioDestinationRootSync(
+export function resolveShotPlanDialogueAudioDestinationRoot(
   input: DestinationRootInput<'shotPlan.dialogueAudio'>
 ): ProjectRelativePath {
   const shotPlan = requireShotPlanStorageContext(input.session, input.destination.shotPlanId);
   return joinProjectRelativePath(shotPlan.root, 'dialogues');
 }
 
-export async function resolveShotPlanDialogueAudioDestinationOutputNames(
+export function resolveShotPlanDialogueAudioDestinationOutputNames(
   input: DestinationOutputNamesInput<'shotPlan.dialogueAudio'>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanDialogueAudioDestinationRoot(input),
+    files: input.files,
+    parent: resolveShotPlanDialogueAudioDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: dialogueAudioFileStem(input.destination),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

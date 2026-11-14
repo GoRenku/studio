@@ -8,8 +8,9 @@ import type { ProjectIdGenerator } from '../entity-ids.js';
 import { readProvenanceFile, readReceiptFile } from '../generation-jobs/import-files.js';
 import { resolveImportedMediaSource, withGenerationJobImports } from '../generation-jobs/imports.js';
 import { checkListItem, throwListIssues } from '../list-item-issues.js';
-import { removeCopiedProjectAssetFileSync, validateProjectReferenceFileInput } from '../project-asset-files/index.js';
+import { removeCopiedProjectAssetFile, validateProjectReferenceFileInput } from '../project-asset-files/index.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 import { parseDialogueTurnRangeText } from '../shot-plan-dialogue-audio/validation.js';
 import { attachGenerationMedia, type AttachGenerationMediaInput, type GenerationMediaAttachmentReport } from './attachments.js';
@@ -37,7 +38,7 @@ export async function importMediaList(input: RenkuConfigPathOptions & {
   idGenerator: ProjectIdGenerator;
   providerCatalog: ProviderCatalog;
 }): Promise<MediaImportListReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, projectFolder, files }) => {
     const list = parseMediaImportList(input.document);
     const issues = [...list.issues];
     const checked: CheckedMediaImport[] = [];
@@ -45,7 +46,7 @@ export async function importMediaList(input: RenkuConfigPathOptions & {
       if (!entry) {
         continue;
       }
-      const result = await checkListItem(['imports', String(index)], () => checkMediaImport({ session, projectFolder, providerCatalog: input.providerCatalog }, entry));
+      const result = await checkListItem(['imports', String(index)], () => checkMediaImport({ session, files, providerCatalog: input.providerCatalog }, entry));
       if (result.ok) {
         checked.push(result.value);
       } else {
@@ -53,7 +54,7 @@ export async function importMediaList(input: RenkuConfigPathOptions & {
       }
     }
     throwListIssues(CODE, 'The import list', issues);
-    const reports = writeMediaImports({ session, projectFolder, idGenerator: input.idGenerator, providerCatalog: input.providerCatalog }, checked);
+    const reports = writeMediaImports({ session, projectFolder, files, idGenerator: input.idGenerator, providerCatalog: input.providerCatalog }, checked);
     const project = readProjectRecord(session);
     if (!project) {
       throw new ProjectDataError('PROJECT_DATA021', 'Project database has no Project row.');
@@ -74,7 +75,7 @@ export async function importMediaList(input: RenkuConfigPathOptions & {
 }
 
 async function checkMediaImport(
-  context: { session: DatabaseSession; projectFolder: string; providerCatalog: ProviderCatalog },
+  context: { session: DatabaseSession; files: ProjectFileStore; providerCatalog: ProviderCatalog },
   entry: MediaImportListEntry,
 ): Promise<CheckedMediaImport> {
   if (!isMediaPurpose(entry.purpose)) {
@@ -85,12 +86,12 @@ async function checkMediaImport(
   }
   const purpose = entry.purpose;
   const target = parseMediaTargetText(purpose, entry.target);
-  const source = await validateProjectReferenceFileInput({ projectFolder: context.projectFolder, projectRelativePath: entry.source });
+  const source = validateProjectReferenceFileInput({ files: context.files, projectRelativePath: entry.source });
   const resolved = await resolveImportedMediaSource({
     ...context,
     source: {
-      ...(entry.provenance === undefined ? {} : { generationProvenance: await readProvenanceFile(context.projectFolder, entry.provenance) }),
-      ...(entry.job === undefined ? {} : { generationJob: { jobId: entry.job, receipt: await readReceiptFile(context.projectFolder, entry.receipt!) } }),
+      ...(entry.provenance === undefined ? {} : { generationProvenance: await readProvenanceFile(context.files, entry.provenance) }),
+      ...(entry.job === undefined ? {} : { generationJob: { jobId: entry.job, receipt: await readReceiptFile(context.files, entry.receipt!) } }),
     },
   });
   const mediaKind = MEDIA_PURPOSE_OUTPUT_MEDIA_KINDS[purpose];
@@ -134,7 +135,7 @@ function assetFileMetadata(entry: MediaImportListEntry): Pick<AttachGenerationMe
  * earlier imports copied are removed, so nothing of the list is left behind.
  */
 function writeMediaImports(
-  context: { session: DatabaseSession; projectFolder: string; idGenerator: ProjectIdGenerator; providerCatalog: ProviderCatalog },
+  context: { session: DatabaseSession; projectFolder: string; files: ProjectFileStore; idGenerator: ProjectIdGenerator; providerCatalog: ProviderCatalog },
   checked: readonly CheckedMediaImport[],
 ): GenerationMediaAttachmentReport[] {
   const written: GenerationMediaAttachmentReport[] = [];
@@ -148,14 +149,14 @@ function writeMediaImports(
     return written;
   } catch (error) {
     for (const report of written) {
-      removeCopiedProjectAssetFileSync(context.projectFolder, report.assetFile.projectRelativePath);
+      removeCopiedProjectAssetFile(context.files, report.assetFile.projectRelativePath);
     }
     throw error;
   }
 }
 
 function attachListedMedia(
-  context: { session: DatabaseSession; projectFolder: string; idGenerator: ProjectIdGenerator; providerCatalog: ProviderCatalog },
+  context: { session: DatabaseSession; projectFolder: string; files: ProjectFileStore; idGenerator: ProjectIdGenerator; providerCatalog: ProviderCatalog },
   item: CheckedMediaImport,
   index: number,
 ): GenerationMediaAttachmentReport {

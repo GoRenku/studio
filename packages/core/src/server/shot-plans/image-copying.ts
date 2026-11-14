@@ -3,16 +3,17 @@ import { selectAssetFileInSession } from '../asset-files/selection.js';
 import { assetFileSelectionTargetKey } from '../asset-files/selection-targets.js';
 import { readSelectedAssetFileRecord } from '../database/access/selected-asset-files.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import {
-  persistProjectAssetFileSync,
+  persistProjectAssetFile,
   type ProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 export function copySelectedShotImage(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   sourceShotId: string;
   destinationShotId: string;
@@ -39,7 +40,7 @@ export function copySelectedShotImage(input: {
     );
   }
   const assetFileId = input.ids('asset_file');
-    persistProjectAssetFileSync({
+    persistProjectAssetFile({
       owner: { kind: 'shot', id: input.destinationShotId },
       assetFileMetadata: {
         localeId: source.localeId,
@@ -53,7 +54,7 @@ export function copySelectedShotImage(input: {
         authoredFromShotPlanId: source.authoredFrom?.id ?? null
       },
       session: input.session,
-      projectFolder: input.projectFolder,
+      files: input.files,
       writeSet: input.writeSet,
       assetFileId,
       sourceProjectRelativePath: source.projectRelativePath,

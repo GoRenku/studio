@@ -45,7 +45,7 @@ export const buildCastingRoundPurposeContext: MediaGenerationPurposeBuilder = (i
     },
     visualLanguage,
     suggestedReferences: [
-      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }),
+      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: input.assetFiles, warnings: input.warnings }),
       createReferenceSuggestion({
         id: 'casting-identity',
         role: 'continuity',
@@ -53,7 +53,7 @@ export const buildCastingRoundPurposeContext: MediaGenerationPurposeBuilder = (i
         assetFiles: activeAssetFiles(input, identityIds),
         selectedAssetFileIds: identityIds,
         workflowSelectedAssetFileIds: round.referenceAssetFileIds,
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -97,7 +97,7 @@ export const buildCharacterSheetRoundPurposeContext: MediaGenerationPurposeBuild
     },
     visualLanguage,
     suggestedReferences: [
-      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings }),
+      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: input.assetFiles, warnings: input.warnings }),
       createReferenceSuggestion({
         id: 'cast-identity',
         role: 'continuity',
@@ -105,7 +105,7 @@ export const buildCharacterSheetRoundPurposeContext: MediaGenerationPurposeBuild
         assetFiles: activeAssetFiles(input, identityIds),
         selectedAssetFileIds: identityIds,
         workflowSelectedAssetFileIds: round.referenceAssetFileIds.length > 0 ? round.referenceAssetFileIds : castCandidate,
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -115,7 +115,7 @@ export const buildCharacterSheetRoundPurposeContext: MediaGenerationPurposeBuild
         subject: { kind: 'castMember', id: costume.castMemberId },
         assetFiles: activeAssetFiles(input, keptSheetIds),
         ...(costume.characterSheetAssetFileId ? { selectedAssetFileIds: [costume.characterSheetAssetFileId] } : {}),
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),

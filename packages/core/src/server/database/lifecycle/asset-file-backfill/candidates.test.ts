@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { DatabaseSession } from '../store.js';
 import { discoverAssetFileBackfillCandidates } from './candidates.js';
 import { ProjectDataError } from '../../../project-data-error.js';
+import { openProjectFileStore } from '../../../project-files/open-project-file-store.js';
 
 describe('retained reference backfill discovery', () => {
   let projectFolder: string;
@@ -27,7 +28,7 @@ describe('retained reference backfill discovery', () => {
         item_id TEXT NOT NULL, restored_at TEXT, garbage_collected_at TEXT
       );
     `);
-    session = { databasePath: ':memory:', db: drizzle(sqlite), close: () => sqlite.close() };
+    session = { databasePath: ':memory:', db: drizzle(sqlite), inTransaction: () => sqlite.inTransaction, close: () => sqlite.close() };
   });
 
   afterEach(() => {
@@ -52,7 +53,7 @@ describe('retained reference backfill discovery', () => {
   }
 
   function discover() {
-    return discoverAssetFileBackfillCandidates({ session, projectFolder });
+    return discoverAssetFileBackfillCandidates({ session, files: openProjectFileStore(projectFolder, session) });
   }
 
   it('discovers flat folder images and recursive mixed research files without touching bytes or unrelated trees', () => {

@@ -4,15 +4,14 @@ import { parseAssetFileOwnerKey } from '../asset-files/owner-keys.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { readAssetFileRecordIncludingDiscarded } from '../database/access/asset-files.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import { resolveProjectRelativePath } from '../files/project-relative-paths.js';
 import { mediaGenerationReferenceProjectPaths } from '../media-generation-review/local-media.js';
-import { statProjectFileSync } from '../project-asset-files/file-operations.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 
 export function readVideoEditSource(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   assetFileId: string;
   /** When given, it must describe a video and name the source file once. */
   generationProvenance?: MediaGenerationProvenance | null;
@@ -31,13 +30,12 @@ export function readVideoEditSource(input: {
     assertVideoEditProvenance(input.generationProvenance, assetFile.projectRelativePath);
   }
   const file = assetFile;
-  statProjectFileSync(
-    resolveProjectRelativePath(input.projectFolder, file.projectRelativePath),
-    {
-      code: 'CORE_VIDEO_EDIT_SOURCE_INVALID',
-      message: 'video.edit source AssetFile is not available in the Project folder.',
-    },
-  );
+  if (input.files.stat(file.projectRelativePath)?.kind !== 'file') {
+    throw new ProjectDataError(
+      'CORE_VIDEO_EDIT_SOURCE_INVALID',
+      'video.edit source AssetFile is not available in the Project folder.',
+    );
+  }
   return assetFile;
 }
 

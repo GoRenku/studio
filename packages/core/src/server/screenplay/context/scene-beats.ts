@@ -20,6 +20,7 @@ import { projectMediaGenerationSceneContext } from '../../media-generation-conte
 import { suggestBeatStoryboards, suggestLookbookMedia, suggestSceneSubjectMedia } from '../../media-generation-context/reference-suggestions.js';
 import { GenerationAssetFiles } from '../../media-generation-context/reference-assets.js';
 import { readMediaGenerationLookbooks } from '../../media-generation-context/visual-language-context.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 
 export async function readSceneBeatsContext(
   input: ReadSceneBeatsContextInput,
@@ -45,7 +46,7 @@ export async function readSceneBeatsContexts(
 }
 
 function projectSceneBeatsContext(
-  { project: projectReference, projectFolder, session }: ProjectOperationHandle,
+  { project: projectReference, projectFolder, session, files }: ProjectOperationHandle,
   screenplay: Screenplay,
   input: { scene: Scene; includeVisualReferences?: boolean },
 ): SceneBeatsContextReport {
@@ -59,6 +60,7 @@ function projectSceneBeatsContext(
     ? projectVisualReferences({
         session,
         projectFolder,
+        files,
         screenplay,
         sceneId: scene.id,
         warnings,
@@ -127,6 +129,7 @@ function projectSceneBeatsContext(
 function projectVisualReferences(input: {
   session: Parameters<typeof readMediaGenerationLookbooks>[0]['session'];
   projectFolder: string;
+  files: ProjectFileStore;
   screenplay: Screenplay;
   sceneId: string;
   warnings: SceneBeatsContextReport['warnings'];
@@ -148,9 +151,9 @@ function projectVisualReferences(input: {
   return {
     visualLanguage,
     suggestedReferences: [
-      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: assetFiles, warnings: input.warnings }),
-      ...suggestSceneSubjectMedia({ sceneContext, projectFolder: input.projectFolder, collection: assetFiles, warnings: input.warnings }),
-      ...suggestBeatStoryboards({ session: input.session, sceneId: input.sceneId, beatIds: sceneContext.selectedBeatIds, projectFolder: input.projectFolder, collection: assetFiles, warnings: input.warnings }),
+      ...suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: assetFiles, warnings: input.warnings }),
+      ...suggestSceneSubjectMedia({ sceneContext, files: input.files, collection: assetFiles, warnings: input.warnings }),
+      ...suggestBeatStoryboards({ session: input.session, sceneId: input.sceneId, beatIds: sceneContext.selectedBeatIds, files: input.files, collection: assetFiles, warnings: input.warnings }),
     ],
     assetFiles: assetFiles.values(),
   };

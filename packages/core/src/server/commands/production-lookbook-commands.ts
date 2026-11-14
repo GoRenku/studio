@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type {
   LookbookValidationReport,
   LookbookWriteReport,
@@ -20,7 +21,6 @@ import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.js';
 import {
   normalizeProjectRelativePath,
-  resolveProjectRelativePath,
 } from '../files/project-relative-paths.js';
 import type {
   ValidateProductionLookbookInput,
@@ -55,7 +55,7 @@ export async function validateProductionLookbook(
         return {
           ...folder,
           projectRelativePath,
-          absolutePath: resolveProjectRelativePath(
+          absolutePath: path.join(
             projectFolder,
             projectRelativePath
           ),

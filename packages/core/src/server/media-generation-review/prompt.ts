@@ -1,10 +1,7 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { MediaGenerationPreviewResource } from '../../client/media-generation-review.js';
 import type { RenkuConfigPathOptions } from '../config/index.js';
 import { withProject } from '../project-operation.js';
-import { normalizeReviewDocumentPath, resolveReviewDocumentPath } from './review-path.js';
+import { normalizeReviewDocumentPath } from './review-path.js';
 import { parseMediaGenerationReviewDocument } from './document.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { readMediaGenerationPreview } from './preview.js';
@@ -18,22 +15,21 @@ export async function updateMediaGenerationPreviewPrompt(
     providerCatalog: ProviderCatalog;
   },
 ): Promise<MediaGenerationPreviewResource> {
-  await withProject(input, async ({ projectFolder }) => {
+  await withProject(input, async ({ files }) => {
     const documentPath = normalizeReviewDocumentPath(input.documentPath);
-    const absolutePath = resolveReviewDocumentPath(projectFolder, documentPath);
+    if (files.stat(documentPath)?.kind !== 'file') {
+      throw reviewUpdateFailure(documentPath);
+    }
     let document;
     try {
       document = parseMediaGenerationReviewDocument(
-        JSON.parse(await fs.readFile(absolutePath, 'utf8')),
+        JSON.parse(await files.readText(documentPath)),
       );
     } catch (error) {
       if (error instanceof ProjectDataError) {
         throw error;
       }
-      throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_REVIEW_INVALID',
-        `Media generation review document could not be updated: ${documentPath}.`,
-      );
+      throw reviewUpdateFailure(documentPath);
     }
     if (document.prompt === null) {
       throw new ProjectDataError(
@@ -41,25 +37,14 @@ export async function updateMediaGenerationPreviewPrompt(
         'This media generation review has no editable prompt.',
       );
     }
-    const temporaryPath = path.join(
-      path.dirname(absolutePath),
-      `.${path.basename(absolutePath)}.${randomUUID()}.tmp`,
-    );
-    let temporaryCreated = false;
-    try {
-      await fs.writeFile(temporaryPath, `${JSON.stringify({ ...document, prompt: input.prompt }, null, 2)}\n`, {
-        encoding: 'utf8',
-        mode: 0o600,
-        flag: 'wx',
-      });
-      temporaryCreated = true;
-      await fs.rename(temporaryPath, absolutePath);
-      temporaryCreated = false;
-    } finally {
-      if (temporaryCreated) {
-        await fs.unlink(temporaryPath).catch(() => undefined);
-      }
-    }
+    await files.writeText(documentPath, `${JSON.stringify({ ...document, prompt: input.prompt }, null, 2)}\n`);
   });
   return readMediaGenerationPreview(input);
+}
+
+function reviewUpdateFailure(documentPath: string): ProjectDataError {
+  return new ProjectDataError(
+    'CORE_MEDIA_GENERATION_REVIEW_INVALID',
+    `Media generation review document could not be updated: ${documentPath}.`,
+  );
 }

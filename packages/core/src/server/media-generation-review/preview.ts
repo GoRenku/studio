@@ -12,6 +12,7 @@ import { ProjectDataError } from '../project-data-error.js';
 import type { MediaGenerationReviewDocument } from '../../client/media-generation-review.js';
 import type { GenerationCostEstimate } from '../../client/generation-cost-estimate.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export async function readMediaGenerationPreview(
   input: RenkuConfigPathOptions & { projectName?: string; documentPath: string; providerCatalog: ProviderCatalog },
@@ -35,7 +36,7 @@ export async function projectMediaGenerationPreview(
     providerCatalog: ProviderCatalog;
   },
 ): Promise<MediaGenerationPreviewResource> {
-  return withProject(input, ({ session, projectFolder }) => projectPreview({
+  return withProject(input, ({ session, projectFolder, files }) => projectPreview({
     providerCatalog: input.providerCatalog,
     document: parseMediaGenerationReviewDocument(input.document),
     documentPath: normalizeReviewDocumentPath(input.documentPath),
@@ -43,10 +44,11 @@ export async function projectMediaGenerationPreview(
     estimate: input.estimate ?? null,
     session,
     projectFolder,
+    files,
   }));
 }
 
-async function projectPreview({ document, documentPath, requestSha256, estimate, session, projectFolder, providerCatalog }: {
+async function projectPreview({ document, documentPath, requestSha256, estimate, session, projectFolder, files, providerCatalog }: {
   providerCatalog: ProviderCatalog;
   document: MediaGenerationReviewDocument;
   documentPath: ReturnType<typeof normalizeReviewDocumentPath>;
@@ -54,6 +56,7 @@ async function projectPreview({ document, documentPath, requestSha256, estimate,
   estimate: GenerationCostEstimate | null;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
 }): Promise<MediaGenerationPreviewResource> {
   assertSafeMediaGenerationRequest(document.request, 'review', providerCatalog);
   const project = readProjectRecord(session);
@@ -64,6 +67,7 @@ async function projectPreview({ document, documentPath, requestSha256, estimate,
     request: document.request,
     session,
     projectFolder,
+    files,
     projectName: project.projectName,
   });
   return {

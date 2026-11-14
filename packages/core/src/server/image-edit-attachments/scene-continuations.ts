@@ -1,4 +1,4 @@
-import { allocateSceneStoryboardIterationFolderSync } from '../project-asset-files/index.js';
+import { allocateSceneStoryboardIterationFolder } from '../project-asset-files/index.js';
 import { readActiveSceneBeatsRevisionRecord, readSceneBeats } from '../database/access/scene-beats.js';
 import { requireShotPlanRecord } from '../database/access/shot-plans/plan-records.js';
 import { requireShotRecord } from '../database/access/shot-plans/shot-records.js';
@@ -15,7 +15,7 @@ import type {
 export function resolveSceneImageEditContinuation(
   input: ImageEditContinuationInput,
 ): ImageEditContinuation | null {
-  const { source, session, projectFolder } = input;
+  const { source, session, files } = input;
   if (source.type === 'shot_image') {
     if (source.owner.kind !== 'shot') {
       throw new ProjectDataError(
@@ -52,9 +52,9 @@ export function resolveSceneImageEditContinuation(
     destination: {
       kind: 'scene.storyboardImage',
       sceneId: owner.sceneId,
-      iterationFolder: allocateSceneStoryboardIterationFolderSync({
+      iterationFolder: allocateSceneStoryboardIterationFolder({
         session,
-        projectFolder,
+        files,
         sceneId: owner.sceneId,
       }),
       beatNumber: beat.number,
