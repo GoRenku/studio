@@ -1,3 +1,5 @@
+import { routeLinkRequest } from './agent-links.js';
+import { routeAgentRequest } from './agent-mcp.js';
 import { serveCloudStatus } from './cloud-pages.js';
 import { serveProtectedResourceMetadata } from './oauth-metadata.js';
 import { routeOperatorRequest } from './operator.js';
@@ -15,11 +17,13 @@ const EXACT_ROUTES: Readonly<Record<string, FrontDoorRoute>> = {
   '/cloud/sign-in/callback': finishSignIn,
   '/cloud/sign-out': signOut,
   '/cloud/status': serveCloudStatus,
+  '/mcp': routeAgentRequest,
 };
 
 /** Path prefixes and who answers them. */
 const PREFIX_ROUTES: ReadonlyArray<readonly [string, FrontDoorRoute]> = [
   ['/studio-api/', routeStudioApiRequest],
+  ['/cloud/links/', routeLinkRequest],
   ['/operator/', routeOperatorRequest],
 ];
 

@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readRenkuEdition } from './edition.js';
+import { runWithCoreHost, currentCoreHost } from './core-host/core-host.js';
+import { currentRenkuEdition } from './edition.js';
 
-describe('readRenkuEdition', () => {
-  it('F1: reads the cloud edition the sandbox sets, and the local edition when the variable is unset', () => {
-    expect(readRenkuEdition('cloud')).toBe('cloud');
-    expect(readRenkuEdition(undefined)).toBe('local');
-  });
-
-  it('fails clearly for any other value instead of guessing', () => {
-    for (const value of ['', 'local', 'Cloud', 'hosted']) {
-      expect(() => readRenkuEdition(value)).toThrowError(expect.objectContaining({ code: 'CORE_EDITION_INVALID' }));
-    }
+describe('currentRenkuEdition', () => {
+  it('F1: is the edition the running work\'s host names: the local host\'s, or Renku Cloud\'s', () => {
+    expect(currentRenkuEdition()).toBe('local');
+    const cloudHost = { ...currentCoreHost(), edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' } };
+    expect(runWithCoreHost(cloudHost, () => currentRenkuEdition())).toBe('cloud');
   });
 });

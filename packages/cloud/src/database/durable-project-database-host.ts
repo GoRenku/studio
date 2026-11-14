@@ -72,6 +72,16 @@ export class DurableProjectDatabaseHost implements ProjectDatabaseHost {
     this.#projectFolder = cloudProjectFolder(input.accountId, input.projectName);
   }
 
+  /** This Project's files: the index in its SQLite and the blobs in R2. */
+  get files(): CloudProjectFileStore {
+    return this.#files;
+  }
+
+  /** The object's SQLite as the Project database session runs it, for the cloud's own tables beside Core's. */
+  get storage(): DurableSqlStorage {
+    return this.#session.storage;
+  }
+
   /**
    * Readies the database before the object serves requests: creates the file
    * index tables, then brings an existing Project to the bundled schema.

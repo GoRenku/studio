@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AccountStateStore } from '../account-state/account-state-store.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
 import type { ProjectDatabaseHost } from '../database/host/project-database-host.js';
+import type { CoreEdition } from '../edition.js';
 import type { ProductFileSource } from '../product-files/product-file-source.js';
 import { ProjectDataError } from '../project-data-error.js';
 
@@ -16,6 +17,8 @@ export interface CoreHost {
   account(options: RenkuConfigPathOptions): AccountStateStore;
   /** The files that ship with Renku: the visual-language catalog and Renku's Skills. */
   productFiles: ProductFileSource;
+  /** The edition Core runs in; Renku Cloud's also names its public origin. */
+  edition: CoreEdition;
 }
 
 const requestHosts = new AsyncLocalStorage<CoreHost>();

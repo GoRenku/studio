@@ -6,7 +6,7 @@ import {
 } from '../../client/generation-types.js';
 import type { MediaPurpose } from '../../client/media-attachments.js';
 import type { RouteChoiceOptions, RouteChoiceSelection } from '../../client/route-choice.js';
-import { readRenkuAiApp } from '../ai-app.js';
+import type { RenkuAiApp } from '../ai-app.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
 import { linkDefaultModelList } from '../default-models/index.js';
 import { createProjectDataService } from '../project-data-service.js';
@@ -23,6 +23,8 @@ export interface DescribeRouteChoiceInput extends RenkuConfigPathOptions {
   suggested?: RouteChoiceSelection;
   /** The edition's provider availability, from its composition root. */
   providerAvailability: ProviderAvailabilityReader;
+  /** The AI app the choice is made for, when the runtime knows it (Renku Cloud does); null when it does not. */
+  aiApp: RenkuAiApp | null;
 }
 
 export interface RouteChoiceDescription {
@@ -52,7 +54,7 @@ export async function describeRouteChoice(input: DescribeRouteChoiceInput): Prom
   ]);
   const generationType = settings.settings.generation[input.generationType];
   // Codex's built-in generation is offered to Codex, and locally, where the AI app is not known.
-  const providers = routeChoiceProviderOptions(models.generationTypes[input.generationType], availability, readRenkuAiApp() !== 'other');
+  const providers = routeChoiceProviderOptions(models.generationTypes[input.generationType], availability, input.aiApp !== 'other');
   return {
     projectRef,
     options: {

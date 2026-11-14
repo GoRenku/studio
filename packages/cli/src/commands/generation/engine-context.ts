@@ -1,11 +1,11 @@
-import path from 'node:path';
 import {
-  resolveRenkuStateDir,
+  currentCoreHost,
+  providerMetadataDocumentName,
   resolveRenkuProviderCredential,
   type ProviderCatalog,
 } from '@gorenku/studio-core/server';
 import {
-  createFileSystemProviderMetadataCache,
+  createDocumentProviderMetadataCache,
   type ProviderCatalogContext,
   type ProviderExecutionContext,
 } from '@gorenku/studio-engines';
@@ -70,12 +70,20 @@ export async function createExecutionContext(input: ProviderExecutionContextInpu
 
 function providerRuntime(input: ProviderContextInput) {
   return {
-    metadataCache: createFileSystemProviderMetadataCache(
-      path.join(resolveRenkuStateDir({ homeDir: input.homeDir }), 'cache', 'provider-metadata'),
-    ),
+    metadataCache: accountProviderMetadataCache(input.homeDir),
     fetch: globalThis.fetch,
     signal: input.signal,
     requestTimeoutMs: REQUEST_TIMEOUT_MS,
     operationTimeoutMs: OPERATION_TIMEOUT_MS,
   };
+}
+
+/** Provider catalog entries Renku keeps, such as recorded prices and schemas, are the account's documents. */
+function accountProviderMetadataCache(homeDir: string | undefined) {
+  const account = currentCoreHost().account({ homeDir });
+  return createDocumentProviderMetadataCache({
+    read: async (entryKey) => await account.readDocument(providerMetadataDocumentName(entryKey)),
+    write: async (entryKey, text) => await account.writeDocument(providerMetadataDocumentName(entryKey), text),
+    remove: async (entryKey) => await account.removeDocument(providerMetadataDocumentName(entryKey)),
+  });
 }

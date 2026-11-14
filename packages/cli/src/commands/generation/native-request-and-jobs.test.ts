@@ -1,11 +1,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/server';
+import { createProjectDataService, currentCoreHost, initRenkuConfig, runWithCoreHost, type ProviderInputLinkIssuer } from '@gorenku/studio-core/server';
 import { createMediaEngine } from '@gorenku/studio-engines';
 import { createAcmeMediaProvider } from '@gorenku/studio-engines/testing';
 import { runRenkuCli } from '../../cli.js';
@@ -34,8 +32,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  delete process.env.RENKU_EDITION;
-  delete process.env.RENKU_PROVIDER_INPUT_LINKS_URL;
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -70,25 +66,33 @@ describe('generation native-request', () => {
       .resolves.toMatchObject({ exitCode: 1, error: { code: 'CORE_PROVIDER_INPUT_LINKS_UNAVAILABLE' } });
   });
 
-  it('C6: in Renku Cloud, replaces each local file with a link from the sandbox, and writes the answer to --output', async () => {
+  it('C6: in Renku Cloud, replaces each local file with a link from the run\'s issuer, and writes the answer to --output', async () => {
     await writeProjectFile(STILL, stillWithReference());
     const linkRequests: unknown[] = [];
-    const server = await startLinkService(linkRequests);
-    process.env.RENKU_EDITION = 'cloud';
-    process.env.RENKU_PROVIDER_INPUT_LINKS_URL = `${server.origin}/provider-input-links`;
-    try {
-      const output = path.join(root, 'native-requests.json');
-      const answer = await renkuAnswer(['generation', 'native-request', '--project', 'movie', '--file', STILL, '--expected-request-sha256', await sha(STILL), '--output', output]);
+    const issuer: ProviderInputLinkIssuer = {
+      issueLinks: async (request) => {
+        linkRequests.push(request);
+        return request.paths.map((linkPath) => ({ path: linkPath, url: `https://links.example/${linkPath}`, expiresAt: '2026-11-13T00:00:00.000Z', contentType: 'image/png' }));
+      },
+    };
+    const output = path.join(root, 'native-requests.json');
+    const cloudHost = { ...currentCoreHost(), edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' } };
+    const result = await runWithCoreHost(cloudHost, () => renku(['generation', 'native-request', '--project', 'movie', '--file', STILL, '--expected-request-sha256', '%SHA%', '--output', output], issuer));
 
-      expect(answer).toEqual({ outputPath: output, results: [{ review: STILL, provider: 'acme', model: 'image-basic' }] });
-      expect(JSON.parse(await fs.readFile(output, 'utf8'))).toMatchObject({ results: [{
-        request: { input: { prompt: 'A harbor at dawn', reference_image_urls: ['https://links.example/tmp/media/still-1.png'] } },
-      }] });
-      expect(linkRequests).toEqual([{ projectFolder: expect.stringMatching(/movies\/movie$/), paths: ['tmp/media/still-1.png'] }]);
-    } finally {
-      await server.close();
-    }
+    expect(result).toEqual({ exitCode: 0, answer: { outputPath: output, results: [{ review: STILL, provider: 'acme', model: 'image-basic' }] } });
+    expect(JSON.parse(await fs.readFile(output, 'utf8'))).toMatchObject({ results: [{
+      request: { input: { prompt: 'A harbor at dawn', reference_image_urls: ['https://links.example/tmp/media/still-1.png'] } },
+    }] });
+    expect(linkRequests).toEqual([{ projectFolder: expect.stringMatching(/movies\/movie$/), paths: ['tmp/media/still-1.png'] }]);
   });
+
+  it('fails clearly in Renku Cloud when the run has no link issuer', async () => {
+    await writeProjectFile(STILL, stillWithReference());
+    const cloudHost = { ...currentCoreHost(), edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' } };
+    await expect(runWithCoreHost(cloudHost, () => renku(['generation', 'native-request', '--project', 'movie', '--file', STILL, '--expected-request-sha256', '%SHA%'])))
+      .resolves.toMatchObject({ exitCode: 1, error: { code: 'CLI_PROVIDER_INPUT_LINKS_MISSING' } });
+  });
+
 });
 
 describe('generation jobs and imports with receipts', () => {
@@ -175,11 +179,13 @@ async function renkuAnswer(args: string[]): Promise<unknown> {
   return result.answer;
 }
 
-async function renku(args: string[]): Promise<{ exitCode: number; answer?: unknown; error?: unknown }> {
+async function renku(args: string[], providerInputLinks?: ProviderInputLinkIssuer): Promise<{ exitCode: number; answer?: unknown; error?: unknown }> {
   const stdout: string[] = [];
   const stderr: string[] = [];
-  const exitCode = await runRenkuCli([...args, '--json'], {
+  const resolved = await Promise.all(args.map(async (arg, index) => arg === '%SHA%' ? await sha(args[index - 2]!) : arg));
+  const exitCode = await runRenkuCli([...resolved, '--json'], {
     homeDir,
+    providerInputLinks,
     mediaEngine: createMediaEngine([createAcmeMediaProvider()]),
     io: { stdout: { log: (line: string) => stdout.push(line) }, stderr: { error: (line: string) => stderr.push(line) } },
   });
@@ -208,19 +214,3 @@ async function writeProjectBytes(relativePath: string, text: string): Promise<vo
   await fs.writeFile(file, text);
 }
 
-/** Stands in for the sandbox's provider-input link route. */
-async function startLinkService(requests: unknown[]): Promise<{ origin: string; close(): Promise<void> }> {
-  const server: Server = createServer((request, response) => {
-    const chunks: Buffer[] = [];
-    request.on('data', (chunk: Buffer) => chunks.push(chunk));
-    request.on('end', () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { projectFolder: string; paths: string[] };
-      requests.push(body);
-      response.writeHead(200, { 'Content-Type': 'application/json' });
-      response.end(JSON.stringify({ links: body.paths.map((linkPath) => ({ path: linkPath, url: `https://links.example/${linkPath}`, expiresAt: '2026-11-13T00:00:00.000Z', contentType: 'image/png' })) }));
-    });
-  });
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const { port } = server.address() as AddressInfo;
-  return { origin: `http://127.0.0.1:${port}`, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
-}

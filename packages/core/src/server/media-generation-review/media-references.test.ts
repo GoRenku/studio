@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { MediaGenerationReviewDocument } from '../../client/media-generation-review.js';
-import type { ProjectRelativePath } from '../../client/project/index.js';
 import { resolveReviewMediaReferences } from './media-references.js';
-import { createProviderInputLinkClient, type ProviderInputLinkIssuer } from './provider-input-links.js';
+import type { ProviderInputLinkIssuer } from './provider-input-links.js';
 
 const DOCUMENT: MediaGenerationReviewDocument = {
   provider: 'fixture',
@@ -44,28 +43,5 @@ describe('review media references as provider-input links', () => {
   it('fails locally, where no link issuer exists, for a request that names local files', async () => {
     await expect(resolveReviewMediaReferences({ document: DOCUMENT, projectFolder: '/projects/film', issuer: null }))
       .rejects.toMatchObject({ code: 'CORE_PROVIDER_INPUT_LINKS_UNAVAILABLE' });
-  });
-
-  it('asks the sandbox control route for links and reads its answer', async () => {
-    const fetchLinks = vi.fn<typeof fetch>(async (_url, init) => {
-      const body = JSON.parse(String(init?.body)) as { projectFolder: string; paths: string[] };
-      return Response.json({ links: body.paths.map((path) => ({ path, url: `https://links.example/${path}`, expiresAt: '2026-11-13T00:00:00.000Z', contentType: 'image/png' })) });
-    });
-    const client = createProviderInputLinkClient('http://127.0.0.1:5190/provider-input-links', fetchLinks);
-
-    await expect(client.issueLinks({ projectFolder: '/projects/film', paths: ['assets/ada.png' as ProjectRelativePath] }))
-      .resolves.toEqual([{ path: 'assets/ada.png', url: 'https://links.example/assets/ada.png', expiresAt: '2026-11-13T00:00:00.000Z', contentType: 'image/png' }]);
-    expect(fetchLinks).toHaveBeenCalledWith('http://127.0.0.1:5190/provider-input-links', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({ projectFolder: '/projects/film', paths: ['assets/ada.png'] }),
-    }));
-  });
-
-  it('reports the control route\'s refusal as a structured failure', async () => {
-    const client = createProviderInputLinkClient('http://127.0.0.1:5190/provider-input-links', async () => Response.json(
-      { error: { code: 'SANDBOX_DOWNLOAD_NOT_FOUND', message: 'assets/ada.png is not in the project.' } },
-      { status: 404 },
-    ));
-    await expect(client.issueLinks({ projectFolder: '/projects/film', paths: ['assets/ada.png' as ProjectRelativePath] }))
-      .rejects.toMatchObject({ code: 'CORE_PROVIDER_INPUT_LINKS_FAILED', message: 'assets/ada.png is not in the project.' });
   });
 });

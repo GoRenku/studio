@@ -33,6 +33,20 @@ type FileRow = {
 
 type StoredFileRow = FileRow & { kind: 'file'; blob_key: string; sha256: string; content_type: string };
 
+/** A blob in the bucket, named by its key, with its SHA-256 and size in bytes. */
+export interface StoredBlob {
+  blobKey: string;
+  sha256: string;
+  size: number;
+}
+
+/** One file of the index, with the blob that holds its bytes. */
+export interface StoredFile extends StoredBlob {
+  path: ProjectRelativePath;
+  contentType: string;
+  modifiedMs: number;
+}
+
 /** The rows of a path and everything under it. */
 const SUBTREE = '(path = ? OR (path > ? AND path < ?))';
 
@@ -53,6 +67,10 @@ function isInside(projectPath: string, folder: string): boolean {
 
 function toStat(row: FileRow): ProjectFileStat {
   return { kind: row.kind, size: row.size, modifiedMs: row.modified_ms };
+}
+
+function toStoredFile(row: StoredFileRow): StoredFile {
+  return { path: row.path as ProjectRelativePath, blobKey: row.blob_key, sha256: row.sha256, size: row.size, contentType: row.content_type, modifiedMs: row.modified_ms };
 }
 
 function byPath(left: ProjectFileEntry, right: ProjectFileEntry): number {
@@ -186,7 +204,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
     this.#validate(projectPath);
     this.#assertWritable(projectPath);
     const sha256 = await sha256Hex(bytes);
-    const blobKey = `${this.#blobPrefix}${crypto.randomUUID()}`;
+    const blobKey = this.newBlobKey();
     await this.#bucket.put(blobKey, bytes, { sha256 });
     const row: StoredFileRow = {
       path: projectPath, kind: 'file', blob_key: blobKey, sha256, size: bytes.byteLength, modified_ms: Date.now(), content_type: contentTypeForProjectFile(projectPath),
@@ -203,6 +221,77 @@ export class CloudProjectFileStore implements ProjectFileStore {
 
   async writeText(projectPath: ProjectRelativePath, text: string): Promise<ProjectFileStat> {
     return await this.writeBytes(projectPath, new TextEncoder().encode(text));
+  }
+
+  /** A new key for a blob of this Project; nothing names it until a row does. */
+  newBlobKey(): string {
+    return `${this.#blobPrefix}${crypto.randomUUID()}`;
+  }
+
+  /**
+   * Points a Project path at a blob already in the bucket, as an upload's
+   * arrival does, creating missing folders; the blob it named before is
+   * released. `alsoInTransaction` runs in the same transaction.
+   */
+  placeBlob(projectPath: ProjectRelativePath, blob: StoredBlob, alsoInTransaction: () => void = () => {}): ProjectFileStat {
+    this.#validate(projectPath);
+    const row: StoredFileRow = {
+      path: projectPath, kind: 'file', blob_key: blob.blobKey, sha256: blob.sha256, size: blob.size, modified_ms: Date.now(), content_type: contentTypeForProjectFile(projectPath),
+    };
+    this.#storage.transactionSync(() => {
+      this.#placeBlob(row);
+      alsoInTransaction();
+    });
+    return toStat(row);
+  }
+
+  /**
+   * Replaces a folder whole with blobs already in the bucket, as an unpacked
+   * archive arrives: what the folder held is removed (its blobs released),
+   * then each folder and file is placed. `alsoInTransaction` runs in the same
+   * transaction.
+   */
+  replaceFolderWithBlobs(
+    folder: ProjectRelativePath,
+    contents: { folders: readonly ProjectRelativePath[]; files: readonly (StoredBlob & { path: ProjectRelativePath })[] },
+    alsoInTransaction: () => void = () => {},
+  ): void {
+    this.#validate(folder);
+    for (const path of [...contents.folders, ...contents.files.map((file) => file.path)]) {
+      this.#validate(path);
+      if (!isInside(path, folder)) throw projectFilePathInvalid(path, `It is not inside ${folder}.`);
+    }
+    this.#storage.transactionSync(() => {
+      const blobKeys = this.#storage.sql
+        .exec<{ blob_key: string }>(`SELECT DISTINCT blob_key FROM project_file WHERE ${SUBTREE} AND blob_key IS NOT NULL`, ...subtreeBindings(folder))
+        .toArray()
+        .map((entry) => entry.blob_key);
+      this.#storage.sql.exec(`DELETE FROM project_file WHERE ${SUBTREE}`, ...subtreeBindings(folder));
+      this.#releaseUnnamed(blobKeys);
+      this.#makeFolders(folder, [...ancestorsOf(folder), folder]);
+      for (const path of contents.folders) this.#makeFolders(path, [...ancestorsOf(path), path]);
+      const now = Date.now();
+      for (const file of contents.files) {
+        this.#placeBlob({
+          path: file.path, kind: 'file', blob_key: file.blobKey, sha256: file.sha256, size: file.size, modified_ms: now, content_type: contentTypeForProjectFile(file.path),
+        });
+      }
+      alsoInTransaction();
+    });
+  }
+
+  /** The file at a Project path with its blob. */
+  storedFile(projectPath: ProjectRelativePath): StoredFile {
+    return toStoredFile(this.#requireFile(projectPath));
+  }
+
+  /** Every file under a folder, by path, with its blob; and every folder under it. */
+  storedFolder(folder: ProjectRelativePath): { files: StoredFile[]; folders: ProjectRelativePath[] } {
+    const entries = this.list(folder, { recursive: true });
+    return {
+      files: entries.filter((entry) => entry.kind === 'file').map((entry) => this.storedFile(entry.path)),
+      folders: entries.filter((entry) => entry.kind === 'folder').map((entry) => entry.path),
+    };
   }
 
   async importExternal(sourcePath: string, to: ProjectRelativePath): Promise<ProjectFileStat> {

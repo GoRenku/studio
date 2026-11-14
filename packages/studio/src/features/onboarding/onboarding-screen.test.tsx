@@ -37,24 +37,6 @@ describe('first-run onboarding', () => {
     updateProviderCredentialsMock.mockReset();
     readTelemetryStatusMock.mockReset();
     updateTelemetryChoiceMock.mockReset();
-    delete window.__RENKU_STUDIO_BOOTSTRAP__;
-  });
-
-  it('J3: in Renku Cloud goes from the Project Library straight to usage statistics, with no key step', async () => {
-    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
-    initializeRenkuSetupMock.mockResolvedValue({
-      status: 'created',
-      setup: { status: 'configured', storageRoot: '/Users/alex/Movies/Renku' },
-    });
-    const onConfigured = vi.fn();
-    renderOnboarding(onConfigured);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Use this Project Library' }));
-
-    expect(await screen.findByRole('switch', { name: 'Share usage statistics' })).toBeTruthy();
-    expect(screen.queryByText('Provider API keys')).toBeNull();
-    expect(readProviderCredentialsMock).not.toHaveBeenCalled();
-    await continuePastUsageStatistics(onConfigured);
   });
 
   it('shows a read-only recommended path and allows credential setup to be skipped', async () => {

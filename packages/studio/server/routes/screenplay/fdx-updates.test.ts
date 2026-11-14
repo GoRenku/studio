@@ -18,7 +18,7 @@ describe('FDX update HTTP adapter', () => {
   beforeEach(() => vi.clearAllMocks());
   function setup() {
     const projectData = fakeProjectDataService();
-    const app = new Hono().route('/projects/:projectName', createFdxUpdatesRoute({ projectData,
+    const app = new Hono().route('/projects/:projectName', createFdxUpdatesRoute({ projectData, edition: 'local',
       requireToken: async (c, next) => c.req.header('X-Renku-Studio-Token') === 'test' ? next() : c.json({ error: 'token' }, 401),
     }));
     return { app, projectData };

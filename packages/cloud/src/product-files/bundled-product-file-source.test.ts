@@ -23,6 +23,7 @@ describeProductFileSourceContract('BundledProductFileSource', async (contents) =
 /** Core composed as an AccountObject composes it, with the generated bundle. */
 async function bundledCoreHost(): Promise<CoreHost> {
   return createAccountObjectCoreHost({
+    publicOrigin: 'https://renku.example',
     library: {
       listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
       deleteProject: async (projectName) => ({ projectFolder: `/renku-cloud/acct-a/${projectName}` }),

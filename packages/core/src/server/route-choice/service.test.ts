@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { initRenkuConfig } from '../config/index.js';
+import type { RenkuAiApp } from '../ai-app.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createLocalProviderAvailabilityReader, type ProviderAvailabilityReader } from '../provider-availability/index.js';
 import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
@@ -48,8 +49,8 @@ beforeEach(async () => {
   await service.updateGenerationTypeSettings({ homeDir, projectName: 'movie', generationType: 'imageEdit', provider: 'acme', model: null, chooseRouteBeforeGenerating: true });
 });
 
-async function describeImageEdit(suggested?: { provider: string; model: string }, providerAvailability: ProviderAvailabilityReader = createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG })) {
-  return (await describeRouteChoice({ homeDir, projectName: 'movie', purpose: 'image.edit', generationType: 'imageEdit', defaultModelList, suggested, providerAvailability })).options;
+async function describeImageEdit(suggested?: { provider: string; model: string }, providerAvailability: ProviderAvailabilityReader = createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), aiApp: RenkuAiApp | null = null) {
+  return (await describeRouteChoice({ homeDir, projectName: 'movie', purpose: 'image.edit', generationType: 'imageEdit', defaultModelList, suggested, providerAvailability, aiApp })).options;
 }
 
 describe('describeRouteChoice', () => {
@@ -95,7 +96,7 @@ describe('describeRouteChoice', () => {
   });
 
   it('rejects a purpose outside the named generation type', async () => {
-    await expect(describeRouteChoice({ homeDir, projectName: 'movie', purpose: 'cast.profile', generationType: 'imageEdit', defaultModelList, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }) }))
+    await expect(describeRouteChoice({ homeDir, projectName: 'movie', purpose: 'cast.profile', generationType: 'imageEdit', defaultModelList, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), aiApp: null }))
       .rejects.toMatchObject({ code: 'ROUTE_CHOICE001' });
   });
 
@@ -126,27 +127,14 @@ describe('describeRouteChoice', () => {
   });
 
   it('F1: offers Codex built-in only when the command runs for Codex, or where the AI app is not known', async () => {
-    const offered = async (aiApp: string | undefined) => {
-      if (aiApp !== undefined) {
-        vi.stubEnv('RENKU_AI_APP', aiApp);
-      }
-      try {
-        return (await describeImageEdit({ provider: 'codex', model: 'acme-host-edit' })).providers.map((option) => option.provider);
-      } finally {
-        vi.unstubAllEnvs();
-      }
-    };
+    const offered = async (aiApp: RenkuAiApp | null) =>
+      (await describeImageEdit({ provider: 'codex', model: 'acme-host-edit' }, undefined, aiApp)).providers.map((option) => option.provider);
 
     expect(await offered('codex')).toEqual(['acme', 'globex', 'codex']);
-    expect(await offered(undefined)).toEqual(['acme', 'globex', 'codex']);
+    expect(await offered(null)).toEqual(['acme', 'globex', 'codex']);
     expect(await offered('other')).toEqual(['acme', 'globex']);
-    vi.stubEnv('RENKU_AI_APP', 'other');
-    try {
-      // The suggestion names a provider this AI app is not offered, so the generation type's own provider is preselected.
-      expect((await describeImageEdit({ provider: 'codex', model: 'acme-host-edit' })).preselected).toEqual({ provider: 'acme', model: 'acme-retouch' });
-    } finally {
-      vi.unstubAllEnvs();
-    }
+    // The suggestion names a provider this AI app is not offered, so the generation type's own provider is preselected.
+    expect((await describeImageEdit({ provider: 'codex', model: 'acme-host-edit' }, undefined, 'other')).preselected).toEqual({ provider: 'acme', model: 'acme-retouch' });
   });
 
   it('fails clearly when the list names a provider this runtime does not know', async () => {

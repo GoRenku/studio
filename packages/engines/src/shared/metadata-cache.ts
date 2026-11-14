@@ -1,12 +1,10 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { EngineError } from './errors.js';
 import type {
   CachedProviderMetadata,
   ProviderMetadataCache,
   ProviderMetadataCacheKey,
 } from '../media/contracts.js';
-import { EngineError } from './errors.js';
 import { isJsonValue, isUnknownObject } from './json-object.js';
 
 export function createMemoryProviderMetadataCache(): ProviderMetadataCache {
@@ -25,41 +23,43 @@ export function createMemoryProviderMetadataCache(): ProviderMetadataCache {
   };
 }
 
-export function createFileSystemProviderMetadataCache(
-  directory: string,
+/**
+ * Where a metadata cache keeps its entries: one text document per entry,
+ * named by the SHA-256 of its cache key as lowercase hex. The runtime that
+ * composes the cache owns where the documents live.
+ */
+export interface ProviderMetadataDocuments {
+  read(entryKey: string): Promise<string | null>;
+  write(entryKey: string, text: string): Promise<void>;
+  remove(entryKey: string): Promise<void>;
+}
+
+/** A metadata cache over documents; an entry that is not a cached response is discarded on read. */
+export function createDocumentProviderMetadataCache(
+  documents: ProviderMetadataDocuments,
 ): ProviderMetadataCache {
   return {
     async read(key) {
-      try {
-        const value = JSON.parse(await readFile(cachePath(directory, key), 'utf8')) as unknown;
-        return isCachedProviderMetadata(value) ? value : null;
-      } catch (error) {
-        if (isMissingFile(error)) {
-          return null;
-        }
-        await this.remove(key);
+      const text = await documents.read(cacheEntryKey(key));
+      if (text === null) {
         return null;
       }
+      const value = parseJson(text);
+      if (isCachedProviderMetadata(value)) {
+        return value;
+      }
+      await documents.remove(cacheEntryKey(key));
+      return null;
     },
     async write(key, entry) {
-      const destination = cachePath(directory, key);
-      const temporary = `${destination}.${randomUUID()}.tmp`;
       try {
-        await mkdir(directory, { recursive: true });
-        await writeFile(temporary, JSON.stringify(entry), { encoding: 'utf8', mode: 0o600 });
-        await rename(temporary, destination);
+        await documents.write(cacheEntryKey(key), JSON.stringify(entry));
       } catch (error) {
-        throw isPermissionDenied(error) ? cacheUnwritable(directory, key, error) : error;
+        throw isPermissionDenied(error) ? cacheUnwritable(key, error) : error;
       }
     },
     async remove(key) {
-      try {
-        await unlink(cachePath(directory, key));
-      } catch (error) {
-        if (!isMissingFile(error)) {
-          throw error;
-        }
-      }
+      await documents.remove(cacheEntryKey(key));
     },
   };
 }
@@ -73,9 +73,16 @@ export function serializeCacheKey(key: ProviderMetadataCacheKey): string {
   ]);
 }
 
-function cachePath(directory: string, key: ProviderMetadataCacheKey): string {
-  const digest = createHash('sha256').update(serializeCacheKey(key)).digest('hex');
-  return join(directory, `${digest}.json`);
+function cacheEntryKey(key: ProviderMetadataCacheKey): string {
+  return createHash('sha256').update(serializeCacheKey(key)).digest('hex');
+}
+
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return null;
+  }
 }
 
 function isCachedProviderMetadata(value: unknown): value is CachedProviderMetadata {
@@ -84,19 +91,15 @@ function isCachedProviderMetadata(value: unknown): value is CachedProviderMetada
     && typeof value.fetchedAt === 'string';
 }
 
-/** The cache folder exists outside what this process may write, such as a sandbox's writable folders. */
-function cacheUnwritable(directory: string, key: ProviderMetadataCacheKey, cause: unknown): EngineError {
+/** The runtime may not write where it keeps the documents, such as a Codex sandbox's writable folders. */
+function cacheUnwritable(key: ProviderMetadataCacheKey, cause: unknown): EngineError {
   return new EngineError(
     'ENGINE_METADATA_CACHE_UNWRITABLE',
-    `Renku cannot save provider data in ${directory}: writing there is not permitted.`,
-    { provider: key.provider, model: key.model, details: { directory }, cause },
+    'Renku cannot save provider data: writing where Renku keeps it is not permitted.',
+    { provider: key.provider, model: key.model, cause },
   );
 }
 
 function isPermissionDenied(error: unknown): boolean {
   return isUnknownObject(error) && (error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS');
-}
-
-function isMissingFile(error: unknown): boolean {
-  return isUnknownObject(error) && error.code === 'ENOENT';
 }

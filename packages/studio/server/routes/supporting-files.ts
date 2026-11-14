@@ -4,13 +4,16 @@ import { readPageRequest } from '../http/pagination-request.js';
 import { supportingFileResponse } from '../http/supporting-file-response.js';
 import { containingFolderActionLabel, openFolderOfProjectFile } from '../platform/open-containing-folder.js';
 import type { ProjectsRouteProjectData } from './projects.js';
+import type { StudioEdition } from '../studio-edition.js';
 
-export function createSupportingFilesRoute({ projectData, requireToken }: {
+export function createSupportingFilesRoute({ projectData, requireToken, edition }: {
   projectData: Pick<ProjectsRouteProjectData,
     'listProjectSupportingFiles' | 'readProjectSupportingFileInformation'
     | 'uploadScreenplaySupportingMaterial'
     | 'resolveProjectSupportingFile' | 'discardProjectSupportingFile'>;
   requireToken: MiddlewareHandler;
+  /** The cloud edition has no folder on the person's computer to open. */
+  edition: StudioEdition;
 }) {
   const route = new Hono();
   route.onError((error, c) => projectErrorResponse(c, error));
@@ -50,7 +53,7 @@ export function createSupportingFilesRoute({ projectData, requireToken }: {
       return supportingFileResponse(resolved, action === 'download');
     });
   }
-  route.post('/supporting-files/:assetFileId/open-folder', requireToken, async (c) => {
+  if (edition === 'local') route.post('/supporting-files/:assetFileId/open-folder', requireToken, async (c) => {
     const resolved = await projectData.resolveProjectSupportingFile({
       projectName: c.req.param('projectName')!, assetFileId: c.req.param('assetFileId'),
     });

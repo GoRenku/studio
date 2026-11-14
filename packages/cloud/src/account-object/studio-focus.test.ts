@@ -9,6 +9,7 @@ import { readFocusedProjectName } from './studio-focus.js';
 describe('Studio\'s current focus in the AccountObject', () => {
   it('names the Project a live tab shows in Movie Studio without opening it, and none on the Project Library', async () => {
     const coreHost = createAccountObjectCoreHost({
+    publicOrigin: 'https://renku.example',
       library: {
         listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
         deleteProject: async (projectName) => ({ projectFolder: `/renku-cloud/acct-a/${projectName}` }),

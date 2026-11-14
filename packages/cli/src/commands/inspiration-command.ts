@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import {
   createDiagnosticError,
   StructuredError,
@@ -9,6 +8,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { RenkuCliIo } from '../cli.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
+import { readCommandText } from '../runtime/command-files.js';
 
 export async function runInspirationCommand(options: {
   input: string[];
@@ -213,7 +213,7 @@ async function readJsonInput(file: string): Promise<unknown> {
 
 async function readFile(file: string): Promise<string> {
   try {
-    return await fs.readFile(file, 'utf8');
+    return await readCommandText(file);
   } catch {
     throw new StructuredError({
       code: 'CLI082',

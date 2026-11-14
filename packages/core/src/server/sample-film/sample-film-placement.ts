@@ -1,7 +1,7 @@
-import { readRenkuEdition } from '../edition.js';
+import { currentRenkuEdition } from '../edition.js';
 import { ProjectDataError } from '../project-data-error.js';
 
-/** Renku Cloud names, for every process it starts, the address that places the sample film. */
+/** The address that places the sample film in Renku Cloud. */
 export const SAMPLE_FILM_PLACEMENT_URL_ENV = 'RENKU_SAMPLE_FILM_PLACEMENT_URL';
 
 /**
@@ -10,7 +10,7 @@ export const SAMPLE_FILM_PLACEMENT_URL_ENV = 'RENKU_SAMPLE_FILM_PLACEMENT_URL';
  * computer, which downloads it from GitHub.
  */
 export function readSampleFilmPlacementUrl(environment: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  if (readRenkuEdition(environment.RENKU_EDITION) !== 'cloud') {
+  if (currentRenkuEdition() !== 'cloud') {
     return null;
   }
   const url = environment[SAMPLE_FILM_PLACEMENT_URL_ENV];

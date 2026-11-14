@@ -8,6 +8,8 @@ import { unwrapRpc } from '../rpc/rpc-result.js';
 import { createCloudStudioApp } from '../studio/cloud-studio-app.js';
 import { studioApiTokenFor } from '../studio/studio-api-token.js';
 import type { StudioServerApp } from '@gorenku/studio/server-app';
+import { CommandRuns } from './command-runs.js';
+import { McpSessions } from './mcp-sessions.js';
 import { ProjectRegistry } from './project-registry.js';
 
 /** What an AccountObject runs on: its account, registry, account state, and Core and Studio composed over them. */
@@ -16,6 +18,8 @@ export interface AccountRuntime {
   registry: ProjectRegistry;
   accountState: AccountObjectStateStore;
   coreHost: CoreHost;
+  mcpSessions: McpSessions;
+  commandRuns: CommandRuns;
   studioApp(): Promise<StudioServerApp>;
 }
 
@@ -44,7 +48,9 @@ export function openAccountRuntime(ctx: DurableObjectState, env: Env): AccountRu
     accountId,
     registry,
     accountState,
-    coreHost: createAccountObjectCoreHost({ library: registry, accountState, productFiles: BUNDLED_PRODUCT_FILES }),
+    coreHost: createAccountObjectCoreHost({ library: registry, accountState, productFiles: BUNDLED_PRODUCT_FILES, publicOrigin: env.PUBLIC_ORIGIN }),
+    mcpSessions: new McpSessions({ storage: ctx.storage }),
+    commandRuns: new CommandRuns(),
     studioApp: () => (studioApp ??= studioApiTokenFor(env, accountId).then(createCloudStudioApp)),
   };
 }

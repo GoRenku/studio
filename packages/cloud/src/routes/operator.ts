@@ -1,8 +1,10 @@
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
-import { resolveAccount } from '../accounts/accounts.js';
+import { resolveAccount, type RenkuAccount } from '../accounts/accounts.js';
+import { createOperatorAgentToken } from '../accounts/agent-tokens.js';
 import { createSessionCookie } from '../accounts/browser-sessions.js';
 import { listAllObjects } from '../files/bucket-listing.js';
 import { errorResponse } from '../http/error-response.js';
+import { mcpResource } from './oauth-metadata.js';
 
 type OperatorRoute = (request: Request, env: Env) => Promise<Response>;
 
@@ -10,6 +12,7 @@ type OperatorRoute = (request: Request, env: Env) => Promise<Response>;
 const OPERATOR_ROUTES: Readonly<Record<string, OperatorRoute>> = {
   'GET /operator/accounts': findAccountByEmail,
   'POST /operator/browser-sessions': createBrowserSession,
+  'POST /operator/agent-tokens': createAgentToken,
 };
 
 function notFound(): Response {
@@ -18,8 +21,8 @@ function notFound(): Response {
 
 /**
  * Operator-only access: finding an account by email, and a browser session
- * for an invited person without WorkOS, which the local end-to-end check
- * signs in with. Requires the OPERATOR_TOKEN secret; without it these routes
+ * or an agent token for an invited person without WorkOS, which the local
+ * end-to-end check signs in with. Requires the OPERATOR_TOKEN secret; without it these routes
  * do not exist.
  */
 export async function routeOperatorRequest(request: Request, env: Env): Promise<Response> {
@@ -43,28 +46,44 @@ async function findAccountByEmail(request: Request, env: Env): Promise<Response>
   return errorResponse(404, new StructuredError({ code: 'FRONT_DOOR_ACCOUNT_UNKNOWN', message: `No account for ${email}.`, suggestion: 'The person signs in to Renku Cloud once first.' }));
 }
 
+/** The invited person a request names with `{ workosUserId, email }`, or the response that refuses it. */
+async function requestedAccount(request: Request, env: Env): Promise<RenkuAccount | Response> {
+  const body = (await request.json().catch(() => null)) as { workosUserId?: unknown; email?: unknown } | null;
+  if (typeof body?.workosUserId !== 'string' || body.workosUserId === '' || typeof body.email !== 'string' || body.email === '') {
+    return errorResponse(400, new StructuredError({
+      code: 'FRONT_DOOR_OPERATOR_REQUEST_INVALID',
+      message: 'A browser session or agent token needs a workosUserId and an email.',
+      suggestion: 'Send JSON with workosUserId and email strings.',
+    }));
+  }
+  try {
+    return await resolveAccount(env, { workosUserId: body.workosUserId, user: { id: body.workosUserId, email: body.email } });
+  } catch (error) {
+    if (isStructuredError(error)) return errorResponse(error.code === 'FRONT_DOOR_NOT_INVITED' ? 403 : 400, error);
+    throw error;
+  }
+}
+
 /**
  * POST /operator/browser-sessions with `{ workosUserId, email }`: signs an
  * invited person in as if they had come back from AuthKit, creating their
  * account on first use, and answers with the session cookie.
  */
 async function createBrowserSession(request: Request, env: Env): Promise<Response> {
-  const body = (await request.json().catch(() => null)) as { workosUserId?: unknown; email?: unknown } | null;
-  if (typeof body?.workosUserId !== 'string' || body.workosUserId === '' || typeof body.email !== 'string' || body.email === '') {
-    return errorResponse(400, new StructuredError({
-      code: 'FRONT_DOOR_OPERATOR_REQUEST_INVALID',
-      message: 'A browser session needs a workosUserId and an email.',
-      suggestion: 'Send JSON with workosUserId and email strings.',
-    }));
-  }
-  try {
-    const account = await resolveAccount(env, { workosUserId: body.workosUserId, user: { id: body.workosUserId, email: body.email } });
-    const secure = new URL(request.url).protocol === 'https:';
-    return Response.json({ accountId: account.accountId }, { headers: { 'Set-Cookie': await createSessionCookie(env, { account }, secure) } });
-  } catch (error) {
-    if (isStructuredError(error)) return errorResponse(error.code === 'FRONT_DOOR_NOT_INVITED' ? 403 : 400, error);
-    throw error;
-  }
+  const account = await requestedAccount(request, env);
+  if (account instanceof Response) return account;
+  const secure = new URL(request.url).protocol === 'https:';
+  return Response.json({ accountId: account.accountId }, { headers: { 'Set-Cookie': await createSessionCookie(env, { account }, secure) } });
+}
+
+/**
+ * POST /operator/agent-tokens with `{ workosUserId, email }`: an agent token
+ * for an invited person's account, for this front door's /mcp, valid one hour.
+ */
+async function createAgentToken(request: Request, env: Env): Promise<Response> {
+  const account = await requestedAccount(request, env);
+  if (account instanceof Response) return account;
+  return Response.json({ accountId: account.accountId, ...(await createOperatorAgentToken(env, account, mcpResource(request))) });
 }
 
 async function sameSecret(actual: string, expected: string): Promise<boolean> {

@@ -6,7 +6,7 @@ import { projectNameInBody } from '../http/project-name-in-body.js';
 import { accountObjectOf, projectObjectOf } from '../objects/object-stubs.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import { ProjectDirectory } from './project-directory.js';
-import { projectChangedDuringRequest } from './studio-api-errors.js';
+import { focusMovedDuringRequest, projectChangedDuringRequest } from './studio-api-errors.js';
 import { studioApiTarget, type StudioApiTarget } from './studio-api-routes.js';
 
 /** A signed-in Studio API request, on its way to one of the account's objects. */
@@ -21,6 +21,9 @@ type Forwarders = {
 };
 
 const projectDirectory = new ProjectDirectory();
+
+/** What a Project object answers when Core asks it for another Project's database. */
+const PROJECT_OBJECT_MISMATCH = 'CLOUD_PROJECT_OBJECT_MISMATCH';
 
 /** The request as an object receives it: the browser's session cookie belongs to the front door. */
 function forwardedRequest(request: Request, body?: string): Request {
@@ -74,11 +77,34 @@ const FORWARDERS: Forwarders = {
     // Without a Project name, Studio's account route answers the request it cannot read.
     return projectName === null ? await forwardToAccount(input, body) : await forwardToProject(input, projectName, body);
   },
-  focusedProject: async (input) => {
-    const projectName = await unwrapRpc(accountObjectOf(input.env, input.account.accountId).focusedProjectName());
-    return projectName === null ? await forwardToAccount(input) : await forwardToProject(input, projectName);
-  },
+  focusedProject: async (input) => await forwardToFocusedProject(input),
 };
+
+/** The answer of a Project object that Core sent another Project's work, as when Studio's focus moved while the request was on its way. */
+async function answeredForAnotherProject(response: Response): Promise<boolean> {
+  if (response.status !== 500) return false;
+  const answer = (await response.clone().json().catch(() => null)) as { error?: { code?: unknown } } | null;
+  return answer?.error?.code === PROJECT_OBJECT_MISMATCH;
+}
+
+/**
+ * Sends the request to the object of the Project Studio's focus shows, or to
+ * the AccountObject when no tab shows one. When the focus moves to another
+ * Project between the AccountObject's read and the Project object's, the
+ * object answers that it holds another Project; the focus is read again and
+ * the request sent once more, and a focus that moves again answers 409.
+ */
+async function forwardToFocusedProject(input: StudioApiRequest): Promise<Response> {
+  const account = accountObjectOf(input.env, input.account.accountId);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const projectName = await unwrapRpc(account.focusedProjectName());
+    if (projectName === null) return await forwardToAccount(input);
+    const response = await forwardToProject(input, projectName);
+    if (!(await answeredForAnotherProject(response))) return response;
+    await response.body?.cancel();
+  }
+  return errorResponse(409, focusMovedDuringRequest());
+}
 
 function forward<Kind extends StudioApiTarget['kind']>(input: StudioApiRequest, target: Extract<StudioApiTarget, { kind: Kind }>): Promise<Response> {
   return (FORWARDERS[target.kind] as Forwarders[Kind])(input, target);

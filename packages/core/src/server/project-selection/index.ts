@@ -1,7 +1,7 @@
 export {
   readCurrentProject,
-  openCurrentProject,
   closeCurrentProject,
   type CurrentProject,
   type CurrentProjectReport,
-} from '../database/lifecycle/current-project.js';
+} from './current-project-document.js';
+export { openCurrentProject } from '../database/lifecycle/current-project.js';

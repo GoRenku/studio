@@ -3,7 +3,11 @@
 // the bundled Default Model List linked), no routes for a computer, an empty library, create a
 // Project, read its shell, Studio's current focus from a tab on its Movie Studio and from the
 // Project Library, change its information, list the library, write a supporting file through Core
-// and read it back through stored-object delivery (whole, 304, byte range), then delete the Project.
+// and read it back through stored-object delivery (whole, 304, byte range). Then an AI app over /mcp
+// with a development agent token from the operator route: renku_guide, renku_command (create a
+// Project, info show, cast list, all run in-process in the objects), a small image sent with
+// renku_upload and imported with renku_command media import, and renku_download of it. Then both
+// Projects are deleted.
 // Every value is fictional and the state lives in a temporary folder; nothing reaches Cloudflare.
 // Prints each step's time. Local timings say nothing about Cloudflare's network.
 // Usage: pnpm --filter @gorenku/studio-cloud test:end-to-end (its pre-script builds the bundle's inputs).
@@ -12,6 +16,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { unstable_dev } from 'wrangler';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,6 +26,9 @@ const operatorToken = randomBytes(24).toString('hex');
 const person = { workosUserId: 'user_end_to_end', email: 'director@example.test' };
 const project = { projectName: 'the-glass-harbor', title: 'The Glass Harbor' };
 const notes = '# Harbor notes\n\nThe lighthouse keeper never sleeps.\n';
+const agentProject = { projectName: 'the-tide-mill', title: 'The Tide Mill' };
+// A 1 x 1 PNG.
+const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 // Fictional secrets instead of .dev.vars, and no Wrangler usage metrics.
 const envFile = path.join(stateFolder, 'end-to-end.env');
@@ -223,6 +232,82 @@ try {
   await step('byte range', async () => {
     const partial = await call(contentPath, { headers: { Range: 'bytes=2-13' } });
     expect(partial.status === 206 && partial.text === notes.slice(2, 14) && partial.headers.get('Content-Range') === `bytes 2-13/${Buffer.byteLength(notes)}`, 'the range was not served', { status: partial.status, text: partial.text });
+  });
+
+  const { token: agentToken } = await step('development agent token (operator)', async () => {
+    const issued = await call('/operator/agent-tokens', { ...sendJson('POST', person), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${operatorToken}` } });
+    expect(issued.status === 200 && issued.json.token, 'no agent token', issued.json);
+    return issued.json;
+  });
+
+  // The MCP client speaks to the Worker through Wrangler's local runtime.
+  const agentFetch = async (url, init) => {
+    const target = new URL(String(url));
+    return await worker.fetch(`${target.pathname}${target.search}`, init);
+  };
+  const agent = new Client({ name: 'claude-code', version: '1.0.0' });
+  const mcpUrl = new URL('http://renku-cloud.local/mcp');
+  await step('MCP initialize (/mcp, session saved in the AccountObject)', async () => {
+    await agent.connect(new StreamableHTTPClientTransport(mcpUrl, { fetch: agentFetch, requestInit: { headers: { Authorization: `Bearer ${agentToken}` } } }));
+  });
+
+  const tool = async (name, args) => {
+    const result = await agent.callTool({ name, arguments: args });
+    expect(!result.isError, `${name} failed`, result.structuredContent ?? result.content);
+    return result.structuredContent;
+  };
+  const commands = async (batch) => {
+    const answer = await tool('renku_command', { commands: batch });
+    expect(answer.status === 'completed', 'the batch did not complete', answer);
+    for (const result of answer.results) expect(result.outcome === 'succeeded', `${result.args.join(' ')} failed`, result.stderr);
+    return answer.results.map((result) => JSON.parse(result.stdout));
+  };
+
+  await step('renku_guide lists the bundled skills', async () => {
+    const guide = await tool('renku_guide', {});
+    expect(guide.skills.some((skill) => skill.name === 'media-producer'), 'no media-producer skill', guide.skills.map((skill) => skill.name));
+  });
+
+  await step('renku_command: create a Project (AccountObject + new ProjectObject)', async () => {
+    const [created] = await commands([{ args: ['create', agentProject.projectName, '--title', agentProject.title, '--json'] }]);
+    expect(created.projectName === agentProject.projectName, 'the Project was not created', created);
+  });
+
+  await step('renku_command: info show, cast list (ProjectObject, warm)', async () => {
+    const [info, cast] = await commands([{ args: ['info', 'show', '--json'] }, { args: ['cast', 'list', '--json'] }]);
+    expect(info.project.title === agentProject.title && Array.isArray(cast) && cast.length === 0, 'the Project answers are wrong', { info, cast });
+  });
+
+  const upload = await step('renku_upload: an upload link for a small image', async () => {
+    const answer = await tool('renku_upload', { uploads: [{ fileName: 'cover.png', size: cover.length }] });
+    const [link] = answer.uploads;
+    expect(link.path === 'tmp/uploads/cover.png' && link.status === 'waiting' && link.uploadUrl, 'no upload link', answer);
+    return link;
+  });
+
+  await step('send the image to its upload link (front door hashes it into R2)', async () => {
+    const target = new URL(upload.uploadUrl);
+    const sent = await call(target.pathname, { method: 'PUT', body: cover, headers: { 'Content-Length': String(cover.length) } });
+    expect(sent.status === 201 && sent.json.size === cover.length, 'the upload was refused', sent.json ?? sent.status);
+  });
+
+  const imported = await step('renku_command: media import the upload as the cover', async () => {
+    const [report] = await commands([{ args: ['media', 'import', '--purpose', 'project.cover', '--target', 'project', '--source', upload.path, '--title', 'Cover', '--json'] }]);
+    return report;
+  });
+
+  await step('renku_download: the upload and the imported cover, byte-identical', async () => {
+    const answer = await tool('renku_download', { paths: [upload.path] });
+    const [link] = answer.files;
+    const downloaded = await call(new URL(link.url).pathname);
+    expect(downloaded.status === 200 && downloaded.bytes.equals(cover), 'the download does not match the upload', { status: downloaded.status, size: downloaded.bytes.length });
+    expect(JSON.stringify(imported).includes('Cover'), 'the import report does not name the cover', imported);
+  });
+
+  await step('delete the agent\'s Project', async () => {
+    const deleted = await call(`/studio-api/projects/${agentProject.projectName}`, sendJson('DELETE', { confirmationProjectName: agentProject.projectName }));
+    expect(deleted.status === 200 && deleted.json.report.deleted === true, 'the agent\'s Project was not deleted', deleted.json);
+    await agent.close();
   });
 
   await step('delete the Project (AccountObject + ProjectObject)', async () => {

@@ -1,7 +1,7 @@
 import { resolveReviewMediaReferences, type ProviderInputLinkIssuer } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { MediaEngine, NativeProviderRequest } from '@gorenku/studio-engines';
-import { createProviderInputLinkIssuer } from '../../runtime-composition/provider-input-links.js';
+import { resolveProviderInputLinkIssuer } from '../../runtime-composition/provider-input-links.js';
 import type { GenerationCommandInput } from './command.js';
 import { createCatalogContext } from './engine-context.js';
 import { throwEngineError } from './engine-errors.js';
@@ -29,7 +29,7 @@ interface NativeRequestResult {
  */
 export async function buildGenerationNativeRequests(input: GenerationCommandInput) {
   const reviews = pairApprovedReviews(input.flags.file, input.flags.expectedRequestSha256);
-  const issuer = input.runtime.providerInputLinks === undefined ? createProviderInputLinkIssuer() : input.runtime.providerInputLinks;
+  const issuer = resolveProviderInputLinkIssuer(input.runtime.providerInputLinks);
   const engine = input.runtime.mediaEngine ?? createRenkuMediaEngine();
   const results: NativeRequestResult[] = [];
   for (const review of reviews) {

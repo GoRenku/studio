@@ -1,3 +1,4 @@
+import { StructuredError } from '@gorenku/studio-diagnostics';
 import { runWithCoreHost } from '@gorenku/studio-core/server';
 import type { ProjectRuntime } from './project-runtime.js';
 
@@ -23,4 +24,13 @@ export async function serveProjectRequest(runtime: ProjectRuntime, request: Requ
  */
 export function projectObjectWithoutProject(): Response {
   return new Response(null, { status: 421 });
+}
+
+/** An RPC call reached an object that holds no Project, for example one deleted while the call was on its way. */
+export function projectObjectEmpty(): StructuredError {
+  return new StructuredError({
+    code: 'CLOUD_PROJECT_OBJECT_EMPTY',
+    message: 'This Project object holds no Project; the Project may have been deleted.',
+    suggestion: 'Open another Project with ["project", "open", "<name>"].',
+  });
 }

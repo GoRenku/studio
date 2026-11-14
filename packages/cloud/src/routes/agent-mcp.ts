@@ -1,0 +1,106 @@
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { isInitializeRequest, type InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
+import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
+import { resolveAccount } from '../accounts/accounts.js';
+import { verifyAgentToken } from '../accounts/agent-tokens.js';
+import { createAgentToolServer } from '../agent-tools/agent-tool-server.js';
+import { errorResponse } from '../http/error-response.js';
+import { accountObjectOf } from '../objects/object-stubs.js';
+import { unwrapRpc } from '../rpc/rpc-result.js';
+import { agentSignInChallenge, mcpResource } from './oauth-metadata.js';
+
+const SESSION_HEADER = 'mcp-session-id';
+/** Session ids are the UUIDs this front door hands out; anything else is unknown. */
+const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The account that a signed-in agent's request works for, or the response that asks it to sign in. */
+async function agentAccountId(request: Request, env: Env): Promise<string | Response> {
+  try {
+    const identity = await verifyAgentToken(env, request, mcpResource(request));
+    return (await resolveAccount(env, identity)).accountId;
+  } catch (error) {
+    if (!isStructuredError(error)) throw error;
+    return error.code === 'FRONT_DOOR_NOT_INVITED' ? errorResponse(403, error) : agentSignInChallenge(request, error);
+  }
+}
+
+function mcpError(status: number, code: string, message: string): Response {
+  return errorResponse(status, new StructuredError({ code, message }));
+}
+
+async function readBody(request: Request): Promise<{ json: unknown } | null> {
+  if (request.method !== 'POST') return { json: undefined };
+  try {
+    return { json: await request.json() };
+  } catch {
+    return null;
+  }
+}
+
+function findInitializeRequest(body: unknown): InitializeRequest | undefined {
+  const messages: unknown[] = Array.isArray(body) ? body : [body];
+  return messages.find(isInitializeRequest);
+}
+
+/** Sends one saved message through the transport, as an exchange whose answer nobody reads. */
+async function replay(transport: WebStandardStreamableHTTPServerTransport, request: Request, message: Record<string, unknown>, sessionId?: string): Promise<void> {
+  const headers = new Headers({ Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json' });
+  if (sessionId) headers.set(SESSION_HEADER, sessionId);
+  const response = await transport.handleRequest(new Request(request.url, { method: 'POST', headers, body: JSON.stringify(message) }), { parsedBody: message });
+  await response.body?.cancel();
+  if (!response.ok) {
+    throw new StructuredError({
+      code: 'CLOUD_MCP_SESSION_REBUILD_FAILED',
+      message: `The saved MCP session could not be rebuilt: ${String(message.method)} answered ${response.status}.`,
+      suggestion: 'Start a new MCP session from the AI app.',
+    });
+  }
+}
+
+/**
+ * `/mcp`: the agent tools over MCP's Streamable HTTP transport, for a signed-in,
+ * invited person's AI app. Every request gets a new server and transport in
+ * this Worker; a session's initialize is saved with the account, and each
+ * later request in the session replays it first, so the server knows the
+ * client (and so the AI app its commands run for) whichever isolate serves
+ * the request. Answers are JSON; there is no standing GET stream, since the
+ * tools send nothing on their own.
+ */
+export async function routeAgentRequest(request: Request, env: Env): Promise<Response> {
+  const accountId = await agentAccountId(request, env);
+  if (accountId instanceof Response) return accountId;
+  if (request.method === 'GET') {
+    return new Response(null, { status: 405, headers: { Allow: 'POST, DELETE' } });
+  }
+  const body = await readBody(request);
+  if (!body) return mcpError(400, 'CLOUD_MCP_REQUEST_INVALID', 'The MCP request body is not valid JSON.');
+  const account = accountObjectOf(env, accountId);
+  const sessionId = request.headers.get(SESSION_HEADER);
+  if (sessionId === null) {
+    const initialize = findInitializeRequest(body.json);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => crypto.randomUUID(),
+      enableJsonResponse: true,
+      onsessioninitialized: async (id) => {
+        if (initialize) await unwrapRpc(account.saveMcpSession(id, initialize.params as McpSessionInitialize));
+      },
+    });
+    await createAgentToolServer(env, accountId).connect(transport);
+    return await transport.handleRequest(request, { parsedBody: body.json });
+  }
+  const saved = SESSION_ID.test(sessionId) ? await unwrapRpc(account.readMcpSession(sessionId)) : null;
+  if (!saved) {
+    // The spec tells clients to start a new session when theirs is unknown, for example after it expired.
+    return mcpError(404, 'CLOUD_MCP_SESSION_NOT_FOUND', 'This MCP session is not known to Renku Cloud. Start a new session.');
+  }
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: () => sessionId,
+    enableJsonResponse: true,
+    onsessionclosed: async (id) => await unwrapRpc(account.forgetMcpSession(id)),
+  });
+  await createAgentToolServer(env, accountId).connect(transport);
+  await replay(transport, request, { jsonrpc: '2.0', id: `renku-session-rebuild-${sessionId}`, method: 'initialize', params: saved });
+  await replay(transport, request, { jsonrpc: '2.0', method: 'notifications/initialized' }, sessionId);
+  return await transport.handleRequest(request, { parsedBody: body.json });
+}

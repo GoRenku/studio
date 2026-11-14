@@ -1,8 +1,8 @@
-import fs from 'node:fs/promises';
 import { readPersonalModelGuide, writePersonalModelGuide } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { requiredFlag } from '../../structured-command.js';
 import type { GenerationCommandInput } from '../command.js';
+import { currentCommandFiles } from '../../../runtime/command-files.js';
 
 export async function showGenerationModelGuide(input: GenerationCommandInput) {
   return readPersonalModelGuide({ homeDir: input.runtime.homeDir,
@@ -20,7 +20,7 @@ export async function writeGenerationModelGuide(input: GenerationCommandInput) {
 
 async function readGuideFile(file: string): Promise<Uint8Array> {
   try {
-    return await fs.readFile(file);
+    return await currentCommandFiles().readBytes(file);
   } catch (error) {
     throw new StructuredError({ code: 'CLI_MEDIA_MODEL_FILE_INVALID',
       message: `Could not read the model guide file: ${file}.`,

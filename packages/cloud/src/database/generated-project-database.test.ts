@@ -71,7 +71,7 @@ describe('the generated Project database bundle', () => {
 
     const productFiles = new BundledProductFileSource(await readGeneratedProductFiles());
 
-    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState, productFiles }), async () => {
+    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState, productFiles, publicOrigin: 'https://renku.example' }), async () => {
       const report = await projectData.createMovieProject({ projectName: 'urban-basilica', title: 'Urban Basilica', logline: 'A church rises in the city.' });
       return { created: report, shell: await projectData.readProjectShell({ projectName: 'urban-basilica' }) };
     });

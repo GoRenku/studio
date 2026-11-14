@@ -1,4 +1,4 @@
-import { createProjectDataService, currentCoreHost, runWithCoreHost, type ProjectSummary } from '@gorenku/studio-core/server';
+import { createProjectDataService, createStudioCoordinationService, currentCoreHost, runWithCoreHost, type ProjectSummary } from '@gorenku/studio-core/server';
 import { describe, expect, it } from 'vitest';
 import { AccountObjectStateStore } from '../account-state/account-object-state-store.js';
 import type { AccountProjectLibrary } from '../database/account-project-library.js';
@@ -34,7 +34,7 @@ describe('the CoreHosts of the cloud objects', () => {
       library,
     });
     const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
-    const host = createProjectObjectCoreHost({ projects, accountState, productFiles });
+    const host = createProjectObjectCoreHost({ projects, accountState, productFiles, publicOrigin: 'https://renku.example' });
 
     const listed = await runWithCoreHost(host, async () => {
       expect(currentCoreHost().account({ homeDir: '/home/someone' })).toBe(accountState);
@@ -46,14 +46,32 @@ describe('the CoreHosts of the cloud objects', () => {
 
   it('runs Core in an AccountObject with the account library, and no Project database', async () => {
     const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
-    const host = createAccountObjectCoreHost({ library, accountState, productFiles });
+    const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example' });
 
     expect(host.account({})).toBe(accountState);
     expect(host.productFiles).toBe(productFiles);
     await expect(host.projects.listProjects({})).resolves.toMatchObject({ storageRoot: '/renku-cloud/acct-a' });
     await expect(host.projects.deleteProject({ projectName: 'nave' })).resolves.toEqual({ projectFolder: '/renku-cloud/acct-a/nave' });
     await expect(host.projects.openProject({ projectName: 'nave', lifetime: 'operation' })).rejects.toMatchObject({ code: 'CLOUD_PROJECT_DATABASE_IN_PROJECT_OBJECT' });
-    await expect(host.projects.createProject({ projectName: 'nave' })).rejects.toMatchObject({ code: 'CLOUD_PROJECT_DATABASE_IN_PROJECT_OBJECT' });
+    await expect(host.projects.createProject({ projectName: 'crypt' })).rejects.toMatchObject({ code: 'CLOUD_PROJECT_DATABASE_IN_PROJECT_OBJECT' });
     await expect(host.projects.migrateProject({ projectName: 'nave' })).rejects.toMatchObject({ code: 'CLOUD_PROJECT_DATABASE_IN_PROJECT_OBJECT' });
+  });
+
+  it('refuses in the AccountObject, as Core does on a person\'s computer, a Project the account does not have and a name a new Project cannot take', async () => {
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example' });
+
+    await expect(host.projects.openProject({ projectName: 'crypt', lifetime: 'operation' })).rejects.toMatchObject({ code: 'PROJECT_DATA020' });
+    await expect(host.projects.migrateProject({ projectName: 'crypt' })).rejects.toMatchObject({ code: 'PROJECT_DATA020' });
+    await expect(host.projects.createProject({ projectName: 'nave' })).rejects.toMatchObject({ code: 'PROJECT_DATA024' });
+    await expect(host.projects.createProject({ projectName: 'The Crypt' })).rejects.toMatchObject({ code: 'PROJECT_DATA025' });
+  });
+
+  it('names Renku Cloud as the edition, so studio current gives the front door\'s address as Studio\'s', async () => {
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example' });
+
+    expect(host.edition).toEqual({ kind: 'cloud', publicOrigin: 'https://renku.example' });
+    await expect(runWithCoreHost(host, async () => (await createStudioCoordinationService().readStudioCurrent()).studio.url)).resolves.toBe('https://renku.example');
   });
 });

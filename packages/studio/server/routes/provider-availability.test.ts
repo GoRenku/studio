@@ -29,12 +29,12 @@ describe('provider availability Hono route', () => {
 
   it('reports a reader failure as a structured error', async () => {
     const app = createProviderAvailabilityRoute({
-      providerAvailability: { read: async () => { throw new StructuredError({ code: 'CORE_EDITION_INVALID', message: 'RENKU_EDITION must be "cloud" or unset.' }); } },
+      providerAvailability: { read: async () => { throw new StructuredError({ code: 'PROVIDER_AVAILABILITY_READ_FAILED', message: 'The provider catalog could not be read.' }); } },
     });
 
     const response = await app.request('/');
 
     expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(await response.json()).toMatchObject({ error: { code: 'CORE_EDITION_INVALID' } });
+    expect(await response.json()).toMatchObject({ error: { code: 'PROVIDER_AVAILABILITY_READ_FAILED' } });
   });
 });

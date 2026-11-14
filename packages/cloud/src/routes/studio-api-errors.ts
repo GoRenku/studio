@@ -16,3 +16,12 @@ export function studioOriginRejected(): StructuredError {
     message: 'Studio requests must come from the Renku Studio page itself.',
   });
 }
+
+/** Studio's focus moved to another Project twice while one request read it. */
+export function focusMovedDuringRequest(): StructuredError {
+  return new StructuredError({
+    code: 'CLOUD_STUDIO_FOCUS_CHANGED',
+    message: 'Studio\'s focus moved to another Project while this request was on its way.',
+    suggestion: 'Try again in a moment.',
+  });
+}

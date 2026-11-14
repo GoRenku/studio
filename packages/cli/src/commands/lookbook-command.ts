@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import {
   createDiagnosticError,
   StructuredError,
@@ -15,6 +14,7 @@ import {
 import type { RenkuCliIo } from '../cli.js';
 import { parseAnchor } from './studio-target-parsing.js';
 import { appendStudioResourceChangedEvent } from './studio-resource-event-command.js';
+import { readCommandText } from '../runtime/command-files.js';
 
 type LookbookCommandOptions = {
   input: string[];
@@ -283,7 +283,7 @@ async function readJsonInput(file: string): Promise<unknown> {
 
 async function readFile(file: string): Promise<string> {
   try {
-    return await fs.readFile(file, 'utf8');
+    return await readCommandText(file);
   } catch {
     throw new StructuredError({
       code: 'CLI082',

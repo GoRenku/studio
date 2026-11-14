@@ -1,5 +1,5 @@
 import { shotPlanStagingSchema, type ShotPlanStaging } from '@gorenku/studio-core/client';
-import { readRenkuEdition, type RenkuEdition } from '@gorenku/studio-core/server';
+import { currentRenkuEdition, type RenkuEdition } from '@gorenku/studio-core/server';
 import { readRequiredJsonInput } from './command-io.js';
 import { parseExpectedVersionFlag } from './staging-document-flags.js';
 import { recordStagingInBrowser } from './staging-recording/browser-recording.js';
@@ -45,7 +45,7 @@ export const shotPlanStagingCommandHandlers: readonly CliCommandHandler<ShotPlan
   },
   {
     path: ['staging', 'record'],
-    run: ({ flags, runtime }) => STAGING_RECORDINGS[readRenkuEdition()]({
+    run: ({ flags, runtime }) => STAGING_RECORDINGS[currentRenkuEdition()]({
       runtime,
       shotPlanId: requiredFlag(flags.shotPlan, '--shot-plan'),
     }),

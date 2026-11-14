@@ -43,7 +43,7 @@ export function createStudioServerApp(options: CreateStudioServerAppOptions) {
       '/studio-api/setup',
       createSetupRoute({ token, homeDir: options.homeDir })
     )
-    .route('/studio-api/projects', createProjectsRoute({ token, providerCatalog: options.providerCatalog }))
+    .route('/studio-api/projects', createProjectsRoute({ token, edition: options.edition, providerCatalog: options.providerCatalog }))
     .route(
       '/studio-api/sample-film',
       createSampleFilmRoute({ token, homeDir: options.homeDir })

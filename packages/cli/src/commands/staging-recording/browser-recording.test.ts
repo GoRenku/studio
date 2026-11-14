@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ProjectDataService } from '@gorenku/studio-core/server';
+import { createLocalCoreHost, installProcessCoreHost, type ProjectDataService } from '@gorenku/studio-core/server';
 import { recordStagingInBrowser, type BrowserRecordingDependencies } from './browser-recording.js';
 
 const PUBLIC_ORIGIN = 'https://renku-cloud.test';
@@ -43,11 +43,11 @@ function fakeClock(start = Date.parse('2026-11-12T10:00:00.000Z')): BrowserRecor
 
 describe('staging recording in the person\'s browser', () => {
   beforeEach(() => {
-    vi.stubEnv('RENKU_PUBLIC_ORIGIN', PUBLIC_ORIGIN);
+    installProcessCoreHost({ ...createLocalCoreHost(), edition: { kind: 'cloud', publicOrigin: PUBLIC_ORIGIN } });
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
+    installProcessCoreHost(createLocalCoreHost());
   });
 
   it('H1: prints the recorder link, then answers with the recording the page saved', async () => {

@@ -17,8 +17,9 @@ describe('signed links', () => {
 
   it('gives provider-input links a day and the others an hour, at the public origin', async () => {
     const now = Date.now();
-    const providerInput = await signLink(env, { kind: 'provider-input', accountId: 'acct-a', projectId: 'p1', hash: 'a'.repeat(64), fileName: 'clip.mp4', contentType: 'video/mp4' }, now);
-    const download = await signLink(env, { kind: 'download', accountId: 'acct-a', projectId: 'p1', hash: 'a'.repeat(64), fileName: 'clip.mp4' }, now);
+    const blob = { blobKey: 'accounts/acct-a/projects/p1/blobs/b1', sha256: 'a'.repeat(64), size: 12, fileName: 'clip.mp4' };
+    const providerInput = await signLink(env, { kind: 'provider-input', accountId: 'acct-a', contentType: 'video/mp4', ...blob }, now);
+    const download = await signLink(env, { kind: 'download', accountId: 'acct-a', ...blob }, now);
     expect(Date.parse(providerInput.expiresAt) - now).toBe(PROVIDER_INPUT_LINK_LIFETIME_MS);
     expect(Date.parse(download.expiresAt) - now).toBe(LINK_LIFETIME_MS);
     expect(linkUrl(env, 'download', download.token)).toBe(`https://app.example.test/cloud/links/download/${download.token}`);

@@ -6,10 +6,17 @@ import {
   StructuredError,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
-import { createLocalCoreHost, installProcessCoreHost, type ProviderCatalog } from '@gorenku/studio-core/server';
+import {
+  createLocalCoreHost,
+  installProcessCoreHost,
+  type ProviderCatalog,
+  type ProviderInputLinkIssuer,
+  type RenkuAiApp,
+} from '@gorenku/studio-core/server';
 import type { MediaEngine } from '@gorenku/studio-engines';
 import { parseCliArguments, singleCommandFlagValue } from './arguments.js';
 import { dispatchCommand } from './commands/registry.js';
+import { LOCAL_COMMAND_FILES, runWithCommandFiles, type CommandFiles } from './runtime/command-files.js';
 import {
   isRenkuCliEntrypoint,
   requireSupportedNodeVersion,
@@ -35,6 +42,17 @@ export interface RunRenkuCliOptions {
    * with its fictional media engine.
    */
   providerCatalog?: ProviderCatalog;
+  /**
+   * Where the command reads the documents its arguments name and writes its
+   * --output answers. The renku program leaves it unset and uses this
+   * computer's files from its working folder; Renku Cloud passes the Project
+   * files of the object that runs the command.
+   */
+  commandFiles?: CommandFiles;
+  /** Who links a native request's media references; Renku Cloud passes its own. */
+  providerInputLinks?: ProviderInputLinkIssuer;
+  /** The AI app the command runs for; Renku Cloud names it from the MCP session that sent the command. */
+  aiApp?: RenkuAiApp;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -55,9 +73,28 @@ const defaultIo: RenkuCliIo = {
   },
 };
 
+/** The renku program: one command, on a Node runtime Renku supports. */
 export async function runRenkuCli(
   argv = process.argv.slice(2),
   options: RunRenkuCliOptions = {}
+): Promise<number> {
+  return await runWithCommandFiles(options.commandFiles ?? LOCAL_COMMAND_FILES, () => runRenkuArguments(argv, options, requireSupportedNodeVersion));
+}
+
+/**
+ * One renku command in a runtime that composes Renku itself instead of
+ * running the renku program, such as a Renku Cloud object: the same parsing,
+ * commands and answers, with that runtime's Core host, files, link issuer
+ * and AI app, and no check of the Node version this computer installed.
+ */
+export async function runRenkuCommand(argv: string[], options: RunRenkuCliOptions): Promise<number> {
+  return await runWithCommandFiles(options.commandFiles ?? LOCAL_COMMAND_FILES, () => runRenkuArguments(argv, options, () => undefined));
+}
+
+async function runRenkuArguments(
+  argv: string[],
+  options: RunRenkuCliOptions,
+  checkRuntime: () => void
 ): Promise<number> {
   const io = options.io ?? defaultIo;
   const { cli, unknownFlags } = parseCliArguments(argv);
@@ -91,7 +128,7 @@ export async function runRenkuCli(
   const started = performanceChannel.hasSubscribers ? performance.now() : undefined;
   let outcome = 'success';
   try {
-    requireSupportedNodeVersion();
+    checkRuntime();
     const repeatsFile =
       command === 'generation' && GENERATION_COMMANDS_WITH_FILES.has(input.join(' '));
     const file = repeatsFile
@@ -99,7 +136,8 @@ export async function runRenkuCli(
       : singleCommandFlagValue(cli.flags.file, '--file');
     const exitCode = await dispatchCommand(command!, { input, flags: cli.flags, file,
       repeatsFile, io, homeDir: options.homeDir, mediaEngine: options.mediaEngine,
-      providerCatalog: options.providerCatalog });
+      providerCatalog: options.providerCatalog, providerInputLinks: options.providerInputLinks,
+      aiApp: options.aiApp });
     outcome = exitCode === 0 ? 'success' : 'failure';
     return exitCode;
   } catch (error) {

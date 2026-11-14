@@ -41,8 +41,9 @@ export type {
   RoutePrice,
 } from './pricing/index.js';
 export {
-  createFileSystemProviderMetadataCache,
+  createDocumentProviderMetadataCache,
   createMemoryProviderMetadataCache,
+  type ProviderMetadataDocuments,
 } from './shared/metadata-cache.js';
 export { listProviderDescriptors } from './provider-catalog/catalog.js';
 export type { ProviderDescriptor, ProviderMediaKind } from './provider-catalog/contracts.js';

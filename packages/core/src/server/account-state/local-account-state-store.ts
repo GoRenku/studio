@@ -9,6 +9,7 @@ import { decodePersonalModelGuide } from '../media-model-library/document.js';
 import { accountDocumentNameInvalid } from './account-state-errors.js';
 import {
   readPersonalModelGuideRouteKey,
+  readProviderMetadataEntryKey,
   type AccountDocumentName,
   type AccountStateStore,
   type StudioEventLog,
@@ -41,6 +42,10 @@ export function resolveLocalAccountDocumentPath(name: AccountDocumentName, optio
 }
 
 function resolveLocalAccountDocumentFile(name: AccountDocumentName, options: RenkuConfigPathOptions): LocalAccountDocumentFile {
+  const providerMetadataKey = readProviderMetadataEntryKey(name);
+  if (providerMetadataKey !== null) {
+    return { path: path.join(resolveRenkuStateDir(options), 'cache', 'provider-metadata', `${providerMetadataKey}.json`), protection: 'plain' };
+  }
   const guideRouteKey = readPersonalModelGuideRouteKey(name);
   if (guideRouteKey !== null) {
     return {

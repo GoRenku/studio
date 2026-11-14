@@ -630,7 +630,7 @@ function createCliFlags() {
 
 export function parseCliArguments(argv: string[]) {
   const flags = createCliFlags();
-  const cli = meow(helpText, { importMeta: import.meta, argv, autoHelp: false, flags });
+  const cli = meow(helpText, { importMeta: { url: import.meta.url } as ImportMeta, argv, autoHelp: false, flags });
   return { cli, unknownFlags: findUnknownFlags(argv, cli.flags, Object.keys(flags)) };
 }
 

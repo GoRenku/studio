@@ -9,7 +9,7 @@ describe('projects Hono route', () => {
   it('returns an upgrade failure with its backup location and recovery suggestion', async () => {
     const issues = [createDiagnosticError('PROJECT_DATA042', 'SQL may have run',
       { path: ['upgrade'], filePath: '/project/.renku/backup.sqlite', context: 'SQL may have run' })];
-    const app = createProjectsRoute({ providerCatalog: FICTIONAL_PROVIDER_CATALOG, projectData: { ...fakeProjectDataService(),
+    const app = createProjectsRoute({ edition: 'local', providerCatalog: FICTIONAL_PROVIDER_CATALOG, projectData: { ...fakeProjectDataService(),
       async listLibrary() {
         throw new StructuredError({ code: 'PROJECT_DATA042', message: 'Upgrade failed; backup retained.', issues,
           suggestion: 'Stop all Project users and restore into a clean database location.' });
@@ -27,7 +27,7 @@ describe('projects Hono route', () => {
     const token = createStudioRuntimeToken();
     const projectData = fakeProjectDataService();
     const createMovieProject = vi.spyOn(projectData, 'createMovieProject');
-    const app = createProjectsRoute({ projectData, token, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const app = createProjectsRoute({ edition: 'local', projectData, token, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/', {
       method: 'POST',
@@ -57,7 +57,7 @@ describe('projects Hono route', () => {
   });
 
   it('rejects malformed Project creation requests with structured issues', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
@@ -82,7 +82,7 @@ describe('projects Hono route', () => {
   });
 
   it('requires the Studio runtime token when creating a Project', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       token: createStudioRuntimeToken(),
@@ -119,7 +119,7 @@ describe('projects Hono route', () => {
         suggestion: 'Choose another Folder name.',
       });
     };
-    const app = createProjectsRoute({ projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const app = createProjectsRoute({ edition: 'local', projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/', {
       method: 'POST',
@@ -144,7 +144,7 @@ describe('projects Hono route', () => {
     const token = createStudioRuntimeToken();
     const projectData = fakeProjectDataService();
     const deleteProject = vi.spyOn(projectData, 'deleteProject');
-    const app = createProjectsRoute({ projectData, token, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const app = createProjectsRoute({ edition: 'local', projectData, token, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/the-glass-harbor', {
       method: 'DELETE',
@@ -172,7 +172,7 @@ describe('projects Hono route', () => {
   });
 
   it('requires the Studio runtime token when deleting a Project', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       token: createStudioRuntimeToken(),
@@ -193,7 +193,7 @@ describe('projects Hono route', () => {
   });
 
   it('rejects malformed Project deletion confirmations', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
@@ -238,7 +238,7 @@ describe('projects Hono route', () => {
         suggestion: 'Type the-glass-harbor exactly.',
       });
     };
-    const app = createProjectsRoute({ projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const app = createProjectsRoute({ edition: 'local', projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/the-glass-harbor', {
       method: 'DELETE',
@@ -259,7 +259,7 @@ describe('projects Hono route', () => {
   });
 
   it('lists projects through ProjectDataService', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
@@ -282,7 +282,7 @@ describe('projects Hono route', () => {
   it('reads one project through ProjectDataService', async () => {
     const projectData = fakeProjectDataService();
     const openProjectInStudio = vi.spyOn(projectData, 'openProjectInStudio');
-    const app = createProjectsRoute({ projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const app = createProjectsRoute({ edition: 'local', projectData, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/constantinople');
 
@@ -309,7 +309,7 @@ describe('projects Hono route', () => {
   });
 
   it('does not expose the retired special Project cover route', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       projectData: fakeProjectDataService(),
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
@@ -320,7 +320,7 @@ describe('projects Hono route', () => {
   });
 
   it('serializes structured errors with issues', async () => {
-    const app = createProjectsRoute({
+    const app = createProjectsRoute({ edition: 'local',
       providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       projectData: {
         ...fakeProjectDataService(),

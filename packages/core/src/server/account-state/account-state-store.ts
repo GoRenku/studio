@@ -4,6 +4,9 @@ import { accountDocumentNameInvalid } from './account-state-errors.js';
 /** A personal model guide, named by the SHA-256 of its route identity as lowercase hex. */
 export type PersonalModelGuideDocumentName = `personalModelGuide/${string}`;
 
+/** A provider's catalog entry Renku keeps for a route, such as a price or schema the agent recorded, named by the SHA-256 of its cache key as lowercase hex. */
+export type ProviderMetadataDocumentName = `providerMetadata/${string}`;
+
 /** The account documents with one fixed name. */
 const NAMED_ACCOUNT_DOCUMENTS = [
   'renkuConfig',
@@ -14,9 +17,10 @@ const NAMED_ACCOUNT_DOCUMENTS = [
 ] as const;
 
 /** The account documents Core keeps, in both editions. */
-export type AccountDocumentName = (typeof NAMED_ACCOUNT_DOCUMENTS)[number] | PersonalModelGuideDocumentName;
+export type AccountDocumentName = (typeof NAMED_ACCOUNT_DOCUMENTS)[number] | PersonalModelGuideDocumentName | ProviderMetadataDocumentName;
 
 const PERSONAL_MODEL_GUIDE_PREFIX = 'personalModelGuide/';
+const PROVIDER_METADATA_PREFIX = 'providerMetadata/';
 const ROUTE_KEY = /^[a-f0-9]{64}$/;
 
 /** The newest Studio events a compacted log keeps. */
@@ -36,15 +40,31 @@ export function personalModelGuideDocumentName(routeKey: string): PersonalModelG
   return `${PERSONAL_MODEL_GUIDE_PREFIX}${routeKey}`;
 }
 
+/** The document of one provider catalog entry; `entryKey` is the SHA-256 of its cache key. */
+export function providerMetadataDocumentName(entryKey: string): ProviderMetadataDocumentName {
+  if (!ROUTE_KEY.test(entryKey)) {
+    throw accountDocumentNameInvalid(`${PROVIDER_METADATA_PREFIX}${entryKey}`);
+  }
+  return `${PROVIDER_METADATA_PREFIX}${entryKey}`;
+}
+
 /** The name itself when it names an account document; CORE_ACCOUNT_DOCUMENT_NAME_INVALID otherwise. */
 export function validateAccountDocumentName(name: string): AccountDocumentName {
   if ((NAMED_ACCOUNT_DOCUMENTS as readonly string[]).includes(name)) {
     return name as AccountDocumentName;
   }
+  if (name.startsWith(PROVIDER_METADATA_PREFIX)) {
+    return providerMetadataDocumentName(name.slice(PROVIDER_METADATA_PREFIX.length));
+  }
   if (!name.startsWith(PERSONAL_MODEL_GUIDE_PREFIX)) {
     throw accountDocumentNameInvalid(name);
   }
   return personalModelGuideDocumentName(name.slice(PERSONAL_MODEL_GUIDE_PREFIX.length));
+}
+
+/** The entry key of a provider metadata document, or null for every other document. */
+export function readProviderMetadataEntryKey(name: AccountDocumentName): string | null {
+  return name.startsWith(PROVIDER_METADATA_PREFIX) ? providerMetadataDocumentName(name.slice(PROVIDER_METADATA_PREFIX.length)).slice(PROVIDER_METADATA_PREFIX.length) : null;
 }
 
 /** The route key of a personal model guide document, or null for every other document. */

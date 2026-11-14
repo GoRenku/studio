@@ -1,10 +1,10 @@
-import fs from 'node:fs/promises';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { createProjectDataService, parseAssetFileOwnerText } from '@gorenku/studio-core/server';
 import type { ImportReferenceFilesInput } from '@gorenku/studio-core/client';
 import type { RunAssetFileCommandOptions } from './types.js';
 import { requiredFlag } from './parsing.js';
 import { appendStudioResourceChangedEvent } from '../studio-resource-event-command.js';
+import { readCommandText } from '../../runtime/command-files.js';
 
 export async function importReferenceFiles(options: RunAssetFileCommandOptions): Promise<number> {
   let document: Pick<ImportReferenceFilesInput, 'destination' | 'files'>;
@@ -12,7 +12,7 @@ export async function importReferenceFiles(options: RunAssetFileCommandOptions):
     if (options.flags.source || options.flags.owner || options.flags.title) {
       throw new StructuredError({ code: 'CLI_REFERENCE_IMPORT_FLAGS_INVALID', message: 'Use --file alone, or --source with --owner and optional --title.' });
     }
-    try { document = JSON.parse(await fs.readFile(options.flags.file, 'utf8')); }
+    try { document = JSON.parse(await readCommandText(options.flags.file)); }
     catch { throw new StructuredError({ code: 'CLI_REFERENCE_IMPORT_DOCUMENT_INVALID', message: 'The reference import file must contain readable JSON.' }); }
   } else {
     const owner = parseAssetFileOwnerText(requiredFlag(options, 'owner'));

@@ -14,6 +14,9 @@ const COMPUTER_ROUTES: ReadonlyArray<readonly [string, string]> = [
   ['PUT', '/studio-api/telemetry'],
   ['POST', '/studio-api/studio/events/project-resources-changed'],
   ['POST', '/studio-api/studio/events/generation-previews'],
+  // A Project's routes that open a folder in the Finder.
+  ['POST', '/studio-api/projects/movie/supporting-files/file_1/open-folder'],
+  ['POST', '/studio-api/projects/movie/screenplay/fdx-update/open-folder'],
 ];
 
 function openApp(edition: StudioEdition, cliNotificationToken?: string) {

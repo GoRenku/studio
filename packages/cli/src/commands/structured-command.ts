@@ -1,8 +1,8 @@
-import fs from 'node:fs/promises';
 import type { ProjectDataService } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { RenkuCliIo } from '../cli.js';
 import type { ProviderCatalog } from '@gorenku/studio-core/server';
+import { readCommandText } from '../runtime/command-files.js';
 
 export interface CliCommandRuntime {
   projectName?: string;
@@ -73,7 +73,7 @@ export function requiredFlag(value: string | undefined, flag: string): string {
 }
 
 export async function readJsonFile(filePath: string): Promise<unknown> {
-  return JSON.parse(await fs.readFile(filePath, 'utf8')) as unknown;
+  return JSON.parse(await readCommandText(filePath)) as unknown;
 }
 
 export function writeJson(io: RenkuCliIo, value: unknown): void {

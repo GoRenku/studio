@@ -1,9 +1,9 @@
-import fs from 'node:fs/promises';
 import { importPersonalMediaModel, removePersonalMediaModel } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { requiredFlag } from '../../structured-command.js';
 import type { GenerationCommandInput } from '../command.js';
 import { createRenkuMediaEngine } from '../provider-registry.js';
+import { readCommandText } from '../../../runtime/command-files.js';
 
 export async function importGenerationModel(input: GenerationCommandInput) {
   const expectedRevision = revision(input.flags.ifRevision);
@@ -27,7 +27,7 @@ function revision(value: string | undefined): string | null {
 
 async function readRoute(file: string): Promise<unknown> {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8')) as unknown;
+    return JSON.parse(await readCommandText(file)) as unknown;
   } catch (error) {
     throw new StructuredError({ code: 'CLI_MEDIA_MODEL_FILE_INVALID',
       message: `Could not read media model route JSON: ${file}.`,

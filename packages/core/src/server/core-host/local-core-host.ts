@@ -13,5 +13,6 @@ export function createLocalCoreHost(): CoreHost {
     projects: new LocalProjectDatabaseHost(),
     account: (options) => new LocalAccountStateStore(options),
     productFiles: new LocalProductFileSource(),
+    edition: { kind: 'local' },
   };
 }

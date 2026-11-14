@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import type { RenkuSetup } from '@gorenku/studio-core/client';
-import { readStudioEdition } from '@/services/studio-edition';
 import { ProjectLibraryStep } from './project-library-step';
 import { ProviderCredentialsStep } from './provider-credentials-step';
 import { TelemetryStep } from './telemetry-step';
@@ -14,8 +13,7 @@ export function OnboardingScreen({ setup, onConfigured }: OnboardingScreenProps)
   const [initializedStorageRoot, setInitializedStorageRoot] = useState<
     string | null
   >(null);
-  // Renku Cloud holds no provider keys, so its setup has no key step.
-  const [providerKeysDone, setProviderKeysDone] = useState(() => readStudioEdition() === 'cloud');
+  const [providerKeysDone, setProviderKeysDone] = useState(false);
 
   return (
     <main className='flex min-h-screen items-center justify-center bg-background px-8 py-12 text-foreground'>

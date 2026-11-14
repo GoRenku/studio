@@ -39,6 +39,7 @@ export { ProjectDataError } from './project-data-error.js';
 export { validateProjectName } from './commands/project-name-validation.js';
 export { readProjectLibrarySummary } from './resources/project-library-summary.js';
 export {
+  providerMetadataDocumentName,
   STUDIO_EVENT_STORE_COMPACTION_SLACK,
   STUDIO_EVENT_STORE_KEPT_EVENTS,
   validateAccountDocumentName,
@@ -124,8 +125,8 @@ export * from './provider-credentials/index.js';
 export * from './provider-availability/index.js';
 export * from './provider-catalog/index.js';
 export type * from '../client/provider-availability.js';
-export { readRenkuEdition, type RenkuEdition } from './edition.js';
-export { readRenkuAiApp, type RenkuAiApp } from './ai-app.js';
+export { currentRenkuEdition, type CoreEdition, type RenkuEdition } from './edition.js';
+export { renkuAiAppOfMcpClient, type RenkuAiApp } from './ai-app.js';
 export { attachGenerationMedia, type AttachGenerationMediaInput, type GenerationMediaAttachmentReport } from './generation/attachments.js';
 export { attachSceneStoryboardImages } from './generation/scene-storyboard-attachments.js';
 export { parseMediaTargetText, type MediaPurposeTarget } from './generation/media-target-text.js';
@@ -155,11 +156,7 @@ export {
   replaceLocalMediaPaths,
 } from './media-generation-review/local-media.js';
 export { resolveReviewMediaReferences } from './media-generation-review/media-references.js';
-export {
-  createProviderInputLinkClient,
-  type ProviderInputLink,
-  type ProviderInputLinkIssuer,
-} from './media-generation-review/provider-input-links.js';
+export type { ProviderInputLink, ProviderInputLinkIssuer } from './media-generation-review/provider-input-links.js';
 export type * from '../client/generation-jobs.js';
 export type * from '../client/media-generation-review.js';
 export type * from '../client/media-attachments.js';

@@ -1,6 +1,6 @@
 import { channel } from 'node:diagnostics_channel';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
-import type { ProviderCatalog } from '@gorenku/studio-core/server';
+import type { ProviderCatalog, ProviderInputLinkIssuer, RenkuAiApp } from '@gorenku/studio-core/server';
 import type { MediaEngine } from '@gorenku/studio-engines';
 import { singleCommandFlagValue, type CliFlags } from '../arguments.js';
 import type { RenkuCliIo } from '../cli.js';
@@ -14,6 +14,8 @@ interface CommandOptions {
   homeDir: string | undefined;
   mediaEngine: MediaEngine | undefined;
   providerCatalog: ProviderCatalog | undefined;
+  providerInputLinks: ProviderInputLinkIssuer | undefined;
+  aiApp: RenkuAiApp | undefined;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -39,7 +41,7 @@ export async function loadCommand<T>(family: string, load: () => Promise<T>): Pr
   }
 }
 
-const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
+const commands = {
   'create': async ({ input, flags, file, io, homeDir }) => {
     const { runCreateCommand } = await loadCommand('create', () => import('./create-project-command.js'));
     return runCreateCommand({
@@ -241,7 +243,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine, providerCatalog }) => {
+  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine, providerCatalog, providerInputLinks, aiApp }) => {
     const { runGenerationCommand } = await loadCommand('generation', () => import('./generation/command.js'));
     return runGenerationCommand({
       input,
@@ -273,6 +275,8 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
       providerCatalog,
       mediaEngine,
+      providerInputLinks,
+      aiApp,
     });
   },
   'lookbook': async ({ input, flags, file, io, homeDir }) => {
@@ -490,10 +494,13 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-};
+} satisfies Record<string, (options: CommandOptions) => Promise<number>>;
+
+/** The first word of each renku command: the family of commands it names. */
+export type CommandFamily = keyof typeof commands;
 
 export async function dispatchCommand(command: string, options: CommandOptions): Promise<number> {
-  const handler = Object.hasOwn(commands, command) ? commands[command] : undefined;
+  const handler = Object.hasOwn(commands, command) ? commands[command as CommandFamily] : undefined;
   if (handler) {
     return handler(options);
   }

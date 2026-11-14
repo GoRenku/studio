@@ -1,16 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readRenkuAiApp } from './ai-app.js';
+import { renkuAiAppOfMcpClient } from './ai-app.js';
 
-describe('readRenkuAiApp', () => {
-  it('F1: reads the AI app the sandbox sets per command, and no app when the variable is unset', () => {
-    expect(readRenkuAiApp('codex')).toBe('codex');
-    expect(readRenkuAiApp('other')).toBe('other');
-    expect(readRenkuAiApp(undefined)).toBeNull();
-  });
-
-  it('fails clearly for any other value instead of guessing', () => {
-    for (const value of ['', 'Codex', 'claude-code', 'codex-mcp-client']) {
-      expect(() => readRenkuAiApp(value)).toThrowError(expect.objectContaining({ code: 'CORE_AI_APP_INVALID' }));
+describe('renkuAiAppOfMcpClient', () => {
+  it('F1: names Codex from the client name its MCP session gave, and every other client as another app', () => {
+    expect(renkuAiAppOfMcpClient('codex-mcp-client')).toBe('codex');
+    for (const clientName of ['claude-code', 'Codex', '', undefined]) {
+      expect(renkuAiAppOfMcpClient(clientName)).toBe('other');
     }
   });
 });

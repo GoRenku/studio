@@ -1,6 +1,6 @@
 import {
   createLocalProviderAvailabilityReader,
-  readRenkuEdition,
+  currentRenkuEdition,
   type ProviderAvailability,
   type RenkuEdition,
   type ProviderAvailabilityReader,
@@ -27,8 +27,8 @@ export function resolveProviderCatalog(providerCatalog: ProviderCatalog | undefi
  * providers, such as a test runtime with fictional ones, passes its own
  * catalog and media engine. On a person's own computer a provider is
  * available when its key is saved; in Renku Cloud, from how Engines says the
- * cloud reaches it. A runtime that knows its edition, such as the cloud
- * Worker, passes it; processes read it from `RENKU_EDITION`.
+ * cloud reaches it. A runtime that composes Studio, such as the cloud's
+ * objects, passes its edition; commands take the edition of their Core host.
  */
 export function createProviderComposition(options: {
   edition?: RenkuEdition;
@@ -39,7 +39,7 @@ export function createProviderComposition(options: {
   const providerCatalog = resolveProviderCatalog(options.providerCatalog);
   return {
     providerCatalog,
-    providerAvailability: (options.edition ?? readRenkuEdition()) === 'cloud'
+    providerAvailability: (options.edition ?? currentRenkuEdition()) === 'cloud'
       ? createCloudProviderAvailabilityReader(providerCatalog, options.mediaEngine ?? createRenkuMediaEngine())
       : createLocalProviderAvailabilityReader({ homeDir: options.homeDir, providerCatalog }),
   };

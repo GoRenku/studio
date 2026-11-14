@@ -21,6 +21,7 @@ async function openAccount(extraSkillFiles: Record<string, string> = {}): Promis
   const generated = await readGeneratedProductFiles();
   const files = { ...generated, skills: { ...generated.skills, ...extraSkillFiles } };
   const coreHost = createAccountObjectCoreHost({
+    publicOrigin: 'https://renku.example',
     library: {
       listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
       deleteProject: async (projectName) => ({ projectFolder: `/renku-cloud/acct-a/${projectName}` }),

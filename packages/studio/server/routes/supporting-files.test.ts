@@ -33,7 +33,7 @@ describe('supporting file routes', () => {
   function fixture() {
     const projectData = fakeProjectDataService();
     const app = new Hono().route('/projects/:projectName', createSupportingFilesRoute({
-      projectData, requireToken: createStudioApiTokenMiddleware({ value: 'test-token' }),
+      projectData, edition: 'local', requireToken: createStudioApiTokenMiddleware({ value: 'test-token' }),
     }));
     return { projectData, app };
   }

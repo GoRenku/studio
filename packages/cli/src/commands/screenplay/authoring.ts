@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { ScreenplayInput, ScreenplayOperationsInput } from '@gorenku/studio-core/server';
 import type { ScreenplayCommandContext } from './index.js';
@@ -8,6 +7,7 @@ import {
   resolveScreenplayProjectName,
   writeScreenplayJson,
 } from './index.js';
+import { readCommandText } from '../../runtime/command-files.js';
 
 export async function runScreenplayAuthoringCommand(context: ScreenplayCommandContext): Promise<number> {
   const [subcommand] = context.input;
@@ -53,7 +53,7 @@ export async function readScreenplayJsonInput(filePath: string): Promise<unknown
 
 async function readFile(filePath: string): Promise<string> {
   try {
-    return await fs.readFile(filePath, 'utf8');
+    return await readCommandText(filePath);
   } catch {
     throw new StructuredError({
       code: 'CLI082',

@@ -1,4 +1,4 @@
-import { createProjectDataService, type ProviderInputLinkIssuer } from '@gorenku/studio-core/server';
+import { createProjectDataService, type ProviderInputLinkIssuer, type RenkuAiApp } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type {
   MediaEngine,
@@ -63,8 +63,10 @@ export type GenerationCommandRuntime = CliCommandRuntime & {
   mediaEngine?: MediaEngine;
   createCatalogContext?: (input: ProviderContextInput) => Promise<ProviderCatalogContext>;
   createProviderExecutionContext?: (input: ProviderExecutionContextInput) => Promise<ProviderExecutionContext>;
-  /** Who links a native request's media references; unset, the edition's own issuer. */
-  providerInputLinks?: ProviderInputLinkIssuer | null;
+  /** Who links a native request's media references in Renku Cloud, passed with the run. */
+  providerInputLinks?: ProviderInputLinkIssuer;
+  /** The AI app the command runs for, when its runtime knows it. */
+  aiApp?: RenkuAiApp;
 };
 export type GenerationCommandInput = Parameters<
   CliCommandHandler<GenerationCommandFlags, GenerationCommandRuntime>['run']
@@ -110,6 +112,8 @@ export async function runGenerationCommand(options: {
   homeDir?: string;
   mediaEngine?: MediaEngine;
   providerCatalog?: ProviderCatalog;
+  providerInputLinks?: ProviderInputLinkIssuer;
+  aiApp?: RenkuAiApp;
 }): Promise<number> {
   const runtime: GenerationCommandRuntime = {
     projectName: options.flags.project,
@@ -119,6 +123,8 @@ export async function runGenerationCommand(options: {
     projectDataService: createProjectDataService(),
     mediaEngine: options.mediaEngine,
     providerCatalog: options.providerCatalog,
+    providerInputLinks: options.providerInputLinks,
+    aiApp: options.aiApp,
   };
   const result = await dispatchCliCommand({
     commandPath: options.input,

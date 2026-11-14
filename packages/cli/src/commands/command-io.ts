@@ -1,6 +1,6 @@
-import fs from 'node:fs/promises';
 import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { RenkuCliIo } from '../cli.js';
+import { readCommandText } from '../runtime/command-files.js';
 
 export function requiredFlag(value: string | undefined, flag: string): string {
   if (value?.trim()) {
@@ -70,7 +70,7 @@ export function writeJson(io: RenkuCliIo, value: unknown): void {
 
 async function readFile(file: string): Promise<string> {
   try {
-    return await fs.readFile(file, 'utf8');
+    return await readCommandText(file);
   } catch {
     throw new StructuredError({
       code: 'CLI082',

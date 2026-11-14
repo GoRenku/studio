@@ -4,25 +4,17 @@ import { ProjectDataError } from '../../project-data-error.js';
 import type { RenkuConfigPathOptions } from '../../config/index.js';
 import { currentCoreHost } from '../../core-host/core-host.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
+import {
+  readCurrentProjectDescriptor,
+  writeCurrentProjectDescriptor,
+  type CurrentProject,
+  type CurrentProjectReport,
+} from '../../project-selection/current-project-document.js';
 import type { DatabaseSession } from './store.js';
 
-const CURRENT_PROJECT_DOCUMENT = 'currentProject' as const;
 const CURRENT_PROJECT_SCHEMA_GENERATION = 5;
 const CURRENT_PROJECT_REQUIRED_SUGGESTION =
   'Open an existing project with `renku project open <project-name>`, or create a new project with `renku create <project-name> --title <title>`.';
-
-export interface CurrentProject {
-  projectName: string;
-  projectId: string;
-  projectFolder: string;
-  databasePath: string;
-  schemaGeneration: number;
-  updatedAt: string;
-}
-
-export interface CurrentProjectReport extends CurrentProject {
-  status: 'set' | 'unchanged' | 'closed';
-}
 
 export interface CurrentProjectHandle {
   currentProject: CurrentProject;
@@ -62,27 +54,6 @@ export async function openCurrentProject(
   } finally {
     session.close();
   }
-}
-
-export async function readCurrentProject(
-  input: RenkuConfigPathOptions = {}
-): Promise<CurrentProjectReport | null> {
-  const currentProject = await readCurrentProjectDescriptor(input);
-  if (!currentProject) {
-    return null;
-  }
-  return { ...currentProject, status: 'unchanged' };
-}
-
-export async function closeCurrentProject(
-  input: RenkuConfigPathOptions = {}
-): Promise<CurrentProjectReport | null> {
-  const currentProject = await readCurrentProjectDescriptor(input);
-  if (!currentProject) {
-    return null;
-  }
-  await currentCoreHost().account(input).removeDocument(CURRENT_PROJECT_DOCUMENT);
-  return { ...currentProject, status: 'closed' };
 }
 
 export async function openCurrentProjectHandle(
@@ -165,25 +136,4 @@ async function openProjectForName(
   input: RenkuConfigPathOptions & { projectName: string }
 ): Promise<{ projectFolder: string; session: DatabaseSession }> {
   return await currentCoreHost().projects.openProject({ ...input, lifetime: 'operation' });
-}
-
-async function readCurrentProjectDescriptor(
-  input: RenkuConfigPathOptions = {}
-): Promise<CurrentProject | null> {
-  const contents = await currentCoreHost().account(input).readDocument(CURRENT_PROJECT_DOCUMENT);
-  if (contents === null) {
-    return null;
-  }
-  const parsed = JSON.parse(contents) as CurrentProject;
-  if (!parsed.projectName || !parsed.projectFolder || !parsed.databasePath) {
-    return null;
-  }
-  return parsed;
-}
-
-async function writeCurrentProjectDescriptor(
-  input: RenkuConfigPathOptions,
-  descriptor: CurrentProject
-): Promise<void> {
-  await currentCoreHost().account(input).writeDocument(CURRENT_PROJECT_DOCUMENT, `${JSON.stringify(descriptor, null, 2)}\n`);
 }

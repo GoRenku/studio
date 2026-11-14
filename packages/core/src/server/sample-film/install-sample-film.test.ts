@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SampleFilmInstallation } from '../../client/index.js';
+import { currentCoreHost, runWithCoreHost } from '../core-host/core-host.js';
 import { currentProjectStoreSchemaGeneration } from '../database/lifecycle/project-store-schema-generation.js';
 import { listLibrary } from '../resources/project-library.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
@@ -50,19 +51,18 @@ describe('installSampleFilm', () => {
       await fs.copyFile(path.join(fixtureDir, 'fixture-library', 'sample-project', '.renku', 'project.sqlite'), path.join(target, '.renku', 'project.sqlite'));
       return new Response(JSON.stringify({ projectFolder: 'sample-project' }), { status: 200 });
     };
-    const previous = { edition: process.env.RENKU_EDITION, url: process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL };
-    Object.assign(process.env, { RENKU_EDITION: 'cloud', RENKU_SAMPLE_FILM_PLACEMENT_URL: 'http://127.0.0.1:5190/sample-film' });
+    const previousUrl = process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL;
+    process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL = 'http://127.0.0.1:5190/sample-film';
+    const cloudHost = { ...currentCoreHost(), edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' } };
     try {
-      const report = await installSampleFilmWithOptions({ homeDir }, { fetcher: placement });
+      const report = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { fetcher: placement }));
       expect(report).toMatchObject({ outcome: 'installed', projectName: 'sample-project', title: 'Basilica', version: null });
       expect(requests).toEqual(['POST http://127.0.0.1:5190/sample-film']);
     } finally {
-      for (const [key, value] of [['RENKU_EDITION', previous.edition], ['RENKU_SAMPLE_FILM_PLACEMENT_URL', previous.url]] as const) {
-        if (value === undefined) {
-          delete process.env[key];
-        } else {
-          process.env[key] = value;
-        }
+      if (previousUrl === undefined) {
+        delete process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL;
+      } else {
+        process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL = previousUrl;
       }
     }
   });

@@ -10,16 +10,21 @@ import {
   type StudioEventLogSummary,
   type StudioEventReadResult,
 } from '@gorenku/studio-core/server';
+import type { CommandBatchPlan, CommandBatchReport } from '../commands/command-batch.js';
 import { answerRpc, type RpcResult } from '../rpc/rpc-result.js';
+import { AccountCommandBatch } from './account-command-batch.js';
+import { resolveCurrentProject, type AccountProject } from './account-projects.js';
 import { openAccountRuntime, type AccountRuntime } from './account-runtime.js';
 import { setUpAccount } from './account-setup.js';
+import type { McpSessionInitialize } from './mcp-sessions.js';
 import { createProjectThroughObject } from './project-creation.js';
 import { readFocusedProjectName } from './studio-focus.js';
 
 /**
- * One per account, named by the account id: the account's Project registry
- * and account state in its SQLite. `fetch` answers Studio's account routes;
- * the RPC methods serve the front door and the account's ProjectObjects.
+ * One per account, named by the account id: the account's Project registry,
+ * account state and MCP sessions in its SQLite, and its renku_command runs.
+ * `fetch` answers Studio's account routes; the RPC methods serve the front
+ * door and the account's ProjectObjects.
  */
 export class AccountObject extends DurableObject<Env> {
   readonly #runtime: AccountRuntime;
@@ -45,6 +50,37 @@ export class AccountObject extends DurableObject<Env> {
   /** The Project Studio's current focus describes, for the front door's `studio/events/current`. */
   async focusedProjectName(): Promise<RpcResult<string | null>> {
     return await answerRpc(() => readFocusedProjectName(this.#runtime.coreHost));
+  }
+
+  /** Starts a renku_command batch and waits up to the command wait for it. */
+  async runCommandBatch(plan: CommandBatchPlan): Promise<RpcResult<CommandBatchReport>> {
+    return await answerRpc(() => {
+      const runs = this.#runtime.commandRuns;
+      const runId = runs.start(plan.total, (progress) => new AccountCommandBatch({ runtime: this.#runtime, env: this.env, plan, progress }).run());
+      return runs.wait(runId);
+    });
+  }
+
+  /** Waits again for a batch that answered with its run id. */
+  async waitForCommandBatch(runId: string): Promise<RpcResult<CommandBatchReport>> {
+    return await answerRpc(() => this.#runtime.commandRuns.wait(runId));
+  }
+
+  /** The account's current Project, which renku_upload, renku_download and renku_view work in. */
+  async currentProject(): Promise<RpcResult<AccountProject | null>> {
+    return await answerRpc(() => resolveCurrentProject(this.#runtime));
+  }
+
+  async saveMcpSession(sessionId: string, initialize: McpSessionInitialize): Promise<RpcResult<void>> {
+    return await answerRpc(() => this.#runtime.mcpSessions.save(sessionId, initialize));
+  }
+
+  async readMcpSession(sessionId: string): Promise<RpcResult<McpSessionInitialize | null>> {
+    return await answerRpc(() => this.#runtime.mcpSessions.read(sessionId));
+  }
+
+  async forgetMcpSession(sessionId: string): Promise<RpcResult<void>> {
+    return await answerRpc(() => this.#runtime.mcpSessions.forget(sessionId));
   }
 
   async resolveProject(projectName: string): Promise<RpcResult<{ projectId: string } | null>> {

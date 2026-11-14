@@ -1,28 +1,22 @@
-import {
-  createProviderInputLinkClient,
-  readRenkuEdition,
-  type ProviderInputLinkIssuer,
-} from '@gorenku/studio-core/server';
+import { currentRenkuEdition, type ProviderInputLinkIssuer } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 
 /**
- * The provider-input link issuer of this runtime's edition. In Renku Cloud
- * the sandbox issues links through `RENKU_PROVIDER_INPUT_LINKS_URL`, which it
- * sets for every process. On a person's own computer there is none: Renku's
- * own generation uploads files to the provider itself.
+ * The provider-input link issuer of this run's edition. In Renku Cloud the
+ * object that runs the command passes its issuer with the run. On a person's
+ * own computer there is none: Renku's own generation uploads files to the
+ * provider itself.
  */
-export function createProviderInputLinkIssuer(
-  url: string | undefined = process.env.RENKU_PROVIDER_INPUT_LINKS_URL,
-): ProviderInputLinkIssuer | null {
-  if (readRenkuEdition() !== 'cloud') {
+export function resolveProviderInputLinkIssuer(issuer: ProviderInputLinkIssuer | undefined): ProviderInputLinkIssuer | null {
+  if (currentRenkuEdition() !== 'cloud') {
     return null;
   }
-  if (!url) {
+  if (!issuer) {
     throw new StructuredError({
-      code: 'CLI_PROVIDER_INPUT_LINKS_URL_MISSING',
-      message: 'Renku Cloud has no provider-input link service: RENKU_PROVIDER_INPUT_LINKS_URL is not set.',
-      suggestion: 'The Renku Cloud sandbox sets RENKU_PROVIDER_INPUT_LINKS_URL for every process it starts; start renku from the sandbox.',
+      code: 'CLI_PROVIDER_INPUT_LINKS_MISSING',
+      message: 'This Renku Cloud run has no provider-input link issuer.',
+      suggestion: 'Renku Cloud passes its provider-input link issuer to every command it runs; run the command through renku_command.',
     });
   }
-  return createProviderInputLinkClient(url);
+  return issuer;
 }

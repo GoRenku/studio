@@ -20,6 +20,7 @@ export async function showGenerationRouteOptions(input: GenerationCommandInput) 
     defaultModelList: requiredFlag(file, '--file'),
     suggested: parseSuggestion(input.flags.provider, input.flags.model),
     homeDir: input.runtime.homeDir,
+    aiApp: input.runtime.aiApp ?? null,
     providerAvailability: createProviderComposition({
       homeDir: input.runtime.homeDir,
       mediaEngine: input.runtime.mediaEngine,

@@ -35,6 +35,8 @@ export async function openRouteChooser(state: RouteChooserState, input: RouteCho
     defaultModelList: input.defaultModelList,
     suggested: input.suggested,
     providerAvailability,
+    // Codex panels run on the person's own computer, where Renku does not name the AI app.
+    aiApp: null,
     homeDir,
   });
   return state.create({ choiceId: randomUUID(), ...options }, projectRef);

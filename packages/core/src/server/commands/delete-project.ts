@@ -4,7 +4,7 @@ import { currentCoreHost } from '../core-host/core-host.js';
 import {
   closeCurrentProject,
   readCurrentProject,
-} from '../database/lifecycle/current-project.js';
+} from '../project-selection/current-project-document.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type { DeleteProjectInput } from '../project-data-service-contracts.js';
 import { validateProjectName } from './project-name-validation.js';

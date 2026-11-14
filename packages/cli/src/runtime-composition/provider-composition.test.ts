@@ -1,7 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { currentCoreHost, runWithCoreHost, type CoreHost } from '@gorenku/studio-core/server';
 import { createMediaEngine, listProviderDescriptors } from '@gorenku/studio-engines';
 import { createAcmeMediaProvider, FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { createRenkuMediaEngine } from '../commands/generation/provider-registry.js';
@@ -9,12 +10,16 @@ import { createProviderComposition, resolveProviderCatalog } from './provider-co
 
 let homeDir: string;
 
+/** Core's host as a Renku Cloud object composes it, around this process's local host. */
+function cloudHost(): CoreHost {
+  return { ...currentCoreHost(), edition: { kind: 'cloud', publicOrigin: 'https://cloud.renku.example' } };
+}
+
 beforeEach(async () => {
   homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-provider-composition-'));
 });
 
 afterEach(async () => {
-  vi.unstubAllEnvs();
   await fs.rm(homeDir, { recursive: true, force: true });
 });
 
@@ -27,7 +32,6 @@ describe('provider composition', () => {
   });
 
   it('F1: on a person\'s own computer, a provider is available when its key is saved, in catalog order', async () => {
-    vi.stubEnv('RENKU_EDITION', undefined);
     await fs.mkdir(path.join(homeDir, '.config', 'renku'), { recursive: true });
     await fs.writeFile(path.join(homeDir, '.config', 'renku', '.env'), 'GLOBEX_API_KEY=test-key\n');
 
@@ -44,18 +48,17 @@ describe('provider composition', () => {
   });
 
   it('F1: in Renku Cloud, a provider is available through the AI app when the media engine reaches it through its MCP server', async () => {
-    vi.stubEnv('RENKU_EDITION', 'cloud');
     const acmeDesk = { ...createAcmeMediaProvider(), id: 'acme-desk', label: 'Acme Desk', cloudGeneration: 'unavailable' as const };
     const providerCatalog = [
       ...FICTIONAL_PROVIDER_DESCRIPTORS,
       { id: 'acme-desk', label: 'Acme Desk', environmentVariable: 'ACME_DESK_API_KEY', mediaKinds: ['image' as const], temporaryMediaHosts: [] },
     ];
 
-    const { providerAvailability } = createProviderComposition({
+    const { providerAvailability } = runWithCoreHost(cloudHost(), () => createProviderComposition({
       homeDir,
       mediaEngine: createMediaEngine([createAcmeMediaProvider(), acmeDesk]),
       providerCatalog,
-    });
+    }));
 
     expect(await providerAvailability.read()).toEqual([
       { provider: 'acme', label: 'Acme', mediaKinds: ['image', 'video', 'audio'], available: true, reason: 'through-ai-app' },
@@ -66,10 +69,9 @@ describe('provider composition', () => {
   });
 
   it('F1: in Renku Cloud, Renku\'s own providers follow Engines, and every provider Renku knows has an answer', async () => {
-    vi.stubEnv('RENKU_EDITION', 'cloud');
     const engine = createRenkuMediaEngine();
 
-    const availability = await createProviderComposition({ homeDir }).providerAvailability.read();
+    const availability = await runWithCoreHost(cloudHost(), () => createProviderComposition({ homeDir })).providerAvailability.read();
 
     expect(availability.map(({ provider }) => provider)).toEqual(listProviderDescriptors().map(({ id }) => id));
     for (const descriptor of listProviderDescriptors()) {
@@ -85,9 +87,7 @@ describe('provider composition', () => {
     }
   });
 
-  it('uses the edition a runtime passes instead of RENKU_EDITION', async () => {
-    vi.stubEnv('RENKU_EDITION', undefined);
-
+  it('uses the edition a runtime passes instead of its host\'s', async () => {
     const { providerAvailability } = createProviderComposition({
       edition: 'cloud',
       homeDir,
@@ -99,12 +99,6 @@ describe('provider composition', () => {
       { provider: 'acme', label: 'Acme', mediaKinds: ['image', 'video', 'audio'], available: true, reason: 'through-ai-app' },
       { provider: 'globex', label: 'Globex', mediaKinds: ['model'], available: false, reason: 'not-in-cloud' },
     ]);
-  });
-
-  it('fails clearly when the edition is set to anything but the cloud', () => {
-    vi.stubEnv('RENKU_EDITION', 'hosted');
-    expect(() => createProviderComposition({ homeDir, providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS }))
-      .toThrowError(expect.objectContaining({ code: 'CORE_EDITION_INVALID' }));
   });
 
   it('names each provider the same way in the media engine and in the provider catalog', () => {
