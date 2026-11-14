@@ -8,10 +8,8 @@ import {
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createSampleMovieProject } from '../testing/project-data-fixtures.js';
 import { createStudioCoordinationService } from './service.js';
-import {
-  readStudioEventStoreSummary,
-  resolveStudioEventStorePath,
-} from './event-store.js';
+import { resolveStudioEventStorePath } from '../account-state/local-studio-event-log.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { projectStudioCurrent } from './current-projection.js';
 import { claimStudioRuntimeDescriptor } from './runtime-descriptor.js';
 
@@ -247,7 +245,7 @@ describe('StudioCoordinationService', () => {
       }),
     ]);
 
-    await expect(readStudioEventStoreSummary({ homeDir })).resolves.toMatchObject({
+    await expect(currentCoreHost().account({ homeDir }).studioEvents.summary()).resolves.toMatchObject({
       lineCount: 3,
       invalidEventCount: 2,
       warningCount: 1,

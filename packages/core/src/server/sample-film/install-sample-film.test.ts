@@ -5,7 +5,7 @@ import path from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SampleFilmInstallation } from '../../client/index.js';
 import { currentProjectStoreSchemaGeneration } from '../database/lifecycle/project-store-schema-generation.js';
-import { readProjectLibrary } from '../resources/project-library.js';
+import { listLibrary } from '../resources/project-library.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
 import {
   createSampleFilmFixture,
@@ -297,7 +297,7 @@ describe('installSampleFilm', () => {
       recursive: true,
     });
 
-    const library = await readProjectLibrary({ storageRoot });
+    const library = await listLibrary({ storageRoot });
 
     expect(library.projects).toEqual([]);
   });

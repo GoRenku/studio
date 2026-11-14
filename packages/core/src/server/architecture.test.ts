@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -168,6 +168,45 @@ describe('Project database boundary', () => {
       for (const statement of valueImports(await readFile(file, 'utf8'))) {
         if (/\/database\/lifecycle\/(?:store|migrator)\.js$|^better-sqlite3$|^drizzle-orm\/better-sqlite3$/.test(statement)) {
           offenders.push(`${file.slice(serverFolder.length + 1)} imports ${statement}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('Computer file system boundary', () => {
+  it('reaches this computer\'s files only from local implementations and local-only modules', async () => {
+    const serverFolder = dirname(fileURLToPath(import.meta.url));
+    const allowedPrefixes = [
+      // Local implementations of the host contracts.
+      'project-files/local-',
+      'account-state/local-',
+      'database/',
+      // Local-only modules, which never run in the cloud edition.
+      'installation/',
+      'telemetry/',
+      'provider-credentials/',
+      'cloud-account/',
+      'studio-coordination/runtime-descriptor.ts',
+      // Not behind a host yet: files that ship with Renku or its Skills, and
+      // the sample film's installation into a local Project Library.
+      'catalog/visual-language/',
+      'skills/',
+      'sample-film/',
+      'files/path-existence.ts',
+      // Test support.
+      'testing/',
+    ];
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(serverFolder)) {
+      const modulePath = relative(serverFolder, file).split(sep).join('/');
+      if (allowedPrefixes.some((prefix) => modulePath.startsWith(prefix))) {
+        continue;
+      }
+      for (const statement of valueImports(await readFile(file, 'utf8'))) {
+        if (/^(?:node:)?fs(?:\/promises)?$/.test(statement)) {
+          offenders.push(`${modulePath} imports ${statement}`);
         }
       }
     }

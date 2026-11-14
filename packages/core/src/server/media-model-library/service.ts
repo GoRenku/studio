@@ -1,6 +1,6 @@
 import type { MediaModelIdentity, MediaModelLibraryQuery, PersonalMediaModelMutation } from './contracts.js';
 import { libraryError, parseMediaModelRoute, routeIdentity } from './document.js';
-import { mutatePersonalLibrary, personalGuidePath, readPersonalLibrary, withLibraryIo } from './file-store.js';
+import { mutatePersonalLibrary, personalGuidePath, readPersonalLibrary, withLibraryIo } from './personal-library.js';
 import { readBundledRoutes, resolveMediaModels } from './resolution.js';
 
 export async function listMediaModels(input: MediaModelLibraryQuery = {}) {

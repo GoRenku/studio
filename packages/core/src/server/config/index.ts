@@ -3,9 +3,7 @@ export {
   initRenkuConfig,
   readRenkuConfig,
   resolveRenkuStorageRoot,
-  type InitRenkuConfigOptions,
   type InitRenkuConfigResult,
-  type ReadRenkuConfigOptions,
   type RenkuConfig,
 } from './document.js';
 export { RenkuConfigError } from './errors.js';

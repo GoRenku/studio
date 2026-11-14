@@ -1,26 +1,17 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { StarNoteOffer } from '../../client/index.js';
-import {
-  resolveRenkuStateDir,
-  type RenkuConfigPathOptions,
-} from '../config/index.js';
+import type { AccountStateStore } from '../account-state/account-state-store.js';
+import type { RenkuConfigPathOptions } from '../config/index.js';
 import { currentCoreHost } from '../core-host/core-host.js';
 import { validateProjectName } from '../commands/project-name-validation.js';
 import { SAMPLE_FILM_PROJECT_NAME } from '../sample-film/sample-film-release.js';
 import { hasGenerationActivity } from './generation-activity.js';
 
-export const STAR_NOTE_FILE_NAME = 'star-note.json' as const;
+const STAR_NOTE_DOCUMENT = 'starNote' as const;
 
 interface StarNoteState {
   version: 1;
   shownAt: string;
-}
-
-export function resolveStarNotePath(options: RenkuConfigPathOptions = {}): string {
-  return path.join(resolveRenkuStateDir(options), STAR_NOTE_FILE_NAME);
 }
 
 /**
@@ -34,14 +25,14 @@ export async function offerStarNote(
     return { show: false };
   }
   validateProjectName(input.projectName);
-  const statePath = resolveStarNotePath(input);
-  if (await readStarNoteState(statePath)) {
+  const account = currentCoreHost().account(input);
+  if (await readStarNoteState(account)) {
     return { show: false };
   }
   if (!(await projectHasGenerationActivity(input))) {
     return { show: false };
   }
-  await writeStarNoteState(statePath, { version: 1, shownAt: new Date().toISOString() });
+  await writeStarNoteState(account, { version: 1, shownAt: new Date().toISOString() });
   return { show: true };
 }
 
@@ -56,15 +47,16 @@ async function projectHasGenerationActivity(
   }
 }
 
-async function readStarNoteState(statePath: string): Promise<StarNoteState | null> {
-  let contents: string;
+async function readStarNoteState(account: AccountStateStore): Promise<StarNoteState | null> {
+  const statePath = account.documentLocation(STAR_NOTE_DOCUMENT);
+  let contents: string | null;
   try {
-    contents = await fs.readFile(statePath, 'utf8');
+    contents = await account.readDocument(STAR_NOTE_DOCUMENT);
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return null;
-    }
     throw starNoteStateInvalidError(statePath, error instanceof Error ? error.message : String(error));
+  }
+  if (contents === null) {
+    return null;
   }
   let state: unknown;
   try {
@@ -87,20 +79,15 @@ function isStarNoteState(value: unknown): value is StarNoteState {
     !Number.isNaN(Date.parse(state.shownAt));
 }
 
-async function writeStarNoteState(statePath: string, state: StarNoteState): Promise<void> {
-  const temporaryPath = `${statePath}.${randomUUID()}.tmp`;
+async function writeStarNoteState(account: AccountStateStore, state: StarNoteState): Promise<void> {
   try {
-    await fs.mkdir(path.dirname(statePath), { recursive: true });
-    await fs.writeFile(temporaryPath, `${JSON.stringify(state, null, 2)}\n`, { flag: 'wx' });
-    await fs.rename(temporaryPath, statePath);
+    await account.writeDocument(STAR_NOTE_DOCUMENT, `${JSON.stringify(state, null, 2)}\n`);
   } catch (error) {
     throw new StructuredError({
       code: 'STAR_NOTE_STATE_WRITE_FAILED',
-      message: `Cannot write ${statePath}: ${error instanceof Error ? error.message : String(error)}`,
+      message: `Cannot write ${account.documentLocation(STAR_NOTE_DOCUMENT)}: ${error instanceof Error ? error.message : String(error)}`,
       suggestion: 'Check that the Renku state directory is writable.',
     });
-  } finally {
-    await fs.rm(temporaryPath, { force: true }).catch(() => {});
   }
 }
 

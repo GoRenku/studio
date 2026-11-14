@@ -4,8 +4,8 @@ import {
   STUDIO_DEV_SERVER_HOST,
   STUDIO_DEV_SERVER_PORT,
   STUDIO_DEV_SERVER_URL,
+  currentCoreHost,
   isStudioRuntimeDescriptorUsable,
-  readStudioEventStoreSummary,
   readStudioRuntimeDescriptor,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
@@ -79,7 +79,7 @@ async function readStudioServerStatus(input: {
 }): Promise<StudioServerStatus> {
   const descriptor = await readStudioRuntimeDescriptor({ homeDir: input.homeDir });
   const descriptorStatus = describeRuntimeDescriptor(descriptor, input.now);
-  const eventStore = await readStudioEventStoreSummary({ homeDir: input.homeDir });
+  const eventStore = await currentCoreHost().account({ homeDir: input.homeDir }).studioEvents.summary();
   return {
     server: {
       running: descriptorStatus.present && descriptorStatus.fresh,

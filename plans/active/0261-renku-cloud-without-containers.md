@@ -274,6 +274,28 @@ into a Project folder with `node:fs` (local only; the cloud refuses those
 commands); the static check that only the local implementations import
 `node:fs` lands with slice 3, when account state has moved too.
 
+## Slices 2 and 3 Results
+
+Built 2026-11-14.
+
+- Slice 2: `CoreHost` with `ProjectDatabaseHost` (`openProject`,
+  `createProject`, `migrateProject`); validators generated ahead of time
+  (D6); schema generation in `project_store_schema` (migration 0102,
+  generation 82); `DatabaseSession.db` driver-neutral. `packages/sandbox`,
+  Core `cloud-saves` and the plan 0260 `renku cloud upload` removed (D3).
+- Slice 3: `CoreHost.account(options)` returns an `AccountStateStore`
+  (documents `renkuConfig`, `currentProject`, `defaultModelListSource`,
+  `starNote`, `personalMediaModelLibrary`, `personalModelGuide/<key>`, plus
+  `studioEvents`). `ProjectDatabaseHost` gained `listProjects` and
+  `deleteProject`. An import-boundary test keeps `node:fs` in the local
+  implementations and the local-only modules.
+- Carried into slice 4: files that ship with Renku (the visual-language
+  catalog and bundled Skills) are read from disk today and must come from the
+  Worker bundle in the cloud; the cloud library listing takes each Project's
+  summary from the AccountObject registry instead of opening every Project.
+- Carried into slice 6: Codex panel state (`codex/src/panel-sessions/`) stays
+  in local files; the cloud's agent tools do not use Codex panels.
+
 ## Design
 
 ### Project Object (one per project)
@@ -631,7 +653,8 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
 - [ ] `renku_view` media checks run before slice 6.
 - [x] Slice 1 (2026-11-14): `ProjectFileStore`, `LocalProjectFileStore` and
       its contract tests; every Core Project-file module on the store.
-- [ ] Slices 2–3 (database host, account state).
+- [x] Slices 2–3 (2026-11-14): database host, schema generation table,
+      validators, account state store, library behind the host.
 - [ ] Slices 4–7 (cloud runtime, Studio, agent tools, sample, transfers,
       history).
 - [ ] Slice 8 source cleanup.

@@ -10,6 +10,15 @@ export type {
   ProjectSessionLifetime,
 } from './database/host/project-database-host.js';
 export type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-files/project-file-store.js';
+export type {
+  AccountDocumentName,
+  AccountStateStore,
+  PersonalModelGuideDocumentName,
+  StudioEventLog,
+  StudioEventLogCompaction,
+  StudioEventLogSummary,
+} from './account-state/account-state-store.js';
+export { resolveStudioEventStorePath } from './account-state/local-studio-event-log.js';
 export { readCodexPluginInstallation, recordCodexPluginInstallation } from './installation/codex-plugin.js';
 export {
   readCodexPermissionsFile,
@@ -35,9 +44,7 @@ export {
   readRenkuSetup,
 } from './config/index.js';
 export type {
-  InitRenkuConfigOptions,
   InitRenkuConfigResult,
-  ReadRenkuConfigOptions,
   RenkuConfig,
   RenkuConfigPathOptions,
 } from './config/index.js';
@@ -411,10 +418,8 @@ export {
   STUDIO_DEV_SERVER_URL,
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   STUDIO_RUNTIME_STALE_AFTER_MS,
-  STUDIO_EVENT_STORE_KEPT_EVENTS,
   StudioCoordinationError,
   claimStudioRuntimeDescriptor,
-  compactStudioEventStore,
   createStudioCliNotificationToken,
   createStudioCoordinationService,
   createStudioOperationId,
@@ -426,10 +431,8 @@ export {
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
   readRenkuPublicOrigin,
-  readStudioEventStoreSummary,
   readStudioRuntimeDescriptor,
   releaseStudioRuntimeDescriptor,
-  resolveStudioEventStorePath,
   resolveStudioRuntimeDescriptorPath,
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
@@ -478,8 +481,6 @@ export type {
   StudioCurrentProject,
   StudioEvent,
   StudioEventReadResult,
-  StudioEventStoreCompaction,
-  StudioEventStoreSummary,
   StudioEventSource,
   StudioFocus,
   StudioFocusChangedEvent,

@@ -11,8 +11,8 @@ import { createStudioServerApp } from './app.js';
 import {
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   claimStudioRuntimeDescriptor,
-  compactStudioEventStore,
   createStudioCliNotificationToken,
+  currentCoreHost,
   heartbeatStudioRuntimeDescriptor,
   recordTelemetryEvent,
   releaseStudioRuntimeDescriptor,
@@ -60,7 +60,7 @@ export async function startMovieStudioServer(
     throw new Error(`Renku Studio assets not found at ${distDir}`);
   }
   // Tabs from before this start reconnect with resetCursor when the log was trimmed.
-  await compactStudioEventStore();
+  await currentCoreHost().account({}).studioEvents.compact();
 
   let runtimeDescriptor: StudioRuntimeDescriptor | null = null;
   let heartbeat: NodeJS.Timeout | null = null;

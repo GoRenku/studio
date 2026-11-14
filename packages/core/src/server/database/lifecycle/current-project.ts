@@ -1,17 +1,12 @@
 import { channel } from 'node:diagnostics_channel';
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import { ProjectDataError } from '../../project-data-error.js';
-import {
-  resolveRenkuStateDir,
-  type RenkuConfigPathOptions,
-} from '../../config/index.js';
+import type { RenkuConfigPathOptions } from '../../config/index.js';
 import { currentCoreHost } from '../../core-host/core-host.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type { DatabaseSession } from './store.js';
 
-const CURRENT_PROJECT_FILE = 'current-project.json';
+const CURRENT_PROJECT_DOCUMENT = 'currentProject' as const;
 const CURRENT_PROJECT_SCHEMA_GENERATION = 5;
 const CURRENT_PROJECT_REQUIRED_SUGGESTION =
   'Open an existing project with `renku project open <project-name>`, or create a new project with `renku create <project-name> --title <title>`.';
@@ -86,7 +81,7 @@ export async function closeCurrentProject(
   if (!currentProject) {
     return null;
   }
-  await fs.rm(resolveCurrentProjectPath(input), { force: true });
+  await currentCoreHost().account(input).removeDocument(CURRENT_PROJECT_DOCUMENT);
   return { ...currentProject, status: 'closed' };
 }
 
@@ -175,35 +170,20 @@ async function openProjectForName(
 async function readCurrentProjectDescriptor(
   input: RenkuConfigPathOptions = {}
 ): Promise<CurrentProject | null> {
-  try {
-    const contents = await fs.readFile(resolveCurrentProjectPath(input), 'utf8');
-    const parsed = JSON.parse(contents) as CurrentProject;
-    if (!parsed.projectName || !parsed.projectFolder || !parsed.databasePath) {
-      return null;
-    }
-    return parsed;
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') {
-      return null;
-    }
-    throw error;
+  const contents = await currentCoreHost().account(input).readDocument(CURRENT_PROJECT_DOCUMENT);
+  if (contents === null) {
+    return null;
   }
+  const parsed = JSON.parse(contents) as CurrentProject;
+  if (!parsed.projectName || !parsed.projectFolder || !parsed.databasePath) {
+    return null;
+  }
+  return parsed;
 }
 
 async function writeCurrentProjectDescriptor(
   input: RenkuConfigPathOptions,
   descriptor: CurrentProject
 ): Promise<void> {
-  const filePath = resolveCurrentProjectPath(input);
-  await fs.mkdir(path.dirname(filePath), { recursive: true });
-  await fs.writeFile(filePath, `${JSON.stringify(descriptor, null, 2)}\n`, 'utf8');
-}
-
-/** Where Renku keeps the current authoring project pointer. */
-export function resolveCurrentProjectPath(input: RenkuConfigPathOptions = {}): string {
-  return path.join(resolveRenkuStateDir(input), CURRENT_PROJECT_FILE);
-}
-
-function isNodeError(error: unknown): error is Error & { code: string } {
-  return error instanceof Error && typeof (error as { code?: unknown }).code === 'string';
+  await currentCoreHost().account(input).writeDocument(CURRENT_PROJECT_DOCUMENT, `${JSON.stringify(descriptor, null, 2)}\n`);
 }

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { RenkuConfigPathOptions } from '../config/index.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import {
   STUDIO_COORDINATION_EVENT_VERSION,
   type AppendStudioEventInput,
@@ -12,7 +13,6 @@ import {
   type StudioGenerationPreviewsRequestResult,
   type StudioWaitingGenerationPreviews,
 } from './events.js';
-import { appendStudioEventToStore, readStudioEventsFromStore } from './event-store.js';
 import { validateStudioEvent } from './event-validation.js';
 import { projectStudioCurrent } from './current-projection.js';
 import { decideGenerationPreviewDelivery, projectWaitingGenerationPreviews } from './generation-preview-requests.js';
@@ -30,6 +30,7 @@ export interface StudioCoordinationService {
 export function createStudioCoordinationService(
   options: RenkuConfigPathOptions = {}
 ): StudioCoordinationService {
+  const studioEvents = () => currentCoreHost().account(options).studioEvents;
   const appendStudioEvent = async (input: AppendStudioEventInput): Promise<StudioEvent> => {
     const event = validateStudioEvent({
       ...input,
@@ -37,26 +38,26 @@ export function createStudioCoordinationService(
       version: STUDIO_COORDINATION_EVENT_VERSION,
       createdAt: input.createdAt ?? new Date().toISOString(),
     });
-    await appendStudioEventToStore(event, options);
+    await studioEvents().append(event);
     return event;
   };
   return {
     appendStudioEvent,
     async requestGenerationPreviews(input) {
-      const { events } = await readStudioEventsFromStore(options);
+      const { events } = await studioEvents().read();
       const delivery = decideGenerationPreviewDelivery(events, input.projectRef.id, new Date());
       const event = await appendStudioEvent({ ...input, type: 'studio.generationPreviewsRequested' });
       return { event: event as StudioGenerationPreviewsRequestedEvent, delivery };
     },
     async readWaitingGenerationPreviews(projectId) {
-      const { events } = await readStudioEventsFromStore(options);
+      const { events } = await studioEvents().read();
       return projectWaitingGenerationPreviews(events, projectId);
     },
     async readStudioEvents(input = {}) {
-      return await readStudioEventsFromStore({ ...options, ...input });
+      return await studioEvents().read(input);
     },
     async readStudioCurrent() {
-      const result = await readStudioEventsFromStore(options);
+      const result = await studioEvents().read();
       return await projectStudioCurrent({
         ...options,
         events: result.events,

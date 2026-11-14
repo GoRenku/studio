@@ -2,10 +2,11 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { resolveRenkuStateDir, type RenkuConfigPathOptions } from '../config/index.js';
-import { studioCoordinationWarning, StudioCoordinationError } from './errors.js';
-import { formatStudioEventCursor, parseStudioEventCursor } from './event-cursors.js';
-import { validateStudioEvent } from './event-validation.js';
-import type { StudioEvent, StudioEventReadResult } from './events.js';
+import { studioCoordinationWarning, StudioCoordinationError } from '../studio-coordination/errors.js';
+import { formatStudioEventCursor, parseStudioEventCursor } from '../studio-coordination/event-cursors.js';
+import { validateStudioEvent } from '../studio-coordination/event-validation.js';
+import type { StudioEvent, StudioEventReadResult } from '../studio-coordination/events.js';
+import type { StudioEventLog, StudioEventLogCompaction, StudioEventLogSummary } from './account-state-store.js';
 
 export const STUDIO_EVENTS_FILE_NAME = 'studio-events.jsonl' as const;
 
@@ -22,55 +23,54 @@ const STUDIO_EVENT_STORE_COMPACTION_SLACK = 500;
 /** Another process appending while a compaction runs makes it start again, at most this often. */
 const STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS = 3;
 
-export interface StudioEventStoreCompaction {
-  compacted: boolean;
-  keptEvents: number;
-  removedEvents: number;
-}
-
-export interface StudioEventStoreSummary {
-  path: string;
-  exists: boolean;
-  lineCount: number;
-  invalidEventCount: number;
-  warningCount: number;
-}
-
+/** One queue for the whole process, whichever account an append or compaction is for. */
 let appendQueue = Promise.resolve();
 
 export function resolveStudioEventStorePath(options: RenkuConfigPathOptions = {}): string {
   return path.join(resolveRenkuStateDir(options), STUDIO_EVENTS_FILE_NAME);
 }
 
-export async function appendStudioEventToStore(
-  event: StudioEvent,
-  options: RenkuConfigPathOptions = {}
-): Promise<void> {
-  validateStudioEvent(event);
-  appendQueue = appendQueue.catch(() => undefined).then(() => appendNow(event, options));
-  return appendQueue;
-}
-
 /**
- * Keeps only the newest events, rewriting the store atomically: the kept
- * lines go to a file beside it, which replaces it by rename. Appends in this
- * process wait for it; when another process appends meanwhile, the
- * compaction starts again from the grown store. Readers holding a cursor
- * past the new end continue from it (`resetCursor`).
+ * The Studio event log as one JSON line per event in this computer's Renku
+ * state folder. Cursors are byte offsets into the file.
  */
-export async function compactStudioEventStore(
-  options: RenkuConfigPathOptions = {}
-): Promise<StudioEventStoreCompaction> {
-  const compaction = appendQueue.catch(() => undefined).then(() => compactNow(options));
-  appendQueue = compaction.then(() => undefined);
-  return compaction;
+export class LocalStudioEventLog implements StudioEventLog {
+  constructor(private readonly options: RenkuConfigPathOptions) {}
+
+  async append(event: StudioEvent): Promise<void> {
+    validateStudioEvent(event);
+    appendQueue = appendQueue.catch(() => undefined).then(() => appendNow(event, this.options));
+    return appendQueue;
+  }
+
+  /**
+   * Keeps only the newest events, rewriting the store atomically: the kept
+   * lines go to a file beside it, which replaces it by rename. Appends in this
+   * process wait for it; when another process appends meanwhile, the
+   * compaction starts again from the grown store. Readers holding a cursor
+   * past the new end continue from it (`resetCursor`).
+   */
+  async compact(): Promise<StudioEventLogCompaction> {
+    const compaction = appendQueue.catch(() => undefined).then(() => compactNow(this.options));
+    appendQueue = compaction.then(() => undefined);
+    return compaction;
+  }
+
+  async read(input: { after?: string } = {}): Promise<StudioEventReadResult> {
+    return await readEvents(input.after, this.options);
+  }
+
+  async summary(): Promise<StudioEventLogSummary> {
+    return await readSummary(this.options);
+  }
 }
 
-export async function readStudioEventsFromStore(
-  input: { after?: string } & RenkuConfigPathOptions = {}
+async function readEvents(
+  after: string | undefined,
+  options: RenkuConfigPathOptions
 ): Promise<StudioEventReadResult> {
-  const offset = parseStudioEventCursor(input.after);
-  const eventStorePath = resolveStudioEventStorePath(input);
+  const offset = parseStudioEventCursor(after);
+  const eventStorePath = resolveStudioEventStorePath(options);
   let fileHandle: fs.FileHandle | null = null;
   try {
     fileHandle = await fs.open(eventStorePath, 'r');
@@ -100,9 +100,9 @@ export async function readStudioEventsFromStore(
   }
 }
 
-export async function readStudioEventStoreSummary(
-  options: RenkuConfigPathOptions = {}
-): Promise<StudioEventStoreSummary> {
+async function readSummary(
+  options: RenkuConfigPathOptions
+): Promise<StudioEventLogSummary> {
   const eventStorePath = resolveStudioEventStorePath(options);
   let contents: string;
   try {
@@ -161,7 +161,7 @@ async function appendNow(
   }
 }
 
-async function compactNow(options: RenkuConfigPathOptions): Promise<StudioEventStoreCompaction> {
+async function compactNow(options: RenkuConfigPathOptions): Promise<StudioEventLogCompaction> {
   const eventStorePath = resolveStudioEventStorePath(options);
   for (let attempt = 0; attempt < STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS; attempt += 1) {
     const contents = await readEventStoreBytes(eventStorePath);

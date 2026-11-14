@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import {
@@ -11,6 +10,7 @@ import {
 import type { JsonValue } from '../../client/json.js';
 import type { RenkuConfigPathOptions } from '../config/paths.js';
 import { resolveSkillFileReference } from '../skills/skill-file-reference.js';
+import { readSkillFileText } from '../skills/skill-files.js';
 import { parseDefaultModelList } from './document.js';
 import { readDefaultModelListSource, writeDefaultModelListSource } from './source.js';
 
@@ -68,7 +68,7 @@ export async function readImageDetailFields(
 async function readListFile(file: string): Promise<DefaultModelListGenerationTypes> {
   let contents: string;
   try {
-    contents = await fs.readFile(file, 'utf8');
+    contents = await readSkillFileText(file);
   } catch (error) {
     throw new StructuredError({
       code: 'DEFAULT_MODELS003',

@@ -13,9 +13,9 @@ import {
 } from './events.js';
 import {
   STUDIO_EVENT_STORE_KEPT_EVENTS,
-  compactStudioEventStore,
   resolveStudioEventStorePath,
-} from './event-store.js';
+} from '../account-state/local-studio-event-log.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { claimStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { createStudioCoordinationService } from './service.js';
 
@@ -48,11 +48,11 @@ describe('Studio event store compaction', () => {
     await fs.writeFile(storePath, oldActivity(STUDIO_EVENT_STORE_KEPT_EVENTS + 10));
     const before = await fs.readFile(storePath, 'utf8');
 
-    await expect(compactStudioEventStore({ homeDir })).resolves.toEqual({
+    await expect(currentCoreHost().account({ homeDir }).studioEvents.compact()).resolves.toEqual({
       compacted: false, keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS + 10, removedEvents: 0,
     });
     expect(await fs.readFile(storePath, 'utf8')).toBe(before);
-    await expect(compactStudioEventStore({ homeDir: path.join(homeDir, 'no-store') })).resolves.toMatchObject({ compacted: false });
+    await expect(currentCoreHost().account({ homeDir: path.join(homeDir, 'no-store') }).studioEvents.compact()).resolves.toMatchObject({ compacted: false });
   });
 
   it('keeps the newest 2,000 events, and Studio current, waiting previews and old cursors stay right after the trim', async () => {
@@ -82,7 +82,7 @@ describe('Studio event store compaction', () => {
     const waitingBefore = await coordination.readWaitingGenerationPreviews(projectRef.id);
     const cursorBefore = (await coordination.readStudioEvents()).nextCursor;
 
-    const compaction = await compactStudioEventStore({ homeDir });
+    const compaction = await currentCoreHost().account({ homeDir }).studioEvents.compact();
 
     expect(compaction).toEqual({ compacted: true, keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS, removedEvents: 1_002 });
     const kept = (await coordination.readStudioEvents()).events;
@@ -101,7 +101,7 @@ describe('Studio event store compaction', () => {
     const coordination = createStudioCoordinationService({ homeDir });
 
     const [compaction, appended] = await Promise.all([
-      compactStudioEventStore({ homeDir }),
+      currentCoreHost().account({ homeDir }).studioEvents.compact(),
       coordination.appendStudioEvent({
         type: 'studio.browserSessionActive', browserSessionId: 'studio_browser_new',
         source: { kind: 'studio', browserSessionId: 'studio_browser_new' },

@@ -1,10 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import type { AccountStateStore } from '../account-state/account-state-store.js';
+import type { RenkuConfigPathOptions } from '../config/paths.js';
 import type { ProjectDatabaseHost } from '../database/host/project-database-host.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 /** What Core needs from the place it runs. */
 export interface CoreHost {
   projects: ProjectDatabaseHost;
+  /**
+   * The state of the account Core works for. The local edition keeps it in
+   * the Renku folders of `options.homeDir` (or this user's); the cloud edition
+   * binds it to the signed-in account and ignores `options`.
+   */
+  account(options: RenkuConfigPathOptions): AccountStateStore;
 }
 
 const requestHosts = new AsyncLocalStorage<CoreHost>();
@@ -31,7 +39,7 @@ export function runWithCoreHost<T>(host: CoreHost, work: () => T): T {
 export function currentCoreHost(): CoreHost {
   const host = requestHosts.getStore() ?? processHost;
   if (!host) {
-    throw new ProjectDataError('CORE_HOST_MISSING', 'Core ran without a host, so it cannot open a Project.', {
+    throw new ProjectDataError('CORE_HOST_MISSING', 'Core ran without a host, so it cannot open a Project or account state.', {
       suggestion: 'Install a host where Core is composed: installProcessCoreHost at process startup, or runWithCoreHost per request.',
     });
   }

@@ -1,52 +1,30 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { ProjectDataError } from '../project-data-error.js';
 import type { ProjectLibrary, ProjectSummary } from '../../client/index.js';
-import { resolveRenkuStorageRoot, type RenkuConfigPathOptions } from '../config/index.js';
-import {
-  resolveProjectDatabasePath,
-  resolveProjectFolder,
-} from '../files/project-paths.js';
+import type { RenkuConfigPathOptions } from '../config/index.js';
 import { currentCoreHost } from '../core-host/core-host.js';
+import type { LibraryProject } from '../database/host/project-database-host.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readProjectFromSession } from './full-project.js';
 
 export async function listLibrary(
   input: RenkuConfigPathOptions = {}
 ): Promise<ProjectLibrary> {
-  const storageRoot = await resolveRenkuStorageRoot(input);
-  return await readProjectLibrary({ storageRoot });
-}
-
-export async function readProjectLibrary(input: {
-  storageRoot: string;
-}): Promise<ProjectLibrary> {
-  await assertDirectory(input.storageRoot, 'Configured storageRoot');
-  const entries = await fs.readdir(input.storageRoot, { withFileTypes: true });
+  const listing = await currentCoreHost().projects.listProjects(input);
   const projects: ProjectSummary[] = [];
 
-  for (const entry of entries) {
-    if (!entry.isDirectory()) {
-      continue;
-    }
-
-    const projectFolder = resolveProjectFolder(input.storageRoot, entry.name);
-    if (!(await fileExists(resolveProjectDatabasePath(projectFolder)))) {
-      continue;
-    }
-
-    projects.push(await readProjectSummary(input.storageRoot, entry.name, projectFolder));
+  for (const libraryProject of listing.projects) {
+    projects.push(await readProjectSummary(listing.storageRoot, libraryProject));
   }
 
   projects.sort((a, b) => a.title.localeCompare(b.title));
 
   return {
-    storageRoot: input.storageRoot,
+    storageRoot: listing.storageRoot,
     projects,
   };
 }
 
-async function readProjectSummary(storageRoot: string, projectName: string, projectFolder: string): Promise<ProjectSummary> {
+async function readProjectSummary(storageRoot: string, { projectName, projectFolder }: LibraryProject): Promise<ProjectSummary> {
   let session: DatabaseSession | null = null;
   try {
     ({ session } = await currentCoreHost().projects.openProject({ storageRoot, projectName, lifetime: 'operation' }));
@@ -61,10 +39,9 @@ async function readProjectSummary(storageRoot: string, projectName: string, proj
       validationError: null,
     };
   } catch (error) {
-    const folderName = path.basename(projectFolder);
     return {
-      projectName: folderName,
-      title: folderName,
+      projectName,
+      title: projectName,
       folderPath: projectFolder,
       coverImage: null,
       counts: null,
@@ -78,27 +55,5 @@ async function readProjectSummary(storageRoot: string, projectName: string, proj
     };
   } finally {
     session?.close();
-  }
-}
-
-async function assertDirectory(targetPath: string, label: string): Promise<void> {
-  const stats = await fs.stat(targetPath);
-  if (!stats.isDirectory()) {
-    throw new ProjectDataError(
-      'PROJECT_DATA023',
-      `${label} is not a directory: ${targetPath}`
-    );
-  }
-}
-
-async function fileExists(targetPath: string): Promise<boolean> {
-  try {
-    const stats = await fs.stat(targetPath);
-    return stats.isFile();
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return false;
-    }
-    throw error;
   }
 }

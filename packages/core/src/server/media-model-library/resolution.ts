@@ -1,17 +1,12 @@
-import fs from 'node:fs/promises';
 import type { MediaModelDiscoveryRoute, MediaModelRoute } from './contracts.js';
-import { asObject, assertUniqueRoutes, libraryError, parseLibraryJson, parseMediaModelRoute, routeIdentity } from './document.js';
-import { readLibraryFile, sha256 } from './file-store.js';
-import { resolveSkillFileReference } from '../skills/skill-file-reference.js';
+import { asObject, assertUniqueRoutes, libraryError, MEDIA_MODEL_LIBRARY_MAX_BYTES, parseLibraryJson, parseMediaModelRoute, routeIdentity } from './document.js';
+import { sha256 } from './personal-library.js';
+import { readBoundedSkillFile } from '../skills/skill-files.js';
 
 export async function readBundledRoutes(paths: readonly string[]): Promise<MediaModelRoute[]> {
   const routes: MediaModelRoute[] = [];
   for (const filePath of paths) {
-    // Read-only Skill indexes may live beneath symlinked installation directories.
-    const bytes = await readLibraryFile(await fs.realpath(await resolveSkillFileReference(filePath)));
-    if (bytes === null) {
-      throw libraryError('CORE_MEDIA_MODEL_LIBRARY_IO_FAILED', `Bundled route index does not exist: ${filePath}.`);
-    }
+    const bytes = await readBundledRouteIndex(filePath);
     const index = asObject(parseLibraryJson(bytes.toString('utf8')));
     if (!index || !Array.isArray(index.routes)) {
       throw libraryError('CORE_MEDIA_MODEL_LIBRARY_INVALID', `Invalid bundled route index: ${filePath}.`);
@@ -23,6 +18,18 @@ export async function readBundledRoutes(paths: readonly string[]): Promise<Media
   }
   assertUniqueRoutes(routes);
   return routes;
+}
+
+/** A route index is a file the Skill ships, read where it is installed, never one of the person's documents. */
+async function readBundledRouteIndex(filePath: string): Promise<Buffer> {
+  const index = await readBoundedSkillFile(filePath, MEDIA_MODEL_LIBRARY_MAX_BYTES);
+  if (index.kind === 'notAFile') {
+    throw libraryError('CORE_MEDIA_MODEL_LIBRARY_PATH_INVALID', `Unsafe media model library path: ${index.realPath}.`);
+  }
+  if (index.kind === 'tooLarge') {
+    throw libraryError('CORE_MEDIA_MODEL_LIBRARY_INVALID', 'Media model document must be a regular file no larger than 1 MiB.');
+  }
+  return index.bytes;
 }
 
 export function resolveMediaModels(bundled: MediaModelRoute[], personal: MediaModelRoute[]) {

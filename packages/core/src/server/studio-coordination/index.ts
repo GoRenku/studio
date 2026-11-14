@@ -24,14 +24,6 @@ export {
   type StudioSelectionParseResult,
 } from './selection-validation.js';
 export {
-  STUDIO_EVENT_STORE_KEPT_EVENTS,
-  compactStudioEventStore,
-  readStudioEventStoreSummary,
-  resolveStudioEventStorePath,
-  type StudioEventStoreCompaction,
-  type StudioEventStoreSummary,
-} from './event-store.js';
-export {
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
   studioLocationNavigationResourceKey,

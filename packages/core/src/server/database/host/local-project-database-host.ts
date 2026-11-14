@@ -10,10 +10,14 @@ import { migrateProjectDatabase } from '../lifecycle/migrator.js';
 import { closeProjectStore, openProjectStore } from '../lifecycle/store.js';
 import type {
   CreateProjectDatabaseInput,
+  DeletedLibraryProject,
+  DeleteLibraryProjectInput,
+  LibraryProject,
   MigrateProjectInput,
   OpenedProject,
   OpenProjectInput,
   ProjectDatabaseHost,
+  ProjectLibraryListing,
   ProjectMigrationResult,
 } from './project-database-host.js';
 
@@ -77,9 +81,102 @@ export class LocalProjectDatabaseHost implements ProjectDatabaseHost {
     session.close();
     return { projectFolder, databasePath, preMigrationBackup: migration.preMigrationBackup };
   }
+
+  /** Every folder of the storage root that holds a Project database. */
+  async listProjects(input: RenkuConfigPathOptions): Promise<ProjectLibraryListing> {
+    const storageRoot = await resolveRenkuStorageRoot(input);
+    await assertDirectory(storageRoot, 'Configured storageRoot');
+    const entries = await fs.readdir(storageRoot, { withFileTypes: true });
+    const projects: LibraryProject[] = [];
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) {
+        continue;
+      }
+
+      const projectFolder = resolveProjectFolder(storageRoot, entry.name);
+      if (!(await isFile(resolveProjectDatabasePath(projectFolder)))) {
+        continue;
+      }
+
+      projects.push({ projectName: entry.name, projectFolder });
+    }
+
+    return { storageRoot, projects };
+  }
+
+  async deleteProject(input: DeleteLibraryProjectInput): Promise<DeletedLibraryProject> {
+    const storageRoot = await resolveRenkuStorageRoot(input);
+    const projectFolder = resolveProjectFolder(storageRoot, input.projectName);
+    if (!isPathInside(storageRoot, projectFolder)) {
+      throw new ProjectDataError(
+        'PROJECT_DATA025',
+        `Project folder must stay inside the configured storage root: ${projectFolder}`
+      );
+    }
+    if (!(await isFile(resolveProjectDatabasePath(projectFolder)))) {
+      throw new ProjectDataError(
+        'PROJECT_DATA020',
+        `Project database not found for deletion: ${projectFolder}`,
+        {
+          issues: [
+            createDiagnosticError(
+              'PROJECT_DATA020',
+              `Project does not exist: ${input.projectName}`,
+              { path: ['projectName'], context: 'Project deletion' },
+              'Refresh the Project Library and choose an existing Project.'
+            ),
+          ],
+          suggestion: 'Refresh the Project Library and choose an existing Project.',
+        }
+      );
+    }
+
+    try {
+      await fs.rm(projectFolder, { recursive: true });
+    } catch (error) {
+      throw new ProjectDataError(
+        'PROJECT_DATA026',
+        `Project could not be deleted: ${projectFolder}`,
+        {
+          issues: [
+            createDiagnosticError(
+              'PROJECT_DATA026',
+              error instanceof Error ? error.message : 'Project deletion failed.',
+              { path: ['projectName'], context: 'Project deletion' },
+              'Check filesystem permissions and try again.'
+            ),
+          ],
+          suggestion: 'Check filesystem permissions and try again.',
+        }
+      );
+    }
+    return { projectFolder };
+  }
 }
 
 async function resolveLocalProjectFolder(input: RenkuConfigPathOptions & { projectName: string }): Promise<string> {
   const storageRoot = await resolveRenkuStorageRoot(input);
   return resolveProjectFolder(storageRoot, input.projectName);
+}
+
+async function assertDirectory(targetPath: string, label: string): Promise<void> {
+  const stats = await fs.stat(targetPath);
+  if (!stats.isDirectory()) {
+    throw new ProjectDataError(
+      'PROJECT_DATA023',
+      `${label} is not a directory: ${targetPath}`
+    );
+  }
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  try {
+    return (await fs.stat(filePath)).isFile();
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
 }
