@@ -1,48 +1,45 @@
-import { currentRenkuEdition } from '../edition.js';
+import type { SampleFilmInstallationReport } from '../../client/index.js';
+import type { RenkuConfigPathOptions } from '../config/index.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { ProjectDataError } from '../project-data-error.js';
-
-/** The address that places the sample film in Renku Cloud. */
-export const SAMPLE_FILM_PLACEMENT_URL_ENV = 'RENKU_SAMPLE_FILM_PLACEMENT_URL';
+import { SAMPLE_FILM_PROJECT_NAME } from './sample-film-release.js';
+import type { PlacedSampleFilm } from './sample-film-source.js';
 
 /**
- * In Renku Cloud the sample film is never downloaded: it is placed in the
- * account from storage, where its files already are. Null on a person's own
- * computer, which downloads it from GitHub.
+ * Whether the account's Project Library lists the sample film. Renku Cloud
+ * keeps its library apart from any folder, so the library is asked; a Project
+ * of the sample's name is the sample, as a folder of that name is on a
+ * person's computer.
  */
-export function readSampleFilmPlacementUrl(environment: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  if (currentRenkuEdition() !== 'cloud') {
-    return null;
-  }
-  const url = environment[SAMPLE_FILM_PLACEMENT_URL_ENV];
-  if (!url) {
-    throw new ProjectDataError(
-      'SAMPLE_FILM_PLACEMENT_URL_MISSING',
-      `Renku Cloud has no sample film placement: ${SAMPLE_FILM_PLACEMENT_URL_ENV} is not set.`,
-      { suggestion: `The Renku Cloud sandbox sets ${SAMPLE_FILM_PLACEMENT_URL_ENV} for every process it starts; open the sample film from Renku Cloud.` }
-    );
-  }
-  return url;
+export async function isPlacedSampleFilmInLibrary(input: RenkuConfigPathOptions): Promise<boolean> {
+  const library = await currentCoreHost().projects.listProjects(input);
+  return library.projects.some((project) => project.projectName === SAMPLE_FILM_PROJECT_NAME);
 }
 
-/** Asks Renku Cloud to place the sample film; when it answers, the sample folder holds its database and files. */
-export async function placeSampleFilm(url: string, fetcher: typeof fetch): Promise<void> {
-  let response: Response;
-  try {
-    response = await fetcher(url, { method: 'POST' });
-  } catch (error) {
+/**
+ * The installation report of a sample film Renku Cloud placed, or found in
+ * the library: its title and folder as the library shows them. Renku Cloud
+ * brought the placed database to its own schema while placing it.
+ */
+export async function reportPlacedSampleFilm(
+  input: RenkuConfigPathOptions,
+  placed: PlacedSampleFilm
+): Promise<SampleFilmInstallationReport> {
+  const library = await currentCoreHost().projects.listProjects(input);
+  const sample = library.projects.find((project) => project.projectName === SAMPLE_FILM_PROJECT_NAME);
+  if (!sample) {
     throw new ProjectDataError(
       'SAMPLE_FILM_PLACEMENT_FAILED',
-      `Renku Cloud could not place the sample film: ${error instanceof Error ? error.message : String(error)}`,
-      { suggestion: 'Try again in a moment.' }
+      'Renku Cloud placed the sample film, but the Project Library does not list it.',
+      { suggestion: 'Open the sample film again in a moment.' }
     );
   }
-  if (response.ok) {
-    return;
-  }
-  const failure = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string; suggestion?: string } } | null;
-  throw new ProjectDataError(
-    failure?.error?.code ?? 'SAMPLE_FILM_PLACEMENT_FAILED',
-    failure?.error?.message ?? `Renku Cloud answered the sample film placement with HTTP ${response.status}.`,
-    { suggestion: failure?.error?.suggestion ?? 'Try again in a moment.' }
-  );
+  return {
+    outcome: placed.outcome,
+    projectName: SAMPLE_FILM_PROJECT_NAME,
+    projectPath: sample.folderPath,
+    title: sample.title,
+    version: placed.version,
+    warnings: [],
+  };
 }

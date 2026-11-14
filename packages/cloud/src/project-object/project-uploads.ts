@@ -1,6 +1,6 @@
-import { AwsClient } from 'aws4fetch';
 import type { ProjectRelativePath } from '@gorenku/studio-core/server';
 import { FRONT_DOOR_UPLOAD_LIMIT_BYTES, type PendingUploads, type UploadPlacement } from '../files/pending-uploads.js';
+import { presignBlobPut, type PresignedPutEnv } from '../files/presigned-blob-put.js';
 import { LINK_LIFETIME_MS, linkUrl, signLink } from '../links/link-tokens.js';
 import type { ProjectIdentity } from './project-identity.js';
 
@@ -19,7 +19,7 @@ export interface UploadLink {
 }
 
 /** What signing upload links needs from the Worker's environment. */
-export type UploadLinkEnv = Pick<Env, 'SESSION_SIGNING_KEY' | 'PUBLIC_ORIGIN' | 'R2_ACCOUNT_ID' | 'R2_BUCKET_NAME' | 'R2_ACCESS_KEY_ID' | 'R2_SECRET_ACCESS_KEY'>;
+export type UploadLinkEnv = Pick<Env, 'SESSION_SIGNING_KEY' | 'PUBLIC_ORIGIN'> & PresignedPutEnv;
 
 /**
  * Upload links for a Project. Up to the front-door limit the bytes pass
@@ -46,13 +46,4 @@ export async function createUploadLinks(input: { env: UploadLinkEnv; identity: P
     });
   }
   return links;
-}
-
-/** A one-hour presigned PUT of one blob, whose payload hash is the SHA-256 the uploader must send and R2 checks. */
-async function presignBlobPut(env: UploadLinkEnv, blobKey: string, sha256: string): Promise<string> {
-  const client = new AwsClient({ accessKeyId: env.R2_ACCESS_KEY_ID, secretAccessKey: env.R2_SECRET_ACCESS_KEY, service: 's3', region: 'auto' });
-  const url = new URL(`https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${env.R2_BUCKET_NAME}/${blobKey.split('/').map(encodeURIComponent).join('/')}`);
-  url.searchParams.set('X-Amz-Expires', String(LINK_LIFETIME_MS / 1000));
-  const signed = await client.sign(new Request(url, { method: 'PUT', headers: { 'X-Amz-Content-Sha256': sha256 } }), { aws: { signQuery: true } });
-  return signed.url;
 }

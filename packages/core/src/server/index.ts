@@ -35,6 +35,7 @@ export {
 } from './project-files/project-file-errors.js';
 export { validateProjectFilePath } from './project-files/project-file-paths.js';
 export { contentTypeForProjectFile } from './project-files/project-file-content-types.js';
+export { PROJECT_TMP_ROOT } from './files/asset-paths.js';
 export { ProjectDataError } from './project-data-error.js';
 export { validateProjectName } from './commands/project-name-validation.js';
 export { readProjectLibrarySummary } from './resources/project-library-summary.js';
@@ -551,7 +552,29 @@ export { updateRenku } from './installation/renku-update.js';
 export { checkRenkuUpdate } from './installation/renku-release-check.js';
 export type { RenkuUpdateStatus } from '../client/renku-update.js';
 export { startRenkuUpdateFromStudio } from './installation/renku-update-handoff.js';
-export { installSampleFilm } from './sample-film/install-sample-film.js';
+export { installSampleFilm, installSampleFilmWithOptions, type SampleFilmInstallationOptions } from './sample-film/install-sample-film.js';
+export { SAMPLE_FILM_PROJECT_NAME, type SampleFilmRelease } from './sample-film/sample-film-release.js';
+export {
+  compareProjectSchemas,
+  PROJECT_SCHEMA_TABLES,
+  PROJECT_TRANSFER_EXCLUDED_FOLDERS,
+  type ProjectDownloadEntry,
+  type ProjectSchemaComparison,
+  type ProjectDownloadManifest,
+  type ProjectRowsPage,
+  type ProjectRowValue,
+  type ProjectSchemaStamp,
+  type ProjectTableRows,
+  type ProjectTransferEntries,
+  type ProjectTransferEntry,
+  type ProjectTransferFinished,
+  type ProjectTransferStaged,
+  type ProjectTransferStart,
+  type ProjectTransferStarted,
+  type TransferBlob,
+  type TransferUpload,
+} from './cloud-account/project-transfer-protocol.js';
+export type { PlacedSampleFilm, SampleFilmPlacement, SampleFilmSource } from './sample-film/sample-film-source.js';
 export { readSampleFilm, startSampleFilmInstallation } from './sample-film/studio-installation.js';
 export type { SampleFilm, SampleFilmInstallation, SampleFilmInstallationReport } from '../client/sample-film.js';
 export * from './telemetry/index.js';

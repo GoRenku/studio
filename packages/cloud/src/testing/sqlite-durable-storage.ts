@@ -5,6 +5,9 @@
 // refuses, so a test fails on SQL the cloud would refuse. It runs one
 // statement per `exec`. Key-value values are kept serialized, as the platform
 // keeps them, so a read returns a structured clone of what was written.
+// `snapshot` and `restore` stand in for the platform's point-in-time restore,
+// which local workerd does not have: a snapshot holds the database, the
+// key-value storage and the alarm.
 import v8 from 'node:v8';
 import Database from 'better-sqlite3';
 
@@ -127,10 +130,24 @@ function keyValueStorage(values: Map<string, Buffer>): SyncKvStorage {
   };
 }
 
+/** The storage as it was at one moment, for the restore stand-in. */
+export interface StorageSnapshot {
+  database: Buffer;
+  values: Map<string, Buffer>;
+  alarm: number | null;
+}
+
+/** The storage stand-in with what tests use beyond the platform's own members. */
+export type TestDurableStorage = DurableObjectStorage & {
+  snapshot(): StorageSnapshot;
+  restore(snapshot: StorageSnapshot): void;
+};
+
 /** A fresh, empty Durable Object storage stand-in. */
-export function sqliteDurableStorage(): DurableObjectStorage {
+export function sqliteDurableStorage(): TestDurableStorage {
   let database = openDatabase();
   const values = new Map<string, Buffer>();
+  let alarm: number | null = null;
   const sql = {
     exec: (query: string, ...bindings: unknown[]) => execute(database, query, bindings),
     get databaseSize(): number {
@@ -147,5 +164,17 @@ export function sqliteDurableStorage(): DurableObjectStorage {
       database = openDatabase();
       values.clear();
     },
-  } as unknown as DurableObjectStorage;
+    getAlarm: async () => alarm,
+    setAlarm: async (at: number | Date) => void (alarm = Number(at)),
+    deleteAlarm: async () => void (alarm = null),
+    snapshot: (): StorageSnapshot => ({ database: database.serialize(), values: new Map(values), alarm }),
+    restore: (snapshot: StorageSnapshot): void => {
+      database.close();
+      database = new Database(snapshot.database);
+      database.pragma('foreign_keys = ON');
+      values.clear();
+      for (const [key, value] of snapshot.values) values.set(key, value);
+      alarm = snapshot.alarm;
+    },
+  } as unknown as TestDurableStorage;
 }

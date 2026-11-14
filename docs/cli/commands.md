@@ -246,14 +246,17 @@ Behavior:
 
 ## `renku cloud`
 
-Link this computer to Renku Cloud and move projects into it. These commands
-run on a person's own computer; Renku Cloud's sandbox refuses them.
+Link this computer to Renku Cloud and move projects in and out. These
+commands run on a person's own computer; Renku Cloud's `renku_command`
+refuses them.
 
 ```bash
 renku cloud sign-in
 renku cloud sign-in --cloud-origin http://localhost:8787
 renku cloud upload --project <project name>
 renku cloud upload --project <project name> --json
+renku cloud download --project <project name>
+renku cloud download --project <project name> --json
 renku cloud sign-out
 ```
 
@@ -266,17 +269,34 @@ Behavior:
   and renewed when they near expiry. With no browser it prints the sign-in
   page address.
 - `upload` sends the project to the signed-in Renku Cloud account as a new
-  project, straight to its storage: the project files storage does not have
-  yet, then a copy of the database and the file list. `tmp/` stays on this
-  computer. The project exists in Renku Cloud only once everything is up, so
-  an interrupted upload leaves nothing half-made and running it again sends
-  only what is missing. It refuses a project the account already has
-  (`FRONT_DOOR_PROJECT_UPLOAD_EXISTS`) and a folder name another project uses
-  (`FRONT_DOOR_PROJECT_FOLDER_TAKEN`) before sending anything. An awake, idle
-  Renku Cloud restarts after a final save to show it; otherwise it shows at
-  the next wake.
+  project. It first brings the local database to the current schema (after
+  the usual backup). Renku Cloud refuses a project at another schema before
+  anything is sent (`CLOUD_PROJECT_TRANSFER_SCHEMA_MISMATCH`, saying which
+  side to update) and a name the account already has
+  (`CLOUD_PROJECT_TRANSFER_PROJECT_EXISTS`). Then the file contents Renku
+  Cloud does not hold yet go up by SHA-256, the table rows in batches, the
+  file index, and the finish. `.renku/` and `tmp/` stay on this computer. The
+  project is in the account's library only once the finish commits, so an
+  interrupted upload shows nothing, and running it again sends only what is
+  missing. Until then Renku Cloud keeps the name for it
+  (`CLOUD_PROJECT_TRANSFER_IN_PROGRESS`).
+- `download` brings a project of the account into this computer's Project
+  Library under the same name, which must be free
+  (`CORE_CLOUD_DOWNLOAD_PROJECT_EXISTS`). The database is created with this
+  Renku at the current schema, which must be Renku Cloud's
+  (`CORE_CLOUD_TRANSFER_SCHEMA_MISMATCH`), then the rows, folders and files
+  (each checked by its SHA-256) are put together in a hidden
+  `.renku-cloud-download-<random>` folder and moved into place, so an
+  interrupted download leaves nothing. It asks a running Studio to refresh
+  its Project Library and does not change the current authoring project.
+- Both need `--project` (`CLI_CLOUD_PROJECT_REQUIRED`) and honor
+  `--storage-root`. JSON output is the report: for `upload`
+  `{ projectName, origin, resumed, filesSent, filesSkipped, bytesSent, tables,
+  rows, files, preMigrationBackup }`; for `download` `{ projectName, origin,
+  projectPath, tables, rows, files, bytesReceived }`.
 - `sign-out` deletes the session file.
-- Without a sign-in, `upload` fails with `CORE_CLOUD_SIGN_IN_REQUIRED`.
+- Without a sign-in, `upload` and `download` fail with
+  `CORE_CLOUD_SIGN_IN_REQUIRED`.
 
 ## `renku sample-film install`
 
@@ -305,10 +325,11 @@ Behavior:
 - Never overwrites. If `sample-project` already holds a Renku project, nothing
   is downloaded and the outcome is `alreadyInLibrary`. Any other folder or file
   at that path fails with `SAMPLE_FILM_FOLDER_IN_USE` and is left untouched.
-- In Renku Cloud nothing is downloaded: the sample film this wake shows from
-  the sample library is placed in the account inside storage, through
-  `RENKU_SAMPLE_FILM_PLACEMENT_URL`, and its files load when opened. The
-  outcome is `installed` with `version: null`.
+- In Renku Cloud nothing is downloaded: the release Renku Cloud published is
+  placed in the account as `sample-project`, its files naming the release's
+  shared stored files, and the outcome is `installed` with the release
+  `version`. Without a published release it fails with
+  `CLOUD_SAMPLE_FILM_NOT_PUBLISHED`.
 - Checks for free space of twice the download size when GitHub reports it.
   The download is staged in a hidden `.sample-project-download-<random>` folder
   in the Project Library,

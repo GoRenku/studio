@@ -173,6 +173,12 @@ export class PendingUploads {
     return placed;
   }
 
+  /** Sets the alarm for the first pending upload's deletion, as when the object starts. */
+  async scheduleFirstExpiry(): Promise<void> {
+    const first = this.#rows()[0];
+    if (first) await this.#scheduleExpiry(first.created_ms + PENDING_UPLOAD_LIFETIME_MS);
+  }
+
   /** Deletes the uploads whose bytes never arrived within their lifetime, then schedules the next deletion due. */
   async deleteExpired(now = Date.now()): Promise<void> {
     const expired = this.#rows().filter((row) => row.created_ms + PENDING_UPLOAD_LIFETIME_MS <= now);

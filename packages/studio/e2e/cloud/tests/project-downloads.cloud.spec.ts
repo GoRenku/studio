@@ -10,9 +10,9 @@ import { openExternalScreenplayDialog, openStudio } from '../fixtures/cloud-stud
 
 test.skip(readCloudE2eAccount() === null, CLOUD_E2E_SKIP_REASON);
 
-/** The downloads page lists projects from their latest save, and the sandbox saves every two minutes. */
+/** The downloads page lists each Project's folders from its file index as soon as a file is in one. */
 const SAVED_PROJECT_TIMEOUT_MS = 5 * 60_000;
-/** Packing an archive wakes the sandbox first when it sleeps. */
+/** The front door streams an archive from the file index and R2; a large one takes a while. */
 const ARCHIVE_TIMEOUT_MS = 5 * 60_000;
 
 interface SupportingFile {
@@ -36,8 +36,9 @@ test('C7: the project downloads page hands over the whole project and one folder
   }, { timeout: SAVED_PROJECT_TIMEOUT_MS, intervals: [10_000] }).toBe(1);
 
   const wholeProject = await downloadArchive(page, () => actions.getByRole('button', { name: 'Download project' }).click(), testInfo.outputPath('project.tar'));
-  expect(wholeProject).toEqual(expect.arrayContaining(['.renku/project.sqlite', sheet.projectRelativePath]));
-  expect(wholeProject.filter((member) => member.startsWith('tmp/'))).toEqual([]);
+  expect(wholeProject).toEqual(expect.arrayContaining([sheet.projectRelativePath]));
+  // The database stays in the Project's object; renku cloud download brings it to a computer.
+  expect(wholeProject.filter((member) => member.startsWith('tmp/') || member.startsWith('.renku/'))).toEqual([]);
 
   await page.goto('/cloud/downloads');
   await folderChoice.selectOption(folder);

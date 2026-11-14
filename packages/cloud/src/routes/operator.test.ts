@@ -1,5 +1,4 @@
-import { timingSafeEqual } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { MemoryBucket } from '../testing/memory-bucket.js';
 import { routeOperatorRequest } from './operator.js';
 
@@ -21,18 +20,6 @@ function sessionRequest(body: unknown, token: string | null = OPERATOR_TOKEN, me
     ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
   });
 }
-
-// The Workers runtime provides crypto.subtle.timingSafeEqual; Node does not.
-beforeAll(() => {
-  Object.defineProperty(crypto.subtle, 'timingSafeEqual', {
-    configurable: true,
-    value: (left: ArrayBuffer, right: ArrayBuffer) => timingSafeEqual(Buffer.from(left), Buffer.from(right)),
-  });
-});
-
-afterAll(() => {
-  Reflect.deleteProperty(crypto.subtle, 'timingSafeEqual');
-});
 
 describe('operator browser sessions', () => {
   it('signs an invited person in, creating their account once, and finds the account by email', async () => {

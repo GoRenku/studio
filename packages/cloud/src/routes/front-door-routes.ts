@@ -3,9 +3,12 @@ import { errorResponse } from '../http/error-response.js';
 import { PANEL_PAGES_ASSET_FOLDER } from '../panels/asset-panel-pages.js';
 import { routeLinkRequest } from './agent-links.js';
 import { routeAgentRequest } from './agent-mcp.js';
+import { routeProjectTransferRequest } from '../transfers/transfer-routes.js';
 import { serveCloudStatus } from './cloud-pages.js';
+import { rewindFromHistory, serveHistory, undoFromHistory } from './history.js';
 import { serveProtectedResourceMetadata } from './oauth-metadata.js';
 import { routeOperatorRequest } from './operator.js';
+import { serveProjectArchive, serveProjectDownloads } from './project-downloads.js';
 import { finishSignIn, signOut, startSignIn } from './sign-in.js';
 import { routeStudioApiRequest } from './studio-api.js';
 import { serveStudioWebApp } from './studio-web-app.js';
@@ -20,6 +23,12 @@ const EXACT_ROUTES: Readonly<Record<string, FrontDoorRoute>> = {
   '/cloud/sign-in/callback': finishSignIn,
   '/cloud/sign-out': signOut,
   '/cloud/status': serveCloudStatus,
+  '/cloud/history': serveHistory,
+  '/cloud/history/rewind': rewindFromHistory,
+  '/cloud/history/undo': undoFromHistory,
+  '/cloud/downloads': serveProjectDownloads,
+  '/cloud/downloads/archive': serveProjectArchive,
+  '/cloud/project-transfers': routeProjectTransferRequest,
   '/mcp': routeAgentRequest,
 };
 
@@ -32,6 +41,7 @@ async function servePanelPageNotFound(): Promise<Response> {
 const PREFIX_ROUTES: ReadonlyArray<readonly [string, FrontDoorRoute]> = [
   ['/studio-api/', routeStudioApiRequest],
   ['/cloud/links/', routeLinkRequest],
+  ['/cloud/project-transfers/', routeProjectTransferRequest],
   ['/operator/', routeOperatorRequest],
   [PANEL_PAGES_ASSET_FOLDER, servePanelPageNotFound],
 ];

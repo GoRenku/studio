@@ -36,7 +36,7 @@ describe('/mcp', () => {
   it('refuses an unsupported protocol version on the panel messages it answers or forwards itself, as its transport does on its own', async () => {
     const cloud = await openTestCloud();
     const agent = await cloud.connect('codex-mcp-client');
-    const { token } = await import('../accounts/agent-tokens.js').then(async ({ createOperatorAgentToken }) => await createOperatorAgentToken(cloud.env, { accountId: cloud.accountId, workosUserId: 'user_test_director', email: 'director@example.test' }, 'https://renku-cloud.test/mcp'));
+    const token = await cloud.agentToken();
     const post = (version: string, message: Record<string, unknown>) => cloud.fetch('/mcp', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json', 'Mcp-Session-Id': agent.transport.sessionId!, 'Mcp-Protocol-Version': version },
@@ -61,7 +61,7 @@ describe('/mcp', () => {
     const cloud = await openTestCloud();
     const agent = await cloud.connect();
     const sessionId = agent.transport.sessionId!;
-    const { token } = await import('../accounts/agent-tokens.js').then(async ({ createOperatorAgentToken }) => await createOperatorAgentToken(cloud.env, { accountId: cloud.accountId, workosUserId: 'user_test_director', email: 'director@example.test' }, 'https://renku-cloud.test/mcp'));
+    const token = await cloud.agentToken();
     const post = (id: string) => cloud.fetch('/mcp', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json', 'Mcp-Session-Id': id, 'Mcp-Protocol-Version': '2025-06-18' },

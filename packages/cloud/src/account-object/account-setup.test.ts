@@ -11,6 +11,7 @@ import { createAccountObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { BundledProductFileSource } from '../product-files/bundled-product-file-source.js';
 import { createCloudStudioApp } from '../studio/cloud-studio-app.js';
 import { readGeneratedProductFiles } from '../testing/generated-product-files.js';
+import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { BUNDLED_DEFAULT_MODEL_LIST, setUpAccount } from './account-setup.js';
 
@@ -28,6 +29,7 @@ async function openAccount(extraSkillFiles: Record<string, string> = {}): Promis
     },
     accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' }),
     productFiles: new BundledProductFileSource(files),
+    sampleFilm: NO_SAMPLE_FILM_PLACEMENT,
   });
   return { accountId: 'acct-a', coreHost };
 }

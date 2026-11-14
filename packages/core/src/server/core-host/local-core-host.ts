@@ -5,8 +5,8 @@ import type { CoreHost } from './core-host.js';
 
 /**
  * The host of the local edition: Projects in folders, account state in
- * Renku's folders on this computer, and the files that ship with Renku read
- * from disk.
+ * Renku's folders on this computer, the files that ship with Renku read
+ * from disk, and the sample film downloaded from its GitHub release.
  */
 export function createLocalCoreHost(): CoreHost {
   return {
@@ -14,5 +14,6 @@ export function createLocalCoreHost(): CoreHost {
     account: (options) => new LocalAccountStateStore(options),
     productFiles: new LocalProductFileSource(),
     edition: { kind: 'local' },
+    sampleFilm: { kind: 'download' },
   };
 }

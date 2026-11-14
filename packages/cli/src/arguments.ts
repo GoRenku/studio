@@ -79,7 +79,8 @@ Commands
   studio stop          Stop the local Renku Studio server
   cloud sign-in        Sign this computer in to Renku Cloud in the browser; optional --cloud-origin <url>
   cloud sign-out       Forget the Renku Cloud sign-in on this computer
-  cloud upload         Send --project to Renku Cloud as a new project, straight to its storage
+  cloud upload         Send --project to Renku Cloud as a new project; running it again goes on where it stopped
+  cloud download       Bring --project from Renku Cloud into this computer's Project Library
   update               Update Renku and its Claude/Codex plugins
   update skills        Update Renku's Claude/Codex plugins
   studio server status Show canonical local Studio server status

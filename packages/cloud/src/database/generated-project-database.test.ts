@@ -9,6 +9,7 @@ import { BundledProductFileSource } from '../product-files/bundled-product-file-
 import { readGeneratedProductFiles } from '../testing/generated-product-files.js';
 import { readGeneratedProjectDatabase } from '../testing/generated-project-database.js';
 import { MemoryBucket } from '../testing/memory-bucket.js';
+import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { DurableProjectDatabaseHost } from './durable-project-database-host.js';
 import { writeProjectDatabaseTemplate } from './project-database-template.js';
@@ -71,7 +72,7 @@ describe('the generated Project database bundle', () => {
 
     const productFiles = new BundledProductFileSource(await readGeneratedProductFiles());
 
-    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState, productFiles, publicOrigin: 'https://renku.example' }), async () => {
+    const { created, shell } = await runWithCoreHost(createProjectObjectCoreHost({ projects, accountState, productFiles, publicOrigin: 'https://renku.example', sampleFilm: NO_SAMPLE_FILM_PLACEMENT }), async () => {
       const report = await projectData.createMovieProject({ projectName: 'urban-basilica', title: 'Urban Basilica', logline: 'A church rises in the city.' });
       return { created: report, shell: await projectData.readProjectShell({ projectName: 'urban-basilica' }) };
     });

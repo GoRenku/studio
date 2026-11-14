@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SampleFilm, SampleFilmInstallation } from '../../client/index.js';
+import { currentCoreHost, runWithCoreHost } from '../core-host/core-host.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
 import {
   createSampleFilmFixture,
@@ -14,12 +15,13 @@ import { createStudioSampleFilmInstallation } from './studio-installation.js';
 
 describe('Studio sample film installation', () => {
   let fixture: SampleFilmFixture;
+  let fixtureLibrary: string;
   let homeDir: string;
 
   beforeAll(async () => {
-    fixture = await createSampleFilmFixture(
-      await fs.mkdtemp(path.join(os.tmpdir(), 'renku-sample-film-studio-fixture-'))
-    );
+    const fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-sample-film-studio-fixture-'));
+    fixture = await createSampleFilmFixture(fixtureDir);
+    fixtureLibrary = path.join(fixtureDir, 'fixture-library');
   });
 
   beforeEach(async () => {
@@ -146,5 +148,32 @@ describe('Studio sample film installation', () => {
 
     expect((await studio.read({ homeDir })).installation).toEqual({ state: 'idle' });
     expect(server.requests()).toBe(0);
+  });
+
+  it('in Renku Cloud places the sample while the start waits and keeps nothing in the process', async () => {
+    const library = path.join(homeDir, 'library');
+    await fs.mkdir(library, { recursive: true });
+    let placements = 0;
+    const cloudHost = {
+      ...currentCoreHost(),
+      edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' },
+      sampleFilm: {
+        kind: 'placement' as const,
+        placement: {
+          place: async () => {
+            placements += 1;
+            await fs.cp(path.join(fixtureLibrary, 'sample-project'), path.join(library, 'sample-project'), { recursive: true });
+            return { outcome: 'installed' as const, version: '1.0.0' };
+          },
+        },
+      },
+    };
+    const studio = createStudioSampleFilmInstallation({ fetcher: (async () => { throw new Error('Must not contact GitHub.'); }) as typeof fetch });
+
+    expect(await runWithCoreHost(cloudHost, () => studio.read({ homeDir }))).toEqual({ archiveBytes: null, inLibrary: false, installation: { state: 'idle' } });
+    const ready = { archiveBytes: null, inLibrary: true, installation: { state: 'ready', projectName: 'sample-project' } };
+    expect(await runWithCoreHost(cloudHost, () => studio.start({ homeDir }))).toEqual(ready);
+    expect(await runWithCoreHost(cloudHost, () => studio.start({ homeDir }))).toEqual(ready);
+    expect(placements).toBe(1);
   });
 });

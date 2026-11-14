@@ -26,3 +26,12 @@ export function storedObjectHeaderInvalid(): StructuredError {
     suggestion: 'This is a defect in Renku Cloud; report it.',
   });
 }
+
+/** A Project's index is written whole only when the Project arrives, before any file is in it. */
+export function fileIndexNotEmpty(): StructuredError {
+  return new StructuredError({
+    code: 'CLOUD_FILE_INDEX_NOT_EMPTY',
+    message: 'This Project already has files, so its file index cannot be written whole.',
+    suggestion: 'Place a sample film or a moved-in Project only in a new Project object.',
+  });
+}

@@ -13,13 +13,18 @@ export interface LinkedBlob {
   fileName: string;
 }
 
-/** What a signed link grants, always for one account. A `media` link serves a Codex panel's media inline, with its real content type. */
+/**
+ * What a signed link grants, always for one account. A `media` link serves a
+ * Codex panel's media inline, with its real content type; a `transfer-blob`
+ * link takes one file content of a Project that `renku cloud upload` sends.
+ */
 export type LinkGrant =
   | ({ kind: 'media'; accountId: string; contentType: string } & LinkedBlob)
   | ({ kind: 'download'; accountId: string } & LinkedBlob)
   | ({ kind: 'provider-input'; accountId: string; contentType: string } & LinkedBlob)
   | { kind: 'folder'; accountId: string; projectId: string; folder: string; archiveName: string }
-  | { kind: 'upload'; accountId: string; projectId: string; uploadId: string; fileName: string; size: number };
+  | { kind: 'upload'; accountId: string; projectId: string; uploadId: string; fileName: string; size: number }
+  | { kind: 'transfer-blob'; accountId: string; projectId: string; blobKey: string; sha256: string; size: number };
 
 const LINK_LIFETIMES_MS: Readonly<Record<LinkGrant['kind'], number>> = {
   media: LINK_LIFETIME_MS,
@@ -27,6 +32,7 @@ const LINK_LIFETIMES_MS: Readonly<Record<LinkGrant['kind'], number>> = {
   'provider-input': PROVIDER_INPUT_LINK_LIFETIME_MS,
   folder: LINK_LIFETIME_MS,
   upload: LINK_LIFETIME_MS,
+  'transfer-blob': LINK_LIFETIME_MS,
 };
 
 type SignedGrant = LinkGrant & { expiresAt: number };

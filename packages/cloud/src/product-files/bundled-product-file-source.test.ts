@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import { AccountObjectStateStore } from '../account-state/account-object-state-store.js';
 import { createAccountObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { readGeneratedProductFiles } from '../testing/generated-product-files.js';
+import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { BundledProductFileSource } from './bundled-product-file-source.js';
 
@@ -30,6 +31,7 @@ async function bundledCoreHost(): Promise<CoreHost> {
     },
     accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' }),
     productFiles: new BundledProductFileSource(await readGeneratedProductFiles()),
+    sampleFilm: NO_SAMPLE_FILM_PLACEMENT,
   });
 }
 

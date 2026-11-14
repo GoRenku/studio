@@ -41,30 +41,30 @@ describe('installSampleFilm', () => {
     return (await fs.readdir(storageRoot)).sort();
   }
 
-  it('in Renku Cloud places the sample from storage instead of downloading, even when its files already show', async () => {
-    await fs.mkdir(path.join(target, 'cast'), { recursive: true });
-    await fs.writeFile(path.join(target, 'cast', 'urban.md'), 'Urban, a cannon founder');
-    const requests: string[] = [];
-    const placement: typeof fetch = async (url, init) => {
-      requests.push(`${init?.method} ${String(url)}`);
-      await fs.mkdir(path.join(target, '.renku'), { recursive: true });
-      await fs.copyFile(path.join(fixtureDir, 'fixture-library', 'sample-project', '.renku', 'project.sqlite'), path.join(target, '.renku', 'project.sqlite'));
-      return new Response(JSON.stringify({ projectFolder: 'sample-project' }), { status: 200 });
+  it('in Renku Cloud has the host place the published sample instead of downloading, and reports it from the library', async () => {
+    await fs.mkdir(storageRoot, { recursive: true });
+    const placements: string[] = [];
+    const cloudHost = {
+      ...currentCoreHost(),
+      edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' },
+      sampleFilm: {
+        kind: 'placement' as const,
+        placement: {
+          place: async () => {
+            placements.push('place');
+            await fs.cp(path.join(fixtureDir, 'fixture-library', 'sample-project'), target, { recursive: true });
+            return { outcome: 'installed' as const, version: '1.0.0' };
+          },
+        },
+      },
     };
-    const previousUrl = process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL;
-    process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL = 'http://127.0.0.1:5190/sample-film';
-    const cloudHost = { ...currentCoreHost(), edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' } };
-    try {
-      const report = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { fetcher: placement }));
-      expect(report).toMatchObject({ outcome: 'installed', projectName: 'sample-project', title: 'Basilica', version: null });
-      expect(requests).toEqual(['POST http://127.0.0.1:5190/sample-film']);
-    } finally {
-      if (previousUrl === undefined) {
-        delete process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL;
-      } else {
-        process.env.RENKU_SAMPLE_FILM_PLACEMENT_URL = previousUrl;
-      }
-    }
+    const server = serveArchive(fixture.bytes);
+    const report = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { release: fixture.release, fetcher: server.fetcher }));
+    expect(report).toMatchObject({ outcome: 'installed', projectName: 'sample-project', projectPath: target, title: 'Basilica', version: '1.0.0' });
+    const again = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { release: fixture.release, fetcher: server.fetcher }));
+    expect(again).toMatchObject({ outcome: 'alreadyInLibrary', title: 'Basilica', version: null });
+    expect(placements).toEqual(['place']);
+    expect(server.requests()).toBe(0);
   });
 
   it('downloads, places and opens the sample, reporting progress', async () => {

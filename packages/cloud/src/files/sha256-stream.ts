@@ -29,7 +29,7 @@ export function sha256PassThrough(): { stream: TransformStream<Uint8Array, Uint8
   };
 }
 
-/** A stream R2 accepts as a body: R2 needs the length of a streamed body before it starts. */
+/** A stream whose length is known before it starts: R2 needs it for a streamed body, and a response sends it as Content-Length. */
 export function withKnownLength(stream: ReadableStream<Uint8Array>, size: number): ReadableStream<Uint8Array> {
   return stream.pipeThrough(new FixedLengthStream(size));
 }

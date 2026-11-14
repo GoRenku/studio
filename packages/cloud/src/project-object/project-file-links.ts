@@ -99,6 +99,20 @@ export class ProjectFileLinks {
     ].sort((left, right) => (left.path < right.path ? -1 : Number(left.path > right.path)));
   }
 
+  /** The members of the whole Project's archive, apart from tmp/, by Project path. */
+  projectArchiveMembers(): FolderArchiveMember[] {
+    const { files, folders } = this.#files.storedProject();
+    return [
+      ...folders.map((folder): FolderArchiveMember => ({ kind: 'folder', path: folder.path, modifiedMs: folder.modifiedMs })),
+      ...files.map((file): FolderArchiveMember => ({ kind: 'file', path: file.path, modifiedMs: file.modifiedMs, size: file.size, blobKey: file.blobKey })),
+    ].sort((left, right) => (left.path < right.path ? -1 : Number(left.path > right.path)));
+  }
+
+  /** The Project's folders apart from tmp/, by path: each can be downloaded as one archive. */
+  archiveFolders(): string[] {
+    return this.#files.storedProject().folders.map((folder) => folder.path);
+  }
+
   /** The provider-input link issuer of the commands this object runs. */
   providerInputIssuer(): ProviderInputLinkIssuer {
     return {

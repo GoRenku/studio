@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AccountObjectStateStore } from '../account-state/account-object-state-store.js';
 import { createAccountObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { BundledProductFileSource } from '../product-files/bundled-product-file-source.js';
+import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { readFocusedProjectName } from './studio-focus.js';
 
@@ -16,6 +17,7 @@ describe('Studio\'s current focus in the AccountObject', () => {
       },
       accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' }),
       productFiles: new BundledProductFileSource({ visualLanguageCatalog: {}, skills: {} }),
+      sampleFilm: NO_SAMPLE_FILM_PLACEMENT,
     });
     const source = { kind: 'studio' as const, browserSessionId: 'studio_browser_one' };
     const report = (focus: Parameters<ReturnType<typeof createStudioCoordinationService>['appendStudioEvent']>[0]) =>

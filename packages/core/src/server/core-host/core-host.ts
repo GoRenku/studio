@@ -5,6 +5,7 @@ import type { ProjectDatabaseHost } from '../database/host/project-database-host
 import type { CoreEdition } from '../edition.js';
 import type { ProductFileSource } from '../product-files/product-file-source.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { SampleFilmSource } from '../sample-film/sample-film-source.js';
 
 /** What Core needs from the place it runs. */
 export interface CoreHost {
@@ -19,6 +20,8 @@ export interface CoreHost {
   productFiles: ProductFileSource;
   /** The edition Core runs in; Renku Cloud's also names its public origin. */
   edition: CoreEdition;
+  /** Where the sample film comes from: downloaded on a person's computer, placed by Renku Cloud. */
+  sampleFilm: SampleFilmSource;
 }
 
 const requestHosts = new AsyncLocalStorage<CoreHost>();

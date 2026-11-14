@@ -2,6 +2,9 @@
 // bindings, and the AccountObject and ProjectObjects as in-process objects behind stand-in
 // Durable Object namespaces (SQLite storage, alarms, blockConcurrencyWhile), so tool calls,
 // object RPC and stored-object delivery run as they do on Cloudflare, without the network.
+// Point-in-time restore, which local workerd lacks too, is stood in for by storage snapshots:
+// `captureBookmarks` keeps one of every object's storage, a bookmark names one, and an object
+// reset with `ctx.abort()` starts again on its next call, from the bookmark it was pointed at.
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -12,25 +15,62 @@ import worker from '../index.js';
 import { ProjectObject } from '../project-object/project-object.js';
 import type { PreviewBindings } from '../agent-tools/media-previews.js';
 import { MemoryBucket } from './memory-bucket.js';
-import { sqliteDurableStorage } from './sqlite-durable-storage.js';
+import { sqliteDurableStorage, type StorageSnapshot, type TestDurableStorage } from './sqlite-durable-storage.js';
 import { staticAssetsFetcher } from './static-assets.js';
 
 export const TEST_ORIGIN = 'https://renku-cloud.test';
-const PERSON = { workosUserId: 'user_test_director', email: 'director@example.test' };
+const PERSON_EMAIL = 'director@example.test';
 
 type ObjectClass<T> = new (ctx: DurableObjectState, env: Env) => T;
 
-/** A Durable Object namespace whose objects live in this process; a stub waits for its object's start before each call. */
+/** A storage snapshot a bookmark names, with the time it was taken. */
+interface Bookmark {
+  atMs: number;
+  snapshot: StorageSnapshot;
+}
+
+/**
+ * A Durable Object namespace whose objects live in this process; a stub waits
+ * for its object's start before each call, and reaches the object's current
+ * instance, so a call after a reset starts the object again.
+ */
 function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () => Env) {
+  const storages = new Map<string, TestDurableStorage & { bookmarks: Bookmark[]; restoreOnStart: StorageSnapshot | null }>();
   const objects = new Map<string, { instance: T; ready: Promise<unknown> }>();
+  const storageOf = (name: string) => {
+    let storage = storages.get(name);
+    if (!storage) {
+      const bookmarks: Bookmark[] = [];
+      const created = Object.assign(sqliteDurableStorage(), { bookmarks, restoreOnStart: null as StorageSnapshot | null });
+      const bookmarkOf = (bookmark: string) => {
+        const found = bookmarks[Number(bookmark.slice('bookmark-'.length))];
+        if (!found) throw new Error(`Unknown bookmark ${bookmark}.`);
+        return found;
+      };
+      storage = Object.assign(created, {
+        getCurrentBookmark: async () => `bookmark-${bookmarks.push({ atMs: Date.now(), snapshot: created.snapshot() }) - 1}`,
+        getBookmarkForTime: async (time: number | Date) => {
+          const at = Number(time);
+          const index = bookmarks.reduce((latest, bookmark, position) => (bookmark.atMs <= at ? position : latest), -1);
+          if (index < 0) throw new Error(`No bookmark at or before ${new Date(at).toISOString()}.`);
+          return `bookmark-${index}`;
+        },
+        onNextSessionRestoreBookmark: async (bookmark: string) => {
+          created.restoreOnStart = bookmarkOf(bookmark).snapshot;
+          return `bookmark-${bookmarks.push({ atMs: Date.now(), snapshot: created.snapshot() }) - 1}`;
+        },
+      });
+      storages.set(name, storage);
+    }
+    return storage;
+  };
   const open = (name: string) => {
+    const storage = storageOf(name);
+    if (storage.restoreOnStart) {
+      storage.restore(storage.restoreOnStart);
+      storage.restoreOnStart = null;
+    }
     let ready: Promise<unknown> = Promise.resolve();
-    let alarm: number | null = null;
-    const storage = Object.assign(sqliteDurableStorage(), {
-      getAlarm: async () => alarm,
-      setAlarm: async (at: number | Date) => void (alarm = Number(at)),
-      deleteAlarm: async () => void (alarm = null),
-    });
     const ctx = {
       id: { name, toString: () => name },
       storage,
@@ -39,17 +79,26 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () 
         ready = ready.then(() => done);
         return done;
       },
+      abort: (reason?: string) => {
+        objects.delete(name);
+        throw new Error(`The object was reset: ${reason ?? 'no reason'}`);
+      },
     } as unknown as DurableObjectState;
     const instance = new objectClass(ctx, env());
     return { instance, get ready() { return ready; } };
   };
+  const current = (name: string) => {
+    const entry = objects.get(name) ?? open(name);
+    objects.set(name, entry);
+    return entry;
+  };
   return {
     getByName(name: string): T {
-      const entry = objects.get(name) ?? open(name);
-      objects.set(name, entry);
+      current(name);
       return new Proxy({} as T, {
         // A stub is not a promise.
         get: (_target, method) => method === 'then' ? undefined : async (...args: unknown[]) => {
+          const entry = current(name);
           await entry.ready;
           const member = (entry.instance as Record<PropertyKey, unknown>)[method] as (...callArgs: unknown[]) => unknown;
           return await member.apply(entry.instance, args);
@@ -60,17 +109,47 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () 
     instance(name: string): T | undefined {
       return objects.get(name)?.instance;
     },
+    /** The object's storage, for a test that looks inside it. */
+    storage(name: string): TestDurableStorage {
+      return storageOf(name);
+    },
+    /** The object's alarm going off, as the platform runs it: the alarm is cleared, then `alarm()` runs. */
+    async fireAlarm(name: string): Promise<void> {
+      const entry = current(name);
+      await entry.ready;
+      await storageOf(name).deleteAlarm();
+      await (entry.instance as { alarm(): Promise<void> }).alarm();
+    },
+    /** Every object's storage as it is now, for restores to times from now on. */
+    captureBookmarks(): void {
+      for (const storage of storages.values()) void storage.getCurrentBookmark();
+    },
   };
 }
+
+/** The test stand-in of a Durable Object namespace. */
+export type TestObjectNamespace<T extends object> = ReturnType<typeof objectNamespace<T>>;
 
 export interface TestCloud {
   env: Env;
   bucket: MemoryBucket;
   accountId: string;
+  accountObjects: TestObjectNamespace<AccountObject>;
+  projectObjects: TestObjectNamespace<ProjectObject>;
+  /** A bearer token for the account, as `renku cloud sign-in` keeps one. */
+  agentToken(): Promise<string>;
   /** The front door's answer to a request, by path or full URL. */
   fetch(input: string, init?: RequestInit): Promise<Response>;
   /** An AI app connected to /mcp with an agent token, as `clientName` with the client capabilities given. */
   connect(clientName?: string, capabilities?: Record<string, unknown>): Promise<TestAgent>;
+  /** A signed-in browser tab: the session cookie, and for Studio's changes its API token, sent from this origin. */
+  browser(): Promise<TestBrowser>;
+}
+
+export interface TestBrowser {
+  fetch(path: string, init?: RequestInit): Promise<Response>;
+  /** A form the person posts from one of the front door's pages. */
+  postForm(path: string, fields: Record<string, string>): Promise<Response>;
 }
 
 export interface TestAgent {
@@ -83,13 +162,15 @@ export interface TestAgent {
 }
 
 export async function openTestCloud(options: { previews?: PreviewBindings } = {}): Promise<TestCloud> {
+  // A person of their own per cloud, so what the front door's isolate keeps by account starts empty.
+  const PERSON = { workosUserId: `user_test_director_${crypto.randomUUID()}`, email: PERSON_EMAIL };
   const bucket = new MemoryBucket();
   const env = {
     RENKU_BUCKET: bucket,
     ASSETS: staticAssetsFetcher(),
     SESSION_SIGNING_KEY: 'test-session-signing-key',
     OPERATOR_TOKEN: 'test-operator-token',
-    INVITED_EMAILS: PERSON.email,
+    INVITED_EMAILS: PERSON_EMAIL,
     PUBLIC_ORIGIN: TEST_ORIGIN,
     AUTHKIT_DOMAIN: 'https://authkit.invalid',
     R2_ACCOUNT_ID: 'test-account',
@@ -98,10 +179,9 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
     R2_SECRET_ACCESS_KEY: 'test-secret-key',
     ...options.previews,
   } as unknown as Env;
-  Object.assign(env, {
-    ACCOUNT_OBJECT: objectNamespace(AccountObject, () => env),
-    PROJECT_OBJECT: objectNamespace(ProjectObject, () => env),
-  });
+  const accountObjects = objectNamespace(AccountObject, () => env);
+  const projectObjects = objectNamespace(ProjectObject, () => env);
+  Object.assign(env, { ACCOUNT_OBJECT: accountObjects, PROJECT_OBJECT: projectObjects });
   const account = await resolveAccount(env, { workosUserId: PERSON.workosUserId, user: { id: PERSON.workosUserId, email: PERSON.email } });
   const frontDoorFetch = async (input: string | URL | Request, init?: RequestInit) => {
     const request = input instanceof Request ? input : new Request(new URL(String(input), TEST_ORIGIN), init);
@@ -112,7 +192,25 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
     env,
     bucket,
     accountId: account.accountId,
+    accountObjects,
+    projectObjects,
+    agentToken: async () => (await createOperatorAgentToken(env, account, `${TEST_ORIGIN}/mcp`)).token,
     fetch: async (input, init) => await frontDoorFetch(input, init),
+    async browser() {
+      const session = await frontDoorFetch('/operator/browser-sessions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${env.OPERATOR_TOKEN}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(PERSON),
+      });
+      const cookie = session.headers.get('Set-Cookie')!.split(';')[0]!;
+      const bootstrap = await frontDoorFetch('/studio-api/bootstrap', { headers: { Cookie: cookie, 'X-Renku-Studio-Bootstrap': '1' } });
+      const { studioApiToken } = await bootstrap.json() as { studioApiToken: string };
+      const signedIn = (init: RequestInit = {}) => ({ ...init, headers: { Cookie: cookie, Origin: TEST_ORIGIN, 'X-Renku-Studio-Token': studioApiToken, ...init.headers } });
+      return {
+        fetch: async (path, init) => await frontDoorFetch(path, signedIn(init)),
+        postForm: async (path, fields) => await frontDoorFetch(path, signedIn({ method: 'POST', body: new URLSearchParams(fields) })),
+      };
+    },
     async connect(clientName = 'claude-code', capabilities = {}) {
       const { token } = await createOperatorAgentToken(env, account, `${TEST_ORIGIN}/mcp`);
       const client = new Client({ name: clientName, version: '1.0.0' }, { capabilities });

@@ -2,6 +2,7 @@ import { isStructuredError } from '@gorenku/studio-diagnostics';
 import type { ProjectDataError } from '../../client/diagnostics.js';
 import type { SampleFilm, SampleFilmInstallation } from '../../client/index.js';
 import type { RenkuConfigPathOptions } from '../config/index.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import {
   completeSampleFilmInstallation,
   isSampleFilmInLibrary,
@@ -21,7 +22,9 @@ export interface StudioSampleFilmInstallation {
 /**
  * One sample film attempt per Studio server process. Preflight errors are
  * thrown to the caller and leave the state unchanged; later failures are
- * reported as the `failed` state.
+ * reported as the `failed` state. In Renku Cloud, where one process serves
+ * many accounts, nothing is kept in the process: the sample is placed while
+ * the start waits, and the account's library says whether it is there.
  */
 export function createStudioSampleFilmInstallation(
   options: SampleFilmInstallationOptions
@@ -31,13 +34,21 @@ export function createStudioSampleFilmInstallation(
   let preflight: Promise<unknown> | null = null;
   let running = false;
 
-  const read = async (input: RenkuConfigPathOptions): Promise<SampleFilm> => ({
-    archiveBytes,
-    inLibrary: await isSampleFilmInLibrary(input),
-    installation,
-  });
+  const read = async (input: RenkuConfigPathOptions): Promise<SampleFilm> => {
+    if (currentCoreHost().sampleFilm.kind === 'placement') {
+      return await readPlacedSampleFilm(input);
+    }
+    return { archiveBytes, inLibrary: await isSampleFilmInLibrary(input), installation };
+  };
 
   const start = async (input: RenkuConfigPathOptions): Promise<SampleFilm> => {
+    if (currentCoreHost().sampleFilm.kind === 'placement') {
+      const preparation = await prepareSampleFilmInstallation(input, options);
+      if (preparation.target === 'absent') {
+        await completeSampleFilmInstallation(preparation, options, () => {});
+      }
+      return await readPlacedSampleFilm(input);
+    }
     if (running) {
       return await read(input);
     }
@@ -62,7 +73,7 @@ export function createStudioSampleFilmInstallation(
 
     archiveBytes = sampleFilmArchiveBytes(preparation);
     running = true;
-    installation = preparation.delivery.kind === 'placement' ? { state: 'preparing' } : { state: 'downloading', receivedBytes: 0 };
+    installation = { state: 'downloading', receivedBytes: 0 };
     void recordTelemetryEvent({ name: 'sample_film_download_started' }, input);
     void completeSampleFilmInstallation(preparation, options, (progress) => {
       installation = progress;
@@ -85,6 +96,16 @@ export function createStudioSampleFilmInstallation(
   };
 
   return { read, start };
+}
+
+/** A placed sample film's state, from the account's library alone. */
+async function readPlacedSampleFilm(input: RenkuConfigPathOptions): Promise<SampleFilm> {
+  const inLibrary = await isSampleFilmInLibrary(input);
+  return {
+    archiveBytes: null,
+    inLibrary,
+    installation: inLibrary ? { state: 'ready', projectName: SAMPLE_FILM_PROJECT_NAME } : { state: 'idle' },
+  };
 }
 
 function serializeInstallationError(error: unknown): ProjectDataError {

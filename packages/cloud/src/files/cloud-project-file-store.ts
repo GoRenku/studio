@@ -1,6 +1,7 @@
 import {
   contentTypeForProjectFile,
   externalProjectFileSourceUnavailable,
+  PROJECT_TMP_ROOT,
   projectFileContentInTransaction,
   projectFileExists,
   projectFileNotAFile,
@@ -15,11 +16,9 @@ import {
   type ProjectRelativePath,
 } from '@gorenku/studio-core/server';
 import type { DurableSqlStorage } from '../database/durable-database-session.js';
-import { fileBlobMissing } from './file-store-errors.js';
+import { SAMPLE_FILM_KEY_PREFIX } from '../sample-film/published-sample-film.js';
+import { fileBlobMissing, fileIndexNotEmpty } from './file-store-errors.js';
 import { projectBlobPrefix } from './project-blob-keys.js';
-
-/** Blobs of the shared sample film, which every account's copy names and none releases. */
-const SAMPLE_FILM_BLOB_PREFIX = 'sample-film/';
 
 type FileRow = {
   path: string;
@@ -46,6 +45,14 @@ export interface StoredFile extends StoredBlob {
   contentType: string;
   modifiedMs: number;
 }
+
+/**
+ * One entry of a Project's index written whole, as a Project arrives with its
+ * files already in the bucket: a folder, or a file with the blob that holds it.
+ */
+export type IndexedProjectEntry =
+  | { kind: 'folder'; path: string; modifiedMs: number }
+  | { kind: 'file'; path: string; modifiedMs: number; size: number; sha256: string; blobKey: string };
 
 /** The rows of a path and everything under it. */
 const SUBTREE = '(path = ? OR (path > ? AND path < ?))';
@@ -290,6 +297,46 @@ export class CloudProjectFileStore implements ProjectFileStore {
     return toStoredFile(this.#requireFile(projectPath));
   }
 
+  /**
+   * Every file of the Project with its blob, and every folder, by path, apart
+   * from `tmp/`, which holds the work in progress of this Project's uploads,
+   * answers and commands rather than its own files.
+   */
+  storedProject(): { files: StoredFile[]; folders: { path: ProjectRelativePath; modifiedMs: number }[] } {
+    const rows = this.#storage.sql
+      .exec<FileRow>(`SELECT * FROM project_file WHERE NOT ${SUBTREE} ORDER BY path`, ...subtreeBindings(PROJECT_TMP_ROOT))
+      .toArray();
+    return {
+      files: rows.filter((row): row is StoredFileRow => row.kind === 'file').map(toStoredFile),
+      folders: rows.filter((row) => row.kind === 'folder').map((row) => ({ path: row.path as ProjectRelativePath, modifiedMs: row.modified_ms })),
+    };
+  }
+
+  /**
+   * Writes the index of a Project whose files are in the bucket already, as
+   * the published sample film or a Project moved in arrives: each folder and
+   * file at its own time, into an index that holds nothing yet. The caller
+   * holds the transaction that writes the Project's database too.
+   */
+  indexNewProject(entries: readonly IndexedProjectEntry[]): void {
+    if (this.#storage.sql.exec('SELECT 1 FROM project_file LIMIT 1').toArray().length > 0) throw fileIndexNotEmpty();
+    for (const entry of [...entries].sort((left, right) => (left.path < right.path ? -1 : Number(left.path > right.path)))) {
+      const projectPath = this.#validate(entry.path as ProjectRelativePath);
+      this.#makeFolders(projectPath, ancestorsOf(projectPath));
+      if (entry.kind === 'folder') {
+        this.#storage.sql.exec(
+          "INSERT INTO project_file (path, kind, size, modified_ms) VALUES (?, 'folder', 0, ?) ON CONFLICT (path) DO UPDATE SET modified_ms = excluded.modified_ms WHERE kind = 'folder'",
+          projectPath, entry.modifiedMs,
+        );
+        continue;
+      }
+      this.#storage.sql.exec(
+        "INSERT INTO project_file (path, kind, blob_key, sha256, size, modified_ms, content_type) VALUES (?, 'file', ?, ?, ?, ?, ?)",
+        projectPath, entry.blobKey, entry.sha256, entry.size, entry.modifiedMs, contentTypeForProjectFile(projectPath),
+      );
+    }
+  }
+
   /** Every file under a folder, by path, with its blob; and every folder under it. */
   storedFolder(folder: ProjectRelativePath): { files: StoredFile[]; folders: ProjectRelativePath[] } {
     const entries = this.list(folder, { recursive: true });
@@ -350,7 +397,7 @@ export class CloudProjectFileStore implements ProjectFileStore {
   /** Records each blob that no row names any more, except the shared sample film's. */
   #releaseUnnamed(blobKeys: string[]): void {
     const now = Date.now();
-    for (const blobKey of blobKeys.filter((key) => !key.startsWith(SAMPLE_FILM_BLOB_PREFIX))) {
+    for (const blobKey of blobKeys.filter((key) => !key.startsWith(SAMPLE_FILM_KEY_PREFIX))) {
       this.#storage.sql.exec(
         `INSERT INTO released_blob (blob_key, released_ms) SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM project_file WHERE blob_key = ?)
          ON CONFLICT (blob_key) DO UPDATE SET released_ms = excluded.released_ms`,

@@ -3,10 +3,12 @@ import { parseByteRange } from '../files/byte-range.js';
 import { storedObjectMissing } from '../files/file-store-errors.js';
 import { folderArchiveSize, folderArchiveStream, type FolderArchiveMember } from '../files/folder-archive.js';
 import { streamIntoBlob } from '../files/front-door-uploads.js';
+import { withKnownLength } from '../files/sha256-stream.js';
 import { errorResponse } from '../http/error-response.js';
 import { verifyLink, type LinkGrant, type LinkedBlob } from '../links/link-tokens.js';
 import { projectObjectOf } from '../objects/object-stubs.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
+import { transferBlobMismatch } from '../transfers/transfer-errors.js';
 
 const LINK_PREFIX = '/cloud/links/';
 
@@ -69,13 +71,14 @@ async function serveFolderLink(request: Request, env: Env): Promise<Response> {
   if (grant instanceof Response) return grant;
   const project = projectObjectOf(env, { accountId: grant.accountId, projectId: grant.projectId });
   const members = await unwrapRpc(project.folderArchiveMembers(grant.folder)) as FolderArchiveMember[];
+  const size = folderArchiveSize(members);
   const headers = {
     'Content-Type': 'application/x-tar',
     'Content-Disposition': contentDisposition('attachment', grant.archiveName),
-    'Content-Length': String(folderArchiveSize(members)),
+    'Content-Length': String(size),
     'Cache-Control': 'no-store',
   };
-  return new Response(request.method === 'HEAD' ? null : folderArchiveStream(env.RENKU_BUCKET, members), { headers });
+  return new Response(request.method === 'HEAD' ? null : withKnownLength(folderArchiveStream(env.RENKU_BUCKET, members), size), { headers });
 }
 
 /** PUT /cloud/links/upload/<token>: a file the agent sends with `curl -T`, hashed while it streams into its blob. */
@@ -94,14 +97,46 @@ async function serveUploadLink(request: Request, env: Env): Promise<Response> {
     }));
   }
   const project = projectObjectOf(env, { accountId: grant.accountId, projectId: grant.projectId });
+  let blobKey: string;
   try {
-    const blobKey = await unwrapRpc(project.frontDoorUploadKey(grant.uploadId, size));
-    await unwrapRpc(project.recordUploadArrival(grant.uploadId, await streamIntoBlob(env.RENKU_BUCKET, blobKey, request.body, size)));
+    blobKey = await unwrapRpc(project.frontDoorUploadKey(grant.uploadId, size));
   } catch (error) {
     if (isStructuredError(error)) return errorResponse(error.code === 'CLOUD_UPLOAD_NOT_FOUND' ? 410 : 400, error);
     throw error;
   }
+  const arrival = await streamIntoBlob(env.RENKU_BUCKET, blobKey, request.body, size);
+  try {
+    await unwrapRpc(project.recordUploadArrival(grant.uploadId, arrival));
+  } catch (error) {
+    if (!isStructuredError(error)) throw error;
+    // The pending upload is gone, as after the Project was rewound: nothing will place these bytes.
+    if (error.code === 'CLOUD_UPLOAD_NOT_FOUND') await env.RENKU_BUCKET.delete(blobKey);
+    return errorResponse(error.code === 'CLOUD_UPLOAD_NOT_FOUND' ? 410 : 400, error);
+  }
   return Response.json({ uploaded: grant.fileName, size }, { status: 201 });
+}
+
+/**
+ * PUT /cloud/links/transfer-blob/<token>: one file content of a Project that
+ * renku cloud upload sends, hashed while it streams into its blob; bytes that
+ * are not the SHA-256 the link was made for are deleted and refused.
+ */
+async function serveTransferBlobLink(request: Request, env: Env): Promise<Response> {
+  if (request.method !== 'PUT') {
+    return errorResponse(405, new StructuredError({ code: 'CLOUD_UPLOAD_METHOD', message: 'Send the file content with PUT.' }));
+  }
+  const grant = await readGrant(request, env, 'transfer-blob');
+  if (grant instanceof Response) return grant;
+  const size = Number(request.headers.get('Content-Length'));
+  if (!Number.isSafeInteger(size) || size !== grant.size || !request.body) {
+    return errorResponse(400, transferBlobMismatch(grant, { sha256: 'unknown', size: Number.isSafeInteger(size) ? size : -1 }));
+  }
+  const arrival = await streamIntoBlob(env.RENKU_BUCKET, grant.blobKey, request.body, size);
+  if (arrival.sha256 !== grant.sha256 || arrival.size !== grant.size) {
+    await env.RENKU_BUCKET.delete(grant.blobKey);
+    return errorResponse(400, transferBlobMismatch(grant, arrival));
+  }
+  return Response.json({ sha256: arrival.sha256, size: arrival.size }, { status: 201 });
 }
 
 const LINK_ROUTES: Readonly<Record<string, (request: Request, env: Env) => Promise<Response>>> = {
@@ -110,6 +145,7 @@ const LINK_ROUTES: Readonly<Record<string, (request: Request, env: Env) => Promi
   media: serveMediaLink,
   folder: serveFolderLink,
   upload: serveUploadLink,
+  'transfer-blob': serveTransferBlobLink,
 };
 
 /** `/cloud/links/<kind>/<token>`: signed links, which need no browser session; the token names the account and what it grants. */

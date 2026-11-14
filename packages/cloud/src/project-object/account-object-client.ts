@@ -1,5 +1,6 @@
-import type { ProjectSummary } from '@gorenku/studio-core/server';
+import type { ProjectSummary, SampleFilmPlacement } from '@gorenku/studio-core/server';
 import type { AccountObject } from '../account-object/account-object.js';
+import type { NewProjectRestore } from '../account-object/project-restores.js';
 import type { AccountStateRpc } from '../account-state/account-state-client.js';
 import type { AccountProjectLibrary } from '../database/account-project-library.js';
 import { accountObjectOf } from '../objects/object-stubs.js';
@@ -9,7 +10,11 @@ import { unwrapRpc } from '../rpc/rpc-result.js';
 export interface AccountObjectClient {
   accountState: AccountStateRpc;
   library: AccountProjectLibrary;
+  sampleFilm: SampleFilmPlacement;
   recordProjectSummary(projectId: string, summary: ProjectSummary): Promise<void>;
+  /** Keeps a rewind's undo bookmark, before the ProjectObject restarts rewound. */
+  recordProjectRestore(restore: NewProjectRestore): Promise<void>;
+  recordRestoreUndone(restoreId: string): Promise<void>;
 }
 
 /** The AccountObject's RPC methods, each answer unwrapped so a structured error is thrown here again. */
@@ -31,6 +36,9 @@ export function createAccountObjectClient(env: Pick<Env, 'ACCOUNT_OBJECT'>, acco
       listProjects: async () => await unwrapRpc(account.listLibrary()),
       deleteProject: async (projectName) => await unwrapRpc(account.removeProject(projectName)),
     },
+    sampleFilm: { place: async () => await unwrapRpc(account.placeSampleFilm()) },
     recordProjectSummary: async (projectId, summary) => await unwrapRpc(account.recordProjectSummary(projectId, summary)),
+    recordProjectRestore: async (restore) => await unwrapRpc(account.recordProjectRestore(restore)),
+    recordRestoreUndone: async (restoreId) => await unwrapRpc(account.recordRestoreUndone(restoreId)),
   };
 }

@@ -3,8 +3,12 @@ import {
   runWithCoreHost,
   type AccountDocumentName,
   type DeletedLibraryProject,
+  type PlacedSampleFilm,
   type ProjectLibrary,
   type ProjectSummary,
+  type ProjectTransferFinished,
+  type ProjectTransferStart,
+  type ProjectTransferStarted,
   type StudioEvent,
   type StudioEventLogCompaction,
   type StudioEventLogSummary,
@@ -12,6 +16,8 @@ import {
 } from '@gorenku/studio-core/server';
 import type { CommandBatchPlan, CommandBatchReport } from '../commands/command-batch.js';
 import { answerRpc, type RpcResult } from '../rpc/rpc-result.js';
+import { placeSampleFilmInAccount } from '../sample-film/sample-film-placement.js';
+import { finishIncomingTransfer, incomingProjectId, startIncomingTransfer } from '../transfers/account-transfers.js';
 import { AccountCommandBatch } from './account-command-batch.js';
 import { resolveCurrentProject, type AccountProject } from './account-projects.js';
 import { openAccountRuntime, type AccountRuntime } from './account-runtime.js';
@@ -19,12 +25,17 @@ import { setUpAccount } from './account-setup.js';
 import type { McpSessionInitialize } from './mcp-sessions.js';
 import { routePanelMessage, type PanelMessageRoute } from './panel-projects.js';
 import { createProjectThroughObject } from './project-creation.js';
+import { finishUnfinishedRestores, projectHistories, rewindProject, undoLastRewind, type ProjectHistory } from './project-history.js';
+import type { ProjectRegistration } from './project-registry.js';
+import type { NewProjectRestore } from './project-restores.js';
 import { readFocusedProjectName } from './studio-focus.js';
 
 /**
  * One per account, named by the account id: the account's Project registry,
- * account state and MCP sessions in its SQLite, its renku_command runs, and
- * which Project's object answers each Codex panel message.
+ * the Projects' rewinds, account state and MCP sessions in its SQLite, its
+ * renku_command runs, and which Project's object answers each Codex panel
+ * message. It places the sample film, receives Projects from
+ * `renku cloud upload`, and rewinds Projects for the history page.
  * `fetch` answers Studio's account routes; the RPC methods serve the front
  * door and the account's ProjectObjects.
  */
@@ -90,8 +101,56 @@ export class AccountObject extends DurableObject<Env> {
     return await answerRpc(() => routePanelMessage(this.#runtime, sessionId, namedProject));
   }
 
+  /** Places the published sample film in the account, for a ProjectObject that runs `sample-film install`. */
+  async placeSampleFilm(): Promise<RpcResult<PlacedSampleFilm>> {
+    return await answerRpc(() => placeSampleFilmInAccount(this.#runtime, this.env));
+  }
+
   async resolveProject(projectName: string): Promise<RpcResult<{ projectId: string } | null>> {
     return await answerRpc(() => this.#runtime.registry.resolve(projectName));
+  }
+
+  async projectRegistrations(): Promise<RpcResult<ProjectRegistration[]>> {
+    return await answerRpc(() => this.#runtime.registry.registrations());
+  }
+
+  /** `renku cloud upload`'s start: the name taken, the Project's object readied, the missing file contents linked. */
+  async startProjectTransfer(start: ProjectTransferStart): Promise<RpcResult<ProjectTransferStarted>> {
+    return await answerRpc(() => startIncomingTransfer(this.#runtime, this.env, start));
+  }
+
+  /** The object of a Project on its way in. */
+  async incomingProject(projectName: string): Promise<RpcResult<string>> {
+    return await answerRpc(() => incomingProjectId(this.#runtime, projectName));
+  }
+
+  async finishProjectTransfer(projectName: string): Promise<RpcResult<ProjectTransferFinished>> {
+    return await answerRpc(() => finishIncomingTransfer(this.#runtime, this.env, projectName));
+  }
+
+  /** The history page's Projects, after the restores that did not finish have finished. */
+  async historyOverview(): Promise<RpcResult<ProjectHistory[]>> {
+    return await answerRpc(async () => {
+      await finishUnfinishedRestores(this.#runtime, this.env);
+      return projectHistories(this.#runtime);
+    });
+  }
+
+  async rewindProject(projectName: string, timeMs: number): Promise<RpcResult<void>> {
+    return await answerRpc(() => rewindProject(this.#runtime, this.env, projectName, timeMs));
+  }
+
+  async undoProjectRewind(projectName: string): Promise<RpcResult<void>> {
+    return await answerRpc(() => undoLastRewind(this.#runtime, this.env, projectName));
+  }
+
+  /** A ProjectObject keeps its rewind's undo bookmark here before it restarts rewound. */
+  async recordProjectRestore(restore: NewProjectRestore): Promise<RpcResult<void>> {
+    return await answerRpc(() => this.#runtime.restores.record(restore));
+  }
+
+  async recordRestoreUndone(restoreId: string): Promise<RpcResult<void>> {
+    return await answerRpc(() => this.#runtime.restores.markUndone(restoreId));
   }
 
   async listLibrary(): Promise<RpcResult<ProjectLibrary>> {

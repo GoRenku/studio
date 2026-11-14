@@ -77,6 +77,11 @@ export class DurableProjectDatabaseHost implements ProjectDatabaseHost {
     return this.#files;
   }
 
+  /** How answers and errors name this Project's database. */
+  get databasePath(): string {
+    return this.#session.databasePath;
+  }
+
   /** The object's SQLite as the Project database session runs it, for the cloud's own tables beside Core's. */
   get storage(): DurableSqlStorage {
     return this.#session.storage;
@@ -109,6 +114,21 @@ export class DurableProjectDatabaseHost implements ProjectDatabaseHost {
       writeProjectDatabaseTemplate(storage, this.#input.projectTemplate);
       assertBundledSchema(this.#session, this.#input.migrations.schemaGeneration);
     });
+    return this.#opened();
+  }
+
+  /**
+   * Starts the Project from rows written elsewhere, as the published sample
+   * film or a Project moved in arrives: `write` writes its database and file
+   * index in one transaction, then the database is brought to the bundled
+   * schema as on any start.
+   */
+  async createProjectFromRows(write: (storage: DurableSqlStorage) => void): Promise<OpenedProject> {
+    this.#assertReadyFor(this.#input.projectName);
+    const storage = this.#session.storage;
+    if (projectDatabaseExists(storage)) throw projectAlreadyExists(this.#input.projectName, this.#projectFolder);
+    storage.transactionSync(() => write(storage));
+    await migrateToBundledSchema(this.#session, this.#input.migrations);
     return this.#opened();
   }
 

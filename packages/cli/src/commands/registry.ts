@@ -468,7 +468,7 @@ const commands = {
   },
   'cloud': async ({ input, flags, io, homeDir }) => {
     const { runCloudCommand } = await loadCommand('cloud', () => import('./cloud/cloud-command.js'));
-    return runCloudCommand({ input, project: flags.project, cloudOrigin: flags.cloudOrigin, json: flags.json, io, homeDir });
+    return runCloudCommand({ input, project: flags.project, storageRoot: flags.storageRoot, cloudOrigin: flags.cloudOrigin, json: flags.json, io, homeDir });
   },
   'telemetry': async ({ input, flags, io, homeDir }) => {
     const { runTelemetryCommand } = await loadCommand('telemetry', () => import('./telemetry-command.js'));

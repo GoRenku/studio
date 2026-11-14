@@ -9,15 +9,26 @@
 // renku_upload and imported with renku_command media import, and renku_download of it. Then Codex
 // over /mcp with the panels: the panel tools listed with the agent tools, the image chooser opened
 // in the Project's object, its page and an image read (the image as a media link served from R2),
-// the person's choice and the agent's consume. Then both Projects are deleted.
+// the person's choice and the agent's consume. Then the sample film, published into the check's
+// local R2 by scripts/publish-sample-film.mjs from a small fixture release, is opened through
+// Studio and read through the agent, its files naming the shared release blobs; a small fixture
+// Project goes up with `renku cloud upload` (the CLI on this computer, signed in with an agent
+// token) and comes back into another library with `renku cloud download`, its files
+// byte-identical and its rows equal; the downloads page hands it over as one archive; and the
+// history page lists the Projects (local workerd has no point-in-time restore, so rewinding is
+// left to the unit tests and to Cloudflare). Then every Project is deleted.
 // Every value is fictional and the state lives in a temporary folder; nothing reaches Cloudflare.
 // Prints each step's time. Local timings say nothing about Cloudflare's network.
 // Usage: pnpm --filter @gorenku/studio-cloud test:end-to-end (its pre-script builds the bundle's inputs).
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import Database from 'better-sqlite3';
+import { createLocalCoreHost, createProjectDataService, installProcessCoreHost } from '@gorenku/studio-core/server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { unstable_dev } from 'wrangler';
@@ -32,10 +43,109 @@ const agentProject = { projectName: 'the-tide-mill', title: 'The Tide Mill' };
 // Two 1 x 1 PNGs.
 const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const still = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+const sampleVersion = '0.9.0';
+const sampleNotes = '# Urban\n\nA cannon founder who sold his craft to the Sultan.\n';
+const movedProject = { projectName: 'the-salt-road', title: 'The Salt Road' };
+const movedFiles = {
+  'cast/caravan-master.md': '# The caravan master\n',
+  'cast/caravan-master-copy.md': '# The caravan master\n',
+  'locations/oasis/still.png': cover,
+  'locations/oasis/notes/water.md': 'The well runs dry at noon.\n',
+};
+const cliPath = fileURLToPath(import.meta.resolve('@gorenku/studio-cli'));
+installProcessCoreHost(createLocalCoreHost());
 
+/** A free port on this computer for the Worker, so links it signs name its own address. */
+async function freePort() {
+  return await new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+/** A Renku home on this computer whose Project Library is `library`. */
+function makeHome(name) {
+  const home = path.join(stateFolder, name);
+  const library = path.join(home, 'library');
+  fs.mkdirSync(path.join(home, '.config', 'renku'), { recursive: true });
+  fs.mkdirSync(library, { recursive: true });
+  fs.writeFileSync(path.join(home, '.config', 'renku', 'config.yaml'), `version: 0.1.0\nstorageRoot: ${library}\n`);
+  return { home, library };
+}
+
+function writeFiles(folder, files) {
+  for (const [relative, contents] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(folder, relative)), { recursive: true });
+    fs.writeFileSync(path.join(folder, relative), contents);
+  }
+}
+
+/** The folders and files of a Project folder by path, files by SHA-256, apart from .renku/ and tmp/. */
+function folderTree(folder) {
+  const tree = {};
+  const walk = (absolute, relative) => {
+    for (const entry of fs.readdirSync(absolute, { withFileTypes: true })) {
+      const projectPath = relative ? `${relative}/${entry.name}` : entry.name;
+      if (!relative && (entry.name === '.renku' || entry.name === 'tmp')) continue;
+      if (entry.isDirectory()) {
+        tree[projectPath] = 'folder';
+        walk(path.join(absolute, entry.name), projectPath);
+      } else {
+        tree[projectPath] = createHash('sha256').update(fs.readFileSync(path.join(absolute, entry.name))).digest('hex');
+      }
+    }
+  };
+  walk(folder, '');
+  return tree;
+}
+
+/** Every table's rows in rowid order. */
+function databaseRows(projectFolder) {
+  const database = new Database(path.join(projectFolder, '.renku', 'project.sqlite'), { readonly: true, fileMustExist: true });
+  try {
+    const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY name").all();
+    return Object.fromEntries(tables.map(({ name }) => [name, database.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).raw(true).all()]));
+  } finally {
+    database.close();
+  }
+}
+
+/** Runs the renku program as a person runs it, with `home` as its home folder; answers its exit code and JSON. */
+async function renku(home, args) {
+  return await new Promise((resolve, reject) => {
+    const environment = { ...process.env, HOME: home };
+    delete environment.XDG_CONFIG_HOME;
+    delete environment.XDG_STATE_HOME;
+    const child = spawn(process.execPath, [cliPath, ...args], { env: environment, stdio: ['ignore', 'pipe', 'pipe'] });
+    const output = { stdout: [], stderr: [] };
+    child.stdout.on('data', (chunk) => output.stdout.push(chunk));
+    child.stderr.on('data', (chunk) => output.stderr.push(chunk));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      const stdout = Buffer.concat(output.stdout).toString('utf8');
+      const stderr = Buffer.concat(output.stderr).toString('utf8');
+      let json;
+      try {
+        json = JSON.parse(stdout || stderr);
+      } catch {
+        json = undefined;
+      }
+      resolve({ code, stdout, stderr, json });
+    });
+  });
+}
+
+// The Worker's own address, which the links it signs name, so the CLI on this computer reaches it.
+const port = await freePort();
+const origin = `http://127.0.0.1:${port}`;
 // Fictional secrets instead of .dev.vars, and no Wrangler usage metrics.
 const envFile = path.join(stateFolder, 'end-to-end.env');
 fs.writeFileSync(envFile, [
+  `PUBLIC_ORIGIN=${origin}`,
   `SESSION_SIGNING_KEY=${randomBytes(32).toString('hex')}`,
   `OPERATOR_TOKEN=${operatorToken}`,
   `INVITED_EMAILS=${person.email}`,
@@ -68,9 +178,26 @@ async function step(label, run) {
   return result;
 }
 
+// The sample film release, made the way the release is (a Project in a tar.gz), published into the
+// local R2 this check's Worker uses, before the Worker starts.
+await step('publish a fixture sample film into the local R2 (Core install, Wrangler)', async () => {
+  const fixture = makeHome('sample-fixture');
+  await createProjectDataService().createMovieProject({ homeDir: fixture.home, projectName: 'sample-project', title: 'Basilica' });
+  writeFiles(path.join(fixture.library, 'sample-project'), { 'cast/urban.md': sampleNotes });
+  const archive = path.join(stateFolder, `sample-project-${sampleVersion}.tar.gz`);
+  execFileSync('tar', ['-czf', archive, '-C', fixture.library, 'sample-project'], { env: { ...process.env, COPYFILE_DISABLE: '1' } });
+  execFileSync(process.execPath, [
+    path.join(packageRoot, 'scripts', 'publish-sample-film.mjs'),
+    '--local', '--persist-to', path.join(stateFolder, 'state'), '--work-folder', path.join(stateFolder, 'sample-publish'),
+    '--archive', archive, '--version', sampleVersion,
+  ], { cwd: packageRoot, stdio: 'pipe' });
+});
+
 const worker = await unstable_dev(path.join(packageRoot, 'src/index.ts'), {
   config: path.join(packageRoot, 'wrangler.jsonc'),
   local: true,
+  ip: '127.0.0.1',
+  port,
   persistTo: path.join(stateFolder, 'state'),
   envFiles: [envFile],
   logLevel: 'warn',
@@ -364,6 +491,100 @@ try {
   await step('panel: open the image chooser again (warm)', async () => {
     await panelTool('image.edit.target.choose', { project: agentProject.projectName, assetFileIds, suggestedAssetFileId: assetFileIds[1] });
     await codex.close();
+  });
+
+  await step('sample film: open it from the published release (Studio, a new ProjectObject)', async () => {
+    const started = await call('/studio-api/sample-film', { method: 'POST' });
+    expect(started.status === 200 && started.json.sampleFilm.installation.state === 'ready' && started.json.sampleFilm.inLibrary === true, 'the sample film was not placed', started.json);
+    const library = await call('/studio-api/projects');
+    const sample = library.json.library.projects.find((listed) => listed.projectName === 'sample-project');
+    expect(sample?.title === 'Basilica', 'the library does not list the sample film', library.json);
+    const shell = await call('/studio-api/projects/sample-project');
+    expect(shell.status === 200 && shell.json.project.project.title === 'Basilica', 'the sample film does not open', shell.json);
+  });
+
+  await step('sample film: its file names the shared release blob (renku_download)', async () => {
+    await commands([{ args: ['project', 'open', 'sample-project', '--json'] }]);
+    const answer = await tool('renku_download', { paths: ['cast/urban.md'] });
+    const link = new URL(answer.files[0].url);
+    const downloaded = await call(link.pathname);
+    expect(downloaded.status === 200 && downloaded.text === sampleNotes, 'the sample film file did not come back', downloaded.status);
+    const grant = JSON.parse(Buffer.from(link.pathname.split('/').at(-1).split('.')[0], 'base64url').toString('utf8'));
+    expect(grant.blobKey.startsWith(`sample-film/${sampleVersion}/blobs/`), 'the sample film file is not the shared release blob', grant.blobKey);
+  });
+
+  await step('sample film: opening it again answers alreadyInLibrary', async () => {
+    const [again] = await commands([{ args: ['sample-film', 'install', '--json'] }]);
+    expect(again.outcome === 'alreadyInLibrary' && again.title === 'Basilica', 'the sample film was placed twice', again);
+  });
+
+  const computer = makeHome('computer');
+  const otherComputer = makeHome('other-computer');
+  await step('a small Project on this computer (Core), signed in to the local Worker', async () => {
+    await createProjectDataService().createMovieProject({ homeDir: computer.home, projectName: movedProject.projectName, title: movedProject.title, logline: 'Salt for gold across the sand.' });
+    const folder = path.join(computer.library, movedProject.projectName);
+    writeFiles(folder, { ...movedFiles, 'tmp/scratch.md': 'stays on this computer' });
+    fs.mkdirSync(path.join(folder, 'storyboards', 'empty'), { recursive: true });
+    const issued = await fetch(`${origin}/operator/agent-tokens`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${operatorToken}` }, body: JSON.stringify(person) });
+    const { token } = await issued.json();
+    for (const home of [computer.home, otherComputer.home]) {
+      const session = { origin, resource: `${origin}/mcp`, clientId: 'end-to-end', tokenEndpoint: `${origin}/unused`, accessToken: token, refreshToken: null, expiresAt: Date.now() + 50 * 60_000 };
+      fs.writeFileSync(path.join(home, '.config', 'renku', 'cloud-session.json'), JSON.stringify(session), { mode: 0o600 });
+    }
+  });
+
+  await step('renku cloud upload (CLI → local Worker → AccountObject, ProjectObject)', async () => {
+    const uploaded = await renku(computer.home, ['cloud', 'upload', '--project', movedProject.projectName, '--json']);
+    expect(uploaded.code === 0 && uploaded.json?.projectName === movedProject.projectName && uploaded.json.files === 4 && uploaded.json.filesSent === 3, 'the upload failed', uploaded.json ?? uploaded.stderr);
+    const library = await call('/studio-api/projects');
+    expect(library.json.library.projects.some((listed) => listed.projectName === movedProject.projectName && listed.title === movedProject.title), 'the uploaded Project is not in the library', library.json);
+  });
+
+  await step('renku cloud upload again is refused: the name is taken', async () => {
+    const again = await renku(computer.home, ['cloud', 'upload', '--project', movedProject.projectName, '--json']);
+    expect(again.code !== 0 && again.json?.error?.code === 'CLOUD_PROJECT_TRANSFER_PROJECT_EXISTS', 'a second upload was not refused', again.json ?? again.stderr);
+  });
+
+  await step('renku cloud download into another library: same files and rows', async () => {
+    const downloaded = await renku(otherComputer.home, ['cloud', 'download', '--project', movedProject.projectName, '--json']);
+    expect(downloaded.code === 0 && downloaded.json?.files === 4, 'the download failed', downloaded.json ?? downloaded.stderr);
+    const original = path.join(computer.library, movedProject.projectName);
+    const copy = path.join(otherComputer.library, movedProject.projectName);
+    expect(JSON.stringify(folderTree(copy)) === JSON.stringify(folderTree(original)), 'the downloaded files differ', { original: folderTree(original), copy: folderTree(copy) });
+    expect(JSON.stringify(databaseRows(copy)) === JSON.stringify(databaseRows(original)), 'the downloaded rows differ');
+    expect(!fs.existsSync(path.join(copy, 'tmp', 'scratch.md')), 'tmp/ came along');
+    const opened = await renku(otherComputer.home, ['info', 'show', '--project', movedProject.projectName, '--json']);
+    expect(opened.code === 0 && opened.json?.project?.title === movedProject.title, 'the downloaded Project does not open', opened.json ?? opened.stderr);
+  });
+
+  await step('renku cloud download over an existing Project is refused', async () => {
+    const again = await renku(otherComputer.home, ['cloud', 'download', '--project', movedProject.projectName, '--json']);
+    expect(again.code !== 0 && again.json?.error?.code === 'CORE_CLOUD_DOWNLOAD_PROJECT_EXISTS', 'a download over a Project was not refused', again.json ?? again.stderr);
+  });
+
+  await step('downloads page: the uploaded Project as one archive', async () => {
+    const page = await call('/cloud/downloads');
+    expect(page.status === 200 && page.text.includes(`<h2>${movedProject.projectName}</h2>`) && page.text.includes('<option value="locations/oasis">'), 'the downloads page does not list the Project', page.text.slice(0, 600));
+    // The page's form posts from the Worker's own address, as the person's browser does.
+    const archive = await fetch(`${origin}/cloud/downloads/archive`, { method: 'POST', body: new URLSearchParams({ project: movedProject.projectName }), headers: { Cookie: cookie, Origin: origin } });
+    const bytes = Buffer.from(await archive.arrayBuffer());
+    expect(archive.status === 200 && Number(archive.headers.get('Content-Length')) === bytes.length, 'the archive was not served', { status: archive.status, length: archive.headers.get('Content-Length'), bytes: bytes.length, encoding: archive.headers.get('Transfer-Encoding') });
+    const archivePath = path.join(stateFolder, 'project.tar');
+    fs.writeFileSync(archivePath, bytes);
+    const members = execFileSync('tar', ['-tf', archivePath], { encoding: 'utf8' }).split('\n').filter((member) => member && !member.endsWith('/')).sort();
+    expect(JSON.stringify(members) === JSON.stringify(Object.keys(movedFiles).sort()), 'the archive does not hold the Project\'s files', members);
+  });
+
+  await step('history page lists the Projects to rewind', async () => {
+    const page = await call('/cloud/history');
+    expect(page.status === 200 && page.text.includes(`<h2>${movedProject.projectName}</h2>`) && page.text.includes('Rewind to this time'), 'the history page does not list the Projects', page.text.slice(0, 600));
+  });
+
+  await step('delete the sample film and the moved Project', async () => {
+    for (const projectName of ['sample-project', movedProject.projectName]) {
+      const deleted = await call(`/studio-api/projects/${projectName}`, sendJson('DELETE', { confirmationProjectName: projectName }));
+      expect(deleted.status === 200 && deleted.json.report.deleted === true, `${projectName} was not deleted`, deleted.json);
+    }
   });
 
   await step('delete the agent\'s Project', async () => {
