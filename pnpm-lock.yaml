@@ -285,18 +285,15 @@ importers:
 
   packages/engines:
     dependencies:
+      '@cfworker/json-schema':
+        specifier: 4.1.1
+        version: 4.1.1
       '@elevenlabs/elevenlabs-js':
         specifier: ^2.71.0
         version: 2.71.0
       '@fal-ai/client':
         specifier: ^1.7.2
         version: 1.10.1
-      ajv:
-        specifier: ^8.17.1
-        version: 8.20.0
-      ajv-formats:
-        specifier: ^3.0.1
-        version: 3.0.1(ajv@8.20.0)
       replicate:
         specifier: ^1.2.0
         version: 1.4.0
