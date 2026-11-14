@@ -427,20 +427,6 @@ Then add the
 the generated SQL file and apply it through the normal Drizzle Kit migration
 command.
 
-### Migrations Must Run On Durable Object SQLite
-
-Renku Cloud keeps each Project's database in a Cloudflare Durable Object, so
-every new migration must run on Durable Object SQLite as well as on local
-SQLite. Durable Object SQLite refuses some statements that local SQLite
-accepts. New migrations must not use:
-
-- `PRAGMA user_version`;
-- `CREATE TEMP TABLE` or any other temporary table;
-- very long compound `SELECT` statements, such as long `UNION` chains, which
-  exceed the compound-SELECT limit.
-
-Migrations before 0102 are history and stay as they are.
-
 Migration 0058 has one documented custom preservation step after schema generation.
 Drizzle Kit must rebuild `scene_shot_video_take` to remove its self-referencing
 `regenerated_from_take_id` column, and SQLite cascades that parent drop into the Take
@@ -450,6 +436,79 @@ the generated rebuild and restores them afterward. A direct `DROP COLUMN` is not
 valid because the retired column participates in a foreign key. The preservation
 step is verified on a backup copy with row counts, `foreign_key_check`, and
 `quick_check` before any real-project migration.
+
+## Migrations In Renku Cloud
+
+Renku Cloud keeps each Project's database in the SQLite storage of the
+Project's Durable Object, its ProjectObject, and runs the same Drizzle Kit
+migrations there with Drizzle's `durable-sqlite` migrator
+([cloud edition](../cloud-edition.md#database)). Every new migration must
+therefore run on Durable Object SQLite as well as on local SQLite.
+
+### Rules For New Migrations
+
+Durable Object SQLite refuses some statements that local SQLite accepts. New
+migrations must not use:
+
+- `PRAGMA user_version`, which Durable Object SQLite refuses
+  (`SQLITE_AUTH`). The schema generation lives in `project_store_schema`; see
+  [Project Store Schema Generation](#project-store-schema-generation).
+- `CREATE TEMP TABLE` or any other temporary table. A preservation step that
+  copies rows aside uses an ordinary table that the migration creates and
+  drops itself.
+- `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `RELEASE`. Durable Object
+  SQLite refuses transaction statements sent through `sql.exec()`; the
+  migrator applies every pending migration inside one `transactionSync`.
+- very long compound `SELECT` statements, such as long `UNION` chains.
+  Durable Object SQLite's compound-SELECT limit is lower than local SQLite's.
+
+Foreign keys are on and enforced in Durable Object SQLite, as in Core's local
+sessions, and a migration cannot turn them off: it runs inside a transaction,
+where `PRAGMA foreign_keys=OFF` has no effect. A table rebuild that drops a
+parent table therefore cascades into its child rows; preserve them as
+migrations 0053, 0058 and 0068 do (copy aside, rebuild, restore), with an
+ordinary table in place of a temporary one. `PRAGMA defer_foreign_keys`,
+`pragma_foreign_key_check` and `pragma_quick_check` work there.
+
+Migrations before 0102 are history and stay as they are. The cloud never
+replays them.
+
+### The Cloud's Template And Bundled Migrations
+
+`packages/cloud/scripts/generate-project-database.mjs` runs before the cloud
+package's dev, test and deploy, after Core is built. It writes into the
+git-ignored `packages/cloud/generated/`:
+
+- `project-migrations.js`: Core's Drizzle Kit journal and each migration's
+  SQL, keyed `m0000`, `m0001`, … as Drizzle's `durable-sqlite` migrator takes
+  them, with the schema generation they set, derived by
+  `projectStoreSchemaGenerationFromMigrations` as Core derives it;
+- `project-template.json`: an empty Project database at that schema, created
+  with Core's local lifecycle (Drizzle Kit) in a temporary folder and exported
+  as each table's create statement and rows, then its indexes, triggers and
+  views. Template values are text, numbers and null only.
+
+The Worker bundles both:
+
+- a new cloud Project starts from the template in one transaction, checked to
+  be at the bundled schema generation; no migration runs;
+- when a ProjectObject starts, before it serves a request, it refuses a
+  database whose generation is newer than the bundled one (`PROJECT_DATA044`),
+  applies the bundled migrations newer than the database's
+  `__drizzle_migrations` rows in one transaction, and checks the generation.
+  A statement Durable Object SQLite refuses rolls the whole step back and
+  fails with `PROJECT_DATA042`, naming SQLite's reason;
+- there is no backup file: `migrateProject` reports `preMigrationBackup:
+  null`, because the object's point-in-time restore covers its database;
+- a Project moved in with `renku cloud upload` arrives at the current schema, <!-- slice 7: confirm -->
+  because the command migrates the local database first.
+
+The cloud package's tests load the template and apply migrations in a Node
+stand-in for Durable Object storage (`packages/cloud/src/testing/sqlite-durable-storage.ts`):
+an in-memory `better-sqlite3` database that enforces foreign keys, runs one
+statement per `exec`, and refuses `PRAGMA user_version`, temporary tables and
+transaction statements as Durable Object SQLite does. It does not apply Durable
+Object SQLite's lower compound-SELECT limit, so keep compound `SELECT`s short.
 
 ## Shipped Project Upgrades
 

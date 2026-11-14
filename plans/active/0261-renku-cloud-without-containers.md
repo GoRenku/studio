@@ -76,6 +76,17 @@ Date: 2026-11-14
   - D6: Core's validators are generated ahead of time with Ajv's standalone
     mode, as committed generated files outside `src/` (like Drizzle Kit
     migrations). A test fails when a schema changes without regenerating.
+- **Decision during slice 6, by the user on 2026-11-14:**
+  - D7: no Cloudflare Stream and no Media Transformations, because they need
+    a plan upgrade the user will not buy. `renku_view` on a video answers
+    with a one-hour download link and a note to take frames on the person's
+    computer (ffmpeg). Renku stores and serves; the agent does media work on
+    its own computer. Image previews and the panels' reference thumbnails
+    use Cloudflare Images (binding `IMAGES`), which must be turned on in the
+    account; whether its transformations page asks for a plan upgrade is
+    still being checked by the user.
+  - Also decided: the cloud package depends on `@gorenku/studio-codex`
+    directly and imports Codex's contracts from it.
 - **Checks only the real cloud can answer** (slice 0, before the refactor):
   Durable Object cold start with Core loaded, SQLite `PRAGMA` support
   (`user_version`, `foreign_keys`), and end-to-end Studio timings. Each has a
@@ -112,7 +123,8 @@ work on the person's computer. So in the cloud:
   plans 0256 and 0258 (implemented; kept as record).
 - Architecture rules: `AGENTS.md` (Core owns domain rules; Drizzle Kit
   migrations; no shims; structured diagnostics), `docs/architecture/
-  drizzle-migrations.md`, `docs/architecture/layers-of-responsibility.md`.
+  reference/drizzle-migrations.md`,
+  `docs/architecture/layers-of-responsibility.md`.
 - Cloudflare facts used: Durable Object SQLite is synchronous with
   `transactionSync`; `sql.exec()` cannot run `BEGIN`/`SAVEPOINT`; PRAGMA
   support is not documented; 30-day point-in-time restore; 10 GB per object;
@@ -220,7 +232,7 @@ swapped in for the spike:
 | `PRAGMA foreign_keys` | on, enforced | on by default, enforced; `defer_foreign_keys`, `pragma_foreign_key_check`, `pragma_quick_check` work |
 | Core's 102 migrations on an empty object | — | 83 refused: `PRAGMA user_version` (81), `CREATE TEMP TABLE` (23), and 2 over the compound-SELECT limit |
 | Ajv | — | refused: Workers forbids runtime code generation |
-| `renku_view` (Images, Media Transformations) | works | not tested yet; checked before slice 6 |
+| `renku_view` (Images) | works | not run in the spike; Media Transformations dropped by D7; Images checked on Cloudflare after deploy |
 
 Consequences, built into the slices below:
 
@@ -295,6 +307,244 @@ Built 2026-11-14.
   summary from the AccountObject registry instead of opening every Project.
 - Carried into slice 6: Codex panel state (`codex/src/panel-sessions/`) stays
   in local files; the cloud's agent tools do not use Codex panels.
+
+## Slice 4a Results
+
+Built 2026-11-14, after the package rename (`packages/front-door` became
+`packages/cloud`, `@gorenku/studio-cloud`, no alias): the pieces a Durable
+Object needs to run Core, tested in Node with a `better-sqlite3` stand-in for
+Durable Object storage and an in-memory R2 bucket.
+
+- `CloudProjectFileStore`: `project_file` (folders as rows), `released_blob`
+  and `pending_upload`. Metadata operations are SQL only (a test asserts no
+  bucket call); contents are immutable blobs written with their SHA-256. It
+  passes Core's unchanged `ProjectFileStore` contract suite.
+- `DurableProjectDatabaseHost`: one Project per object; Drizzle
+  `durable-sqlite` sessions whose `transactionSync` counts open transactions
+  for `inTransaction()`; `prepare()` applies the bundled migrations newer than
+  the database and refuses a newer database; `createProject` loads the
+  template.
+- `scripts/generate-project-database.mjs` writes, git-ignored, before dev,
+  test and deploy: Core's migrations as one bundle with their schema
+  generation, and an empty Project template made with Core's local lifecycle.
+- Account state: AccountObject tables for documents and the Studio event log,
+  and the client a ProjectObject uses by RPC; both pass Core's new
+  `AccountStateStore` contract suite.
+- `core-host/cloud-core-hosts.ts` composes each object kind's `CoreHost`. An
+  import-boundary test keeps Core's local implementations out of the cloud
+  package.
+- Core: `listProjects` returns library summaries; the contract suites are
+  exported for the cloud; one shared path check;
+  `CORE_PROJECT_FILE_FOLDER_NOT_EMPTY` in both stores; an architecture test
+  forbids Cloudflare imports in Core.
+- Engines (D6 cannot cover it): provider requests are validated with an
+  interpreting validator, `@cfworker/json-schema`, in both editions, as the
+  user chose. Workers forbid Ajv's runtime compilation, and these schemas
+  arrive as data (Skill route descriptions, recorded provider metadata), so
+  they cannot be compiled ahead of time. Codes, dialect selection and error
+  shapes are kept; messages are the new validator's wording.
+
+Deviations from the plan:
+
+- The file store is `files/cloud-project-file-store.ts`, named after its
+  edition as `LocalProjectFileStore` is, not `r2-project-file-store.ts`.
+- The migration bundle is generated from Core's Drizzle Kit folder for every
+  build (`database/bundled-project-migrations.ts` reads it), so it cannot
+  drift from Core.
+- The migration tests run in the Node stand-in
+  (`src/testing/sqlite-durable-storage.ts`), which enforces foreign keys and
+  refuses `PRAGMA user_version`, temporary tables and transaction statements
+  as Durable Object SQLite does, not inside a Durable Object under
+  `wrangler dev`.
+
+Open: the stand-in does not apply Durable Object SQLite's lower
+compound-SELECT limit.
+
+## Slices 4b and 5 Results
+
+Built 2026-11-14. Renku Cloud runs Core inside Durable Objects instead of a
+container.
+
+- Worker: sign-in kept; a route table (`routes/studio-api-routes.ts`) sends
+  each Studio API request to its object: a Project's routes to its
+  ProjectObject; creation, deletion and the account routes to the
+  AccountObject. Studio's web app is served from Workers static assets with
+  the account's Studio API token written into the page.
+- AccountObject: the Project registry (the library answers from it), the
+  account state, and Project creation and deletion, forwarding Studio's own
+  create request to the new ProjectObject.
+- ProjectObject: its identity, `prepare()` inside `blockConcurrencyWhile`,
+  Studio's Project routes in-process under `runWithCoreHost`, and its library
+  summary pushed to the AccountObject after each change.
+- RPC results carry structured errors across objects.
+- Slice 5: Core's resolved files carry a `ProjectFileDelivery`; Studio
+  answers a stored object with the internal `Renku-Stored-Object` header, and
+  the Worker streams the R2 object with the SHA-256 as ETag, `304` and
+  single-range `206`. `contentTypeForProjectFile` gives text types too.
+  Studio's server app has its own entry (`@gorenku/studio/server-app`),
+  without the Vite middleware.
+- The container front door is gone: the sandbox object, file view, saves,
+  retention, proxies and the hourly cron. `wrangler.jsonc` exports the two
+  SQLite classes and marks `RenkuSandbox` deleted, which deletes its storage
+  at the first deploy.
+- Codex panel and review records go through `PanelStateStorage` (records of
+  one kind, by id) instead of a folder path; locally `PanelStateFolder`,
+  today's files.
+- `scripts/local-end-to-end-check.mjs` runs the Worker under Wrangler's local
+  runtime: sign-in, library, create, shell, an information change, a stored
+  file with `304` and a range, delete.
+
+Measured in Wrangler's local runtime: the Worker's first request after a
+start about 1.5–1.9 s; warm Studio reads 2–13 ms; Project creation about
+43 ms.
+
+Deviations from the plan:
+
+- The Project id is a random UUID the AccountObject's registry allocates
+  before the Project exists, not Core's own id; the object is reached with
+  `getByName('<accountId>/<projectId>')`.
+- The Worker keeps, per isolate, which ProjectObject holds each Project name,
+  so most Studio requests cost one object call; an object that holds no
+  Project answers `421` and the Worker looks the name up again.
+- Folders: `routes/` (no `front-door/` folder), `account-object/` and
+  `project-object/` with focused modules (`project-registry.ts`,
+  `project-creation.ts`, `project-identity.ts`, `library-summary.ts`,
+  `project-routes.ts`); no `account-state.ts` in `account-object/`, because
+  account state is its own folder, `account-state/`.
+- The bundle includes Engines, because the CLI's provider composition needs
+  its provider descriptors. The local-only packages that Core, the CLI and
+  Codex import (`better-sqlite3`, Drizzle Kit, `playwright-core`, `sharp`)
+  are aliased to modules that refuse to run.
+
+Open: the per-request call budgets of the Studio walk (one Worker → object
+call, no R2 call for metadata, at most one R2 call per delivered file) are not
+asserted by a test yet.
+
+## Slice 5b Results
+
+Built 2026-11-14.
+
+- Core: a `ProductFileSource` through `CoreHost.productFiles` (the
+  visual-language catalog and Renku's Skills). The local edition reads them
+  from disk; the cloud from a bundle that `scripts/generate-product-files.mjs`
+  makes from Core's catalog and the committed Skill files of studio-skills,
+  with `SKILLS_RELEASE.json`. Shared contract test.
+- The AccountObject records the account's Renku config and links the bundled
+  Default Model List on first use.
+- Studio's cloud edition leaves out the routes for this computer: folder
+  setup, update, shutdown, provider keys, usage statistics and the local
+  program's notifications. The web app offers no Settings and checks no
+  update in the cloud.
+- `GET studio/events/current` runs in the focused Project's object; the
+  AccountObject reads the focus from the Studio events without opening a
+  Project.
+
+This closes slice 3's carry-over: the files that ship with Renku come from
+the Worker bundle, and the library comes from the registry.
+
+Measured: the bundled product files (the catalog and 301 committed Skill
+files) are about 1.9 MB raw, 490 KB gzipped.
+
+## Slice 6a Results
+
+Built 2026-11-14.
+
+- `/mcp` in the Worker: Streamable HTTP, the agent's AuthKit bearer token,
+  MCP sessions saved in the AccountObject; `renku_guide`, `renku_command`,
+  `renku_upload`, `renku_download` and `renku_view` with the contracts of
+  ADR 0137.
+- The CLI says where each command runs (`readRenkuCommandTarget`, from a
+  typed table of command families). The AccountObject runs each batch and
+  sends each group of commands to its Project's object, where the CLI runs
+  in-process under `runWithCoreHost` with its output captured. Shared answer
+  budgets, saved answers as links, a run id after 45 s; a run lost in a
+  restart answers `CLOUD_COMMAND_RUN_LOST`.
+- The CLI reads and writes `--file`, `--receipt` and `--output` paths through
+  a `CommandFiles` context: the file system locally, the Project's files in
+  the cloud.
+- Uploads through the Worker up to 95 MB, hashed while streaming; larger ones
+  to a presigned R2 URL signed with the agent's `sha256` (D5); `{ url }`
+  fetched by the Worker; tar unpacking inside the ProjectObject; pending
+  uploads become Project files before the next command and expire after 7
+  days. Downloads: one-hour file links and folder archives.
+- The edition comes from the host (`CoreHost.edition`) instead of the
+  `RENKU_EDITION` variable; the AI app is an explicit input instead of
+  `RENKU_AI_APP`. Loose ends from 5b: no onboarding cloud branch, no
+  open-folder routes in the cloud, and the focus race answers `409` instead
+  of `500`.
+
+Measured in Wrangler's local runtime: an agent command 15–40 ms; an upload or
+a download about 10 ms.
+
+Deviations from the plan:
+
+- Signed links share one prefix, `/cloud/links/<kind>/<token>` (`download`,
+  `provider-input`, `media`, `folder`, `upload`), each kind with its own
+  lifetime, instead of `/cloud/files/<token>`.
+- The command code is in `commands/` beside `agent-tools/`; there is no
+  `transfers/` folder yet (slice 7).
+- Tar archives are read by the cloud package's own reader inside the
+  ProjectObject, not by the system `tar` that ADR 0137 named, because a
+  Worker has no system programs.
+- `renku_view` first used the Images and Media bindings; D7 replaced the
+  video path in slice 6b. `{ url }` uploads were capped at 95 MB until 6b.
+
+## Slice 6b Results
+
+Built 2026-11-14.
+
+- `/mcp` lists the Codex panel tools and resources after the five `renku_*`
+  tools. Panel calls and resource reads go to a Project's object (the one a
+  message names, else the one the MCP session last used, else the current
+  Project), where the Codex panel server runs in-process through the MCP
+  SDK's in-memory transport with the client's own initialize.
+- Panel state lives in the ProjectObject's key-value storage with the
+  one-day lifetime Codex passes, swept by the object's alarm; panel media are
+  one-hour signed links served from R2; reference thumbnails come from
+  Cloudflare Images. Codex takes panel pages, thumbnails and media delivery
+  as composition inputs, so the local edition is unchanged.
+- `renku_view` on a video answers with a download link and a note to take
+  frames locally (D7); the parity design's D3 row says so.
+- `{ url }` uploads go up to 5 GiB: streamed into R2 with hashing, in one put
+  when the length is known and in 16 MiB parts otherwise.
+- Follow-ups: the panel pages are static assets, assembled with Studio's
+  build and read through the `ASSETS` binding inside each ProjectObject,
+  instead of bundled code, which took the Worker from 5.6 MB to 1.9 MB
+  gzipped; the Worker answers `/codex-panels/*` with 404 for visitors. The
+  Worker applies the MCP transport's protocol version check to the messages
+  it answers or forwards itself. The cloud package depends on
+  `@gorenku/studio-codex` directly; the CLI's export keeps only what the CLI
+  composes.
+
+Measured in Wrangler's local runtime: a panel open 6–12 ms, a panel page read
+27–31 ms. `wrangler deploy --dry-run`: 11,678 KiB, 1,904 KiB gzipped (the
+Workers Paid limit is 10 MB gzipped). SHA-256 in the Worker runs at
+1.4–2.3 GB/s for 64 KiB–1 MiB chunks, so a 5 GiB `{ url }` upload fits
+`cpu_ms` 30,000; the practical limit is the fetch's wall time, about 160 s
+for 5 GiB at 33.5 MB/s from R2, which must fit each AI app's tool timeout.
+
+Deviations from the plan:
+
+- Slice 3's carry-over said the cloud's agent tools would not use Codex
+  panels. They now run in the cloud (`panels/`), because Core runs beside
+  each Project's database and the panels are kept for the Codex desktop app
+  (ADR 0137).
+
+Open, for slices 4–6:
+
+- The checks only Cloudflare can answer are release checks: timings on
+  `app.gorenku.com`, R2 enforcing the presigned SHA-256, Cloudflare Images on
+  the account and whether it asks for a plan upgrade, a large `{ url }`
+  upload, and Codex desktop panels against the cloud `/mcp`.
+- The CLI and Codex have no test that forbids Cloudflare imports yet; Core
+  and Studio's server have one.
+- `/cloud/status` still answers the container design's fields (`phase`,
+  `lastSavedAt`, `saveFailing`).
+- The cloud end-to-end suite (`packages/studio/playwright.cloud.config.ts`,
+  `packages/studio/e2e/cloud/`) still starts the old front door and sandbox,
+  and `docs/architecture/layers-of-responsibility.md` and
+  `docs/architecture/test-execution-strategy.md` still describe
+  `packages/sandbox` (slice 8).
 
 ## Design
 
@@ -411,9 +661,9 @@ R2:
   files, saved answers, links, receipts).
 - `renku_command` parses with the CLI's own parser and runs the command
   in-process in the project or account object; the refusal list stays.
-- `renku_view`: images through Cloudflare Images resizing; video frames
-  through Cloudflare Media Transformations' frame extraction (slice 0 check;
-  fallback: the agent extracts frames locally, as for other media work).
+- `renku_view`: images through Cloudflare Images resizing; a video answers
+  with a one-hour download link and a note to take frames on the person's
+  computer, as for other media work (D7).
 - Panel reference thumbnails: Cloudflare Images instead of `sharp` in the
   cloud edition; local keeps `sharp`.
 
@@ -522,6 +772,12 @@ R2:
   characters); the presigned URL is signed with it and R2 refuses bytes that
   do not match (D5). A large entry without it is refused with a structured
   error that says how to compute it.
+- `renku_view` (D7): up to 8 paths. An image answers a JPEG preview at most
+  1,024 px on the long edge, resized by Cloudflare Images from its blob
+  (`CLOUD_VIEW_IMAGES_UNAVAILABLE` without the binding,
+  `CLOUD_VIEW_PREVIEW_FAILED` when Images refuses). A video answers a
+  one-hour download link and a note to take frames on the person's computer,
+  for example with ffmpeg. Any other file answers `CLOUD_VIEW_UNSUPPORTED`.
 - Routes: `/studio-api/*`, `/mcp`, `/cloud/files/<token>` (agent download
   links and the downloads page only; Studio uses `Renku-Stored-Object`),
   `/cloud/project-transfers/*`, `/cloud/history`, sign-in routes (kept).
@@ -541,11 +797,10 @@ R2:
    gallery and `generation context`, the Worker → object call, an R2 get from
    the object and SHA-256 throughput while streaming from R2 (sets the
    largest single upload); test `PRAGMA user_version`, `PRAGMA foreign_keys`,
-   and Cloudflare Images and Media Transformations for `renku_view`. Pass:
-   cold project open under 1 s, warm under 100 ms. Fallbacks: schema
-   generation in a table if `user_version` is refused; foreign keys checked
-   by Core if the pragma is refused; frames extracted on the person's
-   computer if Media Transformations cannot read a stored object.
+   and Cloudflare Images for `renku_view` (video frames stay on the person's
+   computer, D7). Pass: cold project open under 1 s, warm under 100 ms.
+   Fallbacks: schema generation in a table if `user_version` is refused;
+   foreign keys checked by Core if the pragma is refused.
 1. **`ProjectFileStore` in Core, local implementation.** Move the 62 modules
    onto it, behavior unchanged; the commands that accept a path outside the
    project (Final Draft import, supporting materials, voice files, face
@@ -613,7 +868,7 @@ R2:
 ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
 `docs/operations/cloud-deploy.md`; `docs/operations/cloud-release-checks.md`;
 `docs/architecture/renku-cloud-parity.md` (container cases removed);
-`docs/architecture/drizzle-migrations.md`; `docs/cli/commands.md`.
+`docs/architecture/reference/drizzle-migrations.md`; `docs/cli/commands.md`.
 
 ## Final Verification
 
@@ -630,39 +885,42 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
 
 ### Review Area
 
-- [ ] Core executes inside each ProjectObject and AccountObject; no
+- [x] Core executes inside each ProjectObject and AccountObject; no
       per-statement call across the network.
-- [ ] No R2 call for file metadata on any request path.
+- [x] No R2 call for file metadata on any request path.
 - [ ] Local edition behavior unchanged.
 - [ ] Module shape matches the Architecture Shape Gate; object classes thin.
 
 ### Architecture And Contracts
 
-- [ ] `ProjectFileStore`, `ProjectDatabaseHost` and the account state store
+- [x] `ProjectFileStore`, `ProjectDatabaseHost` and the account state store
       are Core contracts with local and cloud implementations.
-- [ ] Content calls inside transactions fail in both editions.
+- [x] Content calls inside transactions fail in both editions.
 - [ ] Restore reapplies newer migrations, releases blobs added after the
       rewind point, refreshes the library summary, and can be undone.
-- [ ] `packages/front-door` renamed to `packages/cloud`; no alias.
-- [ ] No Cloudflare knowledge in Core, Studio, CLI or Codex.
+- [x] `packages/front-door` renamed to `packages/cloud`; no alias.
+- [x] No Cloudflare knowledge in Core, Studio, CLI or Codex.
 
 ### Implementation Slices
 
 - [x] Slice 0 spike measured and recorded (2026-11-14).
 - [x] D5 and D6 decided (2026-11-14).
-- [ ] `renku_view` media checks run before slice 6.
+- [x] D7 decided (2026-11-14): no Stream or Media Transformations; video
+      frames on the person's computer.
+- [ ] `renku_view` image previews checked on Cloudflare (release check V9).
 - [x] Slice 1 (2026-11-14): `ProjectFileStore`, `LocalProjectFileStore` and
       its contract tests; every Core Project-file module on the store.
 - [x] Slices 2–3 (2026-11-14): database host, schema generation table,
       validators, account state store, library behind the host.
-- [ ] Slices 4–7 (cloud runtime, Studio, agent tools, sample, transfers,
-      history).
+- [x] Slices 4–6 (2026-11-14): cloud runtime, Studio, agent tools, Codex
+      panels.
+- [ ] Slice 7: sample film, transfers, history, retention.
 - [ ] Slice 8 source cleanup.
 - [ ] Slice 9 Cloudflare cleanup, each step confirmed.
 
 ### Tests And Guardrails
 
-- [ ] Store contract tests on both implementations.
+- [x] Store contract tests on both implementations.
 - [ ] Static and architecture checks in place.
 - [ ] Cloud request-count assertions.
 

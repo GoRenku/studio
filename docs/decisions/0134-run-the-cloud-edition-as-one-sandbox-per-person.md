@@ -2,7 +2,7 @@
 
 Date: 2026-11-11
 
-Status: accepted (first version built and checked locally; not deployed)
+Status: superseded by [ADR 0140](0140-run-renku-cloud-on-durable-objects.md)
 
 Implemented by plan 0256. Details: `docs/architecture/cloud-edition.md` and
 `docs/operations/cloud-deploy.md`.

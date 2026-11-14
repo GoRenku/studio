@@ -2,8 +2,7 @@
 
 Date: 2026-11-13
 
-Status: accepted (built by plan 0260; wake time, first image view and video
-start are measured on app.gorenku.com after deploy)
+Status: superseded by [ADR 0140](0140-run-renku-cloud-on-durable-objects.md)
 
 Updates [ADR 0134](0134-run-the-cloud-edition-as-one-sandbox-per-person.md).
 Implemented by plan 0260. Details:

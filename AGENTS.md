@@ -497,7 +497,7 @@ For Renku Studio project databases:
 - document any intentional custom migration before adding it.
 
 The accepted details live in
-`docs/architecture/drizzle-migrations.md`.
+`docs/architecture/reference/drizzle-migrations.md`.
 
 ## Very Important: Structured Diagnostics At Package Boundaries
 
