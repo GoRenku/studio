@@ -34,7 +34,9 @@ export async function benchmark(argv) {
   const Database = requireCore('better-sqlite3');
   const db = new Database(path.join(storageRoot, values.project, '.renku/project.sqlite'), { readonly: true, fileMustExist: true });
   try {
-    if (db.pragma('user_version', { simple: true }) !== resolveCurrentProjectStoreSchemaGeneration() || !db.prepare('select 1 from __drizzle_migrations limit 1').get()) {
+    const hasSchemaTable = db.prepare("select 1 from sqlite_master where type = 'table' and name = 'project_store_schema'").get();
+    const generation = hasSchemaTable ? db.prepare('select generation from project_store_schema where singleton_id = 1').get()?.generation : null;
+    if (generation !== resolveCurrentProjectStoreSchemaGeneration() || !db.prepare('select 1 from __drizzle_migrations limit 1').get()) {
       throw new Error('Project schema is not current; benchmark will not migrate it.');
     }
   } finally { db.close(); }

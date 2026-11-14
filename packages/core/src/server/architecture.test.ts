@@ -155,6 +155,43 @@ describe('Core server architecture boundaries', () => {
   });
 });
 
+describe('Project database boundary', () => {
+  it('opens Project databases only inside the database layer, through the host everywhere else', async () => {
+    const serverFolder = dirname(fileURLToPath(import.meta.url));
+    const databaseFolder = join(serverFolder, 'database');
+    const testingFolder = join(serverFolder, 'testing');
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(serverFolder)) {
+      if (file.startsWith(databaseFolder) || file.startsWith(testingFolder)) {
+        continue;
+      }
+      for (const statement of valueImports(await readFile(file, 'utf8'))) {
+        if (/\/database\/lifecycle\/(?:store|migrator)\.js$|^better-sqlite3$|^drizzle-orm\/better-sqlite3$/.test(statement)) {
+          offenders.push(`${file.slice(serverFolder.length + 1)} imports ${statement}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** The specifiers of import statements that bring in values, not only types. */
+function valueImports(source: string): string[] {
+  const specifiers: string[] = [];
+  for (const match of source.matchAll(/^import\s+(type\s+)?([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm)) {
+    const [, typeOnly, clause, specifier] = match;
+    if (typeOnly) {
+      continue;
+    }
+    const names = /^\{([\s\S]*)\}$/.exec(clause!.trim())?.[1];
+    if (names !== undefined && names.split(',').map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith('type '))) {
+      continue;
+    }
+    specifiers.push(specifier!);
+  }
+  return specifiers;
+}
+
 async function packageSourceFiles(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true });
   const nested = await Promise.all(entries.map((entry) => {

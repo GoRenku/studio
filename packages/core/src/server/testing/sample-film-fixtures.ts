@@ -27,7 +27,7 @@ export async function createSampleFilmFixture(
   });
   if (input.schemaGeneration !== undefined) {
     const sqlite = new Database(path.join(sourceRoot, 'sample-project', '.renku', 'project.sqlite'));
-    sqlite.pragma(`user_version = ${input.schemaGeneration}`);
+    sqlite.prepare('update project_store_schema set generation = ?').run(input.schemaGeneration);
     sqlite.close();
   }
   const topLevelFolder = input.topLevelFolder ?? 'sample-project';

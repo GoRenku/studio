@@ -1,10 +1,23 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject } from 'ajv/dist/2020.js';
 import {
   buildDiagnosticResult,
   createDiagnosticError,
   throwIfDiagnosticResultInvalid,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
+import {
+  cameraSectionValidator,
+  inspirationAnalysisDocumentValidator,
+  inspiredBySectionValidator,
+  lookbookDocumentValidator,
+  lookbookSourceInspirationsDocumentValidator,
+  paletteSectionValidator,
+  patternSectionValidator,
+  storyboardLookbookSectionsValidator,
+  textureSectionValidator,
+  thesisSectionValidator,
+  toneMoodSectionValidator,
+} from '#json-validators/visual-language-json.js';
 import type {
   InspirationAnalysis,
   LookbookDefinitionByType,
@@ -13,21 +26,6 @@ import type {
   ProductionLookbookDefinition,
   StoryboardLookbookDefinition,
 } from '../../client/index.js';
-import {
-  cameraSectionSchema,
-  inspirationAnalysisDocumentSchema,
-  inspirationAnalysisSectionsSchema,
-  inspiredBySectionSchema,
-  lookbookDocumentSchema,
-  productionLookbookSectionsSchema,
-  lookbookSourceInspirationsDocumentSchema,
-  paletteSectionSchema,
-  patternSectionSchema,
-  storyboardLookbookSectionsSchema,
-  textureSectionSchema,
-  thesisSectionSchema,
-  toneMoodSectionSchema,
-} from '../../client/visual-language-json-schemas.js';
 import {
   productionLookbookSections,
   serializeProductionLookbookDocument,
@@ -39,58 +37,25 @@ import {
   validateStoryboardLookbookDefinition,
 } from './storyboard-lookbook.js';
 
-const schemaIds = {
-  thesis: 'https://schemas.gorenku.com/studio/visual-language-thesis-section.schema.json',
-  palette: 'https://schemas.gorenku.com/studio/visual-language-palette-section.schema.json',
-  toneMood: 'https://schemas.gorenku.com/studio/visual-language-tone-mood-section.schema.json',
-  composition: 'https://schemas.gorenku.com/studio/visual-language-pattern-section.schema.json',
-  lighting: 'https://schemas.gorenku.com/studio/visual-language-pattern-section.schema.json',
-  texture: 'https://schemas.gorenku.com/studio/visual-language-texture-section.schema.json',
-  inspiredBy: 'https://schemas.gorenku.com/studio/visual-language-inspired-by-section.schema.json',
-  camera: 'https://schemas.gorenku.com/studio/visual-language-camera-section.schema.json',
-  styleBrief: 'https://schemas.gorenku.com/studio/storyboard-lookbook-sections.schema.json',
-  lineAndFinish: 'https://schemas.gorenku.com/studio/storyboard-lookbook-sections.schema.json',
-  valueAndAccent: 'https://schemas.gorenku.com/studio/storyboard-lookbook-sections.schema.json',
-  guardrails: 'https://schemas.gorenku.com/studio/storyboard-lookbook-sections.schema.json',
+const sectionValidators = {
+  thesis: thesisSectionValidator,
+  palette: paletteSectionValidator,
+  toneMood: toneMoodSectionValidator,
+  composition: patternSectionValidator,
+  lighting: patternSectionValidator,
+  texture: textureSectionValidator,
+  inspiredBy: inspiredBySectionValidator,
+  camera: cameraSectionValidator,
+  styleBrief: storyboardLookbookSectionsValidator,
+  lineAndFinish: storyboardLookbookSectionsValidator,
+  valueAndAccent: storyboardLookbookSectionsValidator,
+  guardrails: storyboardLookbookSectionsValidator,
 } as const;
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-
-  ajv.addSchema(thesisSectionSchema);
-  ajv.addSchema(paletteSectionSchema);
-  ajv.addSchema(toneMoodSectionSchema);
-  ajv.addSchema(patternSectionSchema);
-  ajv.addSchema(textureSectionSchema);
-  ajv.addSchema(inspiredBySectionSchema);
-  ajv.addSchema(cameraSectionSchema);
-  ajv.addSchema(inspirationAnalysisSectionsSchema);
-  ajv.addSchema(inspirationAnalysisDocumentSchema);
-  ajv.addSchema(productionLookbookSectionsSchema);
-  ajv.addSchema(storyboardLookbookSectionsSchema);
-  ajv.addSchema(lookbookDocumentSchema);
-  ajv.addSchema(lookbookSourceInspirationsDocumentSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
 
 export type InspirationAnalysisSections = Omit<InspirationAnalysis, 'folderId'>;
 export type ProductionLookbookSections = ProductionLookbookDefinition;
 export type LookbookDefinition = LookbookDefinitionByType[LookbookKind];
-export type VisualLanguageStoredSectionKind = keyof typeof schemaIds;
+export type VisualLanguageStoredSectionKind = keyof typeof sectionValidators;
 
 export interface InspirationAnalysisDocument {
   kind: 'inspirationAnalysis';
@@ -312,10 +277,7 @@ export function validateLookbookSourceInspirationsDocument(
   filePath: string | undefined,
   document: unknown
 ): void {
-  const validator = getAjv().getSchema(lookbookSourceInspirationsDocumentSchema.$id);
-  if (!validator) {
-    throw new Error('Lookbook source Inspirations JSON schema was not registered.');
-  }
+  const validator = lookbookSourceInspirationsDocumentValidator;
   const valid = validator(document);
   const issues = valid ? [] : mapAjvErrors(validator.errors ?? [], [], filePath);
   throwVisualLanguageValidationIssues(
@@ -410,10 +372,7 @@ function validateStoryboardDefinitionSchema(
   definition: unknown,
   filePath?: string
 ): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(storyboardLookbookSectionsSchema.$id);
-  if (!validator) {
-    throw new Error('Storyboard Lookbook JSON schema was not registered.');
-  }
+  const validator = storyboardLookbookSectionsValidator;
   const valid = validator(definition);
   return valid ? [] : mapAjvErrors(validator.errors ?? [], [], filePath);
 }
@@ -424,10 +383,7 @@ function validateSection(
   path: string[],
   filePath?: string
 ): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(schemaIds[section]);
-  if (!validator) {
-    throw new Error(`Visual Language JSON schema was not registered for ${section}.`);
-  }
+  const validator = sectionValidators[section];
   const valid = validator(value);
   return valid ? [] : mapAjvErrors(validator.errors ?? [], path, filePath);
 }
@@ -436,10 +392,7 @@ function validateInspirationAnalysisDocumentShape(input: {
   document: unknown;
   filePath?: string;
 }): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(inspirationAnalysisDocumentSchema.$id);
-  if (!validator) {
-    throw new Error('Inspiration Analysis JSON schema was not registered.');
-  }
+  const validator = inspirationAnalysisDocumentValidator;
   const valid = validator(input.document);
   const issues = valid ? [] : mapAjvErrors(validator.errors ?? [], [], input.filePath);
   throwVisualLanguageValidationIssues(
@@ -453,10 +406,7 @@ function validateLookbookDocumentShape(input: {
   document: unknown;
   filePath?: string;
 }): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(lookbookDocumentSchema.$id);
-  if (!validator) {
-    throw new Error('Lookbook JSON schema was not registered.');
-  }
+  const validator = lookbookDocumentValidator;
   const valid = validator(input.document);
   const issues = valid ? [] : mapAjvErrors(validator.errors ?? [], [], input.filePath);
   throwVisualLanguageValidationIssues(

@@ -180,8 +180,9 @@ the installed CLI flow is:
     ```
 
 11. Drizzle creates the SQLite database, creates Drizzle's migration tracking
-    table, applies all migrations, and sets the current project-store schema
-    generation when a migration contains `PRAGMA user_version`.
+    table, applies all migrations, and the migrations record the current
+    project-store schema generation in the one-row `project_store_schema`
+    table.
 12. Core opens the newly initialized project store and inserts the initial
     project records.
 13. The CLI formats the core report for the user.

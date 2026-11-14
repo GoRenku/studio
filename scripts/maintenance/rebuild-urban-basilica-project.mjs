@@ -314,7 +314,7 @@ function inspectFinalDatabase(databasePath, sourceCounts) {
   const db = new Database(databasePath, { readonly: true, fileMustExist: true });
   try {
     const result = {
-      generation: db.pragma('user_version', { simple: true }),
+      generation: db.prepare('select generation from project_store_schema where singleton_id = 1').get()?.generation ?? null,
       sha256: hashFileSync(databasePath),
       sizeBytes: fs.statSync(databasePath).size,
       quickCheck: db.pragma('quick_check').map((row) => Object.values(row)[0]),

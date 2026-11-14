@@ -1,6 +1,7 @@
 import Database from 'better-sqlite3';
 import { resolveProjectDatabasePath } from '../../files/project-paths.js';
 import { currentProjectStoreSchemaGeneration } from './project-store-schema-generation.js';
+import { readProjectDatabaseSchemaGeneration } from './project-database-schema-generation.js';
 
 /** What a user does when a Project database was written by a newer Renku. */
 export const UPDATE_RENKU_SUGGESTION =
@@ -16,8 +17,8 @@ export function projectDatabaseRequiresNewerRuntime(input: { projectFolder: stri
     fileMustExist: true,
   });
   try {
-    const schemaGeneration = sqlite.pragma('user_version', { simple: true });
-    return typeof schemaGeneration === 'number' && schemaGeneration > currentProjectStoreSchemaGeneration();
+    const schemaGeneration = readProjectDatabaseSchemaGeneration(sqlite);
+    return schemaGeneration !== null && schemaGeneration > currentProjectStoreSchemaGeneration();
   } finally {
     sqlite.close();
   }

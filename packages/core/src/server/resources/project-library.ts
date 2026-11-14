@@ -7,7 +7,8 @@ import {
   resolveProjectDatabasePath,
   resolveProjectFolder,
 } from '../files/project-paths.js';
-import { openProjectStore } from '../database/lifecycle/store.js';
+import { currentCoreHost } from '../core-host/core-host.js';
+import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readProjectFromSession } from './full-project.js';
 
 export async function listLibrary(
@@ -34,7 +35,7 @@ export async function readProjectLibrary(input: {
       continue;
     }
 
-    projects.push(readProjectSummary(projectFolder));
+    projects.push(await readProjectSummary(input.storageRoot, entry.name, projectFolder));
   }
 
   projects.sort((a, b) => a.title.localeCompare(b.title));
@@ -45,10 +46,10 @@ export async function readProjectLibrary(input: {
   };
 }
 
-function readProjectSummary(projectFolder: string): ProjectSummary {
-  let session: ReturnType<typeof openProjectStore> | null = null;
+async function readProjectSummary(storageRoot: string, projectName: string, projectFolder: string): Promise<ProjectSummary> {
+  let session: DatabaseSession | null = null;
   try {
-    session = openProjectStore({ projectFolder, create: false });
+    ({ session } = await currentCoreHost().projects.openProject({ storageRoot, projectName, lifetime: 'operation' }));
     const project = readProjectFromSession({ session, projectFolder });
     return {
       projectName: project.projectName,

@@ -715,6 +715,13 @@
       "when": 1794523078771,
       "tag": "0101_generation_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "6",
+      "when": 1794672601138,
+      "tag": "0102_project_store_schema",
+      "breakpoints": true
     }
   ]
 }

@@ -430,11 +430,22 @@ R2:
     `account-state/local-account-state-store.ts`: app-level state that the
     cloud also needs.
   - `packages/core/json-validators/`: generated Ajv standalone validators,
-    committed, made by `packages/core/scripts/generate-json-validators.mjs`
-    from Core's schema objects (D6); a test fails when they are stale.
-  - Composition: the store, database host and account state are passed in by
-    the runtime that composes Core (CLI runtime composition locally, the
-    cloud package in the cloud), never read from globals.
+    committed, written as Vitest file snapshots by
+    `src/server/json-validation/json-validators.test.ts` (`vitest -u`
+    regenerates; a normal run fails when they are stale), imported through
+    the package `imports` entry `#json-validators/*` (D6).
+  - Composition: `core-host/core-host.ts` defines `CoreHost` (`projects:
+    ProjectDatabaseHost`, `account(options): AccountStateStore`). The code
+    that composes Core installs it: local processes (the CLI entry, the Studio
+    dev server, each package's test setup) call `installProcessCoreHost` once
+    at startup; the cloud package calls `runWithCoreHost` per request, because
+    one Durable Object isolate serves several Projects at once.
+    `currentCoreHost()` fails with `CORE_HOST_MISSING` when nothing was
+    installed. Core reads the host only where it opens a Project or account
+    state, so the many functions in between carry no host parameter.
+  - An import-boundary test keeps the local database implementation
+    (`database/lifecycle/store.js`, `migrator.js`, `better-sqlite3`) out of
+    every module outside `database/`.
 - **Cloud** (`packages/cloud/src/`, renamed from `packages/front-door`):
   - `front-door/`: routes, sign-in, pages (kept, trimmed).
   - `project-object/`: `ProjectObject` class (thin), `project-routes.ts`
@@ -476,8 +487,14 @@ R2:
   `CORE_PROJECT_FILE_CONTENT_IN_TRANSACTION`, `CORE_PROJECT_FILE_PATH_INVALID`,
   `CORE_PROJECT_FILE_EXTERNAL_SOURCE_UNAVAILABLE`, `CLOUD_FILE_BLOB_MISSING`,
   `CLOUD_PROJECT_TRANSFER_*`.
-- `ProjectDatabaseHost`: `open(projectId)`, `migrate()`,
-  `backupBeforeMigration()`, `currentGeneration()`.
+- `ProjectDatabaseHost`: `openProject({ projectName, lifetime })` →
+  `OpenedProject { projectName, projectFolder, session, files }`,
+  `createProject`, `migrateProject`, and (slice 3) `listProjects`,
+  `deleteProject`. `DatabaseSession.db` is Drizzle's driver-neutral
+  synchronous SQLite type; Core reads no driver-specific run results.
+- `AccountStateStore` (slice 3): named documents (`readDocument`,
+  `writeDocument`, `removeDocument`, `updateDocument` for read-modify-write)
+  and the Studio event log (append, read after a cursor, compact).
 - CLI: `renku cloud sign-in | sign-out | upload --project | download --project`.
 - `renku_upload`: an entry over 95 MB also takes `sha256` (64 hex
   characters); the presigned URL is signed with it and R2 refuses bytes that
@@ -515,9 +532,10 @@ R2:
 2. **`ProjectDatabaseHost` in Core**, local host from today's lifecycle;
    remove the raw `better-sqlite3` use outside the host. The schema
    generation moves to the `project_store_schema` table (a new Drizzle Kit
-   migration). Core's validators come from
-   `packages/core/scripts/generate-json-validators.mjs`, which writes Ajv
-   standalone validators to `packages/core/json-validators/` (D6).
+   migration). Core's validators are generated ahead of time into
+   `packages/core/json-validators/` (D6). `packages/sandbox`, Core's
+   `cloud-saves` and the plan 0260 `renku cloud upload` are removed here
+   (D3), ahead of slice 8, because nothing else depended on them.
 3. **Account state store in Core**, local implementation from today's files.
 4. **Rename `packages/front-door` to `packages/cloud`**; delete the sandbox
    paths; add the account object, project object, R2 file store and Durable

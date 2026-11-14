@@ -12,6 +12,8 @@ const sharedProjectSettings = {
   environment: 'node' as const,
   // Tests never send usage statistics, even on a machine that opted in.
   env: { RENKU_TELEMETRY_DISABLED: '1' },
+  // Tests run as the local edition: Projects in folders.
+  setupFiles: [new URL('./src/server/testing/install-local-core-host.ts', import.meta.url).pathname],
   testTimeout: 20000,
   hookTimeout: 20000,
   pool: 'threads',

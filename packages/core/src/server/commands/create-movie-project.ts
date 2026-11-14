@@ -1,5 +1,3 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import {
   DEFAULT_PROJECT_LOCALE_TAG,
@@ -8,22 +6,13 @@ import {
   type ProjectCounts,
 } from '../../client/index.js';
 import { insertProjectRecord } from '../database/access/project.js';
-import { migrateProjectDatabase } from '../database/lifecycle/migrator.js';
-import { openProjectStore } from '../database/lifecycle/store.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import {
   createRandomIdGenerator,
   createUniqueIdAllocator,
 } from '../entity-ids.js';
 import { ensureScreenplaySingleton } from '../screenplay/persistence/screenplay.js';
-import {
-  RENKU_PROJECT_DIR,
-  isPathInside,
-  resolveProjectDatabasePath,
-  resolveProjectFolder,
-} from '../files/project-paths.js';
-import { pathExists } from '../files/path-existence.js';
 import { ProjectDataError } from '../project-data-error.js';
-import { resolveRenkuStorageRoot } from '../config/index.js';
 import type { CreateMovieProjectInput } from '../project-data-service-contracts.js';
 import { DEFAULT_MOVIE_PROJECT_ASPECT_RATIO } from '../database/access/project-information.js';
 import { insertProjectLocaleRecords } from '../database/access/project-locales.js';
@@ -48,37 +37,7 @@ export async function createMovieProject(
       `Default project locale ${DEFAULT_PROJECT_LOCALE_TAG} is missing from the supported catalog.`
     );
   }
-  const storageRoot = await resolveRenkuStorageRoot(input);
-  await fs.mkdir(storageRoot, { recursive: true });
-
-  const projectFolder = resolveProjectFolder(storageRoot, input.projectName);
-  if (!isPathInside(storageRoot, projectFolder)) {
-    throw new ProjectDataError(
-      'PROJECT_DATA025',
-      `Project folder must stay inside the configured storage root: ${projectFolder}`
-    );
-  }
-  if (await pathExists(projectFolder)) {
-    throw new ProjectDataError(
-      'PROJECT_DATA024',
-      `Project folder already exists: ${projectFolder}`,
-      {
-        issues: [
-          createDiagnosticError(
-            'PROJECT_DATA024',
-            `Folder name is already in use: ${input.projectName}`,
-            { path: ['projectName'], context: 'Project creation' },
-            'Choose another Folder name.'
-          ),
-        ],
-        suggestion: 'Choose another Folder name.',
-      }
-    );
-  }
-
-  await fs.mkdir(path.join(projectFolder, RENKU_PROJECT_DIR), { recursive: true });
-  migrateProjectDatabase(resolveProjectDatabasePath(projectFolder));
-  const session = openProjectStore({ projectFolder, create: true });
+  const { projectFolder, session } = await currentCoreHost().projects.createProject(input);
   const ids = createUniqueIdAllocator(
     input.idGenerator ?? createRandomIdGenerator()
   );
@@ -121,7 +80,7 @@ export async function createMovieProject(
     return {
       projectName: input.projectName,
       projectPath: projectFolder,
-      databasePath: resolveProjectDatabasePath(projectFolder),
+      databasePath: session.databasePath,
       created: emptyMovieCounts(),
       warnings: [],
     };

@@ -1,3 +1,15 @@
+export { createLocalCoreHost } from './core-host/local-core-host.js';
+export { currentCoreHost, installProcessCoreHost, runWithCoreHost, type CoreHost } from './core-host/core-host.js';
+export type {
+  CreateProjectDatabaseInput,
+  MigrateProjectInput,
+  OpenedProject,
+  OpenProjectInput,
+  ProjectDatabaseHost,
+  ProjectMigrationResult,
+  ProjectSessionLifetime,
+} from './database/host/project-database-host.js';
+export type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-files/project-file-store.js';
 export { readCodexPluginInstallation, recordCodexPluginInstallation } from './installation/codex-plugin.js';
 export {
   readCodexPermissionsFile,

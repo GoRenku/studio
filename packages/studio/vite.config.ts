@@ -93,11 +93,14 @@ export default defineConfig(({ mode }) => {
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,
+            createLocalCoreHost,
+            installProcessCoreHost,
             createLocalProviderAvailabilityReader,
             createStudioCliNotificationToken,
             heartbeatStudioRuntimeDescriptor,
             releaseStudioRuntimeDescriptor,
           } = await import('@gorenku/studio-core/server');
+          installProcessCoreHost(createLocalCoreHost());
           // The dev server starts Studio without the CLI, so it composes the
           // providers itself: Renku's real providers in development, the
           // fictional ones in browser tests.

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
+import '../testing/install-local-core-host.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { closeProjectStore, openProjectStore } from '../database/lifecycle/store.js';
 import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
@@ -251,7 +252,8 @@ describe('retained reference files', () => {
     session.db.update(projects).set({ assetFileBackfillVersion: 0 }).run();
     session.close();
     closeProjectStore({ projectFolder });
-    const script = `import { createProjectDataService } from ${JSON.stringify(path.join(process.cwd(), 'dist/server/index.js'))};
+    const script = `import { createLocalCoreHost, createProjectDataService, installProcessCoreHost } from ${JSON.stringify(path.join(process.cwd(), 'dist/server/index.js'))};
+      installProcessCoreHost(createLocalCoreHost());
       const service = createProjectDataService();
       const files = await service.listAssetFiles(${JSON.stringify({ ...input(), owner: { kind: 'project' }, type: 'research_reference' })});
       process.stdout.write(JSON.stringify(files.map(file => file.id)));`;

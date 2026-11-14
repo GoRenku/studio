@@ -27,7 +27,7 @@ describe('Project upgrade readiness and recovery', () => {
     const databasePath = path.join(projectFolder, '.renku/project.sqlite');
     const sqlite = new Database(databasePath);
     try {
-      if (state === 'future generation') { sqlite.pragma(`user_version = ${Number(sqlite.pragma('user_version', { simple: true })) + 1}`); }
+      if (state === 'future generation') { sqlite.exec('update project_store_schema set generation = generation + 1'); }
       else if (state === 'empty journal') { sqlite.exec('delete from __drizzle_migrations'); }
       else { sqlite.exec('drop table __drizzle_migrations'); }
     } finally { sqlite.close(); }

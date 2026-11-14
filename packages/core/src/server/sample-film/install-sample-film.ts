@@ -9,7 +9,7 @@ import type {
 } from '../../client/index.js';
 import { resolveRenkuStorageRoot, type RenkuConfigPathOptions } from '../config/index.js';
 import { projectDatabaseRequiresNewerRuntime } from '../database/lifecycle/project-database-compatibility.js';
-import { openProjectStore } from '../database/lifecycle/store.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { resolveProjectDatabasePath, resolveProjectFolder } from '../files/project-paths.js';
 import { pathExists } from '../files/path-existence.js';
 import { readProjectFromSession } from '../resources/full-project.js';
@@ -268,12 +268,16 @@ async function placeStagedProject(
 }
 
 /** Opening upgrades an older database through the existing store, after a verified backup. */
-function openPlacedSampleFilm(
+async function openPlacedSampleFilm(
   preparation: SampleFilmPreparation,
   outcome: SampleFilmInstallationReport['outcome'],
   warnings: DiagnosticIssue[]
-): SampleFilmInstallationReport {
-  const session = openProjectStore({ projectFolder: preparation.projectFolder, create: false });
+): Promise<SampleFilmInstallationReport> {
+  const { session } = await currentCoreHost().projects.openProject({
+    storageRoot: preparation.storageRoot,
+    projectName: SAMPLE_FILM_PROJECT_NAME,
+    lifetime: 'operation',
+  });
   try {
     const project = readProjectFromSession({ session, projectFolder: preparation.projectFolder });
     return {

@@ -5,17 +5,6 @@
   "account_id": "4a55d0dde9e497db01f1a934536c4eef",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
-  "containers": [
-    {
-      "class_name": "RenkuSandbox",
-      "image": "../sandbox/container/Dockerfile",
-      // Assembled by `pnpm --filter @gorenku/studio-sandbox image:context`.
-      "image_build_context": "../../release/sandbox-image",
-      "instance_type": "standard-1",
-      // Spend limit: at most two sandboxes awake at once.
-      "max_instances": 2
-    }
-  ],
   "durable_objects": {
     "bindings": [{ "name": "RENKU_SANDBOX", "class_name": "RenkuSandbox" }]
   },

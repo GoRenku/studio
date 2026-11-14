@@ -1,60 +1,42 @@
-import Ajv2020 from 'ajv/dist/2020.js';
+import type { ValidateFunction } from 'ajv/dist/2020.js';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import {
-  castingRouteSchema,
-  storedCastingEstimatedCostSchema,
-  storedCastingIdListSchema,
-  storedCastingRoutesSchema,
-  storedCastingTextListSchema,
-} from '../../../../client/casting/schemas.js';
+  storedCastingEstimatedCostValidator,
+  storedCastingIdListValidator,
+  storedCastingRoutesValidator,
+  storedCastingTextListValidator,
+} from '#json-validators/stored-casting-json.js';
 import type { CastingEstimatedCost, CastingRoute } from '../../../../client/casting/model.js';
 import { ProjectDataError } from '../../../project-data-error.js';
 
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({ allErrors: true, strict: true, removeAdditional: false, useDefaults: false, coerceTypes: false });
-  ajv.addSchema(castingRouteSchema);
-  ajv.addSchema(storedCastingRoutesSchema);
-  ajv.addSchema(storedCastingEstimatedCostSchema);
-  ajv.addSchema(storedCastingIdListSchema);
-  ajv.addSchema(storedCastingTextListSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
 /** Parses a stored casting JSON column against its schema; invalid storage fails fast. */
-function parseStored<T>(schemaId: string, value: string, location: string[]): T {
+function parseStored<T>(validate: ValidateFunction, value: string, location: string[]): T {
   let parsed: unknown;
   try {
     parsed = JSON.parse(value);
   } catch {
     throw storedInvalid(location);
   }
-  const validate = getAjv().getSchema(schemaId);
-  if (!validate || !validate(parsed)) {
+  if (!validate(parsed)) {
     throw storedInvalid(location);
   }
   return parsed as T;
 }
 
 export function parseStoredCastingRoutes(value: string, location: string[]): CastingRoute[] {
-  return parseStored(storedCastingRoutesSchema.$id, value, location);
+  return parseStored(storedCastingRoutesValidator, value, location);
 }
 
 export function parseStoredCastingEstimatedCost(value: string | null, location: string[]): CastingEstimatedCost | null {
-  return value === null ? null : parseStored(storedCastingEstimatedCostSchema.$id, value, location);
+  return value === null ? null : parseStored(storedCastingEstimatedCostValidator, value, location);
 }
 
 export function parseStoredCastingIdList(value: string, location: string[]): string[] {
-  return parseStored(storedCastingIdListSchema.$id, value, location);
+  return parseStored(storedCastingIdListValidator, value, location);
 }
 
 export function parseStoredCastingTextList(value: string, location: string[]): string[] {
-  return parseStored(storedCastingTextListSchema.$id, value, location);
+  return parseStored(storedCastingTextListValidator, value, location);
 }
 
 function storedInvalid(location: string[]): ProjectDataError {

@@ -1,5 +1,16 @@
 # Drizzle Migrations
 
+Migration 0102 adds the one-row `project_store_schema` table (plan 0261) with
+Drizzle Kit's schema generation. The only custom addition inserts its row at
+generation 82:
+`INSERT INTO project_store_schema (singleton_id, generation) VALUES (1, 82);`.
+From this migration on, the project store schema generation lives in that
+table instead of `PRAGMA user_version`, because Durable Object SQLite refuses
+`PRAGMA user_version`. Older migrations keep their `PRAGMA user_version`
+statements as history; nothing reads that value any more. Every existing
+Project, Urban Basilica included, gains the table when it next opens. No
+existing data changes.
+
 Migration 0101 adds the `generation_job` table (plan 0258, recorded provider
 jobs) with Drizzle Kit's schema generation. The only custom addition advances
 `user_version` to 81, so every existing Project, Urban Basilica included, gains
@@ -144,7 +155,10 @@ creates a verified SQLite backup beside the project database:
 ```
 
 Backup filenames include the source schema generation, target schema
-generation, UTC timestamp, and a short random suffix:
+generation, UTC timestamp, and a short random suffix. A database that predates
+the `project_store_schema` table records no generation, so its backup names
+the source generation `unknown` and its report has `sourceSchemaGeneration:
+null`:
 
 ```text
 project-before-migration-from-generation-34-to-35-20260702T132455123Z-8f31c2.sqlite
@@ -234,9 +248,11 @@ When changing the project SQLite schema:
 
 4. If a new schema generation is required:
 
-   - add `PRAGMA user_version = <generation>;` to the migration.
-   - choose the next generation after the latest `PRAGMA user_version` already
-     present in the ordered Drizzle migrations.
+   - add the documented custom statement
+     `UPDATE project_store_schema SET generation = <generation>;`
+     to the migration, never `PRAGMA user_version`.
+   - choose the next generation after the latest generation that the ordered
+     Drizzle migrations insert into or update in `project_store_schema`.
 
 5. Apply migrations to development projects:
 
@@ -244,8 +260,8 @@ When changing the project SQLite schema:
    renku project migrate constantinople
    ```
 
-If a migration does not change the schema generation, do not change
-`user_version`.
+If a migration does not change the schema generation, do not update
+`project_store_schema`.
 
 ## Config Files
 
@@ -367,22 +383,33 @@ rewrites:
 
 ## Project Store Schema Generation
 
-Renku Studio project databases use SQLite's `PRAGMA user_version` as the
-project-store schema generation.
+Renku Studio project databases keep the project-store schema generation in the
+one-row `project_store_schema` table (`singleton_id` is always 1). Migration
+0102 creates the table and inserts its row; local and cloud Projects both read
+it.
 
 This value is not the latest migration number. It records the breaking schema
 generation that the current runtime is written for:
 
 - breaking schema changes must increment the core runtime schema generation
-  by setting `PRAGMA user_version = <new generation>` in the migration;
-- non-breaking migrations must not change `user_version`;
-- runtime project opens must check `user_version` and fail with a structured
-  project data error when it does not match the current runtime generation.
+  with a documented custom
+  `UPDATE project_store_schema SET generation = <new generation>;`
+  statement in the migration;
+- non-breaking migrations must not update `project_store_schema`;
+- runtime project opens must check the table's generation and fail with a
+  structured project data error when it does not match the current runtime
+  generation.
+
+A database without the `project_store_schema` table predates migration 0102,
+so it is older than the current generation. Core treats it like any other
+older Project: opening it runs the backed-up migration.
 
 The ordered Drizzle migrations are the source of truth for the current runtime
-schema generation. Runtime code derives the expected generation from the latest
-migration that sets `PRAGMA user_version`; do not add a parallel hardcoded
-runtime constant or test fixture value.
+schema generation. Runtime code derives the expected generation from the newest
+migration that inserts or updates the `project_store_schema` row; do not add a
+parallel hardcoded runtime constant or test fixture value. The matching runs
+over Drizzle Kit's journal and the migration SQL texts without reading files,
+so a build that bundles the migrations can derive the same generation.
 
 A schema change is breaking when current runtime reads or writes require the new
 shape to avoid raw SQLite errors or incorrect behavior. For example, renaming a
@@ -395,8 +422,24 @@ Use Drizzle Kit's custom migration workflow for generation-only updates:
 pnpm drizzle-kit generate --config drizzle.config.ts --custom --name <name>
 ```
 
-Then add the `PRAGMA user_version = <generation>;` statement to the generated SQL
-file and apply it through the normal Drizzle Kit migration command.
+Then add the
+`UPDATE project_store_schema SET generation = <generation>;` statement to
+the generated SQL file and apply it through the normal Drizzle Kit migration
+command.
+
+### Migrations Must Run On Durable Object SQLite
+
+Renku Cloud keeps each Project's database in a Cloudflare Durable Object, so
+every new migration must run on Durable Object SQLite as well as on local
+SQLite. Durable Object SQLite refuses some statements that local SQLite
+accepts. New migrations must not use:
+
+- `PRAGMA user_version`;
+- `CREATE TEMP TABLE` or any other temporary table;
+- very long compound `SELECT` statements, such as long `UNION` chains, which
+  exceed the compound-SELECT limit.
+
+Migrations before 0102 are history and stay as they are.
 
 Migration 0058 has one documented custom preservation step after schema generation.
 Drizzle Kit must rebuild `scene_shot_video_take` to remove its self-referencing

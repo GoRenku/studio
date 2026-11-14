@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
+import '../testing/install-local-core-host.js';
 
 vi.mock('../database/access/project-settings.js', async (importOriginal) => {
   const original = await importOriginal<

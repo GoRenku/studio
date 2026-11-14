@@ -2,14 +2,12 @@ import { channel } from 'node:diagnostics_channel';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
-import { resolveProjectFolder } from '../../files/project-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import {
   resolveRenkuStateDir,
-  resolveRenkuStorageRoot,
   type RenkuConfigPathOptions,
 } from '../../config/index.js';
-import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
+import { currentCoreHost } from '../../core-host/core-host.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type { DatabaseSession } from './store.js';
 
@@ -115,12 +113,12 @@ export async function openCurrentProjectHandle(
   }
 
   try {
-    const { openProjectStore } = await import('./store.js');
-    const session = openProjectStore({
-      projectFolder: currentProject.projectFolder,
-      create: false,
+    const { session, files } = await currentCoreHost().projects.openProject({
+      ...input,
+      projectName: currentProject.projectName,
+      lifetime: 'operation',
     });
-    return { currentProject, session, files: openProjectFileStore(currentProject.projectFolder, session) };
+    return { currentProject, session, files };
   } catch (error) {
     throw new ProjectDataError(
       'PROJECT_DATA203',
@@ -171,13 +169,7 @@ export async function withCurrentProjectSession<T>(
 async function openProjectForName(
   input: RenkuConfigPathOptions & { projectName: string }
 ): Promise<{ projectFolder: string; session: DatabaseSession }> {
-  const { openProjectStore } = await import('./store.js');
-  const storageRoot = await resolveRenkuStorageRoot(input);
-  const projectFolder = resolveProjectFolder(storageRoot, input.projectName);
-  return {
-    projectFolder,
-    session: openProjectStore({ projectFolder, create: false }),
-  };
+  return await currentCoreHost().projects.openProject({ ...input, lifetime: 'operation' });
 }
 
 async function readCurrentProjectDescriptor(

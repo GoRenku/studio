@@ -9,7 +9,6 @@ const rootPackage = await readJson('package.json');
 const corePackage = await readJson('packages/core/package.json');
 const cliPackage = await readJson('packages/cli/package.json');
 const studioPackage = await readJson('packages/studio/package.json');
-const sandboxPackage = await readJson('packages/sandbox/package.json');
 
 const coreFastConfig = await readText('packages/core/vitest.config.ts');
 const coreIntegrationConfig = await readText(
@@ -23,17 +22,12 @@ const studioFastConfig = await readText('packages/studio/vitest.config.ts');
 const studioIntegrationConfig = await readText(
   'packages/studio/vitest.integration.config.ts'
 );
-const sandboxFastConfig = await readText('packages/sandbox/vitest.config.ts');
-const sandboxIntegrationConfig = await readText(
-  'packages/sandbox/vitest.integration.config.ts'
-);
 
 expectScript(rootPackage, 'test:integration');
 expectScript(rootPackage, 'test:final');
 expectScript(corePackage, 'test:integration');
 expectScript(cliPackage, 'test:integration');
 expectScript(studioPackage, 'test:integration');
-expectScript(sandboxPackage, 'test:integration');
 
 rejectConfigNeedle(
   coreFastConfig,
@@ -78,18 +72,6 @@ expectConfigNeedle(
   studioIntegrationConfig,
   'packages/studio/vitest.integration.config.ts',
   'src/**/*.e2e.test.tsx'
-);
-
-rejectConfigNeedle(
-  sandboxFastConfig,
-  'packages/sandbox/vitest.config.ts',
-  'tests/scenarios',
-  'Cloud scenarios must stay out of the fast sandbox config.'
-);
-expectConfigNeedle(
-  sandboxIntegrationConfig,
-  'packages/sandbox/vitest.integration.config.ts',
-  'tests/scenarios/**/*.test.ts'
 );
 
 await expectPath('packages/cli/tests/integration/cli-workflows.test.ts');

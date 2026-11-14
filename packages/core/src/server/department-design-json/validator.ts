@@ -1,10 +1,18 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import {
   buildDiagnosticResult,
   createDiagnosticError,
   throwIfDiagnosticResultInvalid,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
+import {
+  castDesignValidator,
+  castOperationsValidator,
+  locationDesignValidator,
+  locationOperationsValidator,
+  propDesignValidator,
+  propOperationsValidator,
+} from '#json-validators/department-design-json.js';
 import type {
   CastDesignDocument,
   CastOperationDocument,
@@ -13,50 +21,6 @@ import type {
   PropDesignDocument,
   PropOperationDocument,
 } from '../../client/department-design.js';
-import {
-  castDesignSchema,
-  castOperationsSchema,
-  departmentPlacementSchema,
-  locationDesignSchema,
-  locationOperationsSchema,
-  propDesignSchema,
-  propOperationsSchema,
-} from '../../client/department-design-json-schemas.js';
-import {
-  castMemberDescriptionSchema,
-  locationDescriptionSchema,
-  propDescriptionSchema,
-} from '../../client/profile-descriptions/schemas.js';
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-
-  ajv.addSchema(departmentPlacementSchema);
-  ajv.addSchema(castMemberDescriptionSchema);
-  ajv.addSchema(locationDescriptionSchema);
-  ajv.addSchema(propDescriptionSchema);
-  ajv.addSchema(castOperationsSchema);
-  ajv.addSchema(locationOperationsSchema);
-  ajv.addSchema(propOperationsSchema);
-  ajv.addSchema(castDesignSchema);
-  ajv.addSchema(locationDesignSchema);
-  ajv.addSchema(propDesignSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
 
 type DepartmentDocumentKind =
   | 'castOperations'
@@ -66,13 +30,13 @@ type DepartmentDocumentKind =
   | 'locationDesign'
   | 'propDesign';
 
-const schemaIds: Record<DepartmentDocumentKind, string> = {
-  castOperations: 'https://schemas.gorenku.com/studio/cast-operations.schema.json',
-  locationOperations: 'https://schemas.gorenku.com/studio/location-operations.schema.json',
-  propOperations: 'https://schemas.gorenku.com/studio/prop-operations.schema.json',
-  castDesign: 'https://schemas.gorenku.com/studio/cast-design.schema.json',
-  locationDesign: 'https://schemas.gorenku.com/studio/location-design.schema.json',
-  propDesign: 'https://schemas.gorenku.com/studio/prop-design.schema.json',
+const departmentDocumentValidators: Record<DepartmentDocumentKind, ValidateFunction> = {
+  castOperations: castOperationsValidator,
+  locationOperations: locationOperationsValidator,
+  propOperations: propOperationsValidator,
+  castDesign: castDesignValidator,
+  locationDesign: locationDesignValidator,
+  propDesign: propDesignValidator,
 };
 
 export function parseDepartmentJson(input: {
@@ -170,10 +134,7 @@ function assertDepartmentDocument(input: {
   kind: DepartmentDocumentKind;
   filePath?: string;
 }): void {
-  const validator = getAjv().getSchema(schemaIds[input.kind]);
-  if (!validator) {
-    throw new Error(`Department JSON schema was not registered for ${input.kind}.`);
-  }
+  const validator = departmentDocumentValidators[input.kind];
   if (validator(input.value)) {
     return;
   }

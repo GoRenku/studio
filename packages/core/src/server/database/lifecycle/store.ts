@@ -1,6 +1,7 @@
 import { channel } from 'node:diagnostics_channel';
 import Database from 'better-sqlite3';
-import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3';
+import { drizzle } from 'drizzle-orm/better-sqlite3';
+import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import { existsSync } from 'node:fs';
 import { ProjectDataError } from '../../project-data-error.js';
 import { projectUpgradeFailure } from './project-upgrade-errors.js';
@@ -9,14 +10,22 @@ import {
   migrateProjectDatabase,
 } from './migrator.js';
 import { currentProjectStoreSchemaGeneration } from './project-store-schema-generation.js';
+import { readProjectDatabaseSchemaGeneration } from './project-database-schema-generation.js';
 import { UPDATE_RENKU_SUGGESTION } from './project-database-compatibility.js';
 import { completeAssetFileBackfill } from './asset-file-backfill/index.js';
 import { openProjectFileStore } from '../../project-files/open-project-file-store.js';
 import type { ProjectDatabasePreMigrationBackupReport } from './project-database-backups.js';
 
+/**
+ * A Project database through Drizzle's synchronous SQLite API: better-sqlite3
+ * in the local edition, Durable Object SQLite in the cloud edition. Core uses
+ * only what both drivers return, so no driver-specific run result.
+ */
+export type ProjectDatabase = BaseSQLiteDatabase<'sync', unknown>;
+
 export interface DatabaseSession {
   databasePath: string;
-  db: BetterSQLite3Database;
+  db: ProjectDatabase;
   /** Whether a database transaction is open on this session right now. */
   inTransaction(): boolean;
   close(): void;
@@ -183,11 +192,9 @@ function assertProjectStoreSchema(
       );
     }
 
-    const schemaGeneration = sqlite.pragma('user_version', {
-      simple: true,
-    });
+    const schemaGeneration = readProjectDatabaseSchemaGeneration(sqlite);
     const currentGeneration = currentProjectStoreSchemaGeneration();
-    if (typeof schemaGeneration === 'number' && schemaGeneration > currentGeneration) {
+    if (schemaGeneration !== null && schemaGeneration > currentGeneration) {
       throw invalidSchema(
         `This project was saved by a newer version of Renku (database schema generation ${String(
           schemaGeneration
@@ -198,7 +205,7 @@ function assertProjectStoreSchema(
     if (schemaGeneration !== currentGeneration) {
       throw invalidSchema(
         `Project database schema generation ${String(
-          schemaGeneration
+          schemaGeneration ?? 'unknown'
         )} is not supported by this Renku Studio runtime; expected ${currentGeneration}`
       );
     }
@@ -218,17 +225,14 @@ function canAutoMigrateProjectStore(sqlite: Database.Database): boolean {
       .prepare(`select 1 from ${DRIZZLE_MIGRATIONS_TABLE} limit 1`)
       .get();
     const projectRow = sqlite.prepare('select 1 from project limit 1').get();
-    const schemaGeneration = sqlite.pragma('user_version', {
-      simple: true,
-    });
+    // A database without the generation table predates it, so it is older.
+    const schemaGeneration = readProjectDatabaseSchemaGeneration(sqlite);
     const currentGeneration = currentProjectStoreSchemaGeneration();
     return Boolean(
       migrationRow &&
         projectRow &&
-        typeof schemaGeneration === 'number' &&
-        Number.isInteger(schemaGeneration) &&
-        schemaGeneration > 0 &&
-        schemaGeneration < currentGeneration
+        (schemaGeneration === null ||
+          (schemaGeneration > 0 && schemaGeneration < currentGeneration))
     );
   } catch {
     return false;

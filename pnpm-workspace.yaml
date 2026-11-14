@@ -6,7 +6,6 @@ packages:
   - 'packages/engines'
   - 'packages/studio'
   - 'packages/front-door'
-  - 'packages/sandbox'
   - 'packages/website'
 
 blockExoticSubdeps: true

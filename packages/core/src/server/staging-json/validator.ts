@@ -1,19 +1,22 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject } from 'ajv/dist/2020.js';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import { locationSetLayoutSchema } from '../../client/location-set-layouts/set-layout-json-schema.js';
-import { shotPlanStagingSchema } from '../../client/shot-plan-staging/staging-json-schema.js';
-import { castStandInSchema, propStandInSchema } from '../../client/stand-ins/stand-in-json-schemas.js';
+import {
+  castStandInValidator,
+  locationSetLayoutValidator,
+  propStandInValidator,
+  shotPlanStagingValidator,
+} from '#json-validators/staging-json.js';
 import { ProjectDataError } from '../project-data-error.js';
 
-/** The staging documents Core stores as JSON, keyed by the schema that defines them. */
-const STAGING_JSON_SCHEMAS = {
-  staging: shotPlanStagingSchema,
-  setLayout: locationSetLayoutSchema,
-  castStandIn: castStandInSchema,
-  propStandIn: propStandInSchema,
+/** The staging documents Core stores as JSON, keyed by the validator of the schema that defines them. */
+const STAGING_JSON_VALIDATORS = {
+  staging: shotPlanStagingValidator,
+  setLayout: locationSetLayoutValidator,
+  castStandIn: castStandInValidator,
+  propStandIn: propStandInValidator,
 } as const;
 
-export type StagingJsonKind = keyof typeof STAGING_JSON_SCHEMAS;
+export type StagingJsonKind = keyof typeof STAGING_JSON_VALIDATORS;
 
 export interface StagingJsonIssueContext {
   code: string;
@@ -22,33 +25,9 @@ export interface StagingJsonIssueContext {
   filePath?: string;
 }
 
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-  for (const schema of Object.values(STAGING_JSON_SCHEMAS)) {
-    ajv.addSchema(schema);
-  }
-  cachedAjv = ajv;
-  return ajv;
-}
-
 /** Returns every structural issue of `value` against the schema of `kind`. */
 export function stagingJsonShapeIssues(kind: StagingJsonKind, value: unknown, context: StagingJsonIssueContext): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(STAGING_JSON_SCHEMAS[kind].$id);
-  if (!validator) {
-    throw new ProjectDataError(context.code, `The ${kind} schema is unavailable.`);
-  }
+  const validator = STAGING_JSON_VALIDATORS[kind];
   if (validator(value)) {
     return [];
   }

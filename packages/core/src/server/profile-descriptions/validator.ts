@@ -1,10 +1,10 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import {
-  castMemberDescriptionSchema,
-  locationDescriptionSchema,
-  propDescriptionSchema,
-} from '../../client/profile-descriptions/schemas.js';
+  castMemberDescriptionValidator,
+  locationDescriptionValidator,
+  propDescriptionValidator,
+} from '#json-validators/profile-descriptions.js';
 import type {
   CastMemberDescription,
   LocationDescription,
@@ -16,32 +16,11 @@ const STORED_INVALID = 'PROFILE_DESCRIPTION_STORED_INVALID';
 
 type ProfileDescriptionSubject = 'castMember' | 'location' | 'prop';
 
-const schemaIds: Record<ProfileDescriptionSubject, string> = {
-  castMember: castMemberDescriptionSchema.$id,
-  location: locationDescriptionSchema.$id,
-  prop: propDescriptionSchema.$id,
+const descriptionValidators: Record<ProfileDescriptionSubject, ValidateFunction> = {
+  castMember: castMemberDescriptionValidator,
+  location: locationDescriptionValidator,
+  prop: propDescriptionValidator,
 };
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-  ajv.addSchema(castMemberDescriptionSchema);
-  ajv.addSchema(locationDescriptionSchema);
-  ajv.addSchema(propDescriptionSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
 
 /**
  * Serializes a description that already passed operation-document validation.
@@ -91,12 +70,7 @@ function parseStored(
       createDiagnosticError(STORED_INVALID, 'Stored description must be valid JSON.', { path }),
     ]);
   }
-  const validator = getAjv().getSchema(schemaIds[subject]);
-  if (!validator) {
-    throwStoredInvalid(subject, ownerId, [
-      createDiagnosticError(STORED_INVALID, 'Description schema is unavailable.', { path }),
-    ]);
-  }
+  const validator = descriptionValidators[subject];
   if (!validator(parsed)) {
     throwStoredInvalid(subject, ownerId, mapAjvErrors(validator.errors ?? [], path));
   }

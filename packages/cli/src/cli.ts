@@ -6,7 +6,7 @@ import {
   StructuredError,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
-import type { ProviderCatalog } from '@gorenku/studio-core/server';
+import { createLocalCoreHost, installProcessCoreHost, type ProviderCatalog } from '@gorenku/studio-core/server';
 import type { MediaEngine } from '@gorenku/studio-engines';
 import { parseCliArguments, singleCommandFlagValue } from './arguments.js';
 import { dispatchCommand } from './commands/registry.js';
@@ -182,6 +182,7 @@ function formatDiagnosticLocation(path: string[]): string {
 const isEntrypoint = isRenkuCliEntrypoint(process.argv[1]);
 
 if (isEntrypoint) {
+  installProcessCoreHost(createLocalCoreHost());
   process.stdout.on('error', (error: Error & { code?: string }) => {
     if (error.code !== 'EPIPE') {
       throw error;

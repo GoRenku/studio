@@ -37,19 +37,17 @@ diagnostics instead of returning malformed data.
 Use the same AJV pattern as the feature-owned validators under
 `packages/core/src/server/screenplay/validation/`,
 `packages/core/src/server/screenplay-analysis/validation.ts`, and
-`packages/core/src/server/scene-beats/validator.ts`:
+`packages/core/src/server/scene-beats/validator.ts`. Their AJV options are:
 
 ```ts
-import Ajv2020 from 'ajv/dist/2020.js';
-
-const ajv = new Ajv2020({
+{
   allErrors: true,
   strict: true,
   strictRequired: false,
   removeAdditional: false,
   useDefaults: false,
   coerceTypes: false,
-});
+}
 ```
 
 Required behavior:
@@ -97,9 +95,20 @@ packages/core/src/server/scene-beats/validator.ts
 packages/core/src/server/visual-language-json/validator.ts
 ```
 
-Validators register schemas once per process with `addSchema` and retrieve
-compiled validators with `getSchema`. Do not compile schemas on every command
-request.
+Validators are generated ahead of time with AJV's standalone mode, because
+Core also runs in Cloudflare Workers, which forbid runtime code generation:
+
+- `packages/core/src/server/json-validation/validator-definitions.ts` declares,
+  for each owner, its AJV options, the schemas it registers in order, and the
+  validate functions it exports.
+- `packages/core/src/server/json-validation/json-validators.test.ts` writes
+  each owner's module and declarations to `packages/core/json-validators/`,
+  which is committed, and fails when a schema changed without regenerating.
+  Regenerate in `packages/core` with
+  `npx vitest run src/server/json-validation -u`.
+- Server validators import those functions through `#json-validators/<name>.js`
+  and read their `errors`. Runtime code never constructs AJV or compiles a
+  schema; it imports AJV only for types such as `ErrorObject`.
 
 ## Validation Boundary
 

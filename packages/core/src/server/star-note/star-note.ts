@@ -5,11 +5,9 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import type { StarNoteOffer } from '../../client/index.js';
 import {
   resolveRenkuStateDir,
-  resolveRenkuStorageRoot,
   type RenkuConfigPathOptions,
 } from '../config/index.js';
-import { openProjectStore } from '../database/lifecycle/store.js';
-import { resolveProjectFolder } from '../files/project-paths.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { validateProjectName } from '../commands/project-name-validation.js';
 import { SAMPLE_FILM_PROJECT_NAME } from '../sample-film/sample-film-release.js';
 import { hasGenerationActivity } from './generation-activity.js';
@@ -50,11 +48,7 @@ export async function offerStarNote(
 async function projectHasGenerationActivity(
   input: RenkuConfigPathOptions & { projectName: string }
 ): Promise<boolean> {
-  const storageRoot = await resolveRenkuStorageRoot(input);
-  const session = openProjectStore({
-    projectFolder: resolveProjectFolder(storageRoot, input.projectName),
-    create: false,
-  });
+  const { session } = await currentCoreHost().projects.openProject({ ...input, lifetime: 'operation' });
   try {
     return hasGenerationActivity(session);
   } finally {

@@ -2,7 +2,6 @@ import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnost
 import type { RenkuCliIo } from '../../cli.js';
 import { runCloudSignInCommand } from './cloud-sign-in-command.js';
 import { runCloudSignOutCommand } from './cloud-sign-out-command.js';
-import { runCloudUploadCommand } from './cloud-upload-command.js';
 
 export interface RunCloudCommandOptions {
   input: string[];
@@ -16,10 +15,9 @@ export interface RunCloudCommandOptions {
 const CLOUD_SUBCOMMANDS: Record<string, (options: RunCloudCommandOptions) => Promise<number>> = {
   'sign-in': runCloudSignInCommand,
   'sign-out': runCloudSignOutCommand,
-  upload: runCloudUploadCommand,
 };
 
-/** `renku cloud sign-in | sign-out | upload`: this computer's link to Renku Cloud. */
+/** `renku cloud sign-in | sign-out`: this computer's link to Renku Cloud. */
 export async function runCloudCommand(options: RunCloudCommandOptions): Promise<number> {
   const subcommand = options.input.length === 1 ? CLOUD_SUBCOMMANDS[options.input[0] ?? ''] : undefined;
   if (!subcommand) {
@@ -33,7 +31,7 @@ export async function runCloudCommand(options: RunCloudCommandOptions): Promise<
           { path: ['cloud'], context: 'renku CLI arguments' }
         ),
       ],
-      suggestion: 'Use `renku cloud sign-in`, `renku cloud sign-out` or `renku cloud upload --project <name>`.',
+      suggestion: 'Use `renku cloud sign-in` or `renku cloud sign-out`.',
     });
   }
   return await subcommand(options);

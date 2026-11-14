@@ -1,91 +1,24 @@
-import Ajv2020, { type ErrorObject, type ValidateFunction } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import {
   createDiagnosticError,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
 import {
-  openingElementSchema,
-  sceneSchema,
-  screenplayBlockSchema,
-  screenplayInputSchema,
-  screenplayMutationReportSchema,
-  screenplayOperationSchema,
-  screenplayOperationsInputSchema,
-  screenplayReferenceSchema,
-  screenplaySchema,
-  screenplaySectionSchema,
-  screenplayStructureEntrySchema,
-  screenplayTextRangeSchema,
-  type Screenplay,
-  type ScreenplayInput,
-  type ScreenplayOperationsInput,
+  screenplayInputValidator,
+  screenplayOperationsInputValidator,
+  screenplayValidator,
+  storedSceneBlocksValidator,
+  storedScreenplayOpeningValidator,
+} from '#json-validators/screenplay.js';
+import type {
+  Screenplay,
+  ScreenplayInput,
+  ScreenplayOperationsInput,
 } from '../../../client/screenplay/index.js';
 import { ProjectDataError } from '../../project-data-error.js';
 import type { ScreenplaySubjectIds } from './references.js';
 import { validateScreenplayReferences } from './references.js';
 import { validateScreenplayStructure } from './structure.js';
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-
-  for (const schema of [
-    screenplayTextRangeSchema,
-    screenplayBlockSchema,
-    openingElementSchema,
-    sceneSchema,
-    screenplaySectionSchema,
-    screenplayStructureEntrySchema,
-    screenplayReferenceSchema,
-    screenplaySchema,
-    screenplayInputSchema,
-    screenplayOperationSchema,
-    screenplayOperationsInputSchema,
-    screenplayMutationReportSchema,
-  ]) {
-    ajv.addSchema(schema);
-  }
-  cachedAjv = ajv;
-  return ajv;
-}
-
-
-function getScreenplayValidator() {
-  return requiredValidator(screenplaySchema.$id);
-}
-function getScreenplayInputValidator() {
-  return requiredValidator(screenplayInputSchema.$id);
-}
-function getOperationsValidator() {
-  return requiredValidator(screenplayOperationsInputSchema.$id);
-}
-const openingValidatorSchema = {
-  type: 'array',
-  items: { $ref: openingElementSchema.$id },
-};
-
-function getOpeningValidator() {
-  return getAjv().compile(openingValidatorSchema);
-}
-const blocksValidatorSchema = {
-  type: 'array',
-  items: { $ref: screenplayBlockSchema.$id },
-};
-
-function getBlocksValidator() {
-  return getAjv().compile(blocksValidatorSchema);
-}
 
 export function parseScreenplayJson(input: {
   contents: string;
@@ -109,7 +42,7 @@ export function assertValidScreenplay(
   screenplay: unknown,
   input: { subjects: ScreenplaySubjectIds; context?: string },
 ): asserts screenplay is Screenplay {
-  const issues = schemaIssues(getScreenplayValidator(), screenplay, input.context);
+  const issues = schemaIssues(screenplayValidator, screenplay, input.context);
   if (issues.length === 0) {
     const value = screenplay as Screenplay;
     issues.push(...validateScreenplayIdentityScopes(value));
@@ -130,7 +63,7 @@ export function assertValidScreenplaySchema(
   context = 'screenplay',
 ): asserts screenplay is Screenplay {
   throwIssues(
-    schemaIssues(getScreenplayValidator(), screenplay, context),
+    schemaIssues(screenplayValidator, screenplay, context),
     'Screenplay failed schema validation.',
   );
 }
@@ -140,7 +73,7 @@ export function assertValidScreenplayInput(
   context = 'screenplay input',
 ): asserts input is ScreenplayInput {
   throwIssues(
-    schemaIssues(getScreenplayInputValidator(), input, context),
+    schemaIssues(screenplayInputValidator, input, context),
     'Screenplay input failed validation.',
   );
 }
@@ -150,7 +83,7 @@ export function assertValidScreenplayOperations(
   context = 'screenplay operations',
 ): asserts input is ScreenplayOperationsInput {
   throwIssues(
-    schemaIssues(getOperationsValidator(), input, context),
+    schemaIssues(screenplayOperationsInputValidator, input, context),
     'Screenplay operations failed validation.',
   );
 }
@@ -158,7 +91,7 @@ export function assertValidScreenplayOperations(
 export function parseStoredOpeningJson(contents: string): Screenplay['opening'] {
   const value = parseStoredJson(contents, ['screenplay', 'opening']);
   throwIssues(
-    schemaIssues(getOpeningValidator(), value, 'stored screenplay opening'),
+    schemaIssues(storedScreenplayOpeningValidator, value, 'stored screenplay opening'),
     'Stored Screenplay opening failed validation.',
   );
   return value as Screenplay['opening'];
@@ -170,7 +103,7 @@ export function parseStoredSceneBlocksJson(
 ): Screenplay['scenes'][number]['blocks'] {
   const value = parseStoredJson(contents, ['scenes', sceneId, 'blocks']);
   throwIssues(
-    schemaIssues(getBlocksValidator(), value, `stored Scene ${sceneId} blocks`),
+    schemaIssues(storedSceneBlocksValidator, value, `stored Scene ${sceneId} blocks`),
     'Stored Scene blocks failed validation.',
   );
   return value as Screenplay['scenes'][number]['blocks'];
@@ -285,14 +218,6 @@ function throwIssues(issues: DiagnosticIssue[], message: string): void {
     issues,
     suggestion: 'Fix every reported Screenplay issue and retry the command.',
   });
-}
-
-function requiredValidator(schemaId: string): ValidateFunction {
-  const validator = getAjv().getSchema(schemaId);
-  if (!validator) {
-    throw new Error(`Screenplay schema ${schemaId} was not registered.`);
-  }
-  return validator;
 }
 
 function invalidJson(filePath?: string): ProjectDataError {

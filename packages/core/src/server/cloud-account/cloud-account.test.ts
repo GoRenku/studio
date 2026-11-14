@@ -1,11 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writeConfig } from '../testing/project-data-fixtures.js';
-import { createSampleFilmFixture } from '../testing/sample-film-fixtures.js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readCurrentCloudSession } from './cloud-access-token.js';
-import { uploadProjectToRenkuCloud } from './cloud-project-upload.js';
 import { readCloudSession, resolveCloudSessionPath, writeCloudSession, type CloudSession } from './cloud-session-store.js';
 import { signInToRenkuCloud } from './cloud-sign-in.js';
 
@@ -80,54 +77,6 @@ describe('Renku Cloud sign-in', () => {
     await writeCloudSession(expiredSession(), { homeDir });
     expect((await readCurrentCloudSession({ homeDir, fetcher })).accessToken).toBe('access-2');
     expect(await readCloudSession({ homeDir })).toMatchObject({ accessToken: 'access-2', refreshToken: 'refresh-2' });
-  });
-});
-
-describe('renku cloud upload', () => {
-  let fixtureDir: string;
-
-  beforeAll(async () => {
-    fixtureDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-cloud-upload-fixture-'));
-    await createSampleFilmFixture(fixtureDir);
-  });
-
-  it('checks first, sends only the files storage lacks, then records the save', async () => {
-    const storageRoot = path.join(fixtureDir, 'fixture-library');
-    await writeConfig(homeDir, storageRoot);
-    await writeCloudSession({ ...expiredSession(), accessToken: 'access-live', expiresAt: Date.now() + 3_600_000 }, { homeDir });
-    const requests: string[] = [];
-    const stored = new Set<string>();
-    vi.stubGlobal('fetch', async (input: string, init?: Parameters<typeof fetch>[1]) => {
-      const url = new URL(input);
-      const method = init?.method ?? 'GET';
-      expect(url.href.startsWith(`${ORIGIN}/cloud/project-uploads/`)).toBe(true);
-      expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer access-live');
-      const path = url.pathname.slice('/cloud/project-uploads'.length);
-      requests.push(`${method} ${path.replace(/[0-9a-f]{64}/, '<hash>').replace(/saves\/[^/]+/, 'saves/<save>')}`);
-      if (method === 'HEAD') {
-        return new Response(null, { status: stored.has(path) ? 200 : 404 });
-      }
-      if (method === 'PUT' && path.includes('/stored-files/')) {
-        stored.add(path);
-        return Response.json({ stored: 'new' }, { status: 201 });
-      }
-      if (path.endsWith('/record')) {
-        const body = JSON.parse(String(init?.body)) as { projectFolder: string; fileCount: number; totalBytes: number };
-        return Response.json({ recorded: { saveId: path.split('/')[4], projectId: path.split('/')[2], createdAt: '2026-11-13T00:00:00Z', ...body } }, { status: 201 });
-      }
-      return Response.json({ ok: true }, { status: method === 'POST' ? 200 : 201 });
-    });
-    const report = await uploadProjectToRenkuCloud({ homeDir, projectName: 'sample-project' });
-    expect(report).toMatchObject({ projectName: 'sample-project', origin: ORIGIN, sentFiles: report.fileCount });
-    expect(requests[0]).toBe(`POST /projects/${report.projectId}/upload-check`);
-    expect(requests.at(-1)).toBe(`POST /projects/${report.projectId}/saves/<save>/record`);
-    expect(requests).toContain(`PUT /projects/${report.projectId}/saves/<save>/database`);
-  });
-
-  it('refuses a project that is not in the library before contacting Renku Cloud', async () => {
-    await writeConfig(homeDir, path.join(homeDir, 'library'));
-    await writeCloudSession({ ...expiredSession(), expiresAt: Date.now() + 3_600_000 }, { homeDir });
-    await expect(uploadProjectToRenkuCloud({ homeDir, projectName: 'no-such-film' })).rejects.toMatchObject({ code: 'CORE_CLOUD_UPLOAD_PROJECT_MISSING' });
   });
 });
 

@@ -7,6 +7,7 @@ export default defineConfig({
     // Tests never send usage statistics, even on a machine that opted in.
     env: { RENKU_TELEMETRY_DISABLED: '1' },
     include: ['tests/integration/**/*.test.ts'],
+    setupFiles: [new URL('./vitest.setup.ts', import.meta.url).pathname],
     globalSetup: [
       new URL('../../scripts/vitest-renku-tmpdir-cleanup.mjs', import.meta.url)
         .pathname,
@@ -18,10 +19,6 @@ export default defineConfig({
       {
         find: '@gorenku/studio-core/server/project-selection',
         replacement: new URL('../core/src/server/project-selection/index.ts', import.meta.url).pathname,
-      },
-      {
-        find: '@gorenku/studio-core/server/cloud-saves',
-        replacement: new URL('../core/src/server/cloud-saves/index.ts', import.meta.url).pathname,
       },
       {
         find: '@gorenku/studio-core/server/cloud-account',
