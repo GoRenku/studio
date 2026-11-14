@@ -10,7 +10,7 @@ import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/
 import type { GenerationReview, GenerationReviewReceipt } from './client.js';
 import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { createCodexServer } from './server.js';
-import { testPanelRuntime } from './testing/panel-runtime.js';
+import { testPanelPages, testPanelRuntime } from './testing/panel-runtime.js';
 
 let root: string;
 let configPath: string;
@@ -28,7 +28,7 @@ beforeAll(async () => {
   await fs.writeFile(reviewFile, JSON.stringify({ provider: 'acme-images', model: 'image-model', mediaKind: 'image', prompt: 'Café\nα', request: { prompt: 'Café\nα', resolution: '2K' } }));
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Protocol resource fixture</body></html>');
-  server = createCodexServer({ version: '0.1.24', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
+  server = createCodexServer({ version: '0.1.24', panelPages: testPanelPages(html), costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
   client = new Client({ name: 'codex-mcp-client', version: '1.0.0', title: 'Codex' }, {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } },
   });
@@ -167,7 +167,7 @@ describe('host capability negotiation', () => {
     ['claude-desktop', { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } }, 'non-codex-client'],
     ['unknown-agent', {}, 'non-codex-client'],
   ])('G3: requires Studio Preview for %s with capabilities %j', async (name, capabilities, reason) => {
-    const isolatedServer = createCodexServer({ version: '0.1.24', generationReviewHtml: path.join(root, 'app.html'), dialogueDirectionHtml: path.join(root, 'app.html'), imageEditHtml: path.join(root, 'app.html'), imageEditTargetChooserHtml: path.join(root, 'app.html'), previsVideoChooserHtml: path.join(root, 'app.html'), routeChooserHtml: path.join(root, 'app.html'), castingRoundHtml: path.join(root, 'app.html'), castingBoardHtml: path.join(root, 'app.html'), castingWardrobeHtml: path.join(root, 'app.html'), costEstimator: createFakeCostEstimator(), ...testPanelRuntime(root) });
+    const isolatedServer = createCodexServer({ version: '0.1.24', panelPages: testPanelPages(path.join(root, 'app.html')), costEstimator: createFakeCostEstimator(), ...testPanelRuntime(root) });
     const isolatedClient = new Client({ name, version: 'test' }, { capabilities });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     try {

@@ -3,7 +3,7 @@ import type { PanelMediaRegistry } from '../../panel-sessions/media-registry.js'
 import { PanelStateFiles } from '../../panel-sessions/panel-state-files.js';
 import type { PrevisVideoCandidate, PrevisVideoChoice, PrevisVideoChooser } from '../contracts.js';
 import { previsVideoError } from '../diagnostics.js';
-import type { PanelRecords, PanelStateStorage } from '../../panel-sessions/panel-state-storage.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from '../../panel-sessions/panel-state-storage.js';
 
 export const PREVIS_VIDEO_MEDIA_SCHEME = 'renku-previs-video';
 
@@ -23,7 +23,7 @@ export class PrevisVideoChooserState {
   private readonly choosers: PanelRecords<PrevisVideoChooserRecord>;
 
   constructor(panelState: PanelStateStorage) {
-    this.choosers = panelState.records('previs-video-chooser');
+    this.choosers = panelState.records('previs-video-chooser', PANEL_RECORD_LIFETIME);
   }
 
   create(record: Omit<PrevisVideoChooserRecord, 'revision' | 'answer' | 'consumed'>): PrevisVideoChooser {

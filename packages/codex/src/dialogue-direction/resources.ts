@@ -1,13 +1,14 @@
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { PanelMediaDelivery } from '../panel-sessions/media-delivery.js';
 import { readPanelMedia } from '../panel-sessions/media-registry.js';
+import type { PanelPages } from '../panel-sessions/panel-pages.js';
 import { registerPanelAppResource } from '../panel-sessions/panel-resources.js';
 import { directionError, directionResourceResult } from './diagnostics.js';
 import { readDialogueDirectionSession } from './session-projection.js';
 import { DIALOGUE_DIRECTION_MEDIA_SCHEME, type DialogueDirectionState } from './session-state.js';
 
-export function registerDirectionPanelResource(server: McpServer, uri: string, title: string, file: string, resourceDomains: string[]): void {
-  registerPanelAppResource(server, { uri, title, file, displayMode: 'fullscreen', resourceDomains }, directionResourceResult);
+export function registerDirectionPanelResource(server: McpServer, uri: string, title: string, pages: PanelPages, resourceDomains: string[]): void {
+  registerPanelAppResource(server, { uri, title, page: 'dialogue-direction', pages, displayMode: 'fullscreen', resourceDomains }, directionResourceResult);
 }
 
 export function registerDirectionSessionResources(server: McpServer, state: DialogueDirectionState, delivery: PanelMediaDelivery, homeDir?: string): void {

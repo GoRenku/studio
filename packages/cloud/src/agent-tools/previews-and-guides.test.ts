@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { openTestCloud, type TestAgent, type TestCloud } from '../testing/test-cloud.js';
 import type { PreviewBindings } from './media-previews.js';
 
-/** Stand-ins for the Images and Media bindings: each records what it was asked and answers fixed JPEG bytes. */
+/** A stand-in for the Images binding: it records what it was asked and answers fixed JPEG bytes. */
 function previewBindings() {
   const asked: { binding: string; transform?: unknown; output?: unknown; bytes: string }[] = [];
   const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
@@ -23,20 +23,6 @@ function previewBindings() {
         return transformer;
       },
     } as unknown as ImagesBinding,
-    MEDIA: {
-      input: (stream: ReadableStream<Uint8Array>) => {
-        const call: (typeof asked)[number] = { binding: 'MEDIA', bytes: '' };
-        asked.push(call);
-        return {
-          transform: (transform: unknown) => (call.transform = transform, {
-            output: (output: unknown) => {
-              call.output = output;
-              return { media: async () => (call.bytes = await read(stream), new Response(jpeg).body!), contentType: async () => 'image/jpeg', response: async () => new Response(jpeg) };
-            },
-          }),
-        };
-      },
-    } as unknown as MediaBinding,
   };
   return { bindings, asked };
 }
@@ -64,25 +50,33 @@ describe('renku_view', () => {
       { binding: 'IMAGES', transform: { width: 1024, height: 1024, fit: 'scale-down' }, output: { format: 'image/jpeg', quality: 82 }, bytes: 'dawn pixels' },
       { binding: 'IMAGES', transform: { width: 1024, height: 1024, fit: 'scale-down' }, output: { format: 'image/jpeg', quality: 82 }, bytes: 'dusk pixels' },
     ]);
-    const tooMany = await agent.call('renku_view', { paths: ['tmp/takes/waves.mp4', 'tmp/stills/dawn.png'], videoTimes: [0, 1, 2, 3, 4, 5, 6, 7] });
-    expect(tooMany).toMatchObject({ error: { code: 'CLOUD_VIEW_UNSUPPORTED' } });
+    const tooMany = await agent.callRaw('renku_view', { paths: Array.from({ length: 9 }, () => 'tmp/stills/dawn.png') });
+    expect(tooMany.isError).toBe(true);
+    expect(asked).toHaveLength(2);
   });
 
-  it('D3: returns video frames at the times asked for, taken by Media Transformations', async () => {
-    const { bindings, asked } = previewBindings();
-    const { agent } = await openWithProject(bindings);
-    const result = await agent.callRaw('renku_view', { paths: ['tmp/takes/waves.mp4'], videoTimes: [0, 2.5] });
-    expect(result.content.filter((item) => item.type === 'text')).toEqual([{ type: 'text', text: 'tmp/takes/waves.mp4 at 0s' }, { type: 'text', text: 'tmp/takes/waves.mp4 at 2.5s' }]);
-    expect(asked.map(({ binding, transform, output, bytes }) => ({ binding, transform, output, bytes }))).toEqual([0, 2.5].map((time) => ({
-      binding: 'MEDIA', transform: { width: 1024, height: 1024, fit: 'scale-down' }, output: { mode: 'frame', time: `${time}s`, format: 'jpg' }, bytes: 'wave frames',
-    })));
+  it('D3: answers a video with a one-hour download link and a note to take frames on the agent\'s computer, with no media binding', async () => {
+    const { cloud, agent } = await openWithProject();
+    expect(Object.keys(cloud.env)).not.toContain('MEDIA');
+    const result = await agent.callRaw('renku_view', { paths: ['tmp/takes/waves.mp4'] });
+    expect(result.isError).not.toBe(true);
+    expect(result.content).toHaveLength(1);
+    const note = (result.content[0] as { type: 'text'; text: string }).text;
+    expect(note).toContain('tmp/takes/waves.mp4 is a video');
+    expect(note).toContain('take them on your computer');
+    expect(note).toContain('ffmpeg');
+    const [, url] = /curl -o "waves\.mp4" "([^"]+)"/.exec(note) ?? [];
+    const [, expiresAt] = /valid until ([^)]+)\)/.exec(note) ?? [];
+    expect(Date.parse(expiresAt!) - Date.now()).toBeGreaterThan(59 * 60_000);
+    expect(Date.parse(expiresAt!) - Date.now()).toBeLessThanOrEqual(60 * 60_000);
+    const downloaded = await cloud.fetch(url!);
+    expect(downloaded.status).toBe(200);
+    expect(downloaded.headers.get('Content-Disposition')).toBe('attachment; filename="waves.mp4"');
+    expect(await downloaded.text()).toBe('wave frames');
   });
 
-  it('D3: a deploy without the Images or Media binding fails clearly, naming what to enable', async () => {
+  it('D1: a deploy without the Images binding fails clearly, naming what to enable', async () => {
     const { agent } = await openWithProject();
-    const frame = await agent.call('renku_view', { paths: ['tmp/takes/waves.mp4'] }) as { error: { code: string; suggestion: string } };
-    expect(frame.error.code).toBe('CLOUD_VIEW_MEDIA_UNAVAILABLE');
-    expect(frame.error.suggestion).toContain('"media": { "binding": "MEDIA" }');
     const image = await agent.call('renku_view', { paths: ['tmp/stills/dawn.png'] }) as { error: { code: string; suggestion: string } };
     expect(image.error.code).toBe('CLOUD_VIEW_IMAGES_UNAVAILABLE');
     expect(image.error.suggestion).toContain('"images": { "binding": "IMAGES" }');

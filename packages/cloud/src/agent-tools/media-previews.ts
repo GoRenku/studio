@@ -1,13 +1,11 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { fileBlobMissing } from '../files/file-store-errors.js';
-import type { ViewSource } from '../project-object/project-file-links.js';
 
 /** Previews are at most this many pixels on their long edge, and never larger than the original. */
 export const PREVIEW_LONG_EDGE = 1024;
 
-/** What enabling previews takes on Cloudflare, named in every preview failure. */
+/** What enabling image previews takes on Cloudflare, named in every preview failure. */
 const IMAGES_SETUP = 'Enable Cloudflare Images on the account (Images, then Transformations; the binding needs no zone), and deploy Renku Cloud with the Images binding named IMAGES ("images": { "binding": "IMAGES" } in wrangler.jsonc).';
-const MEDIA_SETUP = 'Enable Media Transformations on the account (Stream, then Transformations), and deploy Renku Cloud with the Media binding named MEDIA ("media": { "binding": "MEDIA" } in wrangler.jsonc). Until then, download the video with renku_download and take frames on your computer with ffmpeg.';
 
 /** A preview the agent sees: JPEG bytes as base64. */
 export interface Preview {
@@ -15,28 +13,41 @@ export interface Preview {
   mimeType: string;
 }
 
-/** The Worker's preview bindings; a deploy without one leaves it undefined. */
+/** The Worker's Images binding; a deploy without it leaves it undefined. */
 export interface PreviewBindings {
   IMAGES?: ImagesBinding;
-  MEDIA?: MediaBinding;
 }
 
-function previewUnavailable(code: string, message: string, suggestion: string): StructuredError {
-  return new StructuredError({ code, message, suggestion });
+/** A stored image to transform: its Project path, for messages, and its blob. */
+export interface StoredImage {
+  path: string;
+  blobKey: string;
 }
 
-function previewFailed(source: ViewSource, service: string, error: unknown, setup: string): StructuredError {
+/** The Images binding, or the error renku_view and the panels' reference thumbnails give on a deploy without it. */
+function requireImages(bindings: PreviewBindings): ImagesBinding {
+  if (!bindings.IMAGES) {
+    throw new StructuredError({
+      code: 'CLOUD_VIEW_IMAGES_UNAVAILABLE',
+      message: 'Renku Cloud cannot preview images: this deploy has no Cloudflare Images binding.',
+      suggestion: IMAGES_SETUP,
+    });
+  }
+  return bindings.IMAGES;
+}
+
+function imagesFailed(image: StoredImage, error: unknown): StructuredError {
   const code = (error as { code?: unknown } | null)?.code;
   return new StructuredError({
     code: 'CLOUD_VIEW_PREVIEW_FAILED',
-    message: `${service} could not preview ${source.path}${typeof code === 'number' ? ` (error ${code})` : ''}: ${error instanceof Error ? error.message : String(error)}`,
-    suggestion: `If the account has not enabled it: ${setup}`,
+    message: `Cloudflare Images could not preview ${image.path}${typeof code === 'number' ? ` (error ${code})` : ''}: ${error instanceof Error ? error.message : String(error)}`,
+    suggestion: `If the account has not enabled it: ${IMAGES_SETUP}`,
   });
 }
 
-async function blobStream(bucket: R2Bucket, source: ViewSource): Promise<ReadableStream<Uint8Array>> {
-  const stored = await bucket.get(source.blobKey);
-  if (!stored) throw fileBlobMissing(source.path, source.blobKey);
+async function blobStream(bucket: R2Bucket, image: StoredImage): Promise<ReadableStream<Uint8Array>> {
+  const stored = await bucket.get(image.blobKey);
+  if (!stored) throw fileBlobMissing(image.path, image.blobKey);
   return stored.body as ReadableStream<Uint8Array>;
 }
 
@@ -48,38 +59,30 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-/** An image resized for the agent by Cloudflare Images, as JPEG. */
-export async function imagePreview(input: { bucket: R2Bucket; bindings: PreviewBindings; source: ViewSource }): Promise<Preview> {
-  const images = input.bindings.IMAGES;
-  if (!images) {
-    throw previewUnavailable('CLOUD_VIEW_IMAGES_UNAVAILABLE', 'Renku Cloud cannot preview images: this deploy has no Cloudflare Images binding.', IMAGES_SETUP);
-  }
+/** A stored image resized by Cloudflare Images, read from R2 by its blob key. */
+export async function transformStoredImage(input: {
+  bucket: R2Bucket;
+  bindings: PreviewBindings;
+  image: StoredImage;
+  transform: ImageTransform;
+  output: ImageOutputOptions;
+}): Promise<{ bytes: Uint8Array; contentType: string }> {
+  const images = requireImages(input.bindings);
   try {
-    const result = await images
-      .input(await blobStream(input.bucket, input.source))
-      .transform({ width: PREVIEW_LONG_EDGE, height: PREVIEW_LONG_EDGE, fit: 'scale-down' })
-      .output({ format: 'image/jpeg', quality: 82 });
-    return { data: toBase64(new Uint8Array(await new Response(result.image()).arrayBuffer())), mimeType: result.contentType() };
+    const result = await images.input(await blobStream(input.bucket, input.image)).transform(input.transform).output(input.output);
+    return { bytes: new Uint8Array(await new Response(result.image()).arrayBuffer()), contentType: result.contentType() };
   } catch (error) {
     if (error instanceof StructuredError) throw error;
-    throw previewFailed(input.source, 'Cloudflare Images', error, IMAGES_SETUP);
+    throw imagesFailed(input.image, error);
   }
 }
 
-/** One frame of a video at `seconds`, taken and resized by Cloudflare Media Transformations, as JPEG. */
-export async function videoFramePreview(input: { bucket: R2Bucket; bindings: PreviewBindings; source: ViewSource; seconds: number }): Promise<Preview> {
-  const media = input.bindings.MEDIA;
-  if (!media) {
-    throw previewUnavailable('CLOUD_VIEW_MEDIA_UNAVAILABLE', 'Renku Cloud cannot take video frames: this deploy has no Cloudflare Media Transformations binding.', MEDIA_SETUP);
-  }
-  try {
-    const result = media
-      .input(await blobStream(input.bucket, input.source))
-      .transform({ width: PREVIEW_LONG_EDGE, height: PREVIEW_LONG_EDGE, fit: 'scale-down' })
-      .output({ mode: 'frame', time: `${input.seconds}s`, format: 'jpg' });
-    return { data: toBase64(new Uint8Array(await new Response(await result.media()).arrayBuffer())), mimeType: await result.contentType() };
-  } catch (error) {
-    if (error instanceof StructuredError) throw error;
-    throw previewFailed(input.source, 'Cloudflare Media Transformations', error, MEDIA_SETUP);
-  }
+/** An image resized for the agent by Cloudflare Images, as JPEG. */
+export async function imagePreview(input: { bucket: R2Bucket; bindings: PreviewBindings; image: StoredImage }): Promise<Preview> {
+  const { bytes, contentType } = await transformStoredImage({
+    ...input,
+    transform: { width: PREVIEW_LONG_EDGE, height: PREVIEW_LONG_EDGE, fit: 'scale-down' },
+    output: { format: 'image/jpeg', quality: 82 },
+  });
+  return { data: toBase64(bytes), mimeType: contentType };
 }

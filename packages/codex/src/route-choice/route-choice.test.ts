@@ -10,7 +10,7 @@ import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
 import { createCodexServer } from '../server.js';
 import type { RouteChooser, RouteConsumeResult } from './contracts.js';
 import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
-import { testPanelRuntime } from '../testing/panel-runtime.js';
+import { testPanelPages, testPanelRuntime } from '../testing/panel-runtime.js';
 
 const service = createProjectDataService();
 /** The fictional providers, plus a second image provider whose key is not saved. */
@@ -48,7 +48,7 @@ beforeAll(async () => {
   await service.createMovieProject({ homeDir, projectName: 'movie', title: 'Route choice fixture' });
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
-  server = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir, providerCatalog) });
+  server = createCodexServer({ version: 'test', panelPages: testPanelPages(html), costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir, providerCatalog) });
   client = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } } as never });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);

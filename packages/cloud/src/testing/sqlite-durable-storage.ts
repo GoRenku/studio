@@ -1,8 +1,11 @@
 // Node test stand-in for a SQLite-backed Durable Object's storage: the `sql`,
-// `transactionSync` and `deleteAll` the cloud code uses, over an in-memory
-// better-sqlite3 database. Like Durable Object SQLite it enforces foreign keys
-// and refuses the statements the platform refuses, so a test fails on SQL the
-// cloud would refuse. It runs one statement per `exec`.
+// `transactionSync`, `kv` and `deleteAll` the cloud code uses, over an
+// in-memory better-sqlite3 database and a key-value map. Like Durable Object
+// SQLite it enforces foreign keys and refuses the statements the platform
+// refuses, so a test fails on SQL the cloud would refuse. It runs one
+// statement per `exec`. Key-value values are kept serialized, as the platform
+// keeps them, so a read returns a structured clone of what was written.
+import v8 from 'node:v8';
 import Database from 'better-sqlite3';
 
 /** What Durable Object SQLite refuses, as measured on Cloudflare or documented by it. */
@@ -111,9 +114,23 @@ function execute(database: Database.Database, query: string, bindings: unknown[]
   return new SqliteCursor(columnNames, rows, 0);
 }
 
+/** The synchronous key-value storage, with the `get`, `put`, `delete` and prefix `list` the cloud code uses. */
+function keyValueStorage(values: Map<string, Buffer>): SyncKvStorage {
+  return {
+    get: <T>(key: string) => (values.has(key) ? v8.deserialize(values.get(key)!) as T : undefined),
+    put: <T>(key: string, value: T) => void values.set(key, v8.serialize(value)),
+    delete: (key: string) => values.delete(key),
+    list: <T>(options: SyncKvListOptions = {}) => [...values.keys()]
+      .filter((key) => key.startsWith(options.prefix ?? ''))
+      .sort()
+      .map((key): [string, T] => [key, v8.deserialize(values.get(key)!) as T]),
+  };
+}
+
 /** A fresh, empty Durable Object storage stand-in. */
 export function sqliteDurableStorage(): DurableObjectStorage {
   let database = openDatabase();
+  const values = new Map<string, Buffer>();
   const sql = {
     exec: (query: string, ...bindings: unknown[]) => execute(database, query, bindings),
     get databaseSize(): number {
@@ -124,9 +141,11 @@ export function sqliteDurableStorage(): DurableObjectStorage {
     sql,
     // A real SQLite transaction: nested calls become savepoints; a throw rolls back and is rethrown.
     transactionSync: <T>(closure: () => T): T => database.transaction(closure)(),
+    kv: keyValueStorage(values),
     deleteAll: async (): Promise<void> => {
       database.close();
       database = openDatabase();
+      values.clear();
     },
   } as unknown as DurableObjectStorage;
 }

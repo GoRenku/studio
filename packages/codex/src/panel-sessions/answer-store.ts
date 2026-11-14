@@ -1,6 +1,6 @@
 import type { StructuredError } from '@gorenku/studio-diagnostics';
 import { PanelStateFiles } from './panel-state-files.js';
-import type { PanelRecords, PanelStateStorage } from './panel-state-storage.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from './panel-state-storage.js';
 
 export interface PanelAnswerErrors {
   notFound: () => StructuredError;
@@ -32,7 +32,7 @@ export class PanelAnswerStore<TPanel extends { panelId: string }, TAnswer, TCont
   private readonly records: PanelRecords<PanelAnswerRecord<TPanel, TAnswer, TContext>>;
 
   constructor(private readonly errors: PanelAnswerErrors, panelState: PanelStateStorage, kind: string) {
-    this.records = panelState.records(kind);
+    this.records = panelState.records(kind, PANEL_RECORD_LIFETIME);
   }
 
   create(panel: TPanel, context: TContext): AnsweredPanel<TPanel, TAnswer> {

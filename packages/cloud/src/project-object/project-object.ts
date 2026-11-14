@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
+import type { JSONRPCRequest, JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
 import type { ProjectRelativePath, ProjectSummary } from '@gorenku/studio-core/server';
+import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
 import type { CommandAnswer, ProjectCommandGroup, ProjectCommandGroupReport } from '../commands/command-batch.js';
 import { writeCommandFiles } from '../commands/command-files.js';
 import { projectDatabaseNotFound } from '../database/database-host-errors.js';
@@ -17,7 +19,8 @@ import { createUploadLinks, type UploadLink, type UploadLinkRequest } from './pr
  * One per Project, named `<accountId>/<projectId>`: the Project's database
  * and file index in its SQLite, Core running beside them. `fetch` answers
  * Studio's Project routes; the RPC methods serve the account's AccountObject
- * (renku commands) and the front door (uploads, links and previews).
+ * (renku commands) and the front door (uploads, links, previews and the
+ * Codex panels' MCP requests).
  */
 export class ProjectObject extends DurableObject<Env> {
   #runtime: ProjectRuntime | null = null;
@@ -34,9 +37,10 @@ export class ProjectObject extends DurableObject<Env> {
     return this.#runtime ? await serveProjectRequest(this.#runtime, request) : projectObjectWithoutProject();
   }
 
-  /** Deletes the pending uploads whose bytes never arrived. */
+  /** Deletes the pending uploads whose bytes never arrived and the panel records past their lifetime. */
   async alarm(): Promise<void> {
     await this.#runtime?.pendingUploads.deleteExpired();
+    await this.#runtime?.panels.sweepExpired();
   }
 
   /** Called by the AccountObject when it creates the Project, before the Project's creation request arrives. */
@@ -89,9 +93,14 @@ export class ProjectObject extends DurableObject<Env> {
     });
   }
 
-  /** A pending upload for bytes the front door fetches from a web address of `size` bytes. */
-  async startFetchedUpload(placement: UploadPlacement, size: number): Promise<RpcResult<{ uploadId: string; blobKey: string; path: ProjectRelativePath }>> {
-    return await answerRpc(() => this.#require().pendingUploads.create({ ...placement, size, sha256: null }));
+  /** A new blob key for the bytes the front door fetches from a web address. */
+  async fetchedUploadBlobKey(placement: UploadPlacement): Promise<RpcResult<string>> {
+    return await answerRpc(() => this.#require().pendingUploads.fetchedBlobKey(placement));
+  }
+
+  /** The front door fetched an address into its blob: an upload that has arrived. */
+  async recordFetchedUpload(placement: UploadPlacement, blob: { blobKey: string; sha256: string; size: number }): Promise<RpcResult<ProjectRelativePath>> {
+    return await answerRpc(() => this.#require().pendingUploads.recordFetched(placement, blob));
   }
 
   async frontDoorUploadKey(uploadId: string, size: number): Promise<RpcResult<string>> {
@@ -126,6 +135,11 @@ export class ProjectObject extends DurableObject<Env> {
 
   async viewSources(paths: string[]): Promise<RpcResult<ViewSource[]>> {
     return await answerRpc(() => this.#require().fileLinks.viewSources(paths));
+  }
+
+  /** A Codex panel request the front door forwards, answered by this Project's panel server for the session's client. */
+  async answerPanelRequest(initialize: McpSessionInitialize, message: JSONRPCRequest): Promise<RpcResult<JSONRPCResponse>> {
+    return await answerRpc(() => this.#require().panels.answer(initialize, message));
   }
 
   /** Writes an account command's inline files into this, the current, Project. */

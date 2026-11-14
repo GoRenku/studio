@@ -2,7 +2,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { StructuredError } from '@gorenku/studio-diagnostics';
 import { readMediaGenerationReferenceProjectFile, type StudioProjectRef } from '@gorenku/studio-core/server';
 import type { ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
-import type { PanelMediaDelivery } from './media-delivery.js';
+import { panelMediaResourceResult, type PanelMediaDelivery } from './media-delivery.js';
 
 /**
  * The project files one panel may read, as plain data so panel records can be
@@ -65,7 +65,6 @@ export async function readPanelMedia(input: {
     expectedProjectId: projectRef.id,
     homeDir: input.homeDir,
   });
-  // Panels read their media from this computer.
-  if (file.delivery.kind !== 'localFile') throw input.notFound();
-  return await input.delivery.deliver({ uri: input.uri, absolutePath: file.delivery.absolutePath, mimeType: file.mimeType, projectName: projectRef.name, projectRelativePath }, input.notFound);
+  const mediaFile = { uri: input.uri, delivery: file.delivery, mimeType: file.mimeType, projectName: projectRef.name, projectRelativePath };
+  return panelMediaResourceResult(mediaFile, await input.delivery.deliver(mediaFile, input.notFound));
 }

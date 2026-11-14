@@ -228,6 +228,11 @@ export class CloudProjectFileStore implements ProjectFileStore {
     return `${this.#blobPrefix}${crypto.randomUUID()}`;
   }
 
+  /** Whether a key names a blob of this Project's own. */
+  isBlobKeyOfProject(blobKey: string): boolean {
+    return blobKey.startsWith(this.#blobPrefix);
+  }
+
   /**
    * Points a Project path at a blob already in the bucket, as an upload's
    * arrival does, creating missing folders; the blob it named before is

@@ -22,7 +22,9 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 
 export class MemoryBucket {
   readonly objects = new Map<string, StoredObject>();
-  private uploads = new Map<string, { key: string; parts: Map<number, Uint8Array> }>();
+  /** Multipart uploads begun and neither completed nor aborted. */
+  readonly uploads = new Map<string, { key: string; parts: Map<number, Uint8Array> }>();
+  multipartUploadsStarted = 0;
   private etagCounter = 0;
 
   async head(key: string) {
@@ -85,7 +87,7 @@ export class MemoryBucket {
   }
 
   async createMultipartUpload(key: string) {
-    const uploadId = `upload-${this.uploads.size + 1}`;
+    const uploadId = `upload-${(this.multipartUploadsStarted += 1)}`;
     this.uploads.set(uploadId, { key, parts: new Map() });
     return this.resumeMultipartUpload(key, uploadId);
   }
@@ -106,8 +108,10 @@ export class MemoryBucket {
           bytes.set(chunk, offset);
           offset += chunk.length;
         }
+        this.uploads.delete(uploadId);
         return this.put(key, bytes);
       },
+      abort: async () => void this.uploads.delete(uploadId),
     };
   }
 

@@ -68,8 +68,8 @@ export interface TestCloud {
   accountId: string;
   /** The front door's answer to a request, by path or full URL. */
   fetch(input: string, init?: RequestInit): Promise<Response>;
-  /** An AI app connected to /mcp with an agent token, as `clientName`. */
-  connect(clientName?: string): Promise<TestAgent>;
+  /** An AI app connected to /mcp with an agent token, as `clientName` with the client capabilities given. */
+  connect(clientName?: string, capabilities?: Record<string, unknown>): Promise<TestAgent>;
 }
 
 export interface TestAgent {
@@ -111,9 +111,9 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
     bucket,
     accountId: account.accountId,
     fetch: async (input, init) => await frontDoorFetch(input, init),
-    async connect(clientName = 'claude-code') {
+    async connect(clientName = 'claude-code', capabilities = {}) {
       const { token } = await createOperatorAgentToken(env, account, `${TEST_ORIGIN}/mcp`);
-      const client = new Client({ name: clientName, version: '1.0.0' });
+      const client = new Client({ name: clientName, version: '1.0.0' }, { capabilities });
       const transport = new StreamableHTTPClientTransport(new URL(`${TEST_ORIGIN}/mcp`), {
         requestInit: { headers: { Authorization: `Bearer ${token}` } },
         fetch: frontDoorFetch,

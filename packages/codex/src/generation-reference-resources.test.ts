@@ -12,7 +12,9 @@ import { createFakeCostEstimator } from './testing/fake-cost-estimator.js';
 import { FICTIONAL_PROVIDER_CATALOG } from './testing/fictional-provider-catalog.js';
 import { createCodexServer } from './server.js';
 import { PanelStateFolder } from './panel-sessions/panel-state-files.js';
-import { createResourceBlobMediaDelivery, panelMediaLinkResult, type PanelMediaDelivery, type PanelMediaFile } from './panel-sessions/media-delivery.js';
+import { createResourceBlobMediaDelivery, type PanelMediaDelivery, type PanelMediaFile } from './panel-sessions/media-delivery.js';
+import { createSharpReferenceThumbnails, type ReferenceThumbnails } from './reference-thumbnails.js';
+import { testPanelPages } from './testing/panel-runtime.js';
 
 const LINK_ORIGIN = 'https://links.renku.test';
 const EXPIRES_AT = '2026-11-12T13:00:00.000Z';
@@ -23,19 +25,23 @@ let homeDir: string;
 let pixels: Buffer;
 const connections: Array<{ client: Client; server: ReturnType<typeof createCodexServer> }> = [];
 
-/** A runtime that delivers every file by a fictional link, recording which delivery each read used. */
+/** A runtime that delivers every file by a fictional link and makes fixed thumbnails, recording which files each was asked for. */
 function fictionalLinkDelivery() {
-  const delivered: Array<{ method: 'deliver' | 'deliverThumbnail'; file: PanelMediaFile }> = [];
-  const link = (method: 'deliver' | 'deliverThumbnail', file: PanelMediaFile) => {
-    delivered.push({ method, file });
-    return panelMediaLinkResult(file, { url: `${LINK_ORIGIN}/media/${delivered.length}`, expiresAt: EXPIRES_AT });
-  };
+  const delivered: Array<{ method: 'deliver' | 'thumbnail'; file: PanelMediaFile }> = [];
   const delivery: PanelMediaDelivery = {
     resourceDomains: [LINK_ORIGIN],
-    async deliver(file) { return link('deliver', file); },
-    async deliverThumbnail(file) { return link('deliverThumbnail', file); },
+    async deliver(file) {
+      delivered.push({ method: 'deliver', file });
+      return { kind: 'link', url: `${LINK_ORIGIN}/media/${delivered.length}`, expiresAt: EXPIRES_AT };
+    },
   };
-  return { delivery, delivered };
+  const thumbnails: ReferenceThumbnails = {
+    async create({ file }) {
+      delivered.push({ method: 'thumbnail', file });
+      return new TextEncoder().encode('thumbnail');
+    },
+  };
+  return { delivery, thumbnails, delivered };
 }
 
 beforeAll(async () => {
@@ -63,13 +69,12 @@ afterAll(async () => {
   if (root) await fs.rm(root, { recursive: true, force: true });
 });
 
-async function connect(panelMediaDelivery: PanelMediaDelivery): Promise<Client> {
+async function connect(panelMediaDelivery: PanelMediaDelivery, referenceThumbnails: ReferenceThumbnails = createSharpReferenceThumbnails()): Promise<Client> {
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Reference delivery fixture</body></html>');
   const server = createCodexServer({
-    version: '0.1.24', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html,
-    routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html,
-    costEstimator: createFakeCostEstimator(), providerCatalog: FICTIONAL_PROVIDER_CATALOG, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), homeDir, panelState: new PanelStateFolder(await fs.mkdtemp(path.join(root, 'panel-state-'))), panelMediaDelivery,
+    version: '0.1.24', panelPages: testPanelPages(html),
+    costEstimator: createFakeCostEstimator(), providerCatalog: FICTIONAL_PROVIDER_CATALOG, providerAvailability: createLocalProviderAvailabilityReader({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG }), homeDir, panelState: new PanelStateFolder(await fs.mkdtemp(path.join(root, 'panel-state-'))), panelMediaDelivery, referenceThumbnails,
   });
   const client = new Client({ name: 'codex-mcp-client', version: '1.0.0', title: 'Codex' }, {
     capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } },
@@ -105,21 +110,20 @@ describe('review references through panel media delivery', () => {
     expect((await sharp(Buffer.from(thumbnail.blob, 'base64')).metadata()).format).toBe('webp');
   });
 
-  it('G1: a cloud review reference and its thumbnail arrive as links carrying the media type and expiry', async () => {
-    const { delivery, delivered } = fictionalLinkDelivery();
-    const client = await connect(delivery);
+  it('G1: a cloud review reference arrives as a link carrying the media type and expiry, and its thumbnail as the runtime\'s small WebP image', async () => {
+    const { delivery, thumbnails, delivered } = fictionalLinkDelivery();
+    const client = await connect(delivery, thumbnails);
     const reference = await openReference(client);
     expect(await client.readResource({ uri: reference.resourceUri })).toEqual({ contents: [{
       uri: reference.resourceUri, mimeType: 'text/uri-list', text: `${LINK_ORIGIN}/media/1`,
       _meta: { 'renku/mediaMimeType': 'image/png', 'renku/mediaExpiresAt': EXPIRES_AT },
     }] });
     expect(await client.readResource({ uri: reference.thumbnailUri! })).toEqual({ contents: [{
-      uri: reference.thumbnailUri, mimeType: 'text/uri-list', text: `${LINK_ORIGIN}/media/2`,
-      _meta: { 'renku/mediaMimeType': 'image/png', 'renku/mediaExpiresAt': EXPIRES_AT },
+      uri: reference.thumbnailUri, mimeType: 'image/webp', blob: Buffer.from('thumbnail').toString('base64'),
     }] });
     expect(delivered.map(({ method, file }) => ({ method, projectName: file.projectName, path: file.projectRelativePath }))).toEqual([
       { method: 'deliver', projectName: 'movie', path: expect.stringMatching(/\/frame\.png$/) },
-      { method: 'deliverThumbnail', projectName: 'movie', path: expect.stringMatching(/\/frame\.png$/) },
+      { method: 'thumbnail', projectName: 'movie', path: expect.stringMatching(/\/frame\.png$/) },
     ]);
   });
 
@@ -130,8 +134,8 @@ describe('review references through panel media delivery', () => {
   });
 
   it('reports an undeclared reference without asking the delivery for anything', async () => {
-    const { delivery, delivered } = fictionalLinkDelivery();
-    const client = await connect(delivery);
+    const { delivery, thumbnails, delivered } = fictionalLinkDelivery();
+    const client = await connect(delivery, thumbnails);
     const reference = await openReference(client);
     await expect(client.readResource({ uri: reference.resourceUri.replace(/[^/]+$/, 'undeclared') }))
       .rejects.toMatchObject({ data: { error: { code: 'CODEX_REFERENCE_UNAVAILABLE' } } });

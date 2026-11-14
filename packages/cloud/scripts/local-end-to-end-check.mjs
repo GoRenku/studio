@@ -6,8 +6,10 @@
 // and read it back through stored-object delivery (whole, 304, byte range). Then an AI app over /mcp
 // with a development agent token from the operator route: renku_guide, renku_command (create a
 // Project, info show, cast list, all run in-process in the objects), a small image sent with
-// renku_upload and imported with renku_command media import, and renku_download of it. Then both
-// Projects are deleted.
+// renku_upload and imported with renku_command media import, and renku_download of it. Then Codex
+// over /mcp with the panels: the panel tools listed with the agent tools, the image chooser opened
+// in the Project's object, its page and an image read (the image as a media link served from R2),
+// the person's choice and the agent's consume. Then both Projects are deleted.
 // Every value is fictional and the state lives in a temporary folder; nothing reaches Cloudflare.
 // Prints each step's time. Local timings say nothing about Cloudflare's network.
 // Usage: pnpm --filter @gorenku/studio-cloud test:end-to-end (its pre-script builds the bundle's inputs).
@@ -27,8 +29,9 @@ const person = { workosUserId: 'user_end_to_end', email: 'director@example.test'
 const project = { projectName: 'the-glass-harbor', title: 'The Glass Harbor' };
 const notes = '# Harbor notes\n\nThe lighthouse keeper never sleeps.\n';
 const agentProject = { projectName: 'the-tide-mill', title: 'The Tide Mill' };
-// A 1 x 1 PNG.
+// Two 1 x 1 PNGs.
 const cover = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const still = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 // Fictional secrets instead of .dev.vars, and no Wrangler usage metrics.
 const envFile = path.join(stateFolder, 'end-to-end.env');
@@ -278,22 +281,25 @@ try {
     expect(info.project.title === agentProject.title && Array.isArray(cast) && cast.length === 0, 'the Project answers are wrong', { info, cast });
   });
 
-  const upload = await step('renku_upload: an upload link for a small image', async () => {
-    const answer = await tool('renku_upload', { uploads: [{ fileName: 'cover.png', size: cover.length }] });
-    const [link] = answer.uploads;
-    expect(link.path === 'tmp/uploads/cover.png' && link.status === 'waiting' && link.uploadUrl, 'no upload link', answer);
-    return link;
+  const [upload, stillUpload] = await step('renku_upload: upload links for two small images', async () => {
+    const answer = await tool('renku_upload', { uploads: [{ fileName: 'cover.png', size: cover.length }, { fileName: 'still.png', size: still.length }] });
+    expect(answer.uploads[0].path === 'tmp/uploads/cover.png' && answer.uploads.every((link) => link.status === 'waiting' && link.uploadUrl), 'no upload links', answer);
+    return answer.uploads;
   });
 
-  await step('send the image to its upload link (front door hashes it into R2)', async () => {
-    const target = new URL(upload.uploadUrl);
-    const sent = await call(target.pathname, { method: 'PUT', body: cover, headers: { 'Content-Length': String(cover.length) } });
-    expect(sent.status === 201 && sent.json.size === cover.length, 'the upload was refused', sent.json ?? sent.status);
+  await step('send the images to their upload links (front door hashes them into R2)', async () => {
+    for (const [link, bytes] of [[upload, cover], [stillUpload, still]]) {
+      const target = new URL(link.uploadUrl);
+      const sent = await call(target.pathname, { method: 'PUT', body: bytes, headers: { 'Content-Length': String(bytes.length) } });
+      expect(sent.status === 201 && sent.json.size === bytes.length, 'the upload was refused', sent.json ?? sent.status);
+    }
   });
 
-  const imported = await step('renku_command: media import the upload as the cover', async () => {
-    const [report] = await commands([{ args: ['media', 'import', '--purpose', 'project.cover', '--target', 'project', '--source', upload.path, '--title', 'Cover', '--json'] }]);
-    return report;
+  const [imported, importedStill] = await step('renku_command: media import the uploads as covers', async () => {
+    return await commands([
+      { args: ['media', 'import', '--purpose', 'project.cover', '--target', 'project', '--source', upload.path, '--title', 'Cover', '--json'] },
+      { args: ['media', 'import', '--purpose', 'project.cover', '--target', 'project', '--source', stillUpload.path, '--title', 'Still', '--json'] },
+    ]);
   });
 
   await step('renku_download: the upload and the imported cover, byte-identical', async () => {
@@ -302,6 +308,57 @@ try {
     const downloaded = await call(new URL(link.url).pathname);
     expect(downloaded.status === 200 && downloaded.bytes.equals(cover), 'the download does not match the upload', { status: downloaded.status, size: downloaded.bytes.length });
     expect(JSON.stringify(imported).includes('Cover'), 'the import report does not name the cover', imported);
+  });
+
+  // Codex shows the panels; it says so in its initialize, which the session keeps.
+  const codex = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: ['text/html;profile=mcp-app'] } } } });
+  await step('MCP initialize as Codex: agent tools and panels listed', async () => {
+    await codex.connect(new StreamableHTTPClientTransport(mcpUrl, { fetch: agentFetch, requestInit: { headers: { Authorization: `Bearer ${agentToken}` } } }));
+    const names = (await codex.listTools()).tools.map((listed) => listed.name);
+    expect(names.includes('renku_command') && names.includes('image.edit.target.choose'), 'the panel tools are not listed', names);
+    const pages = (await codex.listResources()).resources.map((resource) => resource.uri);
+    expect(pages.includes('ui://renku/image-edit/target-chooser'), 'the panel pages are not listed', pages);
+  });
+
+  const assetFileIds = [imported.assetFile.id, importedStill.assetFile.id];
+  const panelTool = async (name, args) => {
+    const result = await codex.callTool({ name, arguments: args });
+    expect(!result.isError, `${name} failed`, result.structuredContent ?? result.content);
+    return result.structuredContent;
+  };
+  const { chooser } = await step('panel: open the image chooser (ProjectObject panel server, cold)', async () => {
+    return await panelTool('image.edit.target.choose', { project: agentProject.projectName, assetFileIds, suggestedAssetFileId: assetFileIds[0] });
+  });
+
+  await step('panel: read its page (bundled HTML)', async () => {
+    const [page] = (await codex.readResource({ uri: 'ui://renku/image-edit/target-chooser' })).contents;
+    // Studio's built page, not its development entry.
+    expect(page.text?.includes('<html') && !page.text.includes('src="/src/'), 'the panel page is not Studio\'s build', page.text?.slice(0, 400));
+    expect(page._meta?.ui?.csp?.resourceDomains?.length === 2, 'the panel page did not come back with its CSP', page._meta);
+  });
+
+  await step('panel: read an image as a media link and fetch it from R2', async () => {
+    const [media] = (await codex.readResource({ uri: chooser.candidates[0].imageUri })).contents;
+    expect(media.mimeType === 'text/uri-list' && media._meta?.['renku/mediaMimeType'] === 'image/png', 'the panel image is not a media link', media);
+    const served = await call(new URL(media.text).pathname);
+    expect(served.status === 200 && served.headers.get('Content-Type') === 'image/png' && served.bytes.equals(cover), 'the media link did not serve the image', served.status);
+  });
+
+  await step('panel: the person chooses (app tool), state kept in the object', async () => {
+    const answer = await panelTool('image.edit.target.respond', { chooserId: chooser.chooserId, choice: { status: 'chosen', assetFileId: assetFileIds[1] } });
+    expect(answer.chooser.revision === 2 && answer.chooser.choice.assetFileId === assetFileIds[1], 'the choice was not kept', answer);
+  });
+
+  await step('panel: the agent consumes the choice once', async () => {
+    const consumed = await panelTool('image.edit.target.consume', { chooserId: chooser.chooserId });
+    expect(consumed.status === 'chosen' && consumed.assetFileId === assetFileIds[1], 'the choice was not consumed', consumed);
+    const again = await panelTool('image.edit.target.consume', { chooserId: chooser.chooserId });
+    expect(again.status === 'alreadyConsumed', 'the choice was consumed twice', again);
+  });
+
+  await step('panel: open the image chooser again (warm)', async () => {
+    await panelTool('image.edit.target.choose', { project: agentProject.projectName, assetFileIds, suggestedAssetFileId: assetFileIds[1] });
+    await codex.close();
   });
 
   await step('delete the agent\'s Project', async () => {

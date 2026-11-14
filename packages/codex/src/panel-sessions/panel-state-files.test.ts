@@ -3,29 +3,30 @@ import { describe, expect, it } from 'vitest';
 import { agePanelRecords, temporaryPanelStateFolder } from '../testing/panel-state-folder.js';
 import { createPanelMediaRegistry, panelMediaPath, panelMediaUri } from './media-registry.js';
 import { PanelStateFiles } from './panel-state-files.js';
+import { PANEL_RECORD_LIFETIME } from './panel-state-storage.js';
 
 describe('panel state files', () => {
   it('keeps records across store instances, with Maps and Sets intact', () => {
     const folder = temporaryPanelStateFolder();
-    new PanelStateFiles<{ seen: Set<string>; byId: Map<string, number> }>(folder, 'board').write('session-1', { seen: new Set(['a']), byId: new Map([['x', 1]]) });
-    const restored = new PanelStateFiles<{ seen: Set<string>; byId: Map<string, number> }>(folder, 'board').read('session-1');
+    new PanelStateFiles<{ seen: Set<string>; byId: Map<string, number> }>(folder, 'board', PANEL_RECORD_LIFETIME).write('session-1', { seen: new Set(['a']), byId: new Map([['x', 1]]) });
+    const restored = new PanelStateFiles<{ seen: Set<string>; byId: Map<string, number> }>(folder, 'board', PANEL_RECORD_LIFETIME).read('session-1');
     expect(restored?.seen.has('a')).toBe(true);
     expect(restored?.byId.get('x')).toBe(1);
   });
 
   it('forgets records unused for more than a day and removes them on the next start', () => {
     const folder = temporaryPanelStateFolder();
-    const files = new PanelStateFiles<{ value: number }>(folder, 'board');
+    const files = new PanelStateFiles<{ value: number }>(folder, 'board', PANEL_RECORD_LIFETIME);
     files.write('kept', { value: 1 });
     files.write('stale', { value: 2 });
     agePanelRecords(folder, 25 * 60 * 60_000);
     expect(files.read('stale')).toBeUndefined();
-    new PanelStateFiles<{ value: number }>(folder, 'board');
+    new PanelStateFiles<{ value: number }>(folder, 'board', PANEL_RECORD_LIFETIME);
     expect(fs.readdirSync(`${folder}/board`)).toEqual([]);
   });
 
   it('treats ids that are not plain names as missing', () => {
-    const files = new PanelStateFiles<{ value: number }>(temporaryPanelStateFolder(), 'board');
+    const files = new PanelStateFiles<{ value: number }>(temporaryPanelStateFolder(), 'board', PANEL_RECORD_LIFETIME);
     expect(files.read('../../etc/passwd')).toBeUndefined();
     expect(() => files.write('../escape', { value: 1 })).toThrow(TypeError);
   });

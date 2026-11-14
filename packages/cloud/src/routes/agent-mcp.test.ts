@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { panelCatalog } from '../panels/panel-catalog.js';
 import { openTestCloud } from '../testing/test-cloud.js';
 
 const TOOLS = ['renku_command', 'renku_download', 'renku_guide', 'renku_upload', 'renku_view'];
 
 describe('/mcp', () => {
-  it('lists the five agent tools to a signed-in AI app, and refuses a request without a token with the sign-in challenge', async () => {
+  it('lists the five agent tools and the Codex panels to a signed-in AI app, and refuses a request without a token with the sign-in challenge', async () => {
     const cloud = await openTestCloud();
     const agent = await cloud.connect();
-    expect((await agent.client.listTools()).tools.map((tool) => tool.name).sort()).toEqual(TOOLS);
+    const catalog = await panelCatalog();
+    const listed = (await agent.client.listTools()).tools;
+    expect(listed.slice(0, TOOLS.length).map((tool) => tool.name).sort()).toEqual(TOOLS);
+    expect(listed.slice(TOOLS.length)).toEqual(catalog.tools);
+    expect(listed.find((tool) => tool.name === 'image.edit.target.choose')?._meta?.ui).toMatchObject({ resourceUri: 'ui://renku/image-edit/target-chooser' });
+    expect(agent.client.getServerCapabilities()?.resources).toBeDefined();
+    expect((await agent.client.listResources()).resources.map((resource) => resource.uri)).toContain('ui://renku/image-edit/target-chooser');
+    expect((await agent.client.listResourceTemplates()).resourceTemplates).toEqual(catalog.resourceTemplates);
     const unsigned = await cloud.fetch('/mcp', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } });
     expect(unsigned.status).toBe(401);
     expect(unsigned.headers.get('WWW-Authenticate')).toContain('resource_metadata="https://renku-cloud.test/.well-known/oauth-protected-resource"');

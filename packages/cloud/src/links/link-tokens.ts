@@ -13,9 +13,9 @@ export interface LinkedBlob {
   fileName: string;
 }
 
-/** What a signed link grants, always for one account. */
+/** What a signed link grants, always for one account. A `media` link serves a Codex panel's media inline, with its real content type. */
 export type LinkGrant =
-  | { kind: 'media'; accountId: string; projectName: string; path: string }
+  | ({ kind: 'media'; accountId: string; contentType: string } & LinkedBlob)
   | ({ kind: 'download'; accountId: string } & LinkedBlob)
   | ({ kind: 'provider-input'; accountId: string; contentType: string } & LinkedBlob)
   | { kind: 'folder'; accountId: string; projectId: string; folder: string; archiveName: string }

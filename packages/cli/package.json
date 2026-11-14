@@ -20,6 +20,10 @@
     "./provider-composition": {
       "types": "./dist/runtime-composition/provider-composition.d.ts",
       "import": "./dist/runtime-composition/provider-composition.js"
+    },
+    "./codex-server-composition": {
+      "types": "./dist/runtime-composition/codex-server-composition.d.ts",
+      "import": "./dist/runtime-composition/codex-server-composition.js"
     }
   },
   "engines": {

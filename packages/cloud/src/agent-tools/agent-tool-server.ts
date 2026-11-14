@@ -6,19 +6,19 @@ import type { AgentToolContext } from './agent-tool-context.js';
 import { registerCommandTool } from './command-tool.js';
 import { registerDownloadTool } from './download-tool.js';
 import { registerGuideTool } from './guide-tool.js';
+import { RENKU_CLOUD_MCP_SERVER } from './mcp-server-info.js';
 import { registerUploadTool } from './upload-tool.js';
 import { registerViewTool } from './view-tool.js';
-
-/** The name and version Renku Cloud's MCP server gives itself. */
-const SERVER_INFO = { name: 'renku-cloud', version: '1.0.0' };
 
 /**
  * One MCP request's server: the five tools that give an AI app Renku in the
  * cloud. The tool handlers stay thin; they say which object owns the work
- * and call it.
+ * and call it. It also declares resources, which the front door answers with
+ * the Codex panels' (see routes/agent-mcp.ts).
  */
 export function createAgentToolServer(env: Env, accountId: string): McpServer {
-  const server = new McpServer(SERVER_INFO);
+  const server = new McpServer(RENKU_CLOUD_MCP_SERVER);
+  server.server.registerCapabilities({ resources: {} });
   const context: AgentToolContext = {
     env,
     accountId,

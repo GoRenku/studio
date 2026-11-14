@@ -44,9 +44,8 @@
     "RenkuSandbox": { "type": "durable-object", "state": "deleted" }
   },
   "r2_buckets": [{ "binding": "RENKU_BUCKET", "bucket_name": "renku-cloud" }],
-  // renku_view: image previews through Cloudflare Images, video frames through Media Transformations.
+  // Cloudflare Images: renku_view's image previews and the Codex panels' reference thumbnails.
   "images": { "binding": "IMAGES" },
-  "media": { "binding": "MEDIA" },
   "vars": {
     "WORKOS_CLIENT_ID": "client_01M73KM4C6N1SZ6YG7TNM50XB6",
     "AUTHKIT_DOMAIN": "https://succinct-image-68-staging.authkit.app",

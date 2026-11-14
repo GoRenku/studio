@@ -3,7 +3,7 @@ import type { PanelMediaRegistry } from '../../panel-sessions/media-registry.js'
 import { PanelStateFiles } from '../../panel-sessions/panel-state-files.js';
 import type { ImageEditTargetCandidate, ImageEditTargetChoice, ImageEditTargetChooser } from '../contracts.js';
 import { imageEditError } from '../diagnostics.js';
-import type { PanelRecords, PanelStateStorage } from '../../panel-sessions/panel-state-storage.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from '../../panel-sessions/panel-state-storage.js';
 
 export const IMAGE_EDIT_TARGET_MEDIA_SCHEME = 'renku-image-target';
 
@@ -23,7 +23,7 @@ export class ImageEditTargetChooserState {
   private readonly choosers: PanelRecords<ImageEditTargetChooserRecord>;
 
   constructor(panelState: PanelStateStorage) {
-    this.choosers = panelState.records('image-edit-target-chooser');
+    this.choosers = panelState.records('image-edit-target-chooser', PANEL_RECORD_LIFETIME);
   }
 
   create(record: Omit<ImageEditTargetChooserRecord, 'revision' | 'choice' | 'consumed'>): ImageEditTargetChooser {

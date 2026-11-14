@@ -56,6 +56,13 @@ async function serveProviderInputLink(request: Request, env: Env): Promise<Respo
   return await serveBlob(request, env, grant, { 'Content-Type': grant.contentType, 'Content-Disposition': contentDisposition('inline', grant.fileName) });
 }
 
+/** GET /cloud/links/media/<token>: a Project file a Codex panel shows, with its real content type and byte ranges for seeking. */
+async function serveMediaLink(request: Request, env: Env): Promise<Response> {
+  const grant = await readGrant(request, env, 'media');
+  if (grant instanceof Response) return grant;
+  return await serveBlob(request, env, grant, { 'Content-Type': grant.contentType, 'Content-Disposition': contentDisposition('inline', grant.fileName) });
+}
+
 /** GET /cloud/links/folder/<token>: a folder as one `.tar`, built here from the Project's file index and its blobs. */
 async function serveFolderLink(request: Request, env: Env): Promise<Response> {
   const grant = await readGrant(request, env, 'folder');
@@ -100,6 +107,7 @@ async function serveUploadLink(request: Request, env: Env): Promise<Response> {
 const LINK_ROUTES: Readonly<Record<string, (request: Request, env: Env) => Promise<Response>>> = {
   download: serveDownloadLink,
   'provider-input': serveProviderInputLink,
+  media: serveMediaLink,
   folder: serveFolderLink,
   upload: serveUploadLink,
 };

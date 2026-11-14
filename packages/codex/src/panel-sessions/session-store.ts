@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StructuredError } from '@gorenku/studio-diagnostics';
 import { PanelStateFiles } from './panel-state-files.js';
-import type { PanelRecords, PanelStateStorage } from './panel-state-storage.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from './panel-state-storage.js';
 
 export type PanelActionStatus = 'pending' | 'running' | 'failed';
 
@@ -52,7 +52,7 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
   private readonly sessions: PanelRecords<StoredSession<TParts, TDraft, TDetails, TCompletion>>;
 
   constructor(private readonly errors: PanelSessionErrors, panelState: PanelStateStorage, kind: string) {
-    this.sessions = panelState.records(kind);
+    this.sessions = panelState.records(kind, PANEL_RECORD_LIFETIME);
   }
 
   create(sessionId: string, parts: TParts): PanelSessionRecord<TParts, TDetails, TCompletion> {

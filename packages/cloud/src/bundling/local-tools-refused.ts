@@ -3,9 +3,10 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 /**
  * Bundled in place of playwright-core and sharp (see the `alias` in
  * wrangler.jsonc). The CLI's staging recording in background Chrome and the
- * Codex panels' reference thumbnails ship in the Worker bundle with the
- * commands around them, but they run only on a person's own computer: Renku
- * Cloud records staging in the person's browser and has no Codex panels.
+ * local edition's sharp reference thumbnails ship in the Worker bundle with
+ * the code around them, but they run only on a person's own computer: Renku
+ * Cloud records staging in the person's browser, and its Codex panels make
+ * reference thumbnails with Cloudflare Images.
  */
 function refuseLocalTool(tool: string): never {
   throw new StructuredError({

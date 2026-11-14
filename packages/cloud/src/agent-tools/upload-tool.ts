@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { createDiagnosticError, isStructuredError, StructuredError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import { fetchIntoUpload } from '../files/front-door-uploads.js';
+import { fetchIntoUpload, type UploadArrivals } from '../files/front-door-uploads.js';
 import { arrivedUploadPath } from '../files/pending-uploads.js';
 import type { ProjectObject } from '../project-object/project-object.js';
 import type { UploadLink } from '../project-object/project-uploads.js';
@@ -14,7 +14,7 @@ const UPLOAD_TOOL_DESCRIPTION = [
   'Bring files into the current project, 1 to 50 per call, each into a folder under tmp/ (default tmp/uploads).',
   'For a file on your computer pass { fileName, size } and send it to its uploadUrl; one curl sends them all: curl -T a.png "<uploadUrl 1>" -T b.png "<uploadUrl 2>". They arrive before the next renku_command.',
   'A file over 95 MB also needs sha256, its SHA-256 from shasum -a 256 <file>; it goes straight to storage, so send it with its uploadHeaders: curl -T big.mov -H "x-amz-content-sha256: <sha256>" "<uploadUrl>".',
-  'For a public https file up to 95 MB, such as a provider\'s output, pass { url }; it arrives during this call.',
+  'For a public https file up to 5 GB, such as a provider\'s output, pass { url }; it arrives during this call.',
   'unpack: true unpacks a .tar, .tar.gz or .tgz archive into <folder>/<archive name without extension>/, keeping its folders: pack a folder\'s contents with tar -cf sources.tar -C sources . and it arrives as <folder>/sources/. An archive with links or paths outside itself is refused, and nothing from it is written.',
   'Then use the returned paths with renku_command, for example ["media", "import", ..., "--source", "<path>"].',
 ].join(' ');
@@ -78,9 +78,9 @@ async function upload(context: AgentToolContext, entries: UploadEntry[]): Promis
 /** Fetches each address into the Project's pending uploads; answers an issue for each one that could not be fetched. */
 async function fetchAddresses(context: AgentToolContext, object: DurableObjectStub<ProjectObject>, addresses: Extract<UploadRequest, { source: 'url' }>[], statuses: UploadStatus[]): Promise<DiagnosticIssue[]> {
   const failures: DiagnosticIssue[] = [];
-  const project = {
-    startFetchedUpload: async (placement: Parameters<ProjectObject['startFetchedUpload']>[0], size: number) => await unwrapRpc(object.startFetchedUpload(placement, size)),
-    recordUploadArrival: async (uploadId: string, arrival: { sha256: string; size: number }) => await unwrapRpc(object.recordUploadArrival(uploadId, arrival)),
+  const project: UploadArrivals = {
+    fetchedUploadBlobKey: async (placement) => await unwrapRpc(object.fetchedUploadBlobKey(placement)),
+    recordFetchedUpload: async (placement, blob) => void (await unwrapRpc(object.recordFetchedUpload(placement, blob))),
   };
   for (const request of addresses) {
     try {

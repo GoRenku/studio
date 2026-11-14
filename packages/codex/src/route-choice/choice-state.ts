@@ -2,7 +2,7 @@ import type { StudioProjectRef } from '@gorenku/studio-core/server';
 import type { RouteChoiceAnswer, RouteChooser } from './contracts.js';
 import { PanelStateFiles } from '../panel-sessions/panel-state-files.js';
 import { routeChoiceError } from './diagnostics.js';
-import type { PanelRecords, PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from '../panel-sessions/panel-state-storage.js';
 
 export interface RouteChooserRecord {
   chooser: Omit<RouteChooser, 'revision' | 'answer'>;
@@ -18,7 +18,7 @@ export class RouteChooserState {
   private readonly choosers: PanelRecords<RouteChooserRecord>;
 
   constructor(panelState: PanelStateStorage) {
-    this.choosers = panelState.records('route-choice');
+    this.choosers = panelState.records('route-choice', PANEL_RECORD_LIFETIME);
   }
 
   create(chooser: RouteChooserRecord['chooser'], projectRef: StudioProjectRef): RouteChooser {

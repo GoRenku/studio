@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import v8 from 'node:v8';
-import type { PanelRecords, PanelStateStorage } from './panel-state-storage.js';
+import type { PanelRecordLifetime, PanelRecords, PanelStateStorage } from './panel-state-storage.js';
 
-/** Panel and review state lasts this long after its last use. */
-export const PANEL_STATE_EXPIRY_MS = 24 * 60 * 60_000;
 const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
 /**
@@ -15,7 +13,7 @@ const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
 export class PanelStateFiles<TRecord> implements PanelRecords<TRecord> {
   private readonly folder: string;
 
-  constructor(stateFolder: string, kind: string) {
+  constructor(stateFolder: string, kind: string, private readonly lifetime: PanelRecordLifetime) {
     this.folder = path.join(stateFolder, kind);
     this.removeExpired();
   }
@@ -29,7 +27,7 @@ export class PanelStateFiles<TRecord> implements PanelRecords<TRecord> {
     } catch {
       return undefined;
     }
-    if (Date.now() - modifiedMs > PANEL_STATE_EXPIRY_MS) {
+    if (Date.now() - modifiedMs > this.lifetime.afterLastUseMs) {
       fs.rmSync(file, { force: true });
       return undefined;
     }
@@ -58,7 +56,7 @@ export class PanelStateFiles<TRecord> implements PanelRecords<TRecord> {
     } catch {
       return;
     }
-    const cutoff = Date.now() - PANEL_STATE_EXPIRY_MS;
+    const cutoff = Date.now() - this.lifetime.afterLastUseMs;
     for (const name of names) {
       const file = path.join(this.folder, name);
       try {
@@ -74,7 +72,7 @@ export class PanelStateFiles<TRecord> implements PanelRecords<TRecord> {
 export class PanelStateFolder implements PanelStateStorage {
   constructor(private readonly folder: string) {}
 
-  records<TRecord>(kind: string): PanelRecords<TRecord> {
-    return new PanelStateFiles<TRecord>(this.folder, kind);
+  records<TRecord>(kind: string, lifetime: PanelRecordLifetime): PanelRecords<TRecord> {
+    return new PanelStateFiles<TRecord>(this.folder, kind, lifetime);
   }
 }

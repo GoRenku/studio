@@ -1,5 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { isInitializeRequest, type InitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { isInitializeRequest, type InitializeRequest, type JSONRPCResponse } from '@modelcontextprotocol/sdk/types.js';
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
 import { resolveAccount } from '../accounts/accounts.js';
@@ -7,6 +7,8 @@ import { verifyAgentToken } from '../accounts/agent-tokens.js';
 import { createAgentToolServer } from '../agent-tools/agent-tool-server.js';
 import { errorResponse } from '../http/error-response.js';
 import { accountObjectOf } from '../objects/object-stubs.js';
+import { panelCatalog, type PanelCatalog } from '../panels/panel-catalog.js';
+import { answerFromCatalog, forwardPanelRequest, mcpMessageDestination, withPanelTools } from '../panels/panel-messages.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import { agentSignInChallenge, mcpResource } from './oauth-metadata.js';
 
@@ -38,6 +40,24 @@ async function readBody(request: Request): Promise<{ json: unknown } | null> {
   }
 }
 
+function sessionNotFound(): Response {
+  // The spec tells clients to start a new session when theirs is unknown, for example after it expired.
+  return mcpError(404, 'CLOUD_MCP_SESSION_NOT_FOUND', 'This MCP session is not known to Renku Cloud. Start a new session.');
+}
+
+/** An answer the front door gives itself, as its transport gives JSON answers. */
+function jsonRpcAnswer(answer: JSONRPCResponse, sessionId: string): Response {
+  return Response.json(answer, { headers: { [SESSION_HEADER]: sessionId } });
+}
+
+/** The transport's tools/list answer with the panel tools added. */
+async function withPanelToolsAnswer(response: Response, catalog: PanelCatalog): Promise<Response> {
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return response;
+  const headers = new Headers(response.headers);
+  headers.delete('Content-Length');
+  return new Response(JSON.stringify(withPanelTools(await response.json() as JSONRPCResponse, catalog)), { status: response.status, headers });
+}
+
 function findInitializeRequest(body: unknown): InitializeRequest | undefined {
   const messages: unknown[] = Array.isArray(body) ? body : [body];
   return messages.find(isInitializeRequest);
@@ -66,6 +86,12 @@ async function replay(transport: WebStandardStreamableHTTPServerTransport, reque
  * client (and so the AI app its commands run for) whichever isolate serves
  * the request. Answers are JSON; there is no standing GET stream, since the
  * tools send nothing on their own.
+ *
+ * The Codex panels are listed with the agent tools, from a catalog of the
+ * panel server every ProjectObject runs; their tool calls and resource reads
+ * are forwarded to the object of the Project the account names for the
+ * session, which answers them with the session's own initialize. The front
+ * door only routes these messages; it has no panel logic.
  */
 export async function routeAgentRequest(request: Request, env: Env): Promise<Response> {
   const accountId = await agentAccountId(request, env);
@@ -89,11 +115,16 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
     await createAgentToolServer(env, accountId).connect(transport);
     return await transport.handleRequest(request, { parsedBody: body.json });
   }
-  const saved = SESSION_ID.test(sessionId) ? await unwrapRpc(account.readMcpSession(sessionId)) : null;
-  if (!saved) {
-    // The spec tells clients to start a new session when theirs is unknown, for example after it expired.
-    return mcpError(404, 'CLOUD_MCP_SESSION_NOT_FOUND', 'This MCP session is not known to Renku Cloud. Start a new session.');
+  if (!SESSION_ID.test(sessionId)) return sessionNotFound();
+  const catalog = await panelCatalog();
+  const destination = mcpMessageDestination(body.json, catalog);
+  if (destination.kind === 'panelServer') {
+    const answer = await forwardPanelRequest({ env, account, accountId, sessionId, destination });
+    return answer ? jsonRpcAnswer(answer, sessionId) : sessionNotFound();
   }
+  const saved = await unwrapRpc(account.readMcpSession(sessionId));
+  if (!saved) return sessionNotFound();
+  if (destination.kind === 'panelCatalog') return jsonRpcAnswer(answerFromCatalog(destination.request, catalog), sessionId);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => sessionId,
     enableJsonResponse: true,
@@ -102,5 +133,6 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
   await createAgentToolServer(env, accountId).connect(transport);
   await replay(transport, request, { jsonrpc: '2.0', id: `renku-session-rebuild-${sessionId}`, method: 'initialize', params: saved });
   await replay(transport, request, { jsonrpc: '2.0', method: 'notifications/initialized' }, sessionId);
-  return await transport.handleRequest(request, { parsedBody: body.json });
+  const response = await transport.handleRequest(request, { parsedBody: body.json });
+  return destination.kind === 'toolList' ? await withPanelToolsAnswer(response, catalog) : response;
 }

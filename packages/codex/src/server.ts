@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ErrorCode, McpError, type ReadResourceResult } from '@modelcontextprotocol/sdk/types.js';
@@ -20,20 +19,15 @@ import { registerDialogueDirection } from './dialogue-direction/index.js';
 import { registerImageEdit } from './image-edit/index.js';
 import { registerPrevisVideo } from './previs-video/index.js';
 import type { PanelMediaDelivery } from './panel-sessions/media-delivery.js';
+import type { PanelPages } from './panel-sessions/panel-pages.js';
+import type { ReferenceThumbnails } from './reference-thumbnails.js';
 import { registerRouteChoice } from './route-choice/index.js';
 import type { PanelStateStorage } from './panel-sessions/panel-state-storage.js';
 
 export interface CodexServerOptions {
   version: string;
-  generationReviewHtml: string;
-  dialogueDirectionHtml: string;
-  imageEditHtml: string;
-  imageEditTargetChooserHtml: string;
-  previsVideoChooserHtml: string;
-  routeChooserHtml: string;
-  castingRoundHtml: string;
-  castingBoardHtml: string;
-  castingWardrobeHtml: string;
+  /** The review's and the panels' HTML pages: the packaged files locally, bundled text in Renku Cloud. */
+  panelPages: PanelPages;
   /** Injected by the CLI composition root; Codex never imports Engines. */
   costEstimator: GenerationCostEstimator;
   /** The edition's provider availability, from the CLI composition root. */
@@ -44,6 +38,8 @@ export interface CodexServerOptions {
   panelState: PanelStateStorage;
   /** How panel media reaches panels: bytes locally, links where the runtime provides them. */
   panelMediaDelivery: PanelMediaDelivery;
+  /** How review reference thumbnails are made: sharp locally, Cloudflare Images in Renku Cloud. */
+  referenceThumbnails: ReferenceThumbnails;
   homeDir?: string;
 }
 
@@ -53,17 +49,17 @@ export function createCodexServer(options: CodexServerOptions): McpServer {
   const server = new McpServer({ name: 'renku', version: options.version });
   new OpenAIExtensions(server);
   const state = new GenerationReviewState(options.panelState);
-  const panels = { panelState: options.panelState, mediaDelivery: options.panelMediaDelivery, providerCatalog: options.providerCatalog, homeDir: options.homeDir };
-  registerHtmlResource(server, REVIEW_URI, 'Generation review', options.generationReviewHtml, { connectDomains: ['blob:'], resourceDomains: ['blob:', ...options.panelMediaDelivery.resourceDomains] }, options.homeDir);
+  const panels = { pages: options.panelPages, panelState: options.panelState, mediaDelivery: options.panelMediaDelivery, providerCatalog: options.providerCatalog, homeDir: options.homeDir };
+  registerHtmlResource(server, REVIEW_URI, 'Generation review', options.panelPages, { connectDomains: ['blob:'], resourceDomains: ['blob:', ...options.panelMediaDelivery.resourceDomains] }, options.homeDir);
   registerReviewTools(server, state, options.costEstimator, options.providerCatalog, options.homeDir);
-  registerReviewResources(server, state, options.panelMediaDelivery, options.homeDir);
-  registerDialogueDirection(server, { html: options.dialogueDirectionHtml, ...panels });
-  registerImageEdit(server, { editHtml: options.imageEditHtml, targetChooserHtml: options.imageEditTargetChooserHtml, ...panels });
-  registerPrevisVideo(server, { chooserHtml: options.previsVideoChooserHtml, ...panels });
-  registerRouteChoice(server, { html: options.routeChooserHtml, providerAvailability: options.providerAvailability, ...panels });
-  registerCastingRound(server, { html: options.castingRoundHtml, costEstimator: options.costEstimator, providerAvailability: options.providerAvailability, ...panels });
-  registerCastingBoard(server, { html: options.castingBoardHtml, ...panels });
-  registerCastingWardrobe(server, { html: options.castingWardrobeHtml, ...panels });
+  registerReviewResources(server, state, { delivery: options.panelMediaDelivery, thumbnails: options.referenceThumbnails }, options.homeDir);
+  registerDialogueDirection(server, panels);
+  registerImageEdit(server, panels);
+  registerPrevisVideo(server, panels);
+  registerRouteChoice(server, { providerAvailability: options.providerAvailability, ...panels });
+  registerCastingRound(server, { costEstimator: options.costEstimator, providerAvailability: options.providerAvailability, ...panels });
+  registerCastingBoard(server, panels);
+  registerCastingWardrobe(server, panels);
   return server;
 }
 
@@ -107,20 +103,20 @@ function registerReviewTools(server: McpServer, state: GenerationReviewState, es
   }, (input) => guardedResult(async () => ({ content: [], structuredContent: { ...(await consumeGenerationReview(state, input, providerCatalog, homeDir)) } })));
 }
 
-function registerReviewResources(server: McpServer, state: GenerationReviewState, delivery: PanelMediaDelivery, homeDir?: string): void {
+function registerReviewResources(server: McpServer, state: GenerationReviewState, media: { delivery: PanelMediaDelivery; thumbnails: ReferenceThumbnails }, homeDir?: string): void {
   server.registerResource('Review state', new ResourceTemplate('renku-review://{reviewId}', { list: undefined }), { mimeType: 'application/json' }, (uri, variables) => guardedResource(async () => ({
     contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify(state.read(String(variables.reviewId))) }],
   })));
-  server.registerResource('Review reference', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}', { list: undefined }), {}, (uri) => guardedResource(() => readGenerationReference(state, uri.href, delivery, homeDir)));
-  server.registerResource('Review thumbnail', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}/thumbnail', { list: undefined }), { mimeType: 'image/webp' }, (uri) => guardedResource(() => readGenerationReference(state, uri.href, delivery, homeDir)));
+  server.registerResource('Review reference', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}', { list: undefined }), {}, (uri) => guardedResource(() => readGenerationReference(state, uri.href, media, homeDir)));
+  server.registerResource('Review thumbnail', new ResourceTemplate('renku-reference://{reviewId}/{referenceId}/thumbnail', { list: undefined }), { mimeType: 'image/webp' }, (uri) => guardedResource(() => readGenerationReference(state, uri.href, media, homeDir)));
 }
 
-function registerHtmlResource(server: McpServer, uri: string, title: string, file: string, csp: { connectDomains: string[]; resourceDomains: string[] }, homeDir?: string): void {
+function registerHtmlResource(server: McpServer, uri: string, title: string, pages: PanelPages, csp: { connectDomains: string[]; resourceDomains: string[] }, homeDir?: string): void {
   registerAppResource(server, title, uri, {}, () => guardedResource(async () => {
     const config = await readRenkuConfig({ homeDir });
     const displayMetadata = { preferredDisplayMode: config.codexGenerationReviewDisplayMode, availableDisplayModes: ['inline', 'fullscreen'] } satisfies OpenAIUiResourceMetadata;
     return {
-      contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: await fs.readFile(file, 'utf8'), _meta: { 'openai/ui': displayMetadata, ui: { csp } } }],
+      contents: [{ uri, mimeType: RESOURCE_MIME_TYPE, text: await pages.read('generation-review'), _meta: { 'openai/ui': displayMetadata, ui: { csp } } }],
     };
   }));
 }

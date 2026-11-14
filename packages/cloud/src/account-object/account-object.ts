@@ -17,12 +17,14 @@ import { resolveCurrentProject, type AccountProject } from './account-projects.j
 import { openAccountRuntime, type AccountRuntime } from './account-runtime.js';
 import { setUpAccount } from './account-setup.js';
 import type { McpSessionInitialize } from './mcp-sessions.js';
+import { routePanelMessage, type PanelMessageRoute } from './panel-projects.js';
 import { createProjectThroughObject } from './project-creation.js';
 import { readFocusedProjectName } from './studio-focus.js';
 
 /**
  * One per account, named by the account id: the account's Project registry,
- * account state and MCP sessions in its SQLite, and its renku_command runs.
+ * account state and MCP sessions in its SQLite, its renku_command runs, and
+ * which Project's object answers each Codex panel message.
  * `fetch` answers Studio's account routes; the RPC methods serve the front
  * door and the account's ProjectObjects.
  */
@@ -81,6 +83,11 @@ export class AccountObject extends DurableObject<Env> {
 
   async forgetMcpSession(sessionId: string): Promise<RpcResult<void>> {
     return await answerRpc(() => this.#runtime.mcpSessions.forget(sessionId));
+  }
+
+  /** Where a Codex panel message of the session goes, with its saved initialize; null when the session is not known. */
+  async routePanelMessage(sessionId: string, namedProject: string | null): Promise<RpcResult<PanelMessageRoute | null>> {
+    return await answerRpc(() => routePanelMessage(this.#runtime, sessionId, namedProject));
   }
 
   async resolveProject(projectName: string): Promise<RpcResult<{ projectId: string } | null>> {

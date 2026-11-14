@@ -5,6 +5,10 @@ import { createProjectObjectCoreHost } from '../core-host/cloud-core-hosts.js';
 import { BUNDLED_PROJECT_MIGRATIONS, BUNDLED_PROJECT_TEMPLATE } from '../database/bundled-project-database.js';
 import { DurableProjectDatabaseHost } from '../database/durable-project-database-host.js';
 import { PendingUploads } from '../files/pending-uploads.js';
+import { createCloudPanelMediaDelivery, createImagesReferenceThumbnails } from '../panels/cloud-panel-media.js';
+import { createCloudPanelServer } from '../panels/cloud-panel-server.js';
+import { DurablePanelState } from '../panels/durable-panel-state.js';
+import { ProjectPanels } from '../panels/project-panels.js';
 import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { createCloudStudioApp } from '../studio/cloud-studio-app.js';
 import { studioApiTokenFor } from '../studio/studio-api-token.js';
@@ -14,7 +18,7 @@ import { ProjectCommands } from './project-commands.js';
 import { ProjectFileLinks } from './project-file-links.js';
 import type { ProjectIdentity } from './project-identity.js';
 
-/** What a ProjectObject runs on once it holds a Project: its database host, Core and Studio composed over it, and its account. */
+/** What a ProjectObject runs on once it holds a Project: its database host, Core, Studio and the Codex panels composed over it, and its account. */
 export interface ProjectRuntime {
   identity: ProjectIdentity;
   databaseHost: DurableProjectDatabaseHost;
@@ -23,6 +27,7 @@ export interface ProjectRuntime {
   pendingUploads: PendingUploads;
   fileLinks: ProjectFileLinks;
   commands: ProjectCommands;
+  panels: ProjectPanels;
   studioApp(): Promise<StudioServerApp>;
 }
 
@@ -35,7 +40,7 @@ export async function openProjectRuntime(input: {
   storage: DurableObjectStorage;
   env: Env;
   identity: ProjectIdentity;
-  /** Sets the object's alarm for a pending upload's deletion, unless an earlier one is set. */
+  /** Sets the object's alarm for a pending upload's deletion or a panel record's expiry, unless an earlier one is set. */
   scheduleExpiry(atMs: number): Promise<void>;
 }): Promise<ProjectRuntime> {
   const { env, identity } = input;
@@ -52,21 +57,33 @@ export async function openProjectRuntime(input: {
   });
   await databaseHost.prepare();
   let studioApp: Promise<StudioServerApp> | undefined;
+  const coreHost = createProjectObjectCoreHost({
+    projects: databaseHost,
+    accountState: new AccountStateClient({ rpc: account.accountState, accountId: identity.accountId }),
+    productFiles: BUNDLED_PRODUCT_FILES,
+    publicOrigin: env.PUBLIC_ORIGIN,
+  });
+  const panelState = new DurablePanelState({ kv: input.storage.kv });
   const parts = {
     identity,
     databaseHost,
-    coreHost: createProjectObjectCoreHost({
-      projects: databaseHost,
-      accountState: new AccountStateClient({ rpc: account.accountState, accountId: identity.accountId }),
-      productFiles: BUNDLED_PRODUCT_FILES,
-      publicOrigin: env.PUBLIC_ORIGIN,
-    }),
+    coreHost,
     librarySummary: new LibrarySummaryReporter({
       read: () => databaseHost.readLibrarySummary(),
       send: async (summary) => await account.recordProjectSummary(identity.projectId, summary),
     }),
     pendingUploads: new PendingUploads({ storage: databaseHost.storage, bucket: env.RENKU_BUCKET, files: databaseHost.files, scheduleExpiry: input.scheduleExpiry }),
     fileLinks: new ProjectFileLinks({ env, identity, files: databaseHost.files }),
+    panels: new ProjectPanels({
+      coreHost,
+      state: panelState,
+      scheduleExpiry: input.scheduleExpiry,
+      createServer: () => createCloudPanelServer({
+        panelState,
+        panelMediaDelivery: createCloudPanelMediaDelivery({ env, accountId: identity.accountId }),
+        referenceThumbnails: createImagesReferenceThumbnails({ bucket: env.RENKU_BUCKET, bindings: env }),
+      }),
+    }),
     studioApp: () => (studioApp ??= studioApiTokenFor(env, identity.accountId).then(createCloudStudioApp)),
   };
   return { ...parts, commands: new ProjectCommands(parts) };

@@ -66,8 +66,8 @@ In Renku Cloud the library moves to the cloud and the agent stays on the laptop.
 
 | Cases | Result |
 |---|---|
-| 17 | Works today in Renku Cloud |
-| 25 | Agent works as today on its computer; files go down and up |
+| 16 | Works today in Renku Cloud |
+| 26 | Agent works as today on its computer; files go down and up |
 | 41 | Works after a change on the build list |
 | 3 | Same result, different route |
 | 1 | Not possible by nature (working offline) |
@@ -182,7 +182,7 @@ Each row shows how the case works with local Renku and in the cloud as built. It
 |---|---|---|---|---|---|
 | D1 | Quick looks at images | `renku_view` previews, 1,024 px, 8 per call | No change | — | works |
 | D2 | Fine detail: ruler marks, small faces, sheet text | Lost in previews | Download the original and look at it on the agent's computer at full size, as today | T3 | travel |
-| D3 | Video frames | `renku_view` with times | No change; the agent can also download and use ffmpeg | — | works |
+| D3 | Video frames | `renku_view` on a video gives a one-hour download link and a note to take frames locally | The agent takes frames on its computer, for example with ffmpeg, from the download, as today. Renku stores and serves files; it takes no frames. | T3 | travel |
 | D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Renku records no width, height or duration today; the values are empty | ffprobe on the agent's computer reads the library file through a download link, which serves byte ranges, so nothing is downloaded in full | T3 | travel |
 | D5 | Audio: what is said, when, by whom (local whisper) | Not possible in the sandbox | whisper on the agent's computer, or a provider's speech-to-text MCP tool given a download link. The person listens in Studio, as today. | T3 | travel |
 | D6 | PDFs: supporting materials, a screenplay PDF | Not readable through the tools | The agent reads the PDF itself on its computer, as today. Renku does no PDF parsing. | T3 | travel |
@@ -744,7 +744,7 @@ The fixtures are made by the tests themselves, not taken from real films:
 | C8 | Commands given a laptop path: FDX, supporting materials, voice files, face masks, references | Scenarios, Agent evals | FDX, voice-file, face-mask and reference commands succeed with uploaded paths; the agent uploads first. |
 | D1 | Quick looks at images | Scenarios | `renku_view` returns up to 8 previews at 1,024 px. |
 | D2 | Fine detail: ruler marks, small faces, sheet text | Scenarios | Originals download byte-identical, for the agent to inspect at full size. |
-| D3 | Video frames | Scenarios | `renku_view` with times returns those frames. |
+| D3 | Video frames | Scenarios | `renku_view` on a video answers with a one-hour download link that serves the file and a note to take frames on the agent's computer, on a deploy with no media binding. |
 | D4 | Size and duration of media (15 scripts dug them out; ffprobe ran 31 times, file 35) | Scenarios, Agent evals | A download link serves the byte range asked for; in the eval, ffprobe reads width, height and duration through the link. |
 | D5 | Audio: what is said, when, by whom (local whisper) | Agent evals | The agent transcribes a downloaded dialogue take on its computer. |
 | D6 | PDFs: supporting materials, a screenplay PDF | Agent evals | The agent reads a fixture PDF on its computer and imports what it wrote. |

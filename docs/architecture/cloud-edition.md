@@ -284,7 +284,7 @@ None of them looks inside a file.
 | `renku_command({ commands, onFailure?, saveAnswers? } \| { runId })` | A batch of 1 to 50 commands, `{ args, files? }`, run in order through the bundled CLI: argument lists, no shell, in the current project's folder or the one `--project` names. See below. |
 | `renku_upload({ uploads })` | 1 to 50 entries, each `{ fileName, size }` for a file on the agent's computer (sent with `curl -T` to its `uploadUrl`) or `{ url, fileName? }` for a public https file the front door fetches during the call. Each takes an optional `folder` under `tmp/` (default `tmp/uploads`) and `unpack`. Answers `{ uploads: [{ path, status: 'waiting' \| 'arrived', uploadUrl?, expiresAt? }] }`. |
 | `renku_download({ paths?, folders?, providerInput? })` | Up to 50 file paths and 10 folders. Files are stored by fingerprint and get one-hour download links; each folder comes as one `.tar` of its contents with its file list. `providerInput: true` gives 24-hour links with the real content type instead, for files only. Answers `{ files: [{ path, url, expiresAt, size, contentType }], folders: [{ folder, archiveUrl, expiresAt, files: [{ path, size }] }] }`. |
-| `renku_view({ paths, videoTimes? })` | Image previews (1,024 px) and video frames, at most 8. |
+| `renku_view({ paths })` | Image previews (1,024 px), at most 8. A video gets a one-hour download link and a note to take its frames on the agent's computer, for example with ffmpeg. |
 
 **`renku_command` batches.**
 

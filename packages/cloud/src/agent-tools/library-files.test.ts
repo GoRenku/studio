@@ -109,6 +109,40 @@ describe('files from the agent\'s computer and the web', () => {
     expect(await Promise.all(links.files!.map(async (link) => sha256((await fetchBytes(link.url)).bytes)))).toEqual(outputs.map((output) => sha256(output.bytes)));
   });
 
+  it('C2: a provider output over 95 MB that says its length streams into one upload, hashed on the way', async () => {
+    const bytes = new Uint8Array(100 * 1024 ** 2).map((_, index) => index % 251);
+    vi.stubGlobal('fetch', async () => new Response(bytes, { headers: { 'Content-Length': String(bytes.length) } }));
+    const answer = await upload([{ url: 'https://provider.example/outputs/long-take.mp4' }]);
+    expect(answer.uploads).toEqual([{ path: 'tmp/uploads/long-take.mp4', status: 'arrived' }]);
+    expect(cloud.bucket.multipartUploadsStarted).toBe(0);
+    const links = await download({ paths: ['tmp/uploads/long-take.mp4'] });
+    expect(links.files![0]!.size).toBe(bytes.length);
+    expect(sha256((await fetchBytes(links.files![0]!.url)).bytes)).toBe(sha256(bytes));
+  });
+
+  it('C2: a provider output that gives no length goes up in parts, hashed on the way', async () => {
+    const bytes = new Uint8Array(40 * 1024 ** 2).map((_, index) => index % 241);
+    vi.stubGlobal('fetch', async () => new Response(new Blob([bytes]).stream()));
+    const answer = await upload([{ url: 'https://provider.example/outputs/streamed.mp4' }]);
+    expect(answer.uploads).toEqual([{ path: 'tmp/uploads/streamed.mp4', status: 'arrived' }]);
+    expect(cloud.bucket.multipartUploadsStarted).toBe(1);
+    expect(cloud.bucket.uploads.size).toBe(0);
+    const links = await download({ paths: ['tmp/uploads/streamed.mp4'] });
+    expect(links.files![0]!.size).toBe(bytes.length);
+    expect(sha256((await fetchBytes(links.files![0]!.url)).bytes)).toBe(sha256(bytes));
+  });
+
+  it('refuses a provider output over 5 GB before reading it, and keeps nothing of it', async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(new Uint8Array(1024)), cancel: () => void (cancelled = true) });
+    vi.stubGlobal('fetch', async () => new Response(body, { headers: { 'Content-Length': String(6 * 1024 ** 3) } }));
+    const objects = cloud.bucket.objects.size;
+    const answer = await upload([{ url: 'https://provider.example/outputs/feature.mov' }]);
+    expect(answer.error).toMatchObject({ code: 'CLOUD_UPLOAD_FETCH_FAILED', message: expect.stringContaining('over the 5 GB one upload can be') });
+    expect(cancelled).toBe(true);
+    expect(cloud.bucket.objects.size).toBe(objects);
+  });
+
   it('L2: ten film stills from a reference website go up as links in one call', async () => {
     vi.stubGlobal('fetch', async (input: URL | string) => {
       const bytes = bytesOf(`still from ${String(input)}`);
