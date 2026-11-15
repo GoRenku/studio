@@ -46,6 +46,9 @@
     "RenkuSandbox": { "type": "durable-object", "state": "deleted" }
   },
   "r2_buckets": [{ "binding": "RENKU_BUCKET", "bucket_name": "renku-cloud" }],
+  // No cron triggers. Wrangler leaves a Worker's crons alone when this is missing; an empty list
+  // makes the deploy clear them, so the container design's hourly cron does not outlive it.
+  "triggers": { "crons": [] },
   // Cloudflare Images: renku_view's image previews and the Codex panels' reference thumbnails.
   "images": { "binding": "IMAGES" },
   "vars": {

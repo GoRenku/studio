@@ -252,9 +252,9 @@ person's confirmation for each step; every deletion below is permanent.
    `wrangler containers delete <id>`.
 3. **Its images** (four). List them with `wrangler containers images list`
    and delete each with `wrangler containers images delete <image>:<tag>`.
-4. **The hourly retention cron.** `wrangler.jsonc` no longer has `triggers`.
-   After the first deploy, open the Worker's settings in the Cloudflare
-   dashboard; if an hourly cron trigger is still listed, delete it there.
+4. **The hourly retention cron.** `wrangler.jsonc` lists no crons
+   (`"triggers": { "crons": [] }`), so the first deploy removes it. Afterwards
+   the Worker's settings in the Cloudflare dashboard list no cron trigger.
 5. **The old R2 data.** List the bucket first (in the dashboard, or with an
    S3-compatible client and the R2 keys), and delete only the container
    design's keys:
