@@ -161,15 +161,6 @@ pnpm deploy:cloud
   back past a version whose migrations have run: the older code refuses the
   newer database (`PROJECT_DATA044`).
 
-### The First Deploy Deletes The Old Sandbox Class
-
-`wrangler.jsonc` lists the old per-person class as
-`"RenkuSandbox": { "type": "durable-object", "state": "deleted" }`. The first
-deploy of this design to the `renku-front-door` Worker deletes that class
-and **all of its Durable Object storage, permanently**. Nothing in the new
-design reads it, and R2 is not touched. The person deploying confirms this
-before running the first deploy; if they do not, do not deploy.
-
 ## Spend
 
 - `limits.cpu_ms` 30,000: CPU time per Worker request.
@@ -237,38 +228,3 @@ stopped goes on where it left off when run again with the same work folder.
 archive on this computer instead of GitHub's release; `--local` writes
 Wrangler's local R2 instead of the bucket, as the local end-to-end check
 does.
-
-## Cleaning Up The Container Resources
-
-The container design left resources on Cloudflare that the new design does
-not use. Delete them only after the new edition works on `app.gorenku.com`
-(the [release checks](cloud-release-checks.md) pass), and only with the
-person's confirmation for each step; every deletion below is permanent.
-
-1. **The sandbox Durable Object class and its storage.** The first deploy
-   deletes them (see above).
-2. **The container application** `renku-front-door-renkusandbox`. Find its id
-   with `wrangler containers list`, then delete it with
-   `wrangler containers delete <id>`.
-3. **Its images** (four). List them with `wrangler containers images list`
-   and delete each with `wrangler containers images delete <image>:<tag>`.
-4. **The hourly retention cron.** `wrangler.jsonc` lists no crons
-   (`"triggers": { "crons": [] }`), so the first deploy removes it. Afterwards
-   the Worker's settings in the Cloudflare dashboard list no cron trigger.
-5. **The old R2 data.** List the bucket first (in the dashboard, or with an
-   S3-compatible client and the R2 keys), and delete only the container
-   design's keys:
-   - under each `accounts/<accountId>/`: `settings/`, `uploads/` and
-     `upload-placements/`;
-   - under each `accounts/<accountId>/projects/<projectId>/`: `stored-files/`,
-     `stored-file-holds/`, `saves/` and `temporary-files/`;
-   - the old sample library, `accounts/renku-sample-library/`.
-
-   Keep `directory/users/` (the account records the new design reads),
-   every `accounts/<accountId>/projects/<projectId>/blobs/` prefix, and
-   `sample-film/`.
-6. **Local Docker images** of the sandbox on the computer that built them:
-   `docker image ls`, then `docker image rm` for each sandbox image.
-
-Afterwards `wrangler containers list` and `wrangler containers images list`
-are empty, and the bucket holds only the new layout.

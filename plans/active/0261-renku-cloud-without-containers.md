@@ -704,8 +704,29 @@ Deviations from the plan:
 
 Open:
 
-- Slice 9 (Cloudflare cleanup) and the checks only Cloudflare can answer
-  (release checks V1–V15, timings on `app.gorenku.com`).
+- The checks only Cloudflare can answer (release checks V1–V15, timings on
+  `app.gorenku.com`).
+
+## Slice 9 Results
+
+Done on 2026-11-15, each deletion confirmed by the user:
+
+- The first deploy of this design (version `86e28524`, 2026-11-15 14:11 UTC)
+  deleted the `RenkuSandbox` class and its storage, and cleared the hourly
+  cron: `wrangler.jsonc` lists `"triggers": { "crons": [] }`, because Wrangler
+  leaves a Worker's crons alone when `triggers` is missing. The class's
+  `"state": "deleted"` entry was then removed, as Cloudflare treats it as
+  stale once applied.
+- Deleted the container application `renku-front-door-renkusandbox` and its
+  four images; `wrangler containers list` and `wrangler containers images
+  list` are empty.
+- Deleted the container design's 317 files in `renku-cloud` (865 MB): the old
+  sample library and the sample film copy in the user's account. The bucket
+  holds only `directory/users/`.
+- Also deleted the slice 0 spike (the `renku-spike` Worker with its Durable
+  Objects and the `renku-spike` bucket) and the 19 local sandbox Docker image
+  tags.
+- The deploy doc's one-time cleanup steps were removed with them.
 
 ## Design
 
@@ -1088,7 +1109,7 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
 - [x] Slice 7 (2026-11-15): sample film, transfers, history, retention.
 - [x] Slice 8 (2026-11-15): source cleanup, the cloud browser suite, the
       migration checks, call budgets.
-- [ ] Slice 9 Cloudflare cleanup, each step confirmed.
+- [x] Slice 9 (2026-11-15): Cloudflare cleanup, each step confirmed.
 
 ### Tests And Guardrails
 

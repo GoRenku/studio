@@ -40,14 +40,11 @@
     // One per account: the Project registry and the account state.
     "AccountObject": { "type": "durable-object", "storage": "sqlite" },
     // One per Project: the Project's database and file index.
-    "ProjectObject": { "type": "durable-object", "storage": "sqlite" },
-    // DELETES DATA: deploying this removes the old per-person sandbox class and all of its
-    // storage on Cloudflare. The person deploying confirms that first (plan 0261, slice 9).
-    "RenkuSandbox": { "type": "durable-object", "state": "deleted" }
+    "ProjectObject": { "type": "durable-object", "storage": "sqlite" }
   },
   "r2_buckets": [{ "binding": "RENKU_BUCKET", "bucket_name": "renku-cloud" }],
   // No cron triggers. Wrangler leaves a Worker's crons alone when this is missing; an empty list
-  // makes the deploy clear them, so the container design's hourly cron does not outlive it.
+  // makes each deploy clear any the Worker has.
   "triggers": { "crons": [] },
   // Cloudflare Images: renku_view's image previews and the Codex panels' reference thumbnails.
   "images": { "binding": "IMAGES" },
