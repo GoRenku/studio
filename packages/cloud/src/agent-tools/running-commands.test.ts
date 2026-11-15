@@ -1,11 +1,30 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLocalCoreHost, initRenkuConfig, runWithCoreHost } from '@gorenku/studio-core/server';
 import { runRenkuCli } from '@gorenku/studio-cli';
 import { openTestCloud, type TestAgent, type TestCloud } from '../testing/test-cloud.js';
+import type { BundledProductFiles } from '../product-files/bundled-product-file-source.js';
 import { refusedCommandUseFor } from './refused-commands.js';
+
+// The Default Model List that ships with the skills names Renku's providers;
+// these tests compose fictional ones, so the shipped list names a fictional model.
+vi.mock('../../generated/product-files.js', async (importOriginal) => {
+  const shipped = (await importOriginal<{ default: BundledProductFiles }>()).default;
+  const detail = { lowest: {}, mid: {}, highest: {} };
+  // A fictional model on the fictional provider and on the built-in Codex provider, which only Codex sessions are offered.
+  const defaultModels = {
+    formatVersion: 2,
+    generationTypes: {
+      image: [{ model: 'acme-still', name: 'Acme Still', providers: [{ provider: 'acme', route: 'image-basic', detail }, { provider: 'codex', route: 'route/acme-still', detail }], recommendedFor: ['codex'] }],
+      imageEdit: [],
+      video: [],
+      audio: [],
+    },
+  };
+  return { default: { ...shipped, skills: { ...shipped.skills, 'skills/media-producer/references/default-models.json': JSON.stringify(defaultModels) } } };
+});
 
 type BatchAnswer = {
   status: string;
@@ -135,9 +154,9 @@ describe('running renku commands in the cloud objects', () => {
     const big = 'x'.repeat(60_000);
     const answer = await run([
       { args: ['about'], files: { 'tmp/big-a.txt': big } },
-      { args: ['generation', 'models', 'guide', 'write', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--file', 'tmp/big-a.txt', '--json'] },
-      { args: ['generation', 'models', 'guide', 'show', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--json'] },
-      { args: ['generation', 'models', 'guide', 'show', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--json'] },
+      { args: ['generation', 'models', 'guide', 'write', '--provider', 'acme', '--model', 'image-basic', '--file', 'tmp/big-a.txt', '--json'] },
+      { args: ['generation', 'models', 'guide', 'show', '--provider', 'acme', '--model', 'image-basic', '--json'] },
+      { args: ['generation', 'models', 'guide', 'show', '--provider', 'acme', '--model', 'image-basic', '--json'] },
     ]);
     expect(answer.results.map((result) => result.outcome)).toEqual(['succeeded', 'succeeded', 'succeeded', 'succeeded']);
     expect(answer.results[2]!.stdout!.length).toBeGreaterThan(60_000);
@@ -226,14 +245,14 @@ describe('where each command runs', () => {
     const price = {
       currency: 'USD',
       components: [{ unit: 'image', unitPriceUsd: 0.025, quantity: { kind: 'field', pointer: '/num_images', default: 1 } }],
-      source: { kind: 'recorded', url: 'https://fal.ai/models/fal-ai/flux/dev', observedAt: '2026-11-14T00:00:00.000Z' },
+      source: { kind: 'recorded', url: 'https://acme.invalid/models/image-basic', observedAt: '2026-11-14T00:00:00.000Z' },
       notes: [],
     };
     const recorded = await run([
-      { args: ['generation', 'price', 'record', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--file', 'tmp/price.json', '--json'], files: { 'tmp/price.json': JSON.stringify(price) } },
+      { args: ['generation', 'price', 'record', '--provider', 'acme', '--model', 'image-basic', '--file', 'tmp/price.json', '--json'], files: { 'tmp/price.json': JSON.stringify(price) } },
     ]);
     expect(recorded.results[0]!.outcome, recorded.results[0]!.stderr).toBe('succeeded');
-    const shown = await run([{ args: ['generation', 'price', 'show', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--json'] }], {}, await cloud.connect());
+    const shown = await run([{ args: ['generation', 'price', 'show', '--provider', 'acme', '--model', 'image-basic', '--json'] }], {}, await cloud.connect());
     expect(JSON.parse(shown.results[0]!.stdout!)).toMatchObject({ price: { price: { components: [{ unitPriceUsd: 0.025 }], source: { kind: 'recorded' } } } });
   });
 });

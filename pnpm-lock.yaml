@@ -127,6 +127,9 @@ importers:
       '@eslint/js':
         specifier: ^9.36.0
         version: 9.39.4
+      '@gorenku/studio-engines':
+        specifier: workspace:*
+        version: link:../engines
       '@types/better-sqlite3':
         specifier: ^7.6.13
         version: 7.6.13

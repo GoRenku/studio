@@ -341,8 +341,8 @@ Static tests:
 - `packages/engines/src/provider-catalog/provider-names-boundary.test.ts`: the
   names come from Engines at run time (each provider descriptor's id, label,
   key variable and temporary file hosts, and every shipped media provider's id
-  and label); it scans the tracked files of Core, CLI, Studio, Codex, sandbox,
-  front door and diagnostics, whole word and case-sensitive, and a self-check
+  and label); it scans the tracked files of Core, CLI, Studio, Codex, Renku
+  Cloud and diagnostics, whole word and case-sensitive, and a self-check
   proves it finds every name it looks for. Run by `check:architecture`.
 
 Runtime tests:

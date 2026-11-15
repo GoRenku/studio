@@ -33,6 +33,7 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.1",
     "@eslint/js": "^9.36.0",
+    "@gorenku/studio-engines": "workspace:*",
     "@types/better-sqlite3": "^7.6.13",
     "@typescript-eslint/parser": "^8.18.2",
     "better-sqlite3": "^13.0.2",

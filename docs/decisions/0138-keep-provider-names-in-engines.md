@@ -32,10 +32,11 @@ across the packages used real provider names. Nothing checked any of it.
   (it does not import Engines). The key file, provider availability, the
   request safety check and every command that reads a review or saves a
   generation record take the catalog from their caller. Each runtime's
-  composition root passes it: the CLI (`createProviderComposition`), the
-  cloud sandbox through the CLI's composition, and Studio's dev server, which
+  composition root passes it: the CLI (`createProviderComposition`), Renku
+  Cloud's objects through the CLI's composition, and Studio's dev server, which
   starts Studio without the CLI and lists Engines as a development-only
-  dependency for that.
+  dependency for that. Renku Cloud's tests list Engines as a development-only
+  dependency too, to compose its fictional providers in place of Renku's own.
 - **Behavior follows descriptor facts, not names.** Studio offers a provider
   for a generation type when the provider makes that type's kind of media.
   Core refuses a saved request holding a link on any host a descriptor lists
@@ -47,8 +48,8 @@ across the packages used real provider names. Nothing checked any of it.
   skill suggests the first provider in its Default Model List that it can use
   here: a saved key locally, a connected provider MCP server in Renku Cloud.
 - **A check keeps it so.** An Engines test takes the names from the
-  descriptors and fails when any appears in Core, CLI, Studio, Codex, the
-  sandbox, the front door or diagnostics, tests included. Migrations of real
+  descriptors and fails when any appears in Core, CLI, Studio, Codex, Renku
+  Cloud or diagnostics, tests included. Migrations of real
   development data and the opt-in paid provider tests in
   `packages/cli/tests/e2e/` keep real names on purpose.
 - **"Lane" is now "generation type".** The group of generation defaults per

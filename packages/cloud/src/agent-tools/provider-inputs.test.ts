@@ -13,12 +13,12 @@ describe('reference files reaching the provider', () => {
     const cloud = await openTestCloud();
     const agent = await cloud.connect();
     const review = {
-      provider: 'fal-ai', model: 'fal-ai/flux/dev', mediaKind: 'image', prompt: 'A harbor at dawn',
+      provider: 'acme', model: 'image-basic', mediaKind: 'image', prompt: 'A harbor at dawn',
       request: { prompt: 'A harbor at dawn', image_url: { $file: 'tmp/refs/ada.png', mimeType: 'image/png', reviewLabel: 'Ada' } },
     };
     const prepared = await agent.call('renku_command', { commands: [
       { args: ['create', 'harbor', '--title', 'Harbor', '--json'] },
-      { args: ['generation', 'schema', 'record', '--provider', 'fal-ai', '--model', 'fal-ai/flux/dev', '--file', 'tmp/schema.json', '--json'], files: { 'tmp/schema.json': JSON.stringify(SCHEMA) } },
+      { args: ['generation', 'schema', 'record', '--provider', 'acme', '--model', 'image-basic', '--file', 'tmp/schema.json', '--json'], files: { 'tmp/schema.json': JSON.stringify(SCHEMA) } },
       { args: ['generation', 'validate', '--file', REVIEW, '--json'], files: { [REVIEW]: JSON.stringify(review), 'tmp/refs/ada.png': 'ada pixels' } },
     ] }) as { results: { outcome: string; stdout?: string; stderr?: string }[] };
     expect(prepared.results.map((result) => result.outcome), JSON.stringify(prepared.results.map((result) => result.stderr))).toEqual(['succeeded', 'succeeded', 'succeeded']);
