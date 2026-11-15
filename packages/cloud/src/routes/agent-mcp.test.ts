@@ -21,6 +21,13 @@ describe('/mcp', () => {
     expect(unsigned.headers.get('WWW-Authenticate')).toContain('resource_metadata="https://renku-cloud.test/.well-known/oauth-protected-resource"');
   });
 
+  it('tells a connecting AI app that the person\'s projects live in Renku Cloud and which tools move files', async () => {
+    const cloud = await openTestCloud();
+    const agent = await cloud.connect();
+    const instructions = agent.client.getInstructions() ?? '';
+    for (const tool of ['renku_command', 'renku_upload', 'renku_download']) expect(instructions).toContain(tool);
+  });
+
   it('G6: rebuilds each request of a session from the initialize saved with the account, so the client stays known', async () => {
     const cloud = await openTestCloud();
     const codex = await cloud.connect('codex-mcp-client');

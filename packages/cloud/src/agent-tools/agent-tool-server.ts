@@ -6,7 +6,7 @@ import type { AgentToolContext } from './agent-tool-context.js';
 import { registerCommandTool } from './command-tool.js';
 import { registerDownloadTool } from './download-tool.js';
 import { registerGuideTool } from './guide-tool.js';
-import { RENKU_CLOUD_MCP_SERVER } from './mcp-server-info.js';
+import { RENKU_CLOUD_MCP_INSTRUCTIONS, RENKU_CLOUD_MCP_SERVER } from './mcp-server-info.js';
 import { registerUploadTool } from './upload-tool.js';
 import { registerViewTool } from './view-tool.js';
 
@@ -17,7 +17,7 @@ import { registerViewTool } from './view-tool.js';
  * the Codex panels' (see routes/agent-mcp.ts).
  */
 export function createAgentToolServer(env: Env, accountId: string): McpServer {
-  const server = new McpServer(RENKU_CLOUD_MCP_SERVER);
+  const server = new McpServer(RENKU_CLOUD_MCP_SERVER, { instructions: RENKU_CLOUD_MCP_INSTRUCTIONS });
   server.server.registerCapabilities({ resources: {} });
   const context: AgentToolContext = {
     env,

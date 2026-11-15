@@ -12,7 +12,7 @@ import { checkUploads, type UploadEntry, type UploadRequest } from './upload-ent
 
 const UPLOAD_TOOL_DESCRIPTION = [
   'Bring files into the current project, 1 to 50 per call, each into a folder under tmp/ (default tmp/uploads).',
-  'For a file on your computer pass { fileName, size } and send it to its uploadUrl; one curl sends them all: curl -T a.png "<uploadUrl 1>" -T b.png "<uploadUrl 2>". They arrive before the next renku_command.',
+  'For a file on your computer pass { fileName, size }, with size its exact byte count from wc -c < <file> once the file is final, and send it to its uploadUrl; one curl sends them all: curl -T a.png "<uploadUrl 1>" -T b.png "<uploadUrl 2>". They arrive before the next renku_command.',
   'A file over 95 MB also needs sha256, its SHA-256 from shasum -a 256 <file>; it goes straight to storage, so send it with its uploadHeaders: curl -T big.mov -H "x-amz-content-sha256: <sha256>" "<uploadUrl>".',
   'For a public https file up to 5 GB, such as a provider\'s output, pass { url }; it arrives during this call.',
   'unpack: true unpacks a .tar, .tar.gz or .tgz archive into <folder>/<archive name without extension>/, keeping its folders: pack a folder\'s contents with tar -cf sources.tar -C sources . and it arrives as <folder>/sources/. An archive with links or paths outside itself is refused, and nothing from it is written.',
@@ -21,7 +21,7 @@ const UPLOAD_TOOL_DESCRIPTION = [
 
 const uploadEntry = z.object({
   fileName: z.string().min(1).max(200).optional().describe('Name of a file on your computer, sent with curl -T; or the name to give a fetched url.'),
-  size: z.number().int().positive().optional().describe('Its exact size in bytes; only for a file on your computer.'),
+  size: z.number().int().positive().optional().describe('Its exact size in bytes, from wc -c < <file>; only for a file on your computer.'),
   sha256: z.string().optional().describe('Its SHA-256 as 64 hex characters; required for a file on your computer over 95 MB.'),
   url: z.string().url().optional().describe('A public https address to fetch, such as a generated file from a provider\'s MCP server.'),
   folder: z.string().min(1).max(512).optional().describe('Project-relative folder under tmp/ to put it in; the default is tmp/uploads.'),

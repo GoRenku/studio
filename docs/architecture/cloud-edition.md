@@ -518,6 +518,12 @@ These are the only way an AI app reaches Renku Cloud
 None of them looks inside a file. `renku_upload`, `renku_download` and
 `renku_view` work in the account's current Project.
 
+When an AI app connects, the server's instructions tell it that the
+person's Projects live in Renku Cloud, not on its computer, that a file the
+person asks for in their Project goes up with `renku_upload`, and that each
+skill's cloud section has the full steps. An agent that has not read a skill
+yet then does not take its own folder for the Project.
+
 | Tool | What it does |
 |---|---|
 | `renku_guide({ name? })` | Skills list, a skill's `SKILL.md`, or `"<skill>/<file>"` from the bundled Skills. The `renku-cloud` plugin carries the full skills, so agents read them on their own computer; this tool is for apps without the plugin. |
