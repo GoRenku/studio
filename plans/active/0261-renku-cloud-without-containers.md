@@ -732,6 +732,13 @@ Done on 2026-11-15, each deletion confirmed by the user:
   433 MB download from GitHub; run again, it put 0 blobs in 6 s. Step 3:
   opened in the user's account on `app.gorenku.com`, it appeared almost
   instantly.
+- Sample film 1.1.0 (tag `v1.1.0`: the three.js previses of Scene 02 shot plan
+  03 and Scene 04 shot plan 01, with their stand-ins and set layouts) published
+  from the tag's archive with `pnpm publish:sample-film --archive ... --version
+  1.1.0`: 192 files, 167 distinct blobs put in 80 s; `latest.json` names
+  1.1.0. Its GitHub Release waits for the first Renku release after v0.1.37,
+  which stops before the previs migrations (0099–0102). Accounts that already
+  have the sample keep 1.0.0.
 
 ## Design
 

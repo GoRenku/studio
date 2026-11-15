@@ -522,6 +522,15 @@ and asks the user to update Renku (`SAMPLE_FILM_REQUIRES_NEWER_RENKU`). Test a n
 with the Studio versions you intend it to support; there is no separate sample
 schema manifest or Studio release gate.
 
+When a sample's database needs Core migrations newer than the latest Renku
+release, push its tag without creating the GitHub Release, so local
+installations keep getting the current latest sample. Publish it to Renku
+Cloud from the tag's archive with
+`pnpm publish:sample-film --archive sample-project-X.Y.Z.tar.gz --version X.Y.Z`,
+and create the GitHub Release from the same tag once a Renku release with
+those migrations is out. Sample 1.1.0 (tag `v1.1.0`, the three.js previses of
+Scenes 02 and 04) waits this way for the first Renku release after v0.1.37.
+
 After publishing a sample release:
 
 1. Run `pnpm build`, then
