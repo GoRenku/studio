@@ -238,11 +238,31 @@ One worker, no retries.
 **Q3 agent evals** run Claude Code (`claude -p`) and the Codex CLI
 (`codex exec`) headless with the Renku Cloud plugin. The cases are Markdown
 files in `scripts/cloud-evals/cases/`, and pass or fail comes from the
-project afterwards and the recorded calls, never from the transcript. Their
-runner starts a local cloud from this repository; the Durable Object design
-has no launcher for it yet, so `pnpm eval:cloud` cannot run until one is
-built (plan 0261). Every run spends model time, so it is never part of a
-gate.
+project afterwards and the recorded calls, never from the transcript. For
+each run the runner starts this repository's launcher,
+`packages/cloud/tests/evals/serve-cloud-for-evals.mjs`, with the case's
+fixture, agent files and Skills checkout, and reads one line of addresses
+from it; run `pnpm build` first. The launcher:
+
+- runs the Worker in Wrangler's local runtime as the local end-to-end check
+  does, with the bundle inputs generated from the given Skills checkout and
+  from a copy of `wrangler.jsonc` that replaces `@gorenku/studio-engines`
+  with Engines and its fictional providers (`fictional-provider-engines.ts`),
+  as the cloud tests compose them; the Worker's own code is unchanged;
+- builds the fixture Project with renku on a temporary computer home, moves
+  it into the eval person's account with `renku cloud upload` and opens it;
+- gives the AI apps a Renku Cloud address on loopback that adds the person's
+  agent token and records each initialize and tool call before forwarding to
+  the Worker's `/mcp`, and the fake acme provider's MCP server, which records
+  what it was sent, the links it fetched and how many jobs ran at once;
+- answers the runner's `GET /records` after bringing the Project back to the
+  computer (`renku cloud download`, then its `tmp/` folder as one
+  `renku_download` archive), so the checks that read files see the Project as
+  the agent left it; `POST /renku` runs renku on that copy.
+
+`pnpm --filter @gorenku/studio-cloud test:eval-launcher` tests the launcher
+itself, without an AI app. Every eval run spends model time, so it is never
+part of a gate.
 
 **Case ids.** Every scenario, end-to-end test and eval that proves a case of
 the [Renku Cloud Parity](renku-cloud-parity.md) design names the case first:

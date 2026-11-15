@@ -692,16 +692,18 @@ Deviations from the plan:
   name. The object classes stay thin: each RPC method calls one module.
 - The migration check runs from the oldest cloud database (migration 0102),
   not from the template, since a deployed template only gets newer.
+- The provider name scan covers `packages/cloud` (622acbd9): the cloud's tests
+  compose Engines' fictional providers through
+  `src/testing/fictional-providers.ts`, a Vitest setup file.
+- Q3 agent evals: the Durable Object design's launcher is
+  `packages/cloud/tests/evals/serve-cloud-for-evals.mjs` (built 2026-11-15,
+  with the same arguments, addresses line and eval control as the deleted
+  sandbox one; see [test execution strategy](../../docs/architecture/test-execution-strategy.md#renku-cloud)),
+  tested by `pnpm --filter @gorenku/studio-cloud test:eval-launcher`.
+  studio-skills' runner starts it (studio-skills 0d41d63).
 
 Open:
 
-- Q3 agent evals: their runner in studio-skills starts a local cloud from
-  this repository (`packages/sandbox/tests/evals/serve-cloud-for-evals.mjs`,
-  deleted with the sandbox in slice 2); the Durable Object design needs its
-  own launcher before `pnpm eval:cloud` can run.
-- The provider name scan does not cover `packages/cloud`: its tests use real
-  provider ids, because the cloud composes Engines' real catalog and the test
-  cloud cannot compose a fictional one yet.
 - Slice 9 (Cloudflare cleanup) and the checks only Cloudflare can answer
   (release checks V1–V15, timings on `app.gorenku.com`).
 

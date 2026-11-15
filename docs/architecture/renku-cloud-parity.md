@@ -587,7 +587,7 @@ Proves the cases that need the real stack.
 
 Size: M
 
-Claude Code (headless) and the Codex CLI (`codex exec`) with the cloud plugin, against a local cloud stack and the fake provider MCP server. They use the skills' existing evals plus cloud ones. Pass or fail comes from the project afterwards and the number of calls, not from the transcript. The local cloud stack the runner starts is still to be built for the Durable Object design ([test execution strategy](test-execution-strategy.md#renku-cloud)).
+Claude Code (headless) and the Codex CLI (`codex exec`) with the cloud plugin, against a local cloud stack and the fake provider MCP server. They use the skills' existing evals plus cloud ones. Pass or fail comes from the project afterwards and the number of calls, not from the transcript. The runner starts the local cloud stack with `packages/cloud/tests/evals/serve-cloud-for-evals.mjs`: the Worker in Wrangler's local runtime with Engines' fictional providers, the fixture Project moved in with `renku cloud upload`, and a recording address in front of its `/mcp` ([test execution strategy](test-execution-strategy.md#renku-cloud)).
 
 Proves the agent's own work and the skills' cloud sections.
 
