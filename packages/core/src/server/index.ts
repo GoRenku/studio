@@ -554,7 +554,7 @@ export { checkRenkuUpdate } from './installation/renku-release-check.js';
 export type { RenkuUpdateStatus } from '../client/renku-update.js';
 export { startRenkuUpdateFromStudio } from './installation/renku-update-handoff.js';
 export { installSampleFilm, installSampleFilmWithOptions, type SampleFilmInstallationOptions } from './sample-film/install-sample-film.js';
-export { SAMPLE_FILM_PROJECT_NAME, type SampleFilmRelease } from './sample-film/sample-film-release.js';
+export { SAMPLE_FILM_PROJECT_NAME, resolveSampleFilmRelease, type SampleFilmRelease } from './sample-film/sample-film-release.js';
 export {
   compareProjectSchemas,
   PROJECT_SCHEMA_TABLES,

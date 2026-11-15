@@ -657,11 +657,12 @@ itself (`FRONT_DOOR_ORIGIN_REJECTED` otherwise).
 ## The Sample Film
 
 - **Publishing** (once per release, by the person deploying):
-  `packages/cloud/scripts/publish-sample-film.mjs` installs the release with
-  Core's local install, exports its rows and file index into
+  `pnpm publish:sample-film` runs `packages/cloud/scripts/publish-sample-film.mjs`,
+  which looks up the release's version, installs it with Core's local
+  install, exports its rows and file index into
   `sample-film/<version>/template.json`, puts each file once under
   `sample-film/<version>/blobs/` with `wrangler r2 object put` (resumable
-  through its work folder), and last points `sample-film/latest.json` at the
+  through the version's work folder), and last points `sample-film/latest.json` at the
   version. `--local` writes Wrangler's local R2, `--remote` the bucket on
   Cloudflare.
 - **Opening it** (`sample-film install`, or Studio's sample film): the

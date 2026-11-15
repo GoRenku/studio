@@ -212,19 +212,25 @@ Each sample film release is published once, as a template: its blobs under
 `sample-film/<version>/template.json`; `sample-film/latest.json` names the
 version accounts place. Opening the sample in an account creates its
 ProjectObject from the rows and writes index rows that name the shared blobs;
-nothing is copied. Publish a new release after cutting it, from
-`packages/cloud` after `pnpm build:core`:
+nothing is copied. Publish each new release after cutting it, from the
+repository root, signed in to Wrangler:
 
 ```bash
-node scripts/publish-sample-film.mjs --remote
+pnpm publish:sample-film
 ```
 
-It installs the latest GitHub release with Core's local install in a work
-folder (`--work-folder`, default `renku-sample-film-publish` in the
-temporary folder), then puts each file with one `wrangler r2 object put`
-under your Wrangler sign-in, the template, and last `latest.json`. A run that
-stopped goes on where it left off when run again with the same work folder.
-`--archive <sample-project-x.y.z.tar.gz> --version <x.y.z>` publishes an
-archive on this computer instead of GitHub's release; `--local` writes
+It builds Core, looks up GitHub's latest release and installs it with Core's
+local install in that version's work folder (under `--work-folder`, default
+`renku-sample-film-publish` in the temporary folder), then puts each file
+with one `wrangler r2 object put` under your Wrangler sign-in, the template,
+and last `latest.json`. A run that stopped goes on where it left off when run
+again; a new release gets a work folder of its own. An account whose library
+already has the sample keeps that release; opening the sample in an account
+without it places the newest one.
+
+`pnpm publish:sample-film --archive <sample-project-x.y.z.tar.gz> --version <x.y.z>`
+publishes an archive on this computer instead of GitHub's release (a path
+relative to the repository root, or an absolute one). Run directly from
+`packages/cloud`, `node scripts/publish-sample-film.mjs --local` writes
 Wrangler's local R2 instead of the bucket, as the local end-to-end check
 does.

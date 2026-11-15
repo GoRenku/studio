@@ -27,6 +27,7 @@
     "build:website:cloudflare": "pnpm --filter @gorenku/website build:cloudflare",
     "deploy:website": "pnpm --filter @gorenku/website deploy:cloudflare",
     "deploy:cloud": "node packages/cloud/scripts/deploy-to-cloudflare.mjs",
+    "publish:sample-film": "pnpm --filter \"@gorenku/studio-core...\" build && node packages/cloud/scripts/publish-sample-film.mjs --remote",
     "lint": "pnpm --filter @gorenku/studio-diagnostics lint && pnpm --filter @gorenku/studio-core lint && pnpm --filter @gorenku/studio-codex lint && pnpm --filter @gorenku/studio-cli lint && pnpm --filter @gorenku/studio-engines lint && pnpm --filter @gorenku/studio lint && pnpm --filter @gorenku/studio-cloud lint",
     "lint:diagnostics": "pnpm --filter @gorenku/studio-diagnostics lint",
     "lint:core": "pnpm --filter @gorenku/studio-core lint",

@@ -573,15 +573,15 @@ finish it.
 
 ## V14: Publishing The Sample Film
 
-Proves `publish-sample-film.mjs --remote` with the real release (one
+Proves `pnpm publish:sample-film` with the real release (one
 `wrangler r2 object put` per file, 546 for Urban Basilica) and the time an
 account takes to place it.
 
-Steps, in `packages/cloud` after `pnpm build:core`, signed in to Wrangler:
+Steps, from the repository root, signed in to Wrangler:
 
-1. `time node scripts/publish-sample-film.mjs --remote`. Write down the wall
-   time and the number of files it put.
-2. Run it again with the same work folder. It puts nothing again.
+1. `time pnpm publish:sample-film`. Write down the wall time and the number
+   of files it put.
+2. Run it again. It puts nothing again.
 3. In a new account (an invited test person), open the sample film from
    Studio's Project Library and write down the time of
    `POST /studio-api/sample-film`; then open it and look at three images.

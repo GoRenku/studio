@@ -7,14 +7,17 @@
 //    under sample-film/<version>/blobs/<uuid>), leaving .renku/ and tmp/ out;
 // 3. puts each blob with `wrangler r2 object put`, one call per file, then
 //    sample-film/<version>/template.json, and last sample-film/latest.json naming the version.
-// It can be run again: the work folder keeps the installed sample, the template with its blob
-// keys and the keys already put, so a run that stopped goes on and skips them.
-// Usage (from packages/cloud, after `pnpm build:core`):
+// It looks the release's version up first, and each version has its own work folder, which keeps
+// the installed sample, the template with its blob keys and the keys already put to each
+// destination: a run that stopped goes on and skips them, and a new release starts afresh.
+// Usage: `pnpm publish:sample-film` from the repository root builds Core and runs this with
+// --remote. Directly, from packages/cloud after Core is built:
 //   node scripts/publish-sample-film.mjs --remote [--work-folder <folder>]
 //   node scripts/publish-sample-film.mjs --local [--persist-to <folder>] [--work-folder <folder>]
 //   either with --archive <sample-project-x.y.z.tar.gz> --version <x.y.z> to publish an archive
 //   on this computer instead of GitHub's latest release.
-// --remote writes to the renku-cloud bucket on Cloudflare with your Wrangler sign-in; --local
+// --work-folder holds one folder per version (default renku-sample-film-publish in the temporary
+// folder). --remote writes to the renku-cloud bucket on Cloudflare with your Wrangler sign-in; --local
 // writes to Wrangler's local R2 (the end-to-end check's, with --persist-to). It prints what it
 // puts and nothing of your sign-in.
 import { spawn } from 'node:child_process';
@@ -32,6 +35,7 @@ import {
   installProcessCoreHost,
   installSampleFilmWithOptions,
   PROJECT_TRANSFER_EXCLUDED_FOLDERS,
+  resolveSampleFilmRelease,
   SAMPLE_FILM_PROJECT_NAME,
 } from '@gorenku/studio-core/server';
 import { exportProjectDatabase } from './project-database-export.mjs';
@@ -61,18 +65,25 @@ if (Boolean(options.archive) !== Boolean(options.version)) fail('CLOUD_SAMPLE_FI
 if (options.version && !VERSION.test(options.version)) fail('CLOUD_SAMPLE_FILM_PUBLISH_ARCHIVE', `--version ${options.version} is not a version such as 1.2.3.`);
 
 const bucketName = await readBucketName();
-const workFolder = path.resolve(options['work-folder'] ?? path.join(os.tmpdir(), 'renku-sample-film-publish'));
+const installation = options.archive
+  ? await archiveRelease(options.archive, options.version)
+  : { release: await resolveSampleFilmRelease(fetch) };
+const { version } = installation.release;
+const workFolder = path.join(path.resolve(options['work-folder'] ?? path.join(os.tmpdir(), 'renku-sample-film-publish')), version);
 const homeDir = path.join(workFolder, 'home');
 const library = path.join(workFolder, 'library');
 const projectFolder = path.join(library, SAMPLE_FILM_PROJECT_NAME);
-const releaseFile = path.join(workFolder, 'release.json');
+const installedFile = path.join(workFolder, 'installed.json');
+const templateFile = path.join(workFolder, 'template.json');
+// The keys already put, kept apart for each bucket, so a run into Wrangler's local R2 never
+// counts for the bucket on Cloudflare.
+const destination = options.remote
+  ? `remote-${bucketName}`
+  : `local-${options['persist-to'] ? createHash('sha256').update(path.resolve(options['persist-to'])).digest('hex').slice(0, 12) : 'default'}`;
+const ledgerFile = path.join(workFolder, `put-${destination}.json`);
 installProcessCoreHost(createLocalCoreHost());
 
-const version = await installedVersion();
-const releaseFolder = path.join(workFolder, version);
-await fs.mkdir(releaseFolder, { recursive: true });
-const templateFile = path.join(releaseFolder, 'template.json');
-const ledgerFile = path.join(releaseFolder, 'uploaded.json');
+await installRelease();
 const template = await buildTemplate(version);
 await fs.writeFile(templateFile, `${JSON.stringify(template)}\n`);
 console.log(`Sample film ${version}: ${template.files.filter((entry) => entry.kind === 'file').length} files, ${template.database.tables.length} tables. Template: ${templateFile}`);
@@ -89,7 +100,7 @@ await forEachLimited(waiting, options.local ? 1 : 4, async (entry) => {
 });
 await putObject(`sample-film/${version}/template.json`, templateFile, 'application/json');
 console.log(`Put sample-film/${version}/template.json`);
-const latestFile = path.join(releaseFolder, 'latest.json');
+const latestFile = path.join(workFolder, 'latest.json');
 await fs.writeFile(latestFile, JSON.stringify({ version }));
 await putObject('sample-film/latest.json', latestFile, 'application/json');
 console.log(`Put sample-film/latest.json: Renku Cloud now places sample film ${version} (${options.remote ? `bucket ${bucketName} on Cloudflare` : `Wrangler's local R2${options['persist-to'] ? ` in ${options['persist-to']}` : ''}`}).`);
@@ -111,26 +122,19 @@ async function readJson(file, missing) {
   }
 }
 
-/** Installs the sample film with Core's local install, once per work folder; answers its version. */
-async function installedVersion() {
-  const installed = await readJson(releaseFile, null);
-  if (installed) {
-    if (options.version && options.version !== installed.version) {
-      fail('CLOUD_SAMPLE_FILM_PUBLISH_WORK_FOLDER', `${workFolder} holds sample film ${installed.version}; publish ${options.version} with another --work-folder.`);
-    }
-    console.log(`Going on with sample film ${installed.version}, installed in ${workFolder}.`);
-    return installed.version;
+/** Installs the release with Core's local install, once per version's work folder. */
+async function installRelease() {
+  if (await readJson(installedFile, null)) {
+    console.log(`Going on with sample film ${version}, installed in ${workFolder}.`);
+    return;
   }
   await fs.rm(library, { recursive: true, force: true });
   await fs.mkdir(path.join(homeDir, '.config', 'renku'), { recursive: true });
   await fs.writeFile(path.join(homeDir, '.config', 'renku', 'config.yaml'), `version: 0.1.0\nstorageRoot: ${library}\n`);
-  console.log(options.archive ? `Installing the sample film from ${options.archive} with Core's local install…` : 'Installing the latest sample film release from GitHub with Core\'s local install…');
-  const report = await installSampleFilmWithOptions({ homeDir }, options.archive ? await archiveRelease(options.archive, options.version) : {});
-  const releaseVersion = report.version ?? options.version;
-  if (!releaseVersion) fail('CLOUD_SAMPLE_FILM_PUBLISH_VERSION', 'Core\'s install reported no version.');
-  await fs.writeFile(releaseFile, JSON.stringify({ version: releaseVersion }));
-  console.log(`Installed ${report.title} ${releaseVersion}.`);
-  return releaseVersion;
+  console.log(options.archive ? `Installing sample film ${version} from ${options.archive} with Core's local install…` : `Installing sample film ${version}, GitHub's latest release, with Core's local install…`);
+  const report = await installSampleFilmWithOptions({ homeDir }, installation);
+  await fs.writeFile(installedFile, JSON.stringify({ version }));
+  console.log(`Installed ${report.title} ${version}.`);
 }
 
 /** A release whose archive is a file on this computer, read by the install as it reads a download. */
@@ -173,7 +177,7 @@ async function listEntries() {
 
 /** The release's template: its rows and its file index, keeping the blob keys a run before gave the same contents. */
 async function buildTemplate(releaseVersion) {
-  const earlier = await readJson(path.join(workFolder, releaseVersion, 'template.json'), null);
+  const earlier = await readJson(templateFile, null);
   const keyOf = new Map((earlier?.files ?? []).filter((entry) => entry.kind === 'file').map((entry) => [entry.sha256, entry.blobKey]));
   const files = (await listEntries()).map((entry) => {
     if (entry.kind === 'folder') return entry;
