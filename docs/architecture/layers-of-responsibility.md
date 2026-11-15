@@ -294,11 +294,15 @@ directly.
 
 ## Cloud Edition Packages
 
-`packages/sandbox` (`@gorenku/studio-sandbox`) runs inside the per-person cloud
-container: restore, the Studio and MCP servers, the Saver and the five cloud
-agent tools. `packages/front-door` (`@gorenku/studio-front-door`) is the
-Cloudflare Worker and Durable Object in front of it. They compose the existing
-packages through explicit options only; no other package imports them. See
+`packages/cloud` (`@gorenku/studio-cloud`) is the whole cloud runtime: the
+Cloudflare Worker (sign-in, routing, stored-file delivery, signed links and
+`/mcp`), the `AccountObject` and `ProjectObject` Durable Objects that run
+Core, Studio's routes, the CLI's commands and the Codex panels in-process,
+the cloud implementations of Core's host interfaces (`ProjectFileStore`,
+`ProjectDatabaseHost`, `AccountStateStore`, `ProductFileSource`), and the
+five agent tools. It composes the existing packages through their host
+interfaces and composition inputs only; no other package imports it, and
+Core, Studio, the CLI and Codex import nothing from Cloudflare. See
 [Renku Cloud edition](cloud-edition.md).
 
 ## Distribution Notes

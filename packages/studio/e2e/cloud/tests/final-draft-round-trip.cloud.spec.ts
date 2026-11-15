@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import { expect, type Locator } from '@playwright/test';
-import { CLOUD_E2E_SKIP_REASON, readCloudE2eAccount } from '../fixtures/cloud-e2e-environment';
+import { readMissingCloudE2eRequirement } from '../fixtures/cloud-e2e-environment';
 import { test } from '../fixtures/cloud-e2e-test';
 import { appendFinalDraftScene, finalDraftScreenplay, GARDEN_SCENE, ROOM_SCENE, TOWER_SCENE } from '../fixtures/cloud-fixture-files';
 import { importScreenplay, readScenes } from '../fixtures/cloud-projects';
 import { openExternalScreenplayDialog, openStudio } from '../fixtures/cloud-studio-pages';
 
-test.skip(readCloudE2eAccount() === null, CLOUD_E2E_SKIP_REASON);
+const missingRequirement = readMissingCloudE2eRequirement();
+test.skip(missingRequirement !== null, missingRequirement ?? '');
 
 /** A review compares the export with the whole production before it can be applied. */
 const REVIEW_TIMEOUT_MS = 60_000;

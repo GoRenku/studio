@@ -21,8 +21,8 @@ export interface ImportedAssetFile {
 
 /**
  * The projects one worker made, named per run so cases never share one.
- * They are deleted when the worker ends, so the test account's sandbox does
- * not restore every earlier run's projects on each wake.
+ * They are deleted through Studio when the worker ends, as the person
+ * deletes a Project from the Project Library.
  */
 export class CloudProjectLibrary {
   readonly created: string[] = [];

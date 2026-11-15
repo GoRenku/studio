@@ -1,9 +1,8 @@
 # Renku Cloud Deploy
 
-Date: 2026-11-14
+Date: 2026-11-15
 
-Status: current (plan 0261; the lines marked for slice 7 describe what plan
-0261 builds next)
+Status: current (plan 0261)
 
 Architecture: [Renku Cloud edition](../architecture/cloud-edition.md).
 Decision: [ADR 0140](../decisions/0140-run-renku-cloud-on-durable-objects.md).
@@ -83,7 +82,10 @@ CLI, Codex, Engines and Diagnostics), then runs:
 
 - `scripts/generate-project-database.mjs`: Core's Drizzle Kit migrations as
   one bundle (`project-migrations.js`) and an empty Project database
-  template (`project-template.json`);
+  template (`project-template.json`). It stops, naming the migration file,
+  when a migration a ProjectObject would apply holds a statement Durable
+  Object SQLite refuses (`CLOUD_PROJECT_MIGRATION_REFUSED`; see the
+  [Drizzle migrations reference](../architecture/reference/drizzle-migrations.md#checks-before-deploy));
 - `scripts/generate-product-files.mjs`: the visual-language catalog and the
   committed Skill files with their release record (`product-files.js`);
 - `scripts/assemble-static-assets.mjs`: Studio's web app and the Codex panel
@@ -107,10 +109,25 @@ Sign in at `http://localhost:8787`.
 pnpm --filter @gorenku/studio-cloud test:end-to-end
 ```
 
-The local end-to-end check walks Studio, the agent tools and the Codex panels
-through Wrangler's local runtime with fictional values and a temporary state
-folder, and prints each step's time. Local timings say nothing about
-Cloudflare's network.
+The local end-to-end check first runs Core's bundled migrations in a Durable
+Object from the oldest cloud database, then walks Studio, the agent tools,
+the Codex panels, the sample film, `renku cloud upload` and `download`, the
+downloads page and the history page through Wrangler's local runtime with
+fictional values and a temporary state folder, and prints each step's time.
+Local timings say nothing about Cloudflare's network.
+
+```bash
+pnpm test:e2e:cloud
+```
+
+The cloud browser suite (`packages/studio/e2e/cloud/`, Playwright) builds the
+bundle inputs, starts the Worker with `wrangler dev` on
+`http://127.0.0.1:8797` (`RENKU_CLOUD_E2E_PORT` to change it) with fictional
+secrets and a temporary state folder, signs the browser and the AI app in
+through the operator routes, and runs Studio, the Final Draft round trip,
+staging recording in the person's browser (Google Chrome), the downloads page
+and MCP sessions against it. Without the studio-skills repository every case
+is skipped, saying why.
 
 ## Deploy
 
@@ -133,7 +150,7 @@ pnpm deploy:cloud
   sign-in to the deployed address.
 - `pnpm deploy:cloud -- --dry-run` does everything except the upload. Other
   `wrangler deploy` flags pass through the same way. The dry run reports the
-  bundle size: 11,678 KiB, 1,904 KiB gzipped, at the time of writing; Workers
+  bundle size: 11,736 KiB, 1,921 KiB gzipped, on 2026-11-15; Workers
   Paid allows 10 MB gzipped.
 - A deploy restarts every object. A `renku_command` batch running at that
   moment is lost, and its run id answers `CLOUD_COMMAND_RUN_LOST`. MCP
@@ -178,29 +195,48 @@ A person with local Renku signs their computer in once, after signing in at
 renku cloud sign-in
 ```
 
-Moving a Project in and out is slice 7: <!-- slice 7: confirm -->
+Then they move a Project in, or out:
 
 ```bash
 renku cloud upload --project <project name>
+renku cloud download --project <project name>
 ```
 
-<!-- slice 7: confirm -->
 `renku cloud upload` migrates the local database to the current schema first
-(after the usual backup), sends the files R2 does not have yet by fingerprint
-(run it again to resume), then the database rows and the file index; the
-Project appears in the library when the last batch commits.
-`renku cloud download --project <project name>` builds a local Project folder
-and database from the cloud Project.
+(after the usual backup), sends the file contents R2 does not have yet by
+SHA-256 (run it again to resume), then the database rows and the file index,
+which Renku Cloud stages; the finish writes them in one transaction and the
+Project appears in the library. An upload left unfinished holds its name for
+7 days after its last request, then the name is free again and what it staged
+is deleted. `renku cloud download` builds a local Project folder and database
+from the cloud Project, files byte-identical. `.renku/` and `tmp/` never move,
+so the downloads page's whole-Project archive has no database; a Project's
+database reaches a computer only with `renku cloud download`. See
+[`renku cloud`](../cli/commands.md#renku-cloud).
 
 ## Publishing The Sample Film
 
-<!-- slice 7: confirm -->
 Each sample film release is published once, as a template: its blobs under
-`sample-film/<version>/blobs/` in R2 and its database rows and file index
-beside them. Opening the sample in an account creates its ProjectObject from
-the rows and writes index rows that name the shared blobs; nothing is copied.
-Publish a new release after cutting it, with
-`packages/cloud/scripts/publish-sample-film.mjs`. <!-- slice 7: confirm -->
+`sample-film/<version>/blobs/` in R2 and its database rows and file index in
+`sample-film/<version>/template.json`; `sample-film/latest.json` names the
+version accounts place. Opening the sample in an account creates its
+ProjectObject from the rows and writes index rows that name the shared blobs;
+nothing is copied. Publish a new release after cutting it, from
+`packages/cloud` after `pnpm build:core`:
+
+```bash
+node scripts/publish-sample-film.mjs --remote
+```
+
+It installs the latest GitHub release with Core's local install in a work
+folder (`--work-folder`, default `renku-sample-film-publish` in the
+temporary folder), then puts each file with one `wrangler r2 object put`
+under your Wrangler sign-in, the template, and last `latest.json`. A run that
+stopped goes on where it left off when run again with the same work folder.
+`--archive <sample-project-x.y.z.tar.gz> --version <x.y.z>` publishes an
+archive on this computer instead of GitHub's release; `--local` writes
+Wrangler's local R2 instead of the bucket, as the local end-to-end check
+does.
 
 ## Cleaning Up The Container Resources
 

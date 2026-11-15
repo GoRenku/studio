@@ -31,7 +31,8 @@ const PROJECT_REGISTRY_TABLE = `CREATE TABLE IF NOT EXISTS project_registry (
 /**
  * Projects on their way in from `renku cloud upload`: each name with the id
  * of the ProjectObject that receives it. The name is taken while the
- * transfer runs, and the Project joins the registry when it finishes.
+ * transfer runs, and the Project joins the registry when it finishes; a
+ * transfer with no request for seven days frees the name again.
  */
 const PROJECT_TRANSFER_TABLE = `CREATE TABLE IF NOT EXISTS project_transfer (
   project_name TEXT PRIMARY KEY,
@@ -155,7 +156,7 @@ export class ProjectRegistry implements AccountProjectLibrary {
     });
   }
 
-  /** Forgets a transfer whose object could not be readied. */
+  /** Forgets a transfer whose object could not be readied, or that was abandoned. */
   releaseIncoming(projectName: string, projectId: string): void {
     this.#input.storage.sql.exec('DELETE FROM project_transfer WHERE project_name = ? AND project_id = ?', projectName, projectId);
   }

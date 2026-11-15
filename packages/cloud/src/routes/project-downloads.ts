@@ -77,13 +77,39 @@ export async function serveProjectArchive(request: Request, env: Env): Promise<R
   });
 }
 
+/** The folders directly in `parent` ('' for the Project's top level), by their parent, from the Project's folder paths. */
+function foldersByParent(folders: readonly string[]): Map<string, string[]> {
+  const children = new Map<string, string[]>();
+  for (const folder of [...folders].sort()) {
+    const parent = folder.includes('/') ? folder.slice(0, folder.lastIndexOf('/')) : '';
+    children.set(parent, [...(children.get(parent) ?? []), folder]);
+  }
+  return children;
+}
+
+/**
+ * The folders in `parent`, each one to choose: a folder that holds folders
+ * opens to show them, so the top-level folders come first however deep the
+ * Project goes.
+ */
+function renderFolderList(children: ReadonlyMap<string, string[]>, parent: string): string {
+  const items = (children.get(parent) ?? []).map((folder) => {
+    const name = escapeHtml(folder.slice(folder.lastIndexOf('/') + 1));
+    const choice = `<input type="radio" name="folder" value="${escapeHtml(folder)}" aria-label="${escapeHtml(folder)}" required>`;
+    return children.has(folder)
+      ? `<li><details><summary>${choice} ${name}</summary>${renderFolderList(children, folder)}</details></li>`
+      : `<li><label>${choice} ${name}</label></li>`;
+  });
+  return `<ul class="folders">${items.join('')}</ul>`;
+}
+
 function renderProject(project: DownloadableProject): string {
   const name = escapeHtml(project.projectName);
   const projectField = `<input type="hidden" name="project" value="${name}">`;
   const folderForm = project.folders.length === 0
     ? ''
-    : ` <form method="post" action="/cloud/downloads/archive">${projectField}<select name="folder" aria-label="Folder of ${name}">${project.folders.map((folder) => `<option value="${escapeHtml(folder)}">${escapeHtml(folder)}</option>`).join('')}</select> <button class="action" type="submit">Download folder</button></form>`;
+    : `<form class="folder-choice" method="post" action="/cloud/downloads/archive" aria-label="Folders of ${name}">${projectField}${renderFolderList(foldersByParent(project.folders), '')}<button class="action" type="submit">Download folder</button></form>`;
   const title = project.title === project.projectName ? '' : `<p>${escapeHtml(project.title)}</p>`;
   return `<h2>${name}</h2>${title}
-<div class="actions"><form method="post" action="/cloud/downloads/archive">${projectField}<button class="action" type="submit">Download project</button></form>${folderForm}</div>`;
+<div class="actions"><form method="post" action="/cloud/downloads/archive">${projectField}<button class="action" type="submit">Download project</button></form></div>${folderForm}`;
 }

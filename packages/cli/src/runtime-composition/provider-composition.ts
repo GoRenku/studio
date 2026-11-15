@@ -22,8 +22,8 @@ export function resolveProviderCatalog(providerCatalog: ProviderCatalog | undefi
 }
 
 /**
- * Composes this runtime's providers. The renku program and the cloud sandbox
- * take Renku's providers from Engines; a runtime that composes other
+ * Composes this runtime's providers. The renku program and Renku Cloud's
+ * objects take Renku's providers from Engines; a runtime that composes other
  * providers, such as a test runtime with fictional ones, passes its own
  * catalog and media engine. On a person's own computer a provider is
  * available when its key is saved; in Renku Cloud, from how Engines says the

@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/index.js';
 import { PROJECT_TMP_ROOT, STORYBOARDS_ROOT, kebabCasePathSegment } from '../files/asset-paths.js';
 import { joinProjectRelativePath } from '../files/project-relative-paths.js';
+import { copyProjectFileSource, projectFileSourceName, type ProjectFileSource } from '../project-files/project-file-source.js';
 import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { requireSceneStorageContext } from './owner-lookups.js';
 import { allocateProjectRelativeFilePath } from './path-allocation.js';
@@ -21,19 +22,19 @@ export async function writeProjectTemporaryFile(input: {
   return { projectRelativePath };
 }
 
-/** Copies a file from outside the Project to a fresh temporary Project path. */
+/** Copies a file a command brings in, from outside the Project or from a Project file, to a fresh temporary Project path. */
 export async function importProjectTemporaryFile(input: {
   files: ProjectFileStore;
   destination: ProjectTemporaryFileDestination;
-  sourcePath: string;
+  source: ProjectFileSource;
 }): Promise<{
   projectRelativePath: ProjectRelativePath;
 }> {
   const projectRelativePath = await allocateProjectTemporaryFilePath({
     ...input,
-    fileNameHint: path.basename(input.sourcePath),
+    fileNameHint: path.basename(projectFileSourceName(input.source)),
   });
-  await input.files.importExternal(input.sourcePath, projectRelativePath);
+  await copyProjectFileSource(input.files, input.source, projectRelativePath);
   return { projectRelativePath };
 }
 

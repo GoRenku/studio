@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { ProjectRelativePath } from '../../../client/index.js';
 import { importProjectTemporaryFile, writeProjectTemporaryFile } from '../../project-asset-files/index.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import { projectFileSourceName, type ProjectFileSource } from '../../project-files/project-file-source.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 
 export interface ScreenplaySupportingMaterialSource {
@@ -11,29 +12,32 @@ export interface ScreenplaySupportingMaterialSource {
   sha256: string;
 }
 
-/** Copies supporting material from outside the Project into tmp/imports. The caller removes the copy. */
+/**
+ * Copies supporting material, from outside the Project or from a Project
+ * file such as an upload, into tmp/imports. The caller removes the copy.
+ */
 export async function importScreenplaySupportingMaterialSource(
   files: ProjectFileStore,
-  sourcePath: string,
+  source: ProjectFileSource,
 ): Promise<ScreenplaySupportingMaterialSource> {
-  const absolutePath = path.resolve(sourcePath);
+  const sourceName = projectFileSourceName(source);
   let stagedSourcePath: ProjectRelativePath;
   try {
     const staged = await importProjectTemporaryFile({
       files,
       destination: { kind: 'import' },
-      sourcePath: absolutePath,
+      source,
     });
     stagedSourcePath = staged.projectRelativePath;
   } catch (error) {
     if (error instanceof ProjectDataError) {
       throw error;
     }
-    throw supportingMaterialInvalidSource(`Supporting material could not be read: ${absolutePath}.`);
+    throw supportingMaterialInvalidSource(`Supporting material could not be read: ${sourceName}.`);
   }
 
   return {
-    filename: path.basename(absolutePath),
+    filename: path.basename(sourceName),
     stagedSourcePath,
     sha256: files.fingerprint(stagedSourcePath),
   };

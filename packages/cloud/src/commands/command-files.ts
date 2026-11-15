@@ -45,19 +45,21 @@ export async function writeCommandFiles(files: Pick<ProjectFileStore, 'writeText
 }
 
 /** A Project path a command names, read the way the renku program reads one from the Project's own folder. */
-function commandProjectPath(file: string): ProjectRelativePath {
+export function commandProjectPath(file: string): ProjectRelativePath {
   const projectPath = path.posix.normalize(file).replace(/^\.\//, '') as ProjectRelativePath;
   validateProjectFilePath(projectPath);
   return projectPath;
 }
 
 /**
- * The documents a command running in the cloud reads and writes by path:
- * Project files, named by Project paths, as when the renku program runs in
- * the Project's folder.
+ * The documents a command running in the cloud reads and writes by path, and
+ * the files it brings in, such as an uploaded FDX to import: Project files,
+ * named by Project paths, as when the renku program runs in the Project's
+ * folder.
  */
 export function projectCommandFiles(files: Pick<ProjectFileStore, 'readBytes' | 'writeText'>): CommandFiles {
   return {
+    source: (file) => ({ sourceProjectPath: commandProjectPath(file) }),
     readBytes: async (file) => await files.readBytes(commandProjectPath(file)),
     writeText: async (file, text) => {
       const projectPath = commandProjectPath(file);

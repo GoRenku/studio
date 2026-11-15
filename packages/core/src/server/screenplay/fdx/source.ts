@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { ProjectRelativePath } from '../../../client/index.js';
 import { importProjectTemporaryFile } from '../../project-asset-files/index.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import { projectFileSourceName, type ProjectFileSource } from '../../project-files/project-file-source.js';
 import type { ProjectFileStat, ProjectFileStore } from '../../project-files/project-file-store.js';
 import { FDX_LIMITS } from './limits.js';
 
@@ -16,18 +17,19 @@ export interface FdxSource {
 }
 
 /**
- * Copies an FDX file from outside the Project into tmp/imports, where it is
- * read. The caller removes the copy.
+ * Copies an FDX file, from outside the Project or from a Project file such
+ * as an upload, into tmp/imports, where it is read. The caller removes the
+ * copy.
  */
-export async function stageFdxSource(files: ProjectFileStore, absolutePath: string): Promise<ProjectRelativePath> {
+export async function stageFdxSource(files: ProjectFileStore, source: ProjectFileSource): Promise<ProjectRelativePath> {
   try {
-    const staged = await importProjectTemporaryFile({ files, destination: { kind: 'import' }, sourcePath: absolutePath });
+    const staged = await importProjectTemporaryFile({ files, destination: { kind: 'import' }, source });
     return staged.projectRelativePath;
   } catch (error) {
     if (error instanceof ProjectDataError) {
       throw error;
     }
-    throw sourceError('SCREENPLAY_FDX_SOURCE_UNREADABLE', `FDX source could not be copied into the Project: ${absolutePath}.`);
+    throw sourceError('SCREENPLAY_FDX_SOURCE_UNREADABLE', `FDX source could not be copied into the Project: ${projectFileSourceName(source)}.`);
   }
 }
 

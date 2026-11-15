@@ -4,7 +4,6 @@ import { PANEL_PAGES_ASSET_FOLDER } from '../panels/asset-panel-pages.js';
 import { routeLinkRequest } from './agent-links.js';
 import { routeAgentRequest } from './agent-mcp.js';
 import { routeProjectTransferRequest } from '../transfers/transfer-routes.js';
-import { serveCloudStatus } from './cloud-pages.js';
 import { rewindFromHistory, serveHistory, undoFromHistory } from './history.js';
 import { serveProtectedResourceMetadata } from './oauth-metadata.js';
 import { routeOperatorRequest } from './operator.js';
@@ -22,7 +21,6 @@ const EXACT_ROUTES: Readonly<Record<string, FrontDoorRoute>> = {
   '/cloud/sign-in': startSignIn,
   '/cloud/sign-in/callback': finishSignIn,
   '/cloud/sign-out': signOut,
-  '/cloud/status': serveCloudStatus,
   '/cloud/history': serveHistory,
   '/cloud/history/rewind': rewindFromHistory,
   '/cloud/history/undo': undoFromHistory,

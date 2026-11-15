@@ -2,7 +2,9 @@
 // `transactionSync`, `kv` and `deleteAll` the cloud code uses, over an
 // in-memory better-sqlite3 database and a key-value map. Like Durable Object
 // SQLite it enforces foreign keys and refuses the statements the platform
-// refuses, so a test fails on SQL the cloud would refuse. It runs one
+// refuses (scripts/durable-sqlite-rules.ts), so a test fails on SQL the cloud
+// would refuse; its lower compound-SELECT limit is left to the migrations the
+// local end-to-end check runs in Wrangler's local runtime. It runs one
 // statement per `exec`. Key-value values are kept serialized, as the platform
 // keeps them, so a read returns a structured clone of what was written.
 // `snapshot` and `restore` stand in for the platform's point-in-time restore,
@@ -10,13 +12,7 @@
 // key-value storage and the alarm.
 import v8 from 'node:v8';
 import Database from 'better-sqlite3';
-
-/** What Durable Object SQLite refuses, as measured on Cloudflare or documented by it. */
-const REFUSED_STATEMENTS: { pattern: RegExp; statement: string }[] = [
-  { pattern: /\bPRAGMA\s+(?:\w+\.)?user_version\b/i, statement: 'PRAGMA user_version' },
-  { pattern: /\bCREATE\s+TEMP(?:ORARY)?\s+TABLE\b/i, statement: 'CREATE TEMP TABLE' },
-  { pattern: /^(?:\s|--[^\n]*\n|\/\*[\s\S]*?\*\/)*(?:BEGIN|COMMIT|END|ROLLBACK|SAVEPOINT|RELEASE)\b/i, statement: 'a transaction statement (use transactionSync)' },
-];
+import { durableSqliteRefusal } from '../../scripts/durable-sqlite-rules.js';
 
 type StoredValue = ArrayBuffer | string | number | null;
 
@@ -88,9 +84,9 @@ function openDatabase(): Database.Database {
 }
 
 function refuseUnsupported(query: string): void {
-  const refused = REFUSED_STATEMENTS.find(({ pattern }) => pattern.test(query));
+  const refused = durableSqliteRefusal(query);
   if (refused) {
-    throw new Error(`not authorized: SQLITE_AUTH (Durable Object SQLite refuses ${refused.statement})`);
+    throw new Error(`not authorized: SQLITE_AUTH (Durable Object SQLite refuses ${refused})`);
   }
 }
 

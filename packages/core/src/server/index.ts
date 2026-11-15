@@ -24,6 +24,7 @@ export {
   type ProjectStoreMigrationJournal,
 } from './database/lifecycle/project-store-schema-generation-reader.js';
 export type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-files/project-file-store.js';
+export type { ProjectFileSource } from './project-files/project-file-source.js';
 export {
   externalProjectFileSourceUnavailable,
   projectFileContentInTransaction,

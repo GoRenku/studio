@@ -40,7 +40,7 @@ export async function importScreenplaySupportingMaterial(
 ): Promise<ImportScreenplaySupportingMaterialReport> {
   const { projectFolder, session, files } = await openProjectSession(input);
   try {
-    const source = await importScreenplaySupportingMaterialSource(files, input.sourcePath);
+    const source = await importScreenplaySupportingMaterialSource(files, input);
     try {
       return retainScreenplaySupportingMaterial({ session, projectFolder, files, source }, dependencies);
     } finally {

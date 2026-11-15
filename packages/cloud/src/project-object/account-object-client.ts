@@ -15,6 +15,8 @@ export interface AccountObjectClient {
   /** Keeps a rewind's undo bookmark, before the ProjectObject restarts rewound. */
   recordProjectRestore(restore: NewProjectRestore): Promise<void>;
   recordRestoreUndone(restoreId: string): Promise<void>;
+  /** Frees the name of a Project whose transfer from a computer was abandoned in this object. */
+  releaseIncomingTransfer(projectName: string, projectId: string): Promise<void>;
 }
 
 /** The AccountObject's RPC methods, each answer unwrapped so a structured error is thrown here again. */
@@ -40,5 +42,6 @@ export function createAccountObjectClient(env: Pick<Env, 'ACCOUNT_OBJECT'>, acco
     recordProjectSummary: async (projectId, summary) => await unwrapRpc(account.recordProjectSummary(projectId, summary)),
     recordProjectRestore: async (restore) => await unwrapRpc(account.recordProjectRestore(restore)),
     recordRestoreUndone: async (restoreId) => await unwrapRpc(account.recordRestoreUndone(restoreId)),
+    releaseIncomingTransfer: async (projectName, projectId) => await unwrapRpc(account.releaseIncomingTransfer(projectName, projectId)),
   };
 }

@@ -5,6 +5,9 @@
 // Point-in-time restore, which local workerd lacks too, is stood in for by storage snapshots:
 // `captureBookmarks` keeps one of every object's storage, a bookmark names one, and an object
 // reset with `ctx.abort()` starts again on its next call, from the bookmark it was pointed at.
+// Every call to an object and to the bucket is recorded with who made it (`calls`), so tests
+// can hold a request to its budget of calls.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
@@ -23,6 +26,40 @@ const PERSON_EMAIL = 'director@example.test';
 
 type ObjectClass<T> = new (ctx: DurableObjectState, env: Env) => T;
 
+/** Who makes a call: the front door Worker, or the class of the object whose code makes it. */
+export type CallMaker = 'Worker' | 'AccountObject' | 'ProjectObject';
+
+/** One call to an object's method or to the bucket, and who made it. */
+export interface RecordedCall {
+  from: CallMaker;
+  to: 'AccountObject' | 'ProjectObject' | 'R2';
+  method: string;
+}
+
+/** The object whose code runs now; outside every object, the Worker's. */
+const callMakers = new AsyncLocalStorage<CallMaker>();
+
+function callMaker(): CallMaker {
+  return callMakers.getStore() ?? 'Worker';
+}
+
+/** The bucket's methods the cloud calls; each one is a request to R2. */
+const BUCKET_METHODS = new Set(['head', 'get', 'put', 'delete', 'list', 'createMultipartUpload', 'resumeMultipartUpload']);
+
+/** The bucket as the cloud's code sees it, recording each call. */
+function recordingBucket(bucket: MemoryBucket, calls: RecordedCall[]): MemoryBucket {
+  return new Proxy(bucket, {
+    get: (target, property) => {
+      const value = Reflect.get(target, property, target) as unknown;
+      if (typeof value !== 'function' || !BUCKET_METHODS.has(String(property))) return value;
+      return (...args: unknown[]) => {
+        calls.push({ from: callMaker(), to: 'R2', method: String(property) });
+        return (value as (...callArgs: unknown[]) => unknown).apply(target, args);
+      };
+    },
+  });
+}
+
 /** A storage snapshot a bookmark names, with the time it was taken. */
 interface Bookmark {
   atMs: number;
@@ -34,7 +71,7 @@ interface Bookmark {
  * for its object's start before each call, and reaches the object's current
  * instance, so a call after a reset starts the object again.
  */
-function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () => Env) {
+function objectNamespace<T extends object>(objectClass: ObjectClass<T>, kind: 'AccountObject' | 'ProjectObject', env: () => Env, calls: RecordedCall[]) {
   const storages = new Map<string, TestDurableStorage & { bookmarks: Bookmark[]; restoreOnStart: StorageSnapshot | null }>();
   const objects = new Map<string, { instance: T; ready: Promise<unknown> }>();
   const storageOf = (name: string) => {
@@ -84,7 +121,7 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () 
         throw new Error(`The object was reset: ${reason ?? 'no reason'}`);
       },
     } as unknown as DurableObjectState;
-    const instance = new objectClass(ctx, env());
+    const instance = callMakers.run(kind, () => new objectClass(ctx, env()));
     return { instance, get ready() { return ready; } };
   };
   const current = (name: string) => {
@@ -98,10 +135,11 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () 
       return new Proxy({} as T, {
         // A stub is not a promise.
         get: (_target, method) => method === 'then' ? undefined : async (...args: unknown[]) => {
+          calls.push({ from: callMaker(), to: kind, method: String(method) });
           const entry = current(name);
           await entry.ready;
           const member = (entry.instance as Record<PropertyKey, unknown>)[method] as (...callArgs: unknown[]) => unknown;
-          return await member.apply(entry.instance, args);
+          return await callMakers.run(kind, async () => await member.apply(entry.instance, args));
         },
       });
     },
@@ -118,7 +156,7 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, env: () 
       const entry = current(name);
       await entry.ready;
       await storageOf(name).deleteAlarm();
-      await (entry.instance as { alarm(): Promise<void> }).alarm();
+      await callMakers.run(kind, async () => await (entry.instance as { alarm(): Promise<void> }).alarm());
     },
     /** Every object's storage as it is now, for restores to times from now on. */
     captureBookmarks(): void {
@@ -133,6 +171,8 @@ export type TestObjectNamespace<T extends object> = ReturnType<typeof objectName
 export interface TestCloud {
   env: Env;
   bucket: MemoryBucket;
+  /** Every call to an object or the bucket so far, in order. */
+  calls: RecordedCall[];
   accountId: string;
   accountObjects: TestObjectNamespace<AccountObject>;
   projectObjects: TestObjectNamespace<ProjectObject>;
@@ -165,8 +205,9 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
   // A person of their own per cloud, so what the front door's isolate keeps by account starts empty.
   const PERSON = { workosUserId: `user_test_director_${crypto.randomUUID()}`, email: PERSON_EMAIL };
   const bucket = new MemoryBucket();
+  const calls: RecordedCall[] = [];
   const env = {
-    RENKU_BUCKET: bucket,
+    RENKU_BUCKET: recordingBucket(bucket, calls),
     ASSETS: staticAssetsFetcher(),
     SESSION_SIGNING_KEY: 'test-session-signing-key',
     OPERATOR_TOKEN: 'test-operator-token',
@@ -179,8 +220,8 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
     R2_SECRET_ACCESS_KEY: 'test-secret-key',
     ...options.previews,
   } as unknown as Env;
-  const accountObjects = objectNamespace(AccountObject, () => env);
-  const projectObjects = objectNamespace(ProjectObject, () => env);
+  const accountObjects = objectNamespace(AccountObject, 'AccountObject', () => env, calls);
+  const projectObjects = objectNamespace(ProjectObject, 'ProjectObject', () => env, calls);
   Object.assign(env, { ACCOUNT_OBJECT: accountObjects, PROJECT_OBJECT: projectObjects });
   const account = await resolveAccount(env, { workosUserId: PERSON.workosUserId, user: { id: PERSON.workosUserId, email: PERSON.email } });
   const frontDoorFetch = async (input: string | URL | Request, init?: RequestInit) => {
@@ -191,6 +232,7 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
   return {
     env,
     bucket,
+    calls,
     accountId: account.accountId,
     accountObjects,
     projectObjects,

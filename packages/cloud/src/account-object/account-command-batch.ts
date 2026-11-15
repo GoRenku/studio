@@ -11,6 +11,7 @@ import {
   type ProjectCommandGroupReport,
 } from '../commands/command-batch.js';
 import { commandNotStarted, skippedCommand } from '../commands/command-failure.js';
+import { commandProjectPath } from '../commands/command-files.js';
 import { BatchOutputs, type AnswerFiles } from '../commands/command-outputs.js';
 import { runCommandInProcess } from '../commands/in-process-command.js';
 import { projectObjectOf } from '../objects/object-stubs.js';
@@ -169,6 +170,10 @@ function currentProjectCommandFiles(project: DurableObjectStub<ProjectObject> | 
     return project;
   };
   return {
+    source: (file) => {
+      requireProject();
+      return { sourceProjectPath: commandProjectPath(file) };
+    },
     readBytes: async (file) => await unwrapRpc(requireProject().readCommandFile(file)),
     writeText: async (file, text) => {
       await unwrapRpc(requireProject().writeCommandFile(file, text));

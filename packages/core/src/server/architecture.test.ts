@@ -140,7 +140,7 @@ describe('Core server architecture boundaries', () => {
     const sources = await Promise.all(
       (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
     );
-    expect(sources.join('\n')).not.toMatch(/from ['"](?:cloudflare:[^'"]*|@cloudflare\/[^'"]*)['"]/);
+    expect(sources.join('\n')).not.toMatch(/from ['"](?:cloudflare:[^'"]*|@cloudflare\/[^'"]*|wrangler(?:\/[^'"]*)?)['"]/);
   });
 
   it('keeps Core independent from the Codex panel runtime', async () => {

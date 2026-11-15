@@ -1,10 +1,10 @@
 # Renku Cloud Edition
 
-Date: 2026-11-14
+Date: 2026-11-15
 
-Status: current (plan 0261, built through slice 6 and checked in Wrangler's
-local runtime; the lines marked for slice 7 describe what plan 0261 builds
-next)
+Status: current (plan 0261, built through slice 8 and checked in Wrangler's
+local runtime; the checks only Cloudflare can answer are
+[release checks](../operations/cloud-release-checks.md))
 
 Role: topic overview
 
@@ -109,7 +109,7 @@ none of them knows about Cloudflare:
 |---|---|---|
 | Studio's `edition` | `'local'` | `'cloud'` (see [Studio In The Cloud](#studio-in-the-cloud)) |
 | The CLI's provider composition (`createProviderComposition`) | a provider is available when its key is saved | a provider is available through the AI app when Engines says the cloud reaches it there; the objects compose Studio with `edition: 'cloud'`, and commands take their host's edition |
-| The CLI's `CommandFiles` (`--file`, `--receipt`, `--output` paths) | `LOCAL_COMMAND_FILES`: this computer, relative to the working folder | the Project files of the object's Project |
+| The CLI's `CommandFiles` (`--file`, `--receipt`, `--output` paths, and the files a command brings into its Project) | `LOCAL_COMMAND_FILES`: this computer, relative to the working folder | the Project files of the object's Project |
 | Core's `ProviderInputLinkIssuer` | none | the ProjectObject's 24-hour provider-input links |
 | The AI app a command runs for | not set | `codex` when the MCP client named itself `codex-mcp-client` at initialize, otherwise `other` |
 | Codex `panelState` (`PanelStateStorage`) | `PanelStateFolder`: files on this computer | `DurablePanelState`: the ProjectObject's key-value storage |
@@ -133,12 +133,13 @@ cloud.
 |---|---|
 | `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/mcp` | The Worker: points MCP clients at AuthKit. |
 | `/cloud/sign-in`, `/cloud/sign-in/callback`, `/cloud/sign-out` | The Worker: browser sign-in with AuthKit and a signed session cookie. |
-| `/cloud/status` | The Worker: a signed-in check. |
 | `/mcp` | The Worker, the AccountObject and the ProjectObjects (see [Agent Requests](#agent-requests)). |
 | `/studio-api/*` | The AccountObject or a ProjectObject, by the route table (see [Studio Requests](#studio-requests)). |
 | `/cloud/links/<kind>/<token>` | The Worker, from R2 (see [Links](#links)). |
 | `/operator/*` | The Worker, only with the `OPERATOR_TOKEN` secret: `GET /operator/accounts?email=` finds an account; `POST /operator/browser-sessions` and `POST /operator/agent-tokens` sign an invited person in without WorkOS, for the local end-to-end check. |
-| `/cloud/history`, `/cloud/downloads` | Slice 7: the history page and the downloads page. <!-- slice 7: confirm --> |
+| `/cloud/history`, `/cloud/history/rewind`, `/cloud/history/undo` | The Worker's history page; the AccountObject rewinds the Project (see [History](#history)). |
+| `/cloud/downloads`, `/cloud/downloads/archive` | The Worker's downloads page; the archive is streamed by the Worker from the Project's file index and R2 (see [The Downloads Page](#the-downloads-page)). |
+| `/cloud/project-transfers`, `/cloud/project-transfers/<name>/…` | `renku cloud upload` and `download`, signed in with an agent token; the AccountObject and the Project's object answer (see [Moving Projects In And Out](#moving-projects-in-and-out)). |
 | everything else | Studio's web app, for signed-in browsers. |
 
 Sign-in is WorkOS AuthKit, with no WorkOS SDK. Browsers get a session cookie
@@ -237,12 +238,16 @@ ProjectObject SQLite (tables owned by packages/cloud):
   released_blob(blob_key PRIMARY KEY, released_ms)   no row names the blob
   pending_upload(upload_id PRIMARY KEY, blob_key, folder, file_name, size,
                  unpack, sha256, created_ms)         link issued, not placed
+  transfer_blob, transfer_row, transfer_entry,
+  transfer_request                                   a renku cloud upload on
+                                                     its way in, until it finishes
 R2:
   directory/users/<workosUserId>.json                account record
   accounts/<accountId>/projects/<projectId>/blobs/<random UUID>
-  sample-film/<version>/...                          slice 7 (D2)
+  sample-film/latest.json                            { version } to place
+  sample-film/<version>/template.json                rows and file index
+  sample-film/<version>/blobs/<random UUID>          shared by every account (D2)
 ```
-<!-- slice 7: confirm -->
 
 - Every row's parent folder has a row; a folder listing is a primary-key
   range query. Exists, stat, list, make folder, move, copy, remove and
@@ -252,9 +257,10 @@ R2:
   to a new blob key with R2's `sha256` option, then upserts the path's row,
   outside any transaction. Blobs are never overwritten.
 - When an overwrite or a removal leaves a blob that no row names, it goes
-  into `released_blob`. Blobs under `sample-film/` are never released.
-  Deleting released blobs 30 days after their release, so that any
-  point-in-time restore finds its bytes, is slice 7. <!-- slice 7: confirm -->
+  into `released_blob`. Blobs under `sample-film/` are never released. The
+  ProjectObject's alarm deletes a released blob 30 days after its release, so
+  any point-in-time restore finds its bytes; a blob a row names again by then,
+  as after a restore, stays.
 - Content operations inside a database transaction fail with
   `CORE_PROJECT_FILE_CONTENT_IN_TRANSACTION`, in both editions.
   `importExternal` fails with `CORE_PROJECT_FILE_EXTERNAL_SOURCE_UNAVAILABLE`:
@@ -262,6 +268,18 @@ R2:
   whose blob is gone answers `CLOUD_FILE_BLOB_MISSING` (404).
 - Deleting a Project deletes every blob under its prefix and its object's
   storage.
+- **Commands that bring a file in** (`screenplay import-fdx --file`,
+  `screenplay fdx update --source`, `screenplay supporting-material import
+  --file`) take the file's Project path in the cloud, such as an upload under
+  `tmp/uploads/`. The CLI's `CommandFiles` names it as a Project file source
+  (`ProjectFileSource`), which Core copies into `tmp/imports/` as a second
+  index row, with no R2 call; on a computer it names a path there, which Core
+  copies in through `importExternal`.
+- **One alarm per ProjectObject**, set only when something is due: deleting
+  uploads whose bytes never arrived (7 days after the link), Codex panel
+  records a day after their last use, blobs released 30 days ago, a
+  restore's second listing an hour after it, and an unfinished
+  `renku cloud upload` 7 days after its last request.
 
 ### Stored-Object Delivery
 
@@ -360,9 +378,17 @@ Blob links carry the SHA-256 as `ETag` and `Cache-Control: private, max-age=3600
 - **No backup files.** `migrateProject` reports `preMigrationBackup: null`;
   the object's point-in-time restore covers its database.
 - **Rules for new migrations** (no `PRAGMA user_version`, no temporary
-  tables, no transaction statements, no very long compound `SELECT`s;
-  foreign keys on) are in the
+  tables, views or triggers, no transaction statements, no compound `SELECT`
+  of more than 5 terms; foreign keys on) are in the
   [Drizzle migrations reference](reference/drizzle-migrations.md#migrations-in-renku-cloud).
+- **Checked before deploy.** The oldest database a cloud Project can have is
+  at migration 0102, which creates `project_store_schema`. The generator
+  refuses a later migration with a statement Durable Object SQLite refuses,
+  naming its file (`CLOUD_PROJECT_MIGRATION_REFUSED`), and the local
+  end-to-end check runs the bundled migrations in a Durable Object in
+  Wrangler's local runtime, against a database made with Drizzle Kit at
+  migration 0102, so the compound-SELECT limit and any other refusal fail
+  there too. A failed migration's `PROJECT_DATA042` names the migration.
 - **Deploys** never roll the Worker back past a version whose migrations
   have run: the older code refuses the newer database.
 
@@ -431,6 +457,13 @@ differs.
   project, and `waiting` otherwise; waiting previews show when a tab opens it
   (the same in both editions). `studio current` gives Studio's address as
   `studio.url`: the Worker's public origin in the cloud.
+- **Commands and panels reach Studio directly.** On a person's computer a
+  command tells the running Studio program about a preview or a change over
+  HTTP. In the cloud, Studio's routes run beside every command and panel, so
+  Core's Studio notifications (`notifyStudioGenerationPreviews`,
+  `notifyStudioProjectResourcesChanged`) write the preview request or the
+  change to the account's Studio events through Studio coordination, and open
+  tabs read them from there.
 - **Focus.** Studio's event log is kept with the account, and an open tab
   reports what the person is looking at again as it reconnects.
 - **Download in place of "Open containing folder"** for supporting files and
@@ -576,37 +609,105 @@ mechanical part before and after; the contracts are in the
   receipt. Renku writes provenance in today's shape.
 - `generation execute` and `recover` are refused.
 
-## Moving Projects, The Sample Film And History
+## Moving Projects In And Out
 
-These are slice 7 of plan 0261. <!-- slice 7: confirm -->
+- **`renku cloud upload --project <name>`** (on the person's computer, after
+  `renku cloud sign-in`): brings the local database to the current schema
+  first (after the usual backup); Renku Cloud refuses a Project at another
+  schema, or a name the account has, before anything is sent. The
+  AccountObject takes the name in its `project_transfer` table and gives it a
+  new ProjectObject. The CLI sends each file content the object lacks by
+  SHA-256 (the Worker's link up to 95 MB, a presigned R2 `PUT` signed with the
+  SHA-256 above it), then the table rows and the file index in batches, which
+  the object stages. The finish writes the bundled schema, every staged row
+  and the file index in one transaction with foreign keys checked at its end,
+  since Core's tables name each other both ways, and the Project joins the
+  registry and the library. Running it again goes on with what is stored.
+- **An unfinished upload** holds its name for 7 days after its last request
+  to the object (start, rows, index entries, finish), as long as an upload
+  link's bytes are waited for. Then the object's alarm frees the name in the
+  AccountObject and deletes the staging tables, the staged blobs and the
+  object's storage; running the upload again starts from the beginning.
+- **`renku cloud download --project <name>`** (on the person's computer):
+  creates the database with the local Renku at the current schema, which must
+  be Renku Cloud's, fetches the rows page by page and each file by a one-hour
+  link checked against its SHA-256, puts the Project together in a hidden
+  folder and moves it into place; it never overwrites a Project. Files are
+  byte-identical and rows equal.
+- `.renku/` and `tmp/` never move: they stay out of an upload, out of a
+  download and out of the downloads page's archives. So the whole-Project
+  archive holds no database, and `renku cloud download` is how a Project's
+  database reaches a computer.
 
-- **`renku cloud upload --project <name>`** (local, after <!-- slice 7: confirm -->
-  `renku cloud sign-in`): migrates the local database to the current schema
-  first (after the usual backup), sends the blobs to R2 by fingerprint
-  (resumable), then the database as table rows in batches to a new
-  ProjectObject, then the file index; the Project appears when the last batch
-  commits.
-- **`renku cloud download --project <name>`** (local): the reverse; builds a <!-- slice 7: confirm -->
-  local Project folder and database.
-- **The downloads page** hands the person a Project, or one of its folders, <!-- slice 7: confirm -->
-  as one archive, streamed by the Worker from the index and R2.
-- **The sample film** is published once per release as a template of rows and <!-- slice 7: confirm -->
-  blobs under `sample-film/<version>/`. Opening it creates a ProjectObject from
-  the rows and writes index rows that name the shared blobs (D2): about a
-  second, nothing copied. New or changed files go to the account's own prefix.
-- **History** (D1). `/cloud/history` rewinds one Project to a chosen time <!-- slice 7: confirm -->
-  within 30 days through Durable Object point-in-time restore, which covers
-  the database and the file index together, and can undo the rewind. On
-  restart the object applies any newer bundled migrations, as on every start.
-  Finishing the restore records every blob of the Project's prefix that no
-  `project_file`, `released_blob` or `pending_upload` row names as released,
-  repeats that once upload links issued before the restore have expired, and
-  sends the library summary. Undo runs the same steps with the undo bookmark,
-  which the AccountObject keeps in its `project_restore` table. A restore
-  leaves account settings, Studio events and other Projects unchanged; an
-  upload in progress answers 410 and its bytes are deleted.
-- **Retention.** Released blobs are deleted 30 days after their release; the <!-- slice 7: confirm -->
-  object's alarm is set only when a deletion is due.
+## The Downloads Page
+
+`/cloud/downloads` lists each Project of the account with **Download project**
+and its folders: the top-level folders first, each folder that holds folders
+opening to show them, one to choose for **Download folder**. Each download is
+one `.tar`, streamed by the Worker from the Project's file index and R2, with
+its length known before the first byte. The form must come from the page
+itself (`FRONT_DOOR_ORIGIN_REJECTED` otherwise).
+
+## The Sample Film
+
+- **Publishing** (once per release, by the person deploying):
+  `packages/cloud/scripts/publish-sample-film.mjs` installs the release with
+  Core's local install, exports its rows and file index into
+  `sample-film/<version>/template.json`, puts each file once under
+  `sample-film/<version>/blobs/` with `wrangler r2 object put` (resumable
+  through its work folder), and last points `sample-film/latest.json` at the
+  version. `--local` writes Wrangler's local R2, `--remote` the bucket on
+  Cloudflare.
+- **Opening it** (`sample-film install`, or Studio's sample film): the
+  AccountObject allocates the Project `sample-project` and a new
+  ProjectObject, which loads the release's rows and file index in one
+  transaction, then the bundled migrations newer than the release. Its files
+  name the shared release blobs (D2), which are never released; files the
+  person adds or changes go to the account's own prefix. A second opening
+  answers `alreadyInLibrary`.
+
+## History
+
+- **Rewinding** (D1). `/cloud/history` lists each Project with the earliest
+  time it can go back to: its first library summary, which arrives once its
+  database is complete, or 30 days ago. The AccountObject asks the Project's
+  object to rewind (`restoreTo`): it takes a point-in-time bookmark for the
+  chosen time, points its next start at it, records the undo bookmark in the
+  AccountObject's `project_restore` table, and resets with `ctx.abort()`. A
+  restore covers the database and the file index together; account settings,
+  Studio events and other Projects stay as they are.
+- **The restarted object** prepares its database as on every start, applying
+  any newer bundled migrations. Finishing the restore (`finishRestore`) lists
+  the Project's blob prefix, records every blob that no `project_file`,
+  `released_blob` or `pending_upload` row names as released, repeats that
+  listing an hour later (once upload links issued before the restore have
+  expired), and sends the library summary. The history page finishes any
+  restore whose last step did not run each time it opens.
+- **Undo.** The last rewind of a Project can be undone, once, with its undo
+  bookmark, by the same steps; its restored `released_blob` rows no longer
+  list the newer blobs, so they stay. An upload in progress during a restore
+  answers 410 and its bytes are deleted.
+- Local workerd has no point-in-time restore, so the unit tests stand in for
+  it with storage snapshots; the steps on real storage are
+  [release checks](../operations/cloud-release-checks.md).
+
+## Calls Per Request
+
+Tested with the Node stand-ins counting every object and R2 call
+(`packages/cloud/src/routes/call-budgets.test.ts`):
+
+- a Studio request for a Project costs one Worker → object call and no R2
+  call, once the Worker's isolate knows which object holds the Project (the
+  first request asks the AccountObject first); Studio's current focus costs
+  two, the AccountObject's read of the focus and the answer;
+- a stored file costs one object call and at most one R2 read, none for a
+  `304`;
+- an agent command costs two Worker → AccountObject calls (the session's
+  saved initialize and the batch), then the AccountObject's calls to the
+  Project's object (placing uploads, running the group) and the object's
+  reads of account state, and no R2 call;
+- an open Codex panel's poll costs the AccountObject's route and the
+  Project's answer, and no R2 call.
 
 ## Limits
 
@@ -614,6 +715,9 @@ These are slice 7 of plan 0261. <!-- slice 7: confirm -->
 |---|---|
 | `renku_command` | 1 to 50 commands per call; 5 MB of inline files; 45-second wait per call, then a run id; 100,000 characters of answers inline per batch, the rest as files; 100,000 characters of error output per batch |
 | `renku_upload` | 1 to 50 entries per call; up to 95 MB through the Worker; over 95 MB, up to 5 GiB, straight to R2 with the agent's SHA-256; `{ url }` up to 5 GiB; upload links last one hour; unplaced uploads are deleted after 7 days |
+| `renku cloud upload` | An unfinished upload holds its name 7 days after its last request |
+| History | Rewind to a time in the last 30 days, after the Project's first library summary; undo the last rewind once |
+| Released blobs | Deleted 30 days after their release |
 | `renku_download` | 50 paths and 10 folders per call; download links last one hour, provider-input links 24 hours |
 | `renku_view` | 8 paths per call; image previews 1,024 px on the long edge |
 | Saved answers and folder archives | One-hour links |

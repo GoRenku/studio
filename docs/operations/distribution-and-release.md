@@ -481,9 +481,11 @@ a version, and Studio release archives never contain the sample. A fresh
 installation resolves the latest published sample release when the user starts
 it, through Core's `sample-film-release.ts`
 ([ADR 0122](../decisions/0122-offer-a-pinned-sample-film-and-a-one-time-star-note.md)).
-Renku Cloud never downloads the sample: each release is published once into
-its sample library and copied into an account inside storage when the person
-opens it ([cloud deploy](cloud-deploy.md#publishing-the-sample-film)).
+Renku Cloud never downloads the sample: each release is published once to
+Renku Cloud's bucket, its files under `sample-film/<version>/blobs/` and its
+rows and file index in `sample-film/<version>/template.json`, and every
+account that opens it gets a Project whose files name those shared files;
+nothing is copied ([cloud deploy](cloud-deploy.md#publishing-the-sample-film)).
 
 Tag rules:
 
@@ -562,14 +564,6 @@ The first live release still requires a clean-profile acceptance run from the
 published `beta` ref in both supported hosts. That gate must record the exact
 installed version before and after a second released test version. Do not
 publish the first beta based only on the local marketplace baseline.
-
-## Cloud Sandbox Image Target
-
-`scripts/release/release-targets.mjs` also defines `CONTAINER_IMAGE_TARGET`
-(`linux-x64`, glibc). It is not in `RELEASE_TARGETS`: no download is published
-for it. `download-node-runtime.mjs` accepts it, and
-`packages/sandbox/scripts/assemble-image-context.mjs` uses it to build the Renku
-Cloud container image folder. See [cloud deploy](cloud-deploy.md).
 
 ## Existing Cloudflare Contract
 

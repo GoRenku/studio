@@ -34,8 +34,8 @@ describe('the project downloads page', () => {
     const page = await (await browser.fetch('/cloud/downloads')).text();
     expect(page).toContain('<h2>harbor</h2>');
     expect(page).toContain('<p>The Harbor</p>');
-    expect(page).toContain(`<option value="${folder}">${folder}</option>`);
-    expect(page).not.toContain('<option value="tmp');
+    expect(page).toContain(`<input type="radio" name="folder" value="${folder}"`);
+    expect(page).not.toContain('value="tmp');
 
     const whole = await browser.postForm('/cloud/downloads/archive', { project: 'harbor' });
     expect(whole.status).toBe(200);
@@ -51,6 +51,41 @@ describe('the project downloads page', () => {
     const folderArchive = await readArchive(new Uint8Array(await part.arrayBuffer()));
     expect(folderArchive.members).toEqual([path.posix.basename(material.projectRelativePath)]);
     expect(project.members).toEqual(expect.arrayContaining(folderArchive.members.map((member) => `${folder}/${member}`)));
+  });
+
+  it('lists a Project\'s top-level folders first, each folder that holds folders opening to show them', async () => {
+    const cloud = await openTestCloud();
+    const agent = await cloud.connect();
+    const operations = 'tmp/operations/location-operations.json';
+    await agent.call('renku_command', { commands: [
+      { args: ['create', 'harbor', '--title', 'The Harbor', '--json'] },
+      { args: ['project', 'open', 'harbor', '--json'] },
+      { args: ['location', 'apply', '--file', operations, '--json'], files: { [operations]: JSON.stringify({
+        kind: 'locationOperations',
+        operations: [{ operation: 'location.add', location: { key: 'pier', handle: 'pier', name: 'Pier', description: { overview: 'A wooden pier.' } } }],
+      }) } },
+    ] });
+    const [location] = JSON.parse((await agent.call('renku_command', { commands: [{ args: ['location', 'list', '--json'] }] }) as { results: { stdout: string }[] }).results[0]!.stdout) as { id: string }[];
+    const [upload] = (await agent.call('renku_upload', { uploads: [{ fileName: 'pier.png', size: 4 }] }) as { uploads: { path: string; uploadUrl: string }[] }).uploads;
+    expect((await cloud.fetch(upload!.uploadUrl, { method: 'PUT', body: 'pier', headers: { 'Content-Length': '4' } })).status).toBe(201);
+    const imported = await agent.call('renku_command', { commands: [
+      { args: ['media', 'import', '--purpose', 'location.sheet', '--target', `location:${location!.id}`, '--source', upload!.path, '--title', 'Pier sheet', '--json'] },
+    ] }) as { results: { outcome: string; stdout: string; stderr?: string }[] };
+    expect(imported.results[0]!.outcome, imported.results[0]!.stderr).toBe('succeeded');
+    const sheetFolder = path.posix.dirname((JSON.parse(imported.results[0]!.stdout) as { assetFile: { projectRelativePath: string } }).assetFile.projectRelativePath);
+    const [top, ...nested] = sheetFolder.split('/');
+    expect(nested.length).toBeGreaterThan(0);
+
+    const page = await (await (await cloud.browser()).fetch('/cloud/downloads')).text();
+    const choice = (folder: string) => `<input type="radio" name="folder" value="${folder}" aria-label="${folder}" required>`;
+    const folders = page.slice(page.indexOf('aria-label="Folders of harbor">'));
+    // The top level lists the top folder and opens it to its subfolders, down to the sheet's folder.
+    expect(folders).toContain(`<ul class="folders"><li><details><summary>${choice(top!)} ${top}</summary><ul class="folders">`);
+    expect(folders).toContain(`<li><label>${choice(sheetFolder)} ${nested.at(-1)}</label></li>`);
+    expect(folders.indexOf(choice(top!))).toBeLessThan(folders.indexOf(choice(sheetFolder)));
+
+    const part = await (await cloud.browser()).postForm('/cloud/downloads/archive', { project: 'harbor', folder: sheetFolder });
+    expect((await readArchive(new Uint8Array(await part.arrayBuffer()))).members).toHaveLength(1);
   });
 
   it('refuses an archive asked for from another page, and names a Project the account does not have', async () => {

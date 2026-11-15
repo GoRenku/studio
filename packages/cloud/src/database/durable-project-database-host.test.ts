@@ -122,14 +122,15 @@ describe('the Durable Object database host of one ProjectObject', () => {
     expect(storage.sql.exec('SELECT count(*) AS applied FROM __drizzle_migrations').one().applied).toBe(newer.journal.entries.length);
   });
 
-  it('rolls back a migration Durable Object SQLite refuses, and says why', async () => {
+  it('rolls back a migration Durable Object SQLite refuses, and says which and why', async () => {
     const { host, storage, migrations } = await openHost();
     await host.prepare();
     await host.createProject({ projectName });
     const refused = withNewerMigration(migrations, 'CREATE TABLE cloud_test_part (id TEXT);\n--> statement-breakpoint\nCREATE TEMP TABLE cloud_test_scratch (id TEXT);');
+    const tag = refused.journal.entries.at(-1)!.tag;
 
     const restarted = (await openHost({ storage, migrations: refused })).host;
-    await expect(restarted.prepare()).rejects.toMatchObject({ code: 'PROJECT_DATA042', message: expect.stringMatching(/SQLITE_AUTH/) });
+    await expect(restarted.prepare()).rejects.toMatchObject({ code: 'PROJECT_DATA042', message: expect.stringMatching(new RegExp(`migration ${tag} failed .*SQLITE_AUTH`)) });
     expect(tableNames(storage)).not.toContain('cloud_test_part');
     expect(storage.sql.exec('SELECT count(*) AS applied FROM __drizzle_migrations').one().applied).toBe(migrations.journal.entries.length);
   });

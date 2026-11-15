@@ -1,10 +1,12 @@
 import { channel } from 'node:diagnostics_channel';
 import type { MediaGenerationPreviewResource } from '../../client/media-generation-review.js';
+import { currentRenkuEdition, type RenkuEdition } from '../edition.js';
 import type { StudioEventSource, StudioGenerationPreviewDelivery, StudioProjectRef } from './events.js';
 import {
   isStudioRuntimeDescriptorUsable,
   readStudioRuntimeDescriptor,
 } from './runtime-descriptor.js';
+import { createStudioCoordinationService, createStudioOperationId } from './service.js';
 
 const performanceChannel = channel('renku.performance');
 
@@ -44,12 +46,62 @@ export interface StudioGenerationPreviewsNotification {
   operationId?: string;
 }
 
-export async function notifyStudioProjectResourcesChanged(input: {
+interface StudioNotificationInput<TNotification> {
   homeDir?: string;
-  notification: StudioProjectResourcesChangedNotification;
+  notification: TNotification;
   requestTimeoutMs?: number;
   now?: Date;
-}): Promise<StudioNotificationDeliveryResult> {
+}
+
+type StudioNotifier<TNotification, TResult> = (input: StudioNotificationInput<TNotification>) => Promise<TResult>;
+
+/**
+ * Where Studio's routes run decides how a notification reaches them. On a
+ * person's computer Studio is another program, reached over HTTP while it
+ * runs. In Renku Cloud they run beside every command and panel, so the
+ * notification goes straight to the account's Studio events through Studio
+ * coordination, as Studio's own route records it.
+ */
+const RESOURCE_CHANGE_NOTIFIERS: Readonly<Record<RenkuEdition, StudioNotifier<StudioProjectResourcesChangedNotification, StudioNotificationDeliveryResult>>> = {
+  local: async (input) => await notifyRunningStudioOfResourceChanges(input),
+  cloud: async (input) => {
+    await createStudioCoordinationService({ homeDir: input.homeDir }).appendStudioEvent({
+      type: 'studio.projectResourcesChanged',
+      ...input.notification,
+      operationId: input.notification.operationId ?? createStudioOperationId(),
+    });
+    return { status: 'delivered' };
+  },
+};
+
+const GENERATION_PREVIEW_NOTIFIERS: Readonly<Record<RenkuEdition, StudioNotifier<StudioGenerationPreviewsNotification, StudioGenerationPreviewsDeliveryResult>>> = {
+  local: async (input) => await notifyRunningStudioOfGenerationPreviews(input),
+  cloud: async (input) => {
+    const { delivery } = await createStudioCoordinationService({ homeDir: input.homeDir }).requestGenerationPreviews({
+      ...input.notification,
+      operationId: input.notification.operationId ?? createStudioOperationId(),
+    });
+    return { status: delivery };
+  },
+};
+
+/** Tells Studio which of a project's resources changed, so its open tabs read them again. */
+export async function notifyStudioProjectResourcesChanged(
+  input: StudioNotificationInput<StudioProjectResourcesChangedNotification>
+): Promise<StudioNotificationDeliveryResult> {
+  return await RESOURCE_CHANGE_NOTIFIERS[currentRenkuEdition()](input);
+}
+
+/** Hands generation previews to Studio, which shows them in a tab on their project now or once one opens it. */
+export async function notifyStudioGenerationPreviews(
+  input: StudioNotificationInput<StudioGenerationPreviewsNotification>
+): Promise<StudioGenerationPreviewsDeliveryResult> {
+  return await GENERATION_PREVIEW_NOTIFIERS[currentRenkuEdition()](input);
+}
+
+async function notifyRunningStudioOfResourceChanges(
+  input: StudioNotificationInput<StudioProjectResourcesChangedNotification>
+): Promise<StudioNotificationDeliveryResult> {
   const descriptor = await readStudioRuntimeDescriptor({
     homeDir: input.homeDir,
   });
@@ -71,12 +123,9 @@ export async function notifyStudioProjectResourcesChanged(input: {
   });
 }
 
-export async function notifyStudioGenerationPreviews(input: {
-  homeDir?: string;
-  notification: StudioGenerationPreviewsNotification;
-  requestTimeoutMs?: number;
-  now?: Date;
-}): Promise<StudioGenerationPreviewsDeliveryResult> {
+async function notifyRunningStudioOfGenerationPreviews(
+  input: StudioNotificationInput<StudioGenerationPreviewsNotification>
+): Promise<StudioGenerationPreviewsDeliveryResult> {
   const descriptor = await readStudioRuntimeDescriptor({
     homeDir: input.homeDir,
   });

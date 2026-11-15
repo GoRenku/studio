@@ -6,18 +6,6 @@ export const RELEASE_TARGETS = Object.freeze([
   Object.freeze({ id: 'win32-x64', platform: 'win32', arch: 'x64', archive: 'zip' }),
 ]);
 
-/**
- * Built only for the cloud sandbox container image. Never published as a
- * download, so it is kept out of RELEASE_TARGETS.
- */
-export const CONTAINER_IMAGE_TARGET = Object.freeze({
-  id: 'linux-x64',
-  platform: 'linux',
-  arch: 'x64',
-  libc: 'glibc',
-  archive: 'tar.gz',
-});
-
 export const SUPPORTED_NODE_RANGE = '^22.23.4 || ^24.22.1';
 export const BUNDLED_NODE_VERSION = '24.22.1';
 
@@ -27,14 +15,6 @@ export function requireReleaseTarget(id) {
     throw new Error(`RELEASE001 Unsupported release target: ${id}`);
   }
   return target;
-}
-
-/** Any target the build tooling can produce: published targets plus the container image. */
-export function requireBuildTarget(id) {
-  if (id === CONTAINER_IMAGE_TARGET.id) {
-    return CONTAINER_IMAGE_TARGET;
-  }
-  return requireReleaseTarget(id);
 }
 
 export function requireHostReleaseTarget() {

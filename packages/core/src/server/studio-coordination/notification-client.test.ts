@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { resolveStudioEventStorePath } from '../account-state/local-studio-event-log.js';
+import { currentCoreHost, runWithCoreHost, type CoreHost } from '../core-host/core-host.js';
 import {
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
@@ -14,6 +15,11 @@ import {
   claimStudioRuntimeDescriptor,
   resolveStudioRuntimeDescriptorPath,
 } from './runtime-descriptor.js';
+import { createStudioCoordinationService } from './service.js';
+
+function cloudHost(): CoreHost {
+  return { ...currentCoreHost(), edition: { kind: 'cloud', publicOrigin: 'https://cloud.renku.example' } };
+}
 
 describe('Studio notification client', () => {
   let homeDir: string;
@@ -281,6 +287,20 @@ describe('Studio notification client', () => {
       serverUrl: server.url,
       detail: 'Studio notification request timed out after 20ms.',
     });
+  });
+
+  it('G4: in Renku Cloud records the change and the preview request in the account\'s Studio events, with no Studio program to reach', async () => {
+    const notification = notificationFixture();
+    const preview = { kind: 'image', prompt: 'A stone harbor at dawn.' } as never;
+    const answers = await runWithCoreHost(cloudHost(), async () => ({
+      changed: await notifyStudioProjectResourcesChanged({ homeDir, notification }),
+      previewed: await notifyStudioGenerationPreviews({ homeDir, notification: { projectRef: notification.projectRef, previews: [preview], source: notification.source } }),
+    }));
+
+    expect(answers).toEqual({ changed: { status: 'delivered' }, previewed: { status: 'waiting' } });
+    const { events } = await createStudioCoordinationService({ homeDir }).readStudioEvents();
+    expect(events.map((event) => event.type)).toEqual(['studio.projectResourcesChanged', 'studio.generationPreviewsRequested']);
+    expect(events[0]).toMatchObject({ projectRef: notification.projectRef, resourceKeys: ['surface:story-arc'], operationId: 'studio_operation_test' });
   });
 });
 

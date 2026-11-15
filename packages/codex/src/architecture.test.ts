@@ -24,6 +24,19 @@ it('keeps provider execution and Studio React outside the Codex server package',
   }
 });
 
+it('keeps Cloudflare out of Codex, which the cloud runs inside its own objects', async () => {
+  const files = await fs.readdir(sourceRoot, { recursive: true });
+  const cloudflare = /^(?:cloudflare:|@cloudflare\/|wrangler(?:\/|$))/;
+  for (const file of files.filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))) {
+    const source = ts.createSourceFile(file, await fs.readFile(path.join(sourceRoot, file), 'utf8'), ts.ScriptTarget.Latest, true);
+    const specifiers = source.statements.flatMap((statement) =>
+      (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) && statement.moduleSpecifier && ts.isStringLiteral(statement.moduleSpecifier) ? [statement.moduleSpecifier.text] : []);
+    for (const specifier of specifiers) {
+      expect(cloudflare.test(specifier), `${file} imports ${specifier}; the cloud package composes Codex with Cloudflare`).toBe(false);
+    }
+  }
+});
+
 it('keeps every exported contract file type-only and browser-safe', async () => {
   const manifest = JSON.parse(await fs.readFile(path.join(sourceRoot, '..', 'package.json'), 'utf8')) as { exports: Record<string, { import: string }> };
   const contractFiles = Object.entries(manifest.exports)

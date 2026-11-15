@@ -70,7 +70,6 @@ describe('Studio Preview delivery', () => {
     const { eventId, delivery } = (await answer.json()) as { eventId: string; delivery: string };
     expect(delivery).toBe('waiting');
     const waiting = await route.request(`/generation-previews/waiting?projectId=${projectRef.id}`);
-    expect(waiting.headers.get('X-Renku-Activity')).toBe('background');
     expect(await waiting.json()).toEqual({ requestEventIds: [eventId], previews: [preview] });
 
     const unauthorized = await route.request('/generation-previews/shown', {

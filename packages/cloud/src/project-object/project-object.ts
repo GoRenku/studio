@@ -59,15 +59,22 @@ export class ProjectObject extends DurableObject<Env> {
   }
 
   /**
-   * The object's one alarm runs whatever is due: deleting the uploads whose
-   * bytes never arrived, the panel records past their lifetime, the blobs
-   * released thirty days ago, and a restore's listing an hour after it. Each
-   * sets the alarm again for its next, so a Project with nothing due has none.
+   * The object's one alarm runs whatever is due: forgetting a Project's
+   * transfer from a computer that had no request for seven days, deleting
+   * the uploads whose bytes never arrived, the panel records past their
+   * lifetime, the blobs released thirty days ago, and a restore's listing an
+   * hour after it. Each sets the alarm again for its next, so a Project with
+   * nothing due has none.
    */
   async alarm(): Promise<void> {
     const runtime = this.#runtime;
     if (!runtime) return;
     const now = Date.now();
+    if (runtime.incoming.isAbandoned(now)) {
+      await this.#forgetAbandonedTransfer(runtime);
+      return;
+    }
+    await runtime.incoming.scheduleAbandonment();
     await runtime.pendingUploads.deleteExpired(now);
     await runtime.panels.sweepExpired();
     await runtime.retention.deleteDue(now);
@@ -256,6 +263,13 @@ export class ProjectObject extends DurableObject<Env> {
     return await this.#answer((runtime) => runtime.restore.finish());
   }
 
+  /** An abandoned transfer: the account frees its name first, then its staged blobs and this object's storage are deleted. */
+  async #forgetAbandonedTransfer(runtime: ProjectRuntime): Promise<void> {
+    await runtime.account.releaseIncomingTransfer(runtime.identity.projectName, runtime.identity.projectId);
+    this.#runtime = null;
+    await deleteProjectStorage({ storage: this.ctx.storage, bucket: this.env.RENKU_BUCKET, identity: runtime.identity });
+  }
+
   #require(): ProjectRuntime {
     if (!this.#runtime) throw projectObjectEmpty();
     return this.#runtime;
@@ -282,6 +296,7 @@ export class ProjectObject extends DurableObject<Env> {
       },
     });
     await runtime.pendingUploads.scheduleFirstExpiry();
+    await runtime.incoming.scheduleAbandonment();
     await runtime.panels.sweepExpired();
     await runtime.retention.scheduleDeletion();
     await runtime.restore.scheduleRelisting();

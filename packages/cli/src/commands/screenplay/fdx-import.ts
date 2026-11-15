@@ -1,4 +1,5 @@
 import type { ImportFdxScreenplayReport } from '@gorenku/studio-core/server';
+import { currentCommandFiles } from '../../runtime/command-files.js';
 import type { ScreenplayCommandContext } from './index.js';
 import {
   notifyScreenplayMutation,
@@ -13,7 +14,7 @@ export async function runScreenplayFdxImportCommand(
   const report = await context.service.importFdxScreenplay({
     projectName: await resolveScreenplayProjectName(context),
     homeDir: context.homeDir,
-    sourcePath: requiredScreenplayFlag(context.flags.file, '--file'),
+    ...currentCommandFiles().source(requiredScreenplayFlag(context.flags.file, '--file')),
   });
   if (report.resourceKeys.length > 0) {
     await notifyScreenplayMutation(context, report, 'screenplay import-fdx');

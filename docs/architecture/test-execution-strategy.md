@@ -66,15 +66,16 @@ Root `pnpm test` runs package fast suites:
 - CLI tests.
 - Engines tests.
 - Studio tests.
-- Sandbox tests.
-- Front door tests.
+- Cloud tests.
 
 Root `pnpm check` runs type checks, test type checks, lint, architecture
 checks, the test-execution partition check, and the Renku Cloud parity
 coverage check (`pnpm check:cloud-parity`). It does not run browser e2e.
 
 Root `pnpm test:integration` runs deterministic local integration suites for
-Core, CLI, Studio, and the sandbox's cloud scenarios.
+Core, CLI and Studio. Each suite run gets a temporary folder of its own (the
+Vitest global setup `scripts/vitest-renku-tmpdir-cleanup.mjs` points
+`TMPDIR` at it and removes it at the end), so suites can run side by side.
 
 Root `pnpm test:final` runs:
 
@@ -192,58 +193,56 @@ and fails when a skill names a `renku` command that does not exist.
 
 ### Renku Cloud
 
-Renku Cloud (plan 0258) adds four suites beside the sandbox and front door
-fast tests, plus a coverage check. Each is listed with where it runs.
+Renku Cloud (plans 0258 and 0261) has the cloud package's fast tests, two
+suites in Wrangler's local runtime, agent evals, real-account checks and a
+coverage check. Each is listed with where it runs.
 
 | Suite | Where | Command | Runs in |
 |---|---|---|---|
-| Sandbox and front door fast tests | `packages/sandbox/src`, `packages/front-door/src` | `pnpm --filter @gorenku/studio-sandbox test`, `pnpm --filter @gorenku/studio-front-door test` | Root `pnpm test` |
-| Q1 cloud scenarios | `packages/sandbox/tests/scenarios/` | `pnpm --filter @gorenku/studio-sandbox test:integration` | Root `pnpm test:integration` |
-| Q2 cloud end-to-end | `packages/studio/e2e/cloud/`, `packages/studio/playwright.cloud.config.ts` | `pnpm test:e2e:cloud` | On demand and before a cloud release |
+| Cloud tests | `packages/cloud/src`, `packages/cloud/scripts` | `pnpm --filter @gorenku/studio-cloud test` | Root `pnpm test` |
+| Local end-to-end check | `packages/cloud/scripts/local-end-to-end-check.mjs` | `pnpm --filter @gorenku/studio-cloud test:end-to-end` | On demand and before a cloud release |
+| Q2 cloud browser suite | `packages/studio/e2e/cloud/`, `packages/studio/playwright.cloud.config.ts` | `pnpm test:e2e:cloud` | On demand and before a cloud release |
 | Q3 agent evals | studio-skills `scripts/cloud-evals/` | `pnpm eval:cloud` in studio-skills | On demand and before a cloud release; uses paid model time |
 | Q4 real-account checks | [`docs/operations/cloud-release-checks.md`](../operations/cloud-release-checks.md) | By hand | After each `pnpm deploy:cloud` |
 | Q5 coverage check | `scripts/check-cloud-parity-coverage.mjs` | `pnpm check:cloud-parity` | Root `pnpm check` |
 
-**Q1 cloud scenarios** are deterministic and need no network or Docker. They
-run the real sandbox tools and the real `renku` program in-process, played by
-an MCP test client named as Codex (`codex-mcp-client`) or Claude Code,
-against temporary projects. The front door's links and storage are in-memory
-copies on a loopback server, and a fake provider MCP server serves the
-fictional `acme` provider from `@gorenku/studio-engines/testing`, recording
-what it was sent and how many jobs ran at once. Every scenario that writes
-also runs the local way, and both projects must match apart from ids and
-times. Scenarios run the built packages, as the sandbox image does, so run
-`pnpm build` first. Each file runs in its own process.
+**Cloud tests** are deterministic and need no network. The test cloud
+(`src/testing/test-cloud.ts`) runs the Worker's fetch with the AccountObject
+and ProjectObjects as in-process objects over a Node stand-in for SQLite
+Durable Object storage, an in-memory R2 bucket and the built static assets,
+so the real agent tools, the real CLI commands, Studio's routes and the Codex
+panels run as on Cloudflare. An MCP test client named as Codex
+(`codex-mcp-client`) or Claude Code plays the AI app. The test cloud records
+every object and R2 call with who made it, so tests hold requests to their
+call budgets. Its `pretest` generates the bundle inputs, so Core must be
+built first (`pnpm build:core`).
 
-**Q2 cloud end-to-end** runs the real sandbox image under `wrangler dev` with
-Docker. Playwright is the person's browser, and an MCP test client signed in
-as the test user is the AI app. It needs, in the developer's shell:
+**The local end-to-end check** runs Core's bundled migrations in a Durable
+Object from the oldest cloud database, then the Worker under Wrangler's local
+runtime with fictional secrets and a temporary state folder, signed in through
+the operator routes: Studio, the agent tools, the Codex panels, the sample
+film, `renku cloud upload` and `download` with the CLI on this computer, the
+downloads page and the history page. It prints each step's time.
 
-- Docker running;
-- a WorkOS development test user: `RENKU_CLOUD_E2E_EMAIL` and
-  `RENKU_CLOUD_E2E_PASSWORD`. Without them every case is skipped with a
-  message, and no server starts;
-- `RENKU_CLOUD_E2E_OPERATOR_TOKEN`, equal to `OPERATOR_TOKEN` in the front
-  door's `.dev.vars`, for forced sleeps through
-  `POST /operator/sandboxes/<accountId>/sleep`.
-
-Its web server runs `pnpm build`, builds the image folder and starts
-`wrangler dev` on port 8787, so the first run also builds the container image
-and takes a long time. One worker, no retries, no traces (sign-in types the
-test user's password).
+**Q2 cloud browser suite** runs the Worker with `wrangler dev` on
+`http://127.0.0.1:8797` (`RENKU_CLOUD_E2E_PORT`), with fictional secrets and
+an empty state folder each run. Playwright is the person's browser and an MCP
+test client the AI app, both signed in through the operator routes with an
+operator token the configuration makes for the run; nothing reaches WorkOS
+or Cloudflare. Its web server builds the bundle inputs first, so it runs the
+code under test. It needs the studio-skills repository, whose Skills the
+Worker bundles; without it every case is skipped with a message, and no
+server starts. The staging recording cases use Google Chrome (WebCodecs).
+One worker, no retries.
 
 **Q3 agent evals** run Claude Code (`claude -p`) and the Codex CLI
-(`codex exec`) headless with the Renku Cloud plugin. They run against this
-repository's eval launcher, `packages/sandbox/tests/evals/serve-cloud-for-evals.mjs`,
-which serves the sandbox tools on loopback with the fake `acme` provider MCP
-server, so they need a built studio checkout (`pnpm build` here). A case whose
-AI app or required program (such as Blender) is not installed is skipped. The
-cases are Markdown files in `scripts/cloud-evals/cases/`. Pass or fail comes
-from the project afterwards and the recorded calls, never from the
-transcript. `pnpm eval:cloud --list` lists the cases;
-`--case <name|case id>` and `--app claude-code|codex` narrow a run;
-`--studio <checkout>` points at this repository when it is not `../studio`.
-Every run spends model time, so it is never part of a gate.
+(`codex exec`) headless with the Renku Cloud plugin. The cases are Markdown
+files in `scripts/cloud-evals/cases/`, and pass or fail comes from the
+project afterwards and the recorded calls, never from the transcript. Their
+runner starts a local cloud from this repository; the Durable Object design
+has no launcher for it yet, so `pnpm eval:cloud` cannot run until one is
+built (plan 0261). Every run spends model time, so it is never part of a
+gate.
 
 **Case ids.** Every scenario, end-to-end test and eval that proves a case of
 the [Renku Cloud Parity](renku-cloud-parity.md) design names the case first:
@@ -369,10 +368,11 @@ Engines live provider e2e:
 pnpm --dir packages/cli test:e2e
 ```
 
-Renku Cloud end-to-end (needs Docker and the WorkOS test user) and agent
-evals (in studio-skills; uses paid model time):
+Renku Cloud in Wrangler's local runtime, and agent evals (in studio-skills;
+uses paid model time):
 
 ```bash
+pnpm --filter @gorenku/studio-cloud test:end-to-end
 pnpm test:e2e:cloud
 cd ../studio-skills && pnpm eval:cloud
 ```
@@ -570,10 +570,11 @@ pnpm test:e2e:studio
 Provider e2e remains separate because it may require credentials, network, and
 cost approval.
 
-A change to Renku Cloud (the sandbox, the front door, or a cloud branch in
-another package) also runs, once, near the end:
+A change to Renku Cloud (`packages/cloud`, or a composition input another
+package gives it) also runs, once, near the end:
 
 ```bash
+pnpm --filter @gorenku/studio-cloud test:end-to-end
 pnpm test:e2e:cloud
 cd ../studio-skills && pnpm test && pnpm eval:cloud
 ```

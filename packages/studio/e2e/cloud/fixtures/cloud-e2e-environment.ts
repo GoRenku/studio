@@ -1,40 +1,41 @@
-/** The local front door `wrangler dev` serves; signed links and the recorder link point here too. */
-export const CLOUD_E2E_ORIGIN = 'http://localhost:8787';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-/** How long a wake may take: the sandbox restores every project of the test account before Studio answers. */
-export const SANDBOX_WAKE_TIMEOUT_MS = 5 * 60_000;
+/** The Worker's port in Wrangler's local runtime; never Studio's own development port. */
+export const CLOUD_E2E_PORT = Number(process.env.RENKU_CLOUD_E2E_PORT ?? '8797');
 
-/** The WorkOS development test user the suite signs in as, from the developer's shell. */
-export interface CloudE2eAccount {
-  email: string;
-  password: string;
+/** The local Worker the suite starts; signed links, the recorder link and `studio current` point here too. */
+export const CLOUD_E2E_ORIGIN = `http://127.0.0.1:${CLOUD_E2E_PORT}`;
+
+/** The fictional person the suite signs in as, through the Worker's development sign-in. */
+export const CLOUD_E2E_PERSON = { workosUserId: 'user_cloud_e2e', email: 'director@example.test' };
+
+const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../..');
+
+/** Where this run's local Durable Objects, R2 and fictional secrets live, outside the repository. */
+export function cloudE2eStateFolder(): string {
+  return path.join(os.tmpdir(), `renku-cloud-e2e-${CLOUD_E2E_PORT}`);
 }
 
-export const CLOUD_E2E_SKIP_REASON =
-  'Renku Cloud end-to-end cases sign in as a WorkOS development test user. Set RENKU_CLOUD_E2E_EMAIL and RENKU_CLOUD_E2E_PASSWORD in the shell to run them; every case is skipped without them.';
-
-/** The test user, or null when the shell does not name one; the suite is then skipped. */
-export function readCloudE2eAccount(): CloudE2eAccount | null {
-  const email = process.env.RENKU_CLOUD_E2E_EMAIL?.trim();
-  const password = process.env.RENKU_CLOUD_E2E_PASSWORD;
-  return email && password ? { email, password } : null;
+/**
+ * What the suite needs that this computer may not have, or null when it has
+ * everything: the Worker bundles the Skills committed in the studio-skills
+ * repository, which is RENKU_SKILLS_REPOSITORY or ../studio-skills beside
+ * this repository. Every case is skipped without it.
+ */
+export function readMissingCloudE2eRequirement(): string | null {
+  const skillsRepository = process.env.RENKU_SKILLS_REPOSITORY ?? path.resolve(repositoryRoot, '..', 'studio-skills');
+  if (fs.existsSync(path.join(skillsRepository, 'skills'))) return null;
+  return `Renku Cloud end-to-end cases run the Worker, which bundles the Skills of the studio-skills repository, and none was found at ${skillsRepository}. Set RENKU_SKILLS_REPOSITORY to its folder to run them; every case is skipped without it.`;
 }
 
-export function requireCloudE2eAccount(): CloudE2eAccount {
-  const account = readCloudE2eAccount();
-  if (!account) {
-    throw new Error(CLOUD_E2E_SKIP_REASON);
-  }
-  return account;
-}
-
-/** The front door's operator token, which forced sleeps need; it must equal OPERATOR_TOKEN in the front door's .dev.vars. */
+/** The operator token of this run, which the configuration made and gave the Worker. */
 export function requireOperatorToken(): string {
   const token = process.env.RENKU_CLOUD_E2E_OPERATOR_TOKEN;
   if (!token) {
-    throw new Error(
-      'RENKU_CLOUD_E2E_OPERATOR_TOKEN is not set. Forced sleeps go through the front door operator route: set it to OPERATOR_TOKEN from packages/front-door/.dev.vars.'
-    );
+    throw new Error('RENKU_CLOUD_E2E_OPERATOR_TOKEN is not set: run the suite with pnpm test:e2e:cloud, whose configuration starts the Worker with it.');
   }
   return token;
 }

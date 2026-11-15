@@ -227,6 +227,31 @@ describe('files from the agent\'s computer and the web', () => {
     expect((await download({ paths: ['tmp/uploads/master.mov'] })).files).toMatchObject([{ path: 'tmp/uploads/master.mov', size }]);
   });
 
+  it('I3: an FDX and a supporting file the agent uploads import by their Project paths; I5: an uploaded export goes in place for review', async () => {
+    const scene = (heading: string) => `<Paragraph Type="Scene Heading"><Text>${heading}</Text></Paragraph><Paragraph Type="Action"><Text>The tide turns.</Text></Paragraph>`;
+    const screenplay = (headings: string[]) => `<?xml version="1.0" encoding="UTF-8" standalone="no" ?>\n<FinalDraft DocumentType="Script" Template="No" Version="3"><Content>${headings.map(scene).join('')}</Content></FinalDraft>\n`;
+    const files = [
+      { fileName: 'harbor.fdx', bytes: bytesOf(screenplay(['INT. HARBOR - DAY'])) },
+      { fileName: 'tide-tables.md', bytes: bytesOf('# Tide tables\n') },
+      { fileName: 'harbor-edit.fdx', bytes: bytesOf(screenplay(['INT. HARBOR - DAY', 'EXT. PIER - NIGHT'])) },
+    ];
+    const answer = await upload(files.map((file) => ({ fileName: file.fileName, size: file.bytes.length })));
+    for (const [index, status] of answer.uploads!.entries()) expect((await send(status.uploadUrl!, files[index]!.bytes)).status).toBe(201);
+
+    const imported = await run([
+      { args: ['screenplay', 'import-fdx', '--file', 'tmp/uploads/harbor.fdx', '--json'] },
+      { args: ['screenplay', 'supporting-material', 'import', '--file', 'tmp/uploads/tide-tables.md', '--json'] },
+      { args: ['screenplay', 'fdx', 'update', '--source', 'tmp/uploads/harbor-edit.fdx', '--json'] },
+    ]);
+    expect(imported.results.map((result) => result.outcome), JSON.stringify(imported.results.map((result) => result.stderr))).toEqual(['succeeded', 'succeeded', 'succeeded']);
+    expect(JSON.parse(imported.results[0]!.stdout!)).toMatchObject({ status: 'imported', screenplayImport: { sourceFilename: 'harbor.fdx' }, counts: { scenes: 1 } });
+    expect(JSON.parse(imported.results[1]!.stdout!)).toMatchObject({ status: 'imported', material: { contentHash: sha256(files[1]!.bytes) } });
+    expect(JSON.parse(imported.results[2]!.stdout!)).toMatchObject({ exportPath: 'screenplay/edit/script.fdx', state: 'pending', sourceSha256: sha256(files[2]!.bytes) });
+
+    const missing = await run([{ args: ['screenplay', 'import-fdx', '--file', 'tmp/uploads/never-sent.fdx', '--json'] }]);
+    expect(JSON.parse(missing.results[0]!.stderr!)).toMatchObject({ error: { code: 'CORE_PROJECT_FILE_NOT_FOUND' } });
+  });
+
   it('deletes an upload whose bytes never arrive seven days after its link, with the alarm set only while one is due', async () => {
     const answer = await upload([{ fileName: 'late.png', size: 4 }]);
     const project = await projectObjectOf(cloud);

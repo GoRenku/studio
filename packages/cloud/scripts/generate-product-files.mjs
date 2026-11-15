@@ -3,7 +3,7 @@
 // - visualLanguageCatalog: every file of Core's catalog/visual-language folder;
 // - skills: the files committed under skills/ in the studio-skills repository at its HEAD commit,
 //   and SKILLS_RELEASE.json beside them, recording that commit and its release tag (null when
-//   HEAD is not tagged), as the old sandbox image recorded them.
+//   HEAD is not tagged).
 // The Worker reads both through src/product-files/bundled-product-files.ts.
 // The studio-skills repository is RENKU_SKILLS_REPOSITORY, or ../studio-skills beside this
 // repository; without it the generator fails.

@@ -28,8 +28,9 @@ import { ProjectRestore } from './project-restore.js';
 /**
  * What a ProjectObject runs on once it holds a Project: its database host,
  * Core, Studio and the Codex panels composed over it, its account, the
- * deletion of released blobs and old uploads on the object's one alarm, its
- * restores, and the Project's way in and out of a computer.
+ * deletion of released blobs, old uploads and abandoned transfers on the
+ * object's one alarm, its restores, and the Project's way in and out of a
+ * computer.
  */
 export interface ProjectRuntime {
   identity: ProjectIdentity;
@@ -109,6 +110,7 @@ export async function openProjectRuntime(input: {
       databaseHost,
       template: BUNDLED_PROJECT_TEMPLATE,
       schema: bundledSchemaStamp(BUNDLED_PROJECT_TEMPLATE, BUNDLED_PROJECT_MIGRATIONS.schemaGeneration),
+      scheduleExpiry: input.scheduleExpiry,
     }),
     outgoing: new OutgoingProject({
       storage: databaseHost.storage, files: databaseHost.files, fileLinks, identity, template: BUNDLED_PROJECT_TEMPLATE, databasePath: databaseHost.databasePath,

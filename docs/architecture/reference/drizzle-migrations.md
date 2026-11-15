@@ -453,14 +453,15 @@ migrations must not use:
 - `PRAGMA user_version`, which Durable Object SQLite refuses
   (`SQLITE_AUTH`). The schema generation lives in `project_store_schema`; see
   [Project Store Schema Generation](#project-store-schema-generation).
-- `CREATE TEMP TABLE` or any other temporary table. A preservation step that
-  copies rows aside uses an ordinary table that the migration creates and
-  drops itself.
-- `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT` or `RELEASE`. Durable Object
-  SQLite refuses transaction statements sent through `sql.exec()`; the
+- `CREATE TEMP TABLE`, or any other temporary table, view or trigger
+  (`SQLITE_AUTH`). A preservation step that copies rows aside uses an ordinary
+  table that the migration creates and drops itself.
+- `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT` or `RELEASE`. Durable
+  Object SQLite refuses transaction statements sent through `sql.exec()`; the
   migrator applies every pending migration inside one `transactionSync`.
-- very long compound `SELECT` statements, such as long `UNION` chains.
-  Durable Object SQLite's compound-SELECT limit is lower than local SQLite's.
+- a compound `SELECT` of more than 5 terms, such as a long `UNION ALL` chain.
+  Wrangler's local runtime refuses the sixth term ("too many terms in compound
+  SELECT"); local SQLite allows 500.
 
 Foreign keys are on and enforced in Durable Object SQLite, as in Core's local
 sessions, and a migration cannot turn them off: it runs inside a transaction,
@@ -471,7 +472,26 @@ ordinary table in place of a temporary one. `PRAGMA defer_foreign_keys`,
 `pragma_foreign_key_check` and `pragma_quick_check` work there.
 
 Migrations before 0102 are history and stay as they are. The cloud never
-replays them.
+replays them: the oldest database a cloud Project can have is at 0102, which
+creates `project_store_schema`.
+
+### Checks Before Deploy
+
+- **The generator refuses.** `generate-project-database.mjs` stops with
+  `CLOUD_PROJECT_MIGRATION_REFUSED` when a migration after 0102 holds a
+  statement of the list above that Durable Object SQLite refuses (`PRAGMA
+  user_version`, a temporary table, view or trigger, a transaction
+  statement), naming each migration file and statement number. The rules live
+  in `packages/cloud/scripts/durable-sqlite-rules.ts`; the Node stand-in for
+  Durable Object storage refuses the same statements.
+- **The migrations run in a Durable Object.** The local end-to-end check
+  (`pnpm --filter @gorenku/studio-cloud test:end-to-end`) makes a database at
+  migration 0102 with Drizzle Kit, loads it into a Durable Object in
+  Wrangler's local runtime (`scripts/durable-migration-check-worker.ts`) and
+  brings it to the bundled schema as a ProjectObject's start does, so the
+  compound-SELECT limit and any refusal the rules do not list fail there. It
+  also proves that a newer migration applies and that one Durable Object
+  SQLite refuses fails with `PROJECT_DATA042` naming it.
 
 ### The Cloud's Template And Bundled Migrations
 
@@ -500,15 +520,21 @@ The Worker bundles both:
   fails with `PROJECT_DATA042`, naming SQLite's reason;
 - there is no backup file: `migrateProject` reports `preMigrationBackup:
   null`, because the object's point-in-time restore covers its database;
-- a Project moved in with `renku cloud upload` arrives at the current schema, <!-- slice 7: confirm -->
-  because the command migrates the local database first.
+- a Project moved in with `renku cloud upload` arrives at the current schema,
+  because the command migrates the local database first and Renku Cloud
+  refuses another schema before anything is sent; its rows are written with
+  the bundled schema at the finish, so no migration runs then;
+- the sample film's published rows arrive at the schema of the Renku that
+  published them, and the bundled migrations newer than that apply when it is
+  placed.
 
 The cloud package's tests load the template and apply migrations in a Node
 stand-in for Durable Object storage (`packages/cloud/src/testing/sqlite-durable-storage.ts`):
 an in-memory `better-sqlite3` database that enforces foreign keys, runs one
-statement per `exec`, and refuses `PRAGMA user_version`, temporary tables and
-transaction statements as Durable Object SQLite does. It does not apply Durable
-Object SQLite's lower compound-SELECT limit, so keep compound `SELECT`s short.
+statement per `exec`, and refuses the statements of
+`scripts/durable-sqlite-rules.ts` as Durable Object SQLite does. The
+compound-SELECT limit is only checked in the Durable Object of the local
+end-to-end check.
 
 ## Shipped Project Upgrades
 

@@ -1,7 +1,7 @@
 import { assertInvited } from './invites.js';
 import { fetchWorkosUser, type WorkosUser } from './workos-api.js';
 
-/** A Renku Cloud account: one sandbox and one storage prefix, owned by one WorkOS user. */
+/** A Renku Cloud account, owned by one WorkOS user: its AccountObject is named by the account id, and its Projects' blobs live under `accounts/<accountId>/`. */
 export interface RenkuAccount {
   accountId: string;
   workosUserId: string;

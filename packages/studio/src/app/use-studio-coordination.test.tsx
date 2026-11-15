@@ -80,8 +80,8 @@ it('G5: continues from the end the server gives after a restart and reports the 
 
 it('G5: reports focus once it reaches the server, even when the first polls fail', async () => {
   api.readStudioEvents
-    .mockRejectedValueOnce(new Error('Studio is waking'))
-    .mockRejectedValueOnce(new Error('Studio is waking'))
+    .mockRejectedValueOnce(new Error('Studio is unreachable'))
+    .mockRejectedValueOnce(new Error('Studio is unreachable'))
     .mockResolvedValue({ events: [], nextCursor: '0', warnings: [], resetCursor: false });
   render(<Harness />);
   await act(async () => { await vi.advanceTimersByTimeAsync(2_000); });

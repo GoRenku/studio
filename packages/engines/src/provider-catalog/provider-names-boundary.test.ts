@@ -13,7 +13,7 @@ import { listProviderDescriptors } from './catalog.js';
  */
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 
-const SCANNED_PACKAGES = ['core', 'cli', 'studio', 'codex', 'sandbox', 'front-door', 'diagnostics']
+const SCANNED_PACKAGES = ['core', 'cli', 'studio', 'codex', 'diagnostics']
   .map((name) => `packages/${name}`);
 
 /**

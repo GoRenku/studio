@@ -21,7 +21,7 @@ import type { DurableSqlStorage } from '../database/durable-database-session.js'
 import { writeProjectDatabaseTemplate, type ProjectDatabaseTemplate, type ProjectTemplateTable } from '../database/project-database-template.js';
 import { listAllObjects } from '../files/bucket-listing.js';
 import type { IndexedProjectEntry } from '../files/cloud-project-file-store.js';
-import { FRONT_DOOR_UPLOAD_LIMIT_BYTES, UPLOAD_LIMIT_BYTES } from '../files/pending-uploads.js';
+import { FRONT_DOOR_UPLOAD_LIMIT_BYTES, PENDING_UPLOAD_LIFETIME_MS, UPLOAD_LIMIT_BYTES } from '../files/pending-uploads.js';
 import { presignBlobPut } from '../files/presigned-blob-put.js';
 import { projectBlobPrefix } from '../files/project-blob-keys.js';
 import { LINK_LIFETIME_MS, linkUrl, signLink } from '../links/link-tokens.js';
@@ -35,10 +35,14 @@ import {
   projectTransferSchemaMismatch,
 } from './transfer-errors.js';
 
+/** An upload that did not finish holds its name this long after its last request, as long as an upload link's bytes are waited for. */
+export const UNFINISHED_TRANSFER_LIFETIME_MS = PENDING_UPLOAD_LIFETIME_MS;
+
 /**
  * Staging for a Project on its way in, in its ProjectObject's SQLite, beside
  * the file index: the file contents it brings by SHA-256 with their blob keys,
- * its table rows in the order they came, and its file index entries.
+ * its table rows in the order they came, its file index entries, and when
+ * the transfer's last request came.
  */
 const STAGING_TABLES = [
   `CREATE TABLE IF NOT EXISTS transfer_blob (
@@ -58,8 +62,12 @@ const STAGING_TABLES = [
     size INTEGER,
     modified_ms INTEGER NOT NULL
   )`,
+  `CREATE TABLE IF NOT EXISTS transfer_request (
+    singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+    last_ms INTEGER NOT NULL
+  )`,
 ];
-const STAGING_TABLE_NAMES = ['transfer_blob', 'transfer_row', 'transfer_entry'];
+const STAGING_TABLE_NAMES = ['transfer_blob', 'transfer_row', 'transfer_entry', 'transfer_request'];
 const SHA256 = /^[0-9a-f]{64}$/;
 /** Staged rows are read back this many at a time. */
 const STAGED_ROWS_PER_READ = 500;
@@ -107,7 +115,9 @@ function isRowValue(value: unknown): value is ProjectRowValue {
  * Rows and file index entries are staged, one transaction per batch; the
  * finish writes the bundled schema, every staged row and the file index in
  * one transaction with foreign keys checked at its end, then drops the
- * staging. Nothing of the Project is seen before the finish commits.
+ * staging. Nothing of the Project is seen before the finish commits. A
+ * transfer that has had no request for seven days is abandoned: the
+ * object's alarm frees its name and deletes what it staged.
  */
 export class IncomingProject {
   readonly #storage: DurableSqlStorage;
@@ -117,6 +127,7 @@ export class IncomingProject {
   readonly #databaseHost: DurableProjectDatabaseHost;
   readonly #template: ProjectDatabaseTemplate;
   readonly #schema: ProjectSchemaStamp;
+  readonly #scheduleExpiry: (atMs: number) => Promise<void>;
 
   constructor(input: {
     storage: DurableSqlStorage;
@@ -128,6 +139,8 @@ export class IncomingProject {
     template: ProjectDatabaseTemplate;
     /** The schema of the bundled template. */
     schema: ProjectSchemaStamp;
+    /** Sets the object's one alarm for work that is due then, unless an earlier one is set. */
+    scheduleExpiry(atMs: number): Promise<void>;
   }) {
     this.#storage = input.storage;
     this.#bucket = input.bucket;
@@ -136,11 +149,24 @@ export class IncomingProject {
     this.#databaseHost = input.databaseHost;
     this.#template = input.template;
     this.#schema = input.schema;
+    this.#scheduleExpiry = input.scheduleExpiry;
   }
 
   /** Whether the Project has arrived: its database is written. */
   hasArrived(): boolean {
     return projectDatabaseExists(this.#storage);
+  }
+
+  /** Whether a transfer that did not finish has had no request for seven days, so its name and staging go. */
+  isAbandoned(now = Date.now()): boolean {
+    const last = this.#lastRequestMs();
+    return last !== null && !this.hasArrived() && last + UNFINISHED_TRANSFER_LIFETIME_MS <= now;
+  }
+
+  /** Sets the alarm for the day an unfinished transfer is abandoned, as when the object starts. */
+  async scheduleAbandonment(): Promise<void> {
+    const last = this.#lastRequestMs();
+    if (last !== null && !this.hasArrived()) await this.#scheduleExpiry(last + UNFINISHED_TRANSFER_LIFETIME_MS);
   }
 
   /** Checks the schema, records the file contents the Project brings, and links each one storage lacks. */
@@ -159,6 +185,7 @@ export class IncomingProject {
     }
     const blobs = this.#storage.transactionSync(() => {
       for (const statement of STAGING_TABLES) this.#storage.sql.exec(statement);
+      this.#recordRequest();
       // A start again sends its rows and entries again.
       this.#storage.sql.exec('DELETE FROM transfer_row');
       this.#storage.sql.exec('DELETE FROM transfer_entry');
@@ -171,6 +198,7 @@ export class IncomingProject {
       }
       return this.#blobs();
     });
+    await this.scheduleAbandonment();
     const stored = await this.#storedSizes();
     const sent = new Set(input.blobs.map((blob) => blob.sha256));
     const missing = blobs.filter((blob) => sent.has(blob.sha256) && stored.get(blob.blob_key) !== blob.size);
@@ -180,11 +208,11 @@ export class IncomingProject {
   }
 
   /** Stages one batch of a table's rows, in the order they came. */
-  stageRows(batch: ProjectTableRows): ProjectTransferStaged {
+  async stageRows(batch: ProjectTableRows): Promise<ProjectTransferStaged> {
+    await this.#requestArrived();
     const table = this.#templateTable(batch?.table);
     const columns = this.#columnOrder(table, batch.columns);
     if (!Array.isArray(batch.rows)) throw projectTransferInvalid(`The rows of ${table.name} are not a list.`);
-    this.#requireStarted();
     this.#storage.transactionSync(() => {
       for (const row of batch.rows) {
         if (!Array.isArray(row) || row.length !== columns.length || !row.every(isRowValue)) {
@@ -198,9 +226,9 @@ export class IncomingProject {
   }
 
   /** Stages one batch of the Project's file index; each file names a content the start listed. */
-  stageEntries(entries: ProjectTransferEntry[]): ProjectTransferStaged {
+  async stageEntries(entries: ProjectTransferEntry[]): Promise<ProjectTransferStaged> {
+    await this.#requestArrived();
     if (!Array.isArray(entries)) throw projectTransferInvalid('The file index entries are not a list.');
-    this.#requireStarted();
     this.#storage.transactionSync(() => {
       for (const entry of entries) {
         const path = this.#entryPath(entry);
@@ -228,7 +256,7 @@ export class IncomingProject {
    * File contents nothing names are deleted. Answers the library summary.
    */
   async finish(): Promise<{ summary: ProjectSummary; report: Omit<ProjectTransferFinished, 'projectName'> }> {
-    this.#requireStarted();
+    await this.#requestArrived();
     const entries = this.#storage.sql.exec<EntryRow>('SELECT * FROM transfer_entry ORDER BY path').toArray();
     const keyOf = new Map(this.#blobs().map((blob) => [blob.sha256, blob]));
     const stored = await this.#storedSizes();
@@ -312,10 +340,24 @@ export class IncomingProject {
     return path;
   }
 
-  #requireStarted(): void {
-    if (this.#storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'transfer_blob'").toArray().length === 0) {
-      throw projectTransferNotFound(this.#identity.projectName);
-    }
+  /** A step of a started transfer arrived: its time is kept, which holds the name seven days more. */
+  async #requestArrived(): Promise<void> {
+    if (this.#lastRequestMs() === null) throw projectTransferNotFound(this.#identity.projectName);
+    this.#recordRequest();
+    await this.scheduleAbandonment();
+  }
+
+  #recordRequest(): void {
+    this.#storage.sql.exec(
+      'INSERT INTO transfer_request (singleton_id, last_ms) VALUES (1, ?) ON CONFLICT (singleton_id) DO UPDATE SET last_ms = excluded.last_ms',
+      Date.now(),
+    );
+  }
+
+  /** When the transfer's last request came, or null when no transfer has started here. */
+  #lastRequestMs(): number | null {
+    if (this.#storage.sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'transfer_request'").toArray().length === 0) return null;
+    return this.#storage.sql.exec<{ last_ms: number }>('SELECT last_ms FROM transfer_request WHERE singleton_id = 1').toArray()[0]?.last_ms ?? null;
   }
 
   #blobs(): BlobRow[] {

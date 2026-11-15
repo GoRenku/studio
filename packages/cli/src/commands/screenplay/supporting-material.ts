@@ -1,5 +1,6 @@
 import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { ImportScreenplaySupportingMaterialReport } from '@gorenku/studio-core/server';
+import { currentCommandFiles } from '../../runtime/command-files.js';
 import type { ScreenplayCommandContext } from './index.js';
 import {
   requiredScreenplayFlag,
@@ -16,7 +17,7 @@ export async function runScreenplaySupportingMaterialCommand(
   const report = await context.service.importScreenplaySupportingMaterial({
     projectName: await resolveScreenplayProjectName(context),
     homeDir: context.homeDir,
-    sourcePath: requiredScreenplayFlag(context.flags.file, '--file'),
+    ...currentCommandFiles().source(requiredScreenplayFlag(context.flags.file, '--file')),
   });
   if (context.json) {
     writeScreenplayJson(context.io, report);

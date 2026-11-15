@@ -4,6 +4,7 @@ import { FDX_EXPORT_PATH, type FdxExportReplacement } from '../../../client/scre
 import { readProjectRecord } from '../../database/access/project.js';
 import { openProjectSession } from '../../database/lifecycle/active-session.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import type { ProjectFileSource } from '../../project-files/project-file-source.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import { createFdxExportFolders, requireFdxImport, resolveFdxExportPath, type FdxUpdateProjectInput } from './external-file.js';
 import { mapFdxScreenplay } from './mapping/screenplay.js';
@@ -17,10 +18,10 @@ export interface FdxExportFile {
   bytes: Buffer;
 }
 
-/** An updated export from a file the caller can read, or from bytes it received. */
+/** An updated export from a file outside the Project or a Project file such as an upload, or from bytes the caller received. */
 export type ReplaceFdxExportFileInput = FdxUpdateProjectInput & (
-  | { sourcePath: string; bytes?: never }
-  | { bytes: Uint8Array; sourcePath?: never }
+  | (ProjectFileSource & { bytes?: never })
+  | { bytes: Uint8Array; sourcePath?: never; sourceProjectPath?: never }
 );
 
 /** The current handoff file; a project without one fails with `SCREENPLAY_FDX_SOURCE_NOT_FOUND`. */
@@ -45,9 +46,9 @@ export async function readFdxExportFile(input: FdxUpdateProjectInput): Promise<F
 export async function replaceFdxExportFile(input: ReplaceFdxExportFileInput): Promise<FdxExportReplacement> {
   const { session, files } = await openProjectSession(input);
   try {
-    const bytes = input.sourcePath === undefined
-      ? requireFdxExportBytes(input.bytes)
-      : await readOutsideFdxExport(files, path.resolve(input.sourcePath));
+    const bytes = input.bytes === undefined
+      ? await readFdxExportSource(files, input)
+      : requireFdxExportBytes(input.bytes);
     const source = decodeFdxSource(FDX_EXPORT_PATH, bytes);
     mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
     const accepted = requireImportSourceSha256(session, requireFdxImport(session));
@@ -82,9 +83,9 @@ function requireFdxExportBytes(bytes: Uint8Array): Buffer {
   return Buffer.from(bytes);
 }
 
-/** Reads an export from a file outside the Project through a copy in tmp/imports. */
-async function readOutsideFdxExport(files: ProjectFileStore, absolutePath: string): Promise<Buffer> {
-  const stagedSourcePath = await stageFdxSource(files, absolutePath);
+/** Reads an export from a file outside the Project, or a Project file, through a copy in tmp/imports. */
+async function readFdxExportSource(files: ProjectFileStore, source: ProjectFileSource): Promise<Buffer> {
+  const stagedSourcePath = await stageFdxSource(files, source);
   try {
     return await readFdxSourceBytes(files, stagedSourcePath);
   } finally {

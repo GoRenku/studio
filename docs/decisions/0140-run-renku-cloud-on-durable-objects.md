@@ -2,9 +2,8 @@
 
 Date: 2026-11-14
 
-Status: accepted (built by plan 0261 through slice 6 and checked in Wrangler's
-local runtime; the sample film, project transfers, history and retention are
-slice 7; the checks on Cloudflare run after each deploy)
+Status: accepted (built by plan 0261 through slice 8 and checked in Wrangler's
+local runtime; the checks on Cloudflare run after each deploy)
 
 Supersedes [ADR 0134](0134-run-the-cloud-edition-as-one-sandbox-per-person.md)
 and [ADR 0139](0139-load-cloud-project-files-on-demand.md). Keeps the agent
@@ -83,12 +82,13 @@ statement.
 
 All approved by the user on 2026-11-14.
 
-- **D1: history through Durable Object point-in-time restore**, for 30 days, <!-- slice 7: confirm -->
+- **D1: history through Durable Object point-in-time restore**, for 30 days,
   with rewind and undo, instead of Renku's own saves. A restore covers the
-  database and the file index together. Blobs are immutable, and a released
-  blob is kept 30 days, so any restorable point finds its bytes. Renku keeps
-  no Saver and no save pieces.
-- **D2: the sample film's blobs are shared** from <!-- slice 7: confirm -->
+  database and the file index together; the last rewind of a Project can be
+  undone once. Blobs are immutable, and a released blob is kept 30 days, so
+  any restorable point finds its bytes. Renku keeps no Saver and no save
+  pieces.
+- **D2: the sample film's blobs are shared** from
   `sample-film/<version>/blobs/` in R2, not copied into each account.
   Opening the sample writes index rows only; files the person adds or
   changes go to the account's own prefix.
@@ -127,15 +127,18 @@ All approved by the user on 2026-11-14.
   about 43 ms; an agent command 15–40 ms; an upload or download about 10 ms;
   a panel open 6–12 ms and a panel page read 27–31 ms. Timings on
   `app.gorenku.com` are a release check.
-- The Worker bundle is 11,678 KiB, 1,904 KiB gzipped, within the 10 MB
-  gzipped limit of Workers Paid. Studio's web app and the Codex panel pages
-  are static assets, not code.
+- The Worker bundle is 11,736 KiB, 1,921 KiB gzipped (2026-11-15), within
+  the 10 MB gzipped limit of Workers Paid. Studio's web app and the Codex
+  panel pages are static assets, not code.
 - New migrations must run on Durable Object SQLite: no `PRAGMA user_version`,
-  no temporary tables, no transaction statements and no very long compound
-  `SELECT`s. The schema generation lives in the `project_store_schema` table
-  in both editions. The cloud never replays old migrations: new Projects
-  start from a template the cloud build makes, and bundled migrations newer
-  than a database apply when its object starts.
+  no temporary tables, views or triggers, no transaction statements and no
+  compound `SELECT` of more than 5 terms. The schema generation lives in the
+  `project_store_schema` table in both editions. The cloud never replays old
+  migrations: new Projects start from a template the cloud build makes, and
+  bundled migrations newer than a database apply when its object starts. The
+  cloud build refuses a migration with a statement Durable Object SQLite
+  refuses, and the local end-to-end check runs the bundled migrations in a
+  Durable Object from the oldest cloud database (migration 0102).
 - A `renku_command` batch is kept in the AccountObject's memory. A batch
   that is still running when the object restarts, as on a deploy, is lost,
   and passing its run id back answers `CLOUD_COMMAND_RUN_LOST`.

@@ -275,13 +275,17 @@ Behavior:
   side to update) and a name the account already has
   (`CLOUD_PROJECT_TRANSFER_PROJECT_EXISTS`). Then the file contents Renku
   Cloud does not hold yet go up by SHA-256, the table rows in batches, the
-  file index, and the finish. `.renku/` and `tmp/` stay on this computer. The
-  project is in the account's library only once the finish commits, so an
-  interrupted upload shows nothing, and running it again sends only what is
-  missing. Until then Renku Cloud keeps the name for it
-  (`CLOUD_PROJECT_TRANSFER_IN_PROGRESS`).
-- `download` brings a project of the account into this computer's Project
-  Library under the same name, which must be free
+  file index, and the finish. Renku Cloud stages the rows and the index, and
+  the finish writes them all in one transaction with foreign keys checked at
+  its end, since Core's tables name each other both ways. `.renku/` and
+  `tmp/` stay on this computer. The project is in the account's library only
+  once the finish commits, so an interrupted upload shows nothing, and running
+  it again sends only what is missing. Until then Renku Cloud keeps the name
+  for it (`CLOUD_PROJECT_TRANSFER_IN_PROGRESS`), for 7 days after the upload's
+  last request; after that the name is free again and what the upload staged
+  is deleted, so running it again starts from the beginning.
+- `download` brings a project of the account, with its database, into this
+  computer's Project Library under the same name, which must be free
   (`CORE_CLOUD_DOWNLOAD_PROJECT_EXISTS`). The database is created with this
   Renku at the current schema, which must be Renku Cloud's
   (`CORE_CLOUD_TRANSFER_SCHEMA_MISMATCH`), then the rows, folders and files
@@ -1193,7 +1197,10 @@ renku screenplay import-fdx --file /absolute/path/to/script.fdx --json
 
 Options:
 
-- `--file`: required readable `.fdx` file path; stdin is not supported.
+- `--file`: required readable `.fdx` file path; stdin is not supported. In
+  Renku Cloud the path names a Project file, such as the FDX the agent sent
+  with `renku_upload` (`tmp/uploads/script.fdx`); a path with no file there
+  fails with `CORE_PROJECT_FILE_NOT_FOUND`.
 - `--json`: return retained source IDs, SHA-256, counts, resource keys, and
   character-cue/Scene-heading/tag candidates.
 
@@ -1243,7 +1250,9 @@ renku screenplay fdx update --source <fdx-path> --json
 ```
 
 - `--source`: required path to the edited `.fdx` file; it must parse as a
-  supported FDX screenplay, at most 10 MiB.
+  supported FDX screenplay, at most 10 MiB. In Renku Cloud the path names the
+  Project file the edited export was uploaded to, such as
+  `tmp/uploads/script.fdx`.
 - Works only for an FDX-backed Screenplay. The screenplay itself does not
   change: the person reviews and applies the update in Studio, as for a file
   exported from Final Draft.
@@ -1264,7 +1273,8 @@ renku screenplay supporting-material import \
 
 Options:
 
-- `--file`: required path to any readable regular file.
+- `--file`: required path to any readable regular file. In Renku Cloud the
+  path names a Project file, such as one the agent sent with `renku_upload`.
 - `--project`: optional Project name; otherwise the current Project is used.
 - `--json`: return the typed Project-owned Asset and exact retained path.
 

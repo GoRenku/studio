@@ -2,8 +2,7 @@
 
 Date: 2026-11-14
 
-Status: current (plan 0261; run after every deploy; V11 and V12 wait for
-slice 7)
+Status: current (plan 0261; run after every deploy)
 
 Architecture: [Renku Cloud edition](../architecture/cloud-edition.md).
 Decisions: [ADR 0140](../decisions/0140-run-renku-cloud-on-durable-objects.md)
@@ -14,8 +13,8 @@ Some facts about Renku Cloud can only be checked on Cloudflare, or with apps
 and accounts that Renku's own tests cannot reach: timings on the real domain,
 R2's check of presigned uploads, Cloudflare Images, point-in-time restore,
 the Codex desktop app, and three providers' MCP servers. These checks prove
-them with a real account and the smallest paid requests. Each check lists the
-parity cases it proves on its `Cases:` line, which `pnpm check:cloud-parity`
+them with a real account and the smallest paid requests. A check that proves
+parity cases lists them on its `Cases:` line, which `pnpm check:cloud-parity`
 reads; keep that line to case ids only.
 
 Run them after the person deploys with `pnpm deploy:cloud`
@@ -303,10 +302,9 @@ Claude Code or Codex with the Renku Cloud plugin:
    `https://app.gorenku.com`. Write down the time to the first byte of the
    page and of the first `/studio-api/` request: this is the Worker's first
    request on a new version.
-2. Open the largest Project in the account from the Project Library (once
-   slice 7 is deployed, a copy of Urban Basilica moved in with <!-- slice 7: confirm -->
-   `renku cloud upload`). Write down the time of
-   `GET /studio-api/projects/<name>`.
+2. Open the largest Project in the account from the Project Library (a copy
+   of Urban Basilica moved in with `renku cloud upload`, as in V13). Write
+   down the time of `GET /studio-api/projects/<name>`.
 3. Reload, and open the same Project again. Write down the same request.
 4. Open the storyboard view of a scene and write down the slowest
    `/studio-api/` request and the time to the first image.
@@ -464,10 +462,11 @@ limit, so the skills can name it.
 
 Cases: J5
 
-<!-- slice 7: confirm -->
 Proves that `/cloud/history` rewinds one Project with Durable Object
 point-in-time restore (D1), keeps the bytes of every restorable file, and can
-be undone. This check runs once slice 7 is deployed.
+be undone, on real storage. Local workerd has no point-in-time restore, so
+the package tests stand in for it with storage snapshots; this check is the
+only one of the calls themselves.
 
 Steps, in Studio and the AI app, on the test project:
 
@@ -475,16 +474,34 @@ Steps, in Studio and the AI app, on the test project:
 2. Ask the agent to bring in a new image and import it, and change the
    project's logline in Studio.
 3. Open `https://app.gorenku.com/cloud/history`, pick the test project and
-   rewind it to the time from step 1.
+   rewind it to the time from step 1. Keep the Worker's logs open
+   (`wrangler tail renku-front-door`).
 4. Open the project in Studio and the Project Library.
-5. Undo the rewind on the history page, and open the project again.
+5. Rewind the same project again, to a minute after step 1, without undoing
+   the first rewind, and open it.
+6. Undo the rewind on the history page, and open the project again.
+7. After a deploy that adds a Core migration (when there is one), rewind a
+   project to a time before that deploy and open it.
 
 Expected:
 
+- Step 3: the page answers that the project is back at the chosen time. The
+  logs show `getBookmarkForTime` and `onNextSessionRestoreBookmark` answering,
+  the ProjectObject's call into the AccountObject to record the undo
+  bookmark finishing before the object resets, and the reset by
+  `ctx.abort()` reaching the AccountObject as a failed call, which it counts
+  as done because the restore was recorded.
 - Step 4: the project shows the logline and files from before step 2; the new
   image is gone; the Project Library shows the old summary; other projects
-  and account settings are unchanged.
-- Step 5: the image and the new logline are back, and the image loads.
+  and account settings are unchanged. Record whether the object's alarm and
+  its key-value storage (open Codex panel records) came back as they were at
+  the chosen time, or stayed as they were before the rewind.
+- Step 5: the second `onNextSessionRestoreBookmark` replaces the first: the
+  project is at the second time, and undo (step 6) goes back to before the
+  second rewind.
+- Step 6: the state from before the last rewind is back, and its images load.
+- Step 7: the project opens on the current schema: the object applied the
+  newer bundled migrations when it started rewound.
 
 If it fails: history does not work. Do not invite anyone; record the step and
 what the project showed, and tell the user.
@@ -493,7 +510,6 @@ what the project showed, and tell the user.
 
 Cases: J5
 
-<!-- slice 7: confirm -->
 Proves that a ProjectObject's alarm deletes a released blob 30 days after its
 release, and never a blob a file still names, on Cloudflare. It needs a
 second visit 30 days later. The shorter expiries (pending uploads after 7
@@ -521,3 +537,87 @@ If it fails: a blob deleted while a row still names it is data loss; stop
 invites and tell the user. A released blob that is never deleted costs
 storage only; record it and tell the user. Delete the `retention-check`
 Project when the check is done.
+
+## V13: Moving Urban Basilica In And Out
+
+Proves `renku cloud upload` and `renku cloud download` at a real Project's
+size on Cloudflare: Urban Basilica, 546 files and 827 MB without `tmp/`. The
+local end-to-end check moves a four-file Project only.
+
+Steps, on a computer with local Renku and a copy of Urban Basilica in its
+Project Library (`renku cloud sign-in` done first):
+
+1. `time renku cloud upload --project urban-basilica --json`. Write down the
+   wall time, `filesSent`, `bytesSent`, `tables` and `rows`.
+2. Stop the upload of a second copy (under another name) halfway with Ctrl-C,
+   then run the same command again. Write down how many files it sent the
+   second time.
+3. Open the Project in Studio at `https://app.gorenku.com` and walk it as in
+   V6.
+4. On a second computer, or into another Project Library with
+   `--storage-root`, `time renku cloud download --project urban-basilica
+   --json`. Write down the wall time and `bytesReceived`.
+5. Compare the downloaded folder with the original apart from `.renku/` and
+   `tmp/` (`diff -r`), and open it with local Renku.
+
+Expected:
+
+- Steps 1 and 4: finish without an error; the numbers recorded, for the plan.
+- Step 2: the second run sends only the files the first did not.
+- Step 5: no difference in the files, and the Project opens with its Cast,
+  Locations and Screenplay.
+
+If it fails: record the step, the error code and how far it got, and tell the
+user. A stopped upload holds its name for 7 days; delete it by waiting, or
+finish it.
+
+## V14: Publishing The Sample Film
+
+Proves `publish-sample-film.mjs --remote` with the real release (one
+`wrangler r2 object put` per file, 546 for Urban Basilica) and the time an
+account takes to place it.
+
+Steps, in `packages/cloud` after `pnpm build:core`, signed in to Wrangler:
+
+1. `time node scripts/publish-sample-film.mjs --remote`. Write down the wall
+   time and the number of files it put.
+2. Run it again with the same work folder. It puts nothing again.
+3. In a new account (an invited test person), open the sample film from
+   Studio's Project Library and write down the time of
+   `POST /studio-api/sample-film`; then open it and look at three images.
+
+Expected:
+
+- Step 2: it reports every blob in the bucket already and puts 0; only
+  `template.json` and `latest.json` are put again.
+- Step 3: the sample opens with its images; record the placement time, for
+  the plan.
+
+If it fails: record the step and the error; a publish that stopped goes on
+when run again with the same work folder.
+
+## V15: A Large Archive Within The CPU Limit
+
+Cases: C7
+
+Proves that the Worker streams a large archive, built from the file index and
+R2, within `limits.cpu_ms` 30,000.
+
+Steps, with the Urban Basilica copy from V13:
+
+1. On `https://app.gorenku.com/cloud/downloads`, download the whole Project.
+   Write down the time and the archive's size.
+2. Open `scenes` and one of its subfolders, choose it and download it.
+3. Ask the agent for `renku_download` of the `cast` folder and fetch its
+   archive link with `curl -o cast.tar`.
+4. List each archive with `tar -tf` and compare with the Project's files.
+5. In the Worker's logs (`wrangler tail`), write down the CPU time of each
+   archive request.
+
+Expected:
+
+- Every archive arrives whole, with the length it announced, and lists the
+  files of its folder; no request ends with a CPU-limit error.
+
+If it fails: record the archive's size and the CPU time; the plan needs a
+smaller archive per request.

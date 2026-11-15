@@ -12,8 +12,8 @@ Date: 2026-11-14
   in-process and synchronously, through Drizzle's `durable-sqlite` driver. File
   contents are immutable R2 blobs. The local edition keeps working on the
   person's own disk with the same Core.
-- **Supersedes** ADR 0134 (one sandbox per person) and the never-committed plan
-  0260 / ADR 0139 (files on demand). Implemented plans 0256 and 0258 stay as
+- **Supersedes** ADR 0134 (one sandbox per person) and plan 0260 / ADR 0139
+  (files on demand, commit 0b61d673). Implemented plans 0256 and 0258 stay as
   the record; their agent tools, batches, links, receipts, list forms and
   panel work are kept and re-homed (see Keep).
 - **Two new Core contracts** that both editions implement:
@@ -54,7 +54,7 @@ Date: 2026-11-14
     rewind and undo), not our own saves.
   - D2: the sample film's blobs shared from `sample-film/<version>/blobs/`,
     not copied per account.
-  - D3: from the uncommitted plan 0260 code, keep Core's computer sign-in
+  - D3: from the plan 0260 code (commit 0b61d673), keep Core's computer sign-in
     (`renku cloud sign-in`, token refresh) and the sample film's delivery
     split; discard the file view, mounts, layered Saver and `cloud-saves`.
   - D4: delete the existing cloud data only after the new edition works.
@@ -546,19 +546,180 @@ Open, for slices 4–6:
   `docs/architecture/test-execution-strategy.md` still describe
   `packages/sandbox` (slice 8).
 
+## Slice 7 Results
+
+Built 2026-11-15 (commit 66cd3a26).
+
+- Sample film: `scripts/publish-sample-film.mjs` installs a release with
+  Core's local install, exports its rows and file index into
+  `sample-film/<version>/template.json`, puts its blobs under
+  `sample-film/<version>/blobs/` (resumable through a work folder) and last
+  points `sample-film/latest.json` at it. In the cloud, Core's sample film
+  source is placement: the AccountObject allocates the Project and a new
+  ProjectObject loads the release in one transaction, its files naming the
+  shared, never-released blobs, then the bundled migrations newer than the
+  release.
+- `renku cloud upload` and `download`: Core's cloud-account transfer code,
+  thin CLI handlers, `src/transfers/` in the cloud. The schema is checked on
+  both sides; each missing blob gets one link (the Worker's up to 95 MB, a
+  presigned R2 `PUT` signed with the SHA-256 above); files come back
+  byte-identical and rows equal.
+- History: `restoreTo` and undo through point-in-time restore, the undo
+  bookmark in the AccountObject's `project_restore` table, the blobs no row
+  names released after a restore and listed again an hour later, and the
+  `/cloud/history` page.
+- Retention: one ProjectObject alarm, set only when something is due, for
+  expired uploads, panel records, blobs released 30 days ago and a restore's
+  second listing.
+- `/cloud/downloads`: a whole Project or one of its folders as one archive.
+- All 87 parity cases had a test (J5: history).
+
+Deviations from the plan:
+
+- Rows are staged and written together at the finish, in one transaction
+  with foreign keys checked at its end, not committed batch by batch: Core's
+  tables name each other both ways (a foreign-key cycle), so no table order
+  inserts them one batch at a time.
+- `.renku/` and `tmp/` never move. The whole-Project archive of the downloads
+  page therefore has no database; `renku cloud download` is how a Project's
+  database reaches a computer.
+- A Project's history starts at its first library summary, which arrives once
+  its database is complete, not at the creation request.
+- Local workerd has no point-in-time restore, so the restore steps are tested
+  with storage snapshots standing in for bookmarks; the calls themselves are
+  release check V11.
+
+## Slice 8 Results
+
+Built 2026-11-15.
+
+- **The cloud browser suite** (`pnpm test:e2e:cloud`) runs the Worker of
+  `packages/cloud` with `wrangler dev` on `127.0.0.1:8797`, fictional secrets
+  and an empty state folder per run, after building the bundle inputs. The
+  browser and the AI app sign in through the operator routes, as the local
+  end-to-end check does; nothing reaches WorkOS or Cloudflare. Without the
+  studio-skills repository every case is skipped, saying why. Kept: Studio
+  smoke and preview, the Final Draft round trip, staging recording in the
+  person's browser, the downloads page (through its folder tree), and MCP
+  sessions and Studio events across requests (`mcp-sessions.cloud.spec.ts`).
+  Removed: the forced sleep and wake cases and the `sandbox-sleep` fixture;
+  G7's proof moved to the cloud tests. All 14 cases pass in 3.5 minutes,
+  building the bundle inputs included; the slowest are H1 (50.5 s, the
+  command's 45-second answer and the recording) and G5 (1.0 min, the tab's
+  focus report after a reload); the rest take 0.1–7 s each.
+- **Two cloud bugs the browser suite found, fixed:**
+  - commands that bring a file in (`screenplay import-fdx --file`,
+    `screenplay fdx update --source`, `screenplay supporting-material import
+    --file`) resolved an uploaded path against the Worker's working folder and
+    were refused (`CORE_PROJECT_FILE_EXTERNAL_SOURCE_UNAVAILABLE`), so an
+    uploaded FDX could not be imported. Core takes a `ProjectFileSource` (a
+    path outside the Project, or a Project file), the CLI's `CommandFiles`
+    names it, and the cloud's command files name Project files; Core copies a
+    Project file as a second index row.
+  - `generation prepare` and `generation preview show` failed in the cloud
+    with `CLI144`, and changes made by commands and Codex panels never
+    reached open Studio tabs, because Core's Studio notifications only knew
+    how to reach a Studio program on the person's computer. In the cloud they
+    now write to the account's Studio events through Studio coordination, as
+    Studio's own routes do.
+- `/cloud/status` and Studio's cloud status banner are gone: nothing in this
+  design sleeps or saves in the background, so there was nothing to show.
+  So is Studio's `X-Renku-Activity` header, which only an idle timer read.
+- Container leftovers removed: comments in the cloud package and the CLI,
+  the page shell's self-refresh option (the waking page's), the provider
+  name scan's `sandbox` and `front-door` entries, and the release tooling's
+  `linux-x64` container build target.
+- Import boundaries: the CLI and Codex have tests forbidding `cloudflare:*`,
+  `@cloudflare/*` and `wrangler` imports; Core's and Studio's server tests
+  forbid `wrangler` as well.
+- Migrations: `scripts/durable-sqlite-rules.ts` holds what Durable Object
+  SQLite refuses; the generator refuses a migration after 0102 with such a
+  statement, naming its file (`CLOUD_PROJECT_MIGRATION_REFUSED`), and the
+  Node stand-in refuses the same statements. The local end-to-end check runs
+  the bundled migrations in a Durable Object in Wrangler's local runtime from
+  a database made with Drizzle Kit at migration 0102, and proves a newer
+  migration applies and a six-term compound `SELECT` fails. Measured there:
+  Durable Object SQLite allows 5 compound-SELECT terms, and refuses `TEMP`
+  views and triggers and `ATTACH` too. `PROJECT_DATA042` names the failed
+  migration.
+- Request counts, asserted with the test cloud counting every object and R2
+  call (`src/routes/call-budgets.test.ts`); see Deviations for where the
+  budgets of Tests And Guardrails do not hold as written.
+- An unfinished `renku cloud upload` holds its name 7 days after its last
+  request; then the ProjectObject's alarm frees the name in the AccountObject
+  and deletes its staging tables, staged blobs and storage.
+- Suites run side by side: each Vitest run gets its own `TMPDIR`
+  (`scripts/vitest-renku-tmpdir-cleanup.mjs`), so one run's cleanup no longer
+  removes another's folders.
+- The downloads page shows a Project's top-level folders first; a folder
+  that holds folders opens to show them.
+- Checks: Core 1,108 tests and 41 integration, the CLI 288 and 64
+  integration, Studio 992 and 36 integration, Codex 162, Engines 226, the
+  cloud package 212 (37 files); the local end-to-end check (11.5 s of steps,
+  57 s with its build); the browser suite's 14 cases; `pnpm check`.
+  `wrangler deploy --dry-run`: 11,736 KiB, 1,921 KiB gzipped.
+
+Deviations from the plan:
+
+- **Call budgets.** A Studio request for a Project costs one Worker → object
+  call and no R2 call, as planned, once the isolate knows the Project's
+  object; the first request for a Project in an isolate costs two (the
+  AccountObject's lookup), and Studio's current focus always two (the
+  focus, then the answer). A stored file costs one object call and one R2
+  read, none for a `304`. An agent command is not one Worker → object call:
+  it is two (the MCP session's saved initialize, then the batch), then the
+  AccountObject's two calls to the Project's object (placing uploads, running
+  the group) and that object's one or two reads of account state, with no R2
+  call. An open panel's poll costs two (the AccountObject's route, the
+  Project's answer). Tests And Guardrails should name these budgets.
+- **Module layout against the Architecture Shape Gate.** Built:
+  `routes/`, `pages/`, `accounts/`, `http/`, `links/` (not `front-door/`);
+  `project-object/` with `project-runtime.ts`, `project-identity.ts`,
+  `library-summary.ts`, `project-file-links.ts`, `project-uploads.ts`,
+  `project-storage-deletion.ts` and `account-object-client.ts` beside the
+  planned modules; `account-object/` with `project-history.ts`,
+  `project-creation.ts`, `account-projects.ts`, `account-command-batch.ts`,
+  `command-runs.ts`, `mcp-sessions.ts`, `panel-projects.ts`,
+  `studio-focus.ts`, `account-setup.ts` and `account-runtime.ts`, with
+  account state in its own `account-state/`; `files/` with
+  `cloud-project-file-store.ts` (not `r2-project-file-store.ts`) and the tar
+  reader, archives, uploads and range modules; `database/` with
+  `bundled-project-migrations.ts`, `bundled-project-database.ts`,
+  `project-database-template.ts`, `project-schema-stamp.ts`,
+  `durable-database-session.ts` and the AccountObject's host; and
+  `commands/`, `panels/`, `sample-film/`, `product-files/`, `core-host/`,
+  `studio/`, `objects/`, `rpc/` and `bundling/`, which the Gate did not
+  name. The object classes stay thin: each RPC method calls one module.
+- The migration check runs from the oldest cloud database (migration 0102),
+  not from the template, since a deployed template only gets newer.
+
+Open:
+
+- Q3 agent evals: their runner in studio-skills starts a local cloud from
+  this repository (`packages/sandbox/tests/evals/serve-cloud-for-evals.mjs`,
+  deleted with the sandbox in slice 2); the Durable Object design needs its
+  own launcher before `pnpm eval:cloud` can run.
+- The provider name scan does not cover `packages/cloud`: its tests use real
+  provider ids, because the cloud composes Engines' real catalog and the test
+  cloud cannot compose a fictional one yet.
+- Slice 9 (Cloudflare cleanup) and the checks only Cloudflare can answer
+  (release checks V1–V15, timings on `app.gorenku.com`).
+
 ## Design
 
 ### Project Object (one per project)
 
-- A SQLite-backed Durable Object; its ID comes from
-  `idFromName('<accountId>/<projectId>')`. Its SQLite holds Core's schema
+- A SQLite-backed Durable Object, reached with
+  `getByName('<accountId>/<projectId>')`, where the project id is a random
+  UUID the AccountObject's registry hands out before the Project exists. Its SQLite holds Core's schema
   (Drizzle, `durable-sqlite` driver) and the cloud file tables.
 - Thin class: the constructor composes Core with the cloud file store and
   database host and applies pending migrations inside
   `ctx.blockConcurrencyWhile`; `fetch()` hands HTTP requests to Studio's
   project routes; the `runCommands()` RPC method hands command batches to the
-  CLI's command handlers (bundled without the local-machine commands and
-  without `packages/engines`).
+  CLI's command handlers. The Worker bundles Engines, because the CLI's
+  provider composition needs its provider descriptors; the local-machine
+  tools are aliased to modules that refuse to run.
 - Writes are serialized by the object (one request at a time), so the
   `immediate` transaction behavior is unnecessary there.
 
@@ -666,6 +827,10 @@ R2:
   computer, as for other media work (D7).
 - Panel reference thumbnails: Cloudflare Images instead of `sharp` in the
   cloud edition; local keeps `sharp`.
+- Codex panels run in the cloud: every ProjectObject runs the Codex panel
+  server in-process through the MCP SDK's in-memory transport, with panel
+  state in the object's key-value storage; the AccountObject routes each
+  panel message to its Project's object.
 
 ### Moving projects in and out
 
@@ -682,7 +847,7 @@ R2:
 ### Sample film
 
 - Published once per release as a template: rows and blobs.
-- D2 (recommended): blobs shared from `sample-film/<version>/files/`, so
+- D2 (recommended): blobs shared from `sample-film/<version>/blobs/`, so
   opening the sample creates a project object from the rows and writes index
   rows only: about a second, nothing copied. New or changed files in that
   project go to the account's own prefix.
@@ -778,9 +943,11 @@ R2:
   `CLOUD_VIEW_PREVIEW_FAILED` when Images refuses). A video answers a
   one-hour download link and a note to take frames on the person's computer,
   for example with ffmpeg. Any other file answers `CLOUD_VIEW_UNSUPPORTED`.
-- Routes: `/studio-api/*`, `/mcp`, `/cloud/files/<token>` (agent download
-  links and the downloads page only; Studio uses `Renku-Stored-Object`),
-  `/cloud/project-transfers/*`, `/cloud/history`, sign-in routes (kept).
+- Routes: `/studio-api/*`, `/mcp`, `/cloud/links/<kind>/<token>` (signed
+  links: `download`, `provider-input`, `media`, `folder`, `upload`,
+  `transfer-blob`; Studio uses `Renku-Stored-Object`),
+  `/cloud/project-transfers/*`, `/cloud/history`, `/cloud/downloads`, the
+  operator routes and the sign-in routes (kept). There is no `/cloud/status`.
 - Internal response header: `Renku-Stored-Object` (object → front door only;
   never sent to a client).
 - Object RPC for history: `ProjectObject.restoreTo(time)`,
@@ -889,15 +1056,17 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
       per-statement call across the network.
 - [x] No R2 call for file metadata on any request path.
 - [ ] Local edition behavior unchanged.
-- [ ] Module shape matches the Architecture Shape Gate; object classes thin.
+- [x] Module shape matches the Architecture Shape Gate, with the built layout
+      recorded as a deviation (Slice 8 Results); object classes thin.
 
 ### Architecture And Contracts
 
 - [x] `ProjectFileStore`, `ProjectDatabaseHost` and the account state store
       are Core contracts with local and cloud implementations.
 - [x] Content calls inside transactions fail in both editions.
-- [ ] Restore reapplies newer migrations, releases blobs added after the
-      rewind point, refreshes the library summary, and can be undone.
+- [x] Restore reapplies newer migrations, releases blobs added after the
+      rewind point, refreshes the library summary, and can be undone (tested
+      with storage snapshots; on real storage, release check V11).
 - [x] `packages/front-door` renamed to `packages/cloud`; no alias.
 - [x] No Cloudflare knowledge in Core, Studio, CLI or Codex.
 
@@ -914,22 +1083,24 @@ ADR 0140; `docs/architecture/cloud-edition.md` rewritten;
       validators, account state store, library behind the host.
 - [x] Slices 4–6 (2026-11-14): cloud runtime, Studio, agent tools, Codex
       panels.
-- [ ] Slice 7: sample film, transfers, history, retention.
-- [ ] Slice 8 source cleanup.
+- [x] Slice 7 (2026-11-15): sample film, transfers, history, retention.
+- [x] Slice 8 (2026-11-15): source cleanup, the cloud browser suite, the
+      migration checks, call budgets.
 - [ ] Slice 9 Cloudflare cleanup, each step confirmed.
 
 ### Tests And Guardrails
 
 - [x] Store contract tests on both implementations.
-- [ ] Static and architecture checks in place.
-- [ ] Cloud request-count assertions.
+- [x] Static and architecture checks in place.
+- [x] Cloud request-count assertions.
 
 ### Documentation
 
-- [ ] ADR 0140; cloud docs rewritten; container docs removed.
+- [x] ADR 0140; cloud docs rewritten; container docs removed.
 
 ### Final Verification
 
-- [ ] `pnpm check` and `pnpm test` pass.
+- [x] `pnpm check` and `pnpm test` pass (2026-11-15; each package suite run
+      on its own).
 - [ ] Cloud timings recorded on app.gorenku.com.
-- [ ] Diff and large files reviewed; no formatting churn.
+- [x] Diff and large files reviewed; no formatting churn.

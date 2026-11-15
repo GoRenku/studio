@@ -65,11 +65,12 @@ export function projectDatabaseSchemaGenerationMissing(databasePath: string): Pr
   return new ProjectDataError('PROJECT_DATA044', `Project database has no valid project store schema generation row: ${databasePath}.`);
 }
 
-export function projectDatabaseMigrationFailed(databasePath: string, cause: unknown): ProjectDataError {
+export function projectDatabaseMigrationFailed(databasePath: string, cause: unknown, migrationTag: string | null): ProjectDataError {
   const reason = cause instanceof Error ? cause.message : String(cause);
+  const migration = migrationTag ? `migration ${migrationTag}` : 'migration';
   return new ProjectDataError(
     'PROJECT_DATA042',
-    `Project database migration failed for ${databasePath} and was rolled back: ${reason}`,
+    `Project database ${migration} failed for ${databasePath} and was rolled back: ${reason}`,
     { suggestion: 'The Project is unchanged. A migration Durable Object SQLite refuses must be fixed before release.' }
   );
 }

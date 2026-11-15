@@ -67,7 +67,7 @@ describe('Studio server architecture', () => {
     const findings = await findForbiddenImports(files, serverRoot, [
       {
         label: 'Cloudflare import',
-        pattern: /^(?:cloudflare:|@cloudflare\/)/,
+        pattern: /^(?:cloudflare:|@cloudflare\/|wrangler(?:\/|$))/,
         reason: 'the cloud package composes Studio with Cloudflare; Studio stays the same code in every edition',
       },
     ]);

@@ -1,27 +1,51 @@
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 import {
   CLOUD_E2E_ORIGIN,
-  CLOUD_E2E_SKIP_REASON,
-  readCloudE2eAccount,
+  CLOUD_E2E_PERSON,
+  CLOUD_E2E_PORT,
+  cloudE2eStateFolder,
+  readMissingCloudE2eRequirement,
 } from './e2e/cloud/fixtures/cloud-e2e-environment';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
-const frontDoorRoot = path.resolve(packageRoot, '../front-door');
-const signedIn = readCloudE2eAccount() !== null;
+const cloudRoot = path.resolve(packageRoot, '../cloud');
+const missingRequirement = readMissingCloudE2eRequirement();
+const isRunner = process.env.TEST_WORKER_INDEX === undefined;
+// One operator token per run; the workers this process starts inherit it.
+process.env.RENKU_CLOUD_E2E_OPERATOR_TOKEN ??= randomBytes(24).toString('hex');
 
-if (!signedIn && process.env.TEST_WORKER_INDEX === undefined) {
-  console.warn(CLOUD_E2E_SKIP_REASON);
+const stateFolder = cloudE2eStateFolder();
+const envFile = path.join(stateFolder, 'cloud-e2e.env');
+if (isRunner && missingRequirement === null) {
+  // Each run starts with empty local Durable Objects and R2, and fictional secrets instead of .dev.vars.
+  fs.rmSync(stateFolder, { recursive: true, force: true });
+  fs.mkdirSync(stateFolder, { recursive: true });
+  fs.writeFileSync(envFile, [
+    `PUBLIC_ORIGIN=${CLOUD_E2E_ORIGIN}`,
+    `SESSION_SIGNING_KEY=${randomBytes(32).toString('hex')}`,
+    `OPERATOR_TOKEN=${process.env.RENKU_CLOUD_E2E_OPERATOR_TOKEN}`,
+    `INVITED_EMAILS=${CLOUD_E2E_PERSON.email}`,
+    'WORKOS_API_KEY=cloud-e2e-unused',
+    'R2_ACCESS_KEY_ID=cloud-e2e-unused',
+    'R2_SECRET_ACCESS_KEY=cloud-e2e-unused',
+    '',
+  ].join('\n'), { mode: 0o600 });
+}
+if (isRunner && missingRequirement !== null) {
+  console.warn(missingRequirement);
 }
 
 /**
- * Renku Cloud end to end: the real sandbox image under `wrangler dev` with
- * Docker, reached through the local front door as the person's browser and
- * an AI app reach it. The web server builds the workspace and the image
- * folder first, so the image runs the code under test; the first start also
- * builds the container image. PUBLIC_ORIGIN points signed links, the recorder
- * link and `studio current` at the local front door.
+ * Renku Cloud end to end: the Worker of packages/cloud with its Durable
+ * Objects, R2 and static assets in Wrangler's local runtime, reached as the
+ * person's browser and an AI app reach it. The browser and the AI app sign
+ * in with the Worker's development sign-in, as the local end-to-end check
+ * does; nothing reaches WorkOS or Cloudflare. The web server builds the
+ * Worker's bundle inputs first, so it runs the code under test.
  */
 export default defineConfig({
   testDir: './e2e/cloud/tests',
@@ -30,27 +54,27 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  timeout: 10 * 60_000,
+  timeout: 5 * 60_000,
   expect: { timeout: 30_000 },
   reporter: [['line']],
   use: {
     ...devices['Desktop Chrome'],
     baseURL: CLOUD_E2E_ORIGIN,
     viewport: { width: 1440, height: 1000 },
-    // Sign-in types the test user's password, which a trace would keep.
-    trace: 'off',
+    trace: 'retain-on-failure',
     video: 'off',
     screenshot: 'only-on-failure',
   },
-  webServer: signedIn
+  webServer: missingRequirement === null
     ? {
-        command: `pnpm --dir ../.. build && pnpm --dir ../.. --filter @gorenku/studio-sandbox image:context && pnpm exec wrangler dev --port 8787 --var PUBLIC_ORIGIN:${CLOUD_E2E_ORIGIN}`,
-        cwd: frontDoorRoot,
+        command: `pnpm run build:bundle-inputs && pnpm exec wrangler dev --local --ip 127.0.0.1 --port ${CLOUD_E2E_PORT} --persist-to ${path.join(stateFolder, 'state')} --env-file ${envFile} --show-interactive-dev-session=false`,
+        cwd: cloudRoot,
         url: `${CLOUD_E2E_ORIGIN}/.well-known/oauth-protected-resource`,
-        timeout: 45 * 60_000,
+        timeout: 20 * 60_000,
         reuseExistingServer: false,
         stdout: 'pipe',
         stderr: 'pipe',
+        env: { WRANGLER_SEND_METRICS: 'false' },
       }
     : undefined,
 });

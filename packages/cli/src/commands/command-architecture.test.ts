@@ -62,15 +62,32 @@ describe('CLI command architecture', () => {
       ].join(' ')
     ).toEqual([]);
   });
+
+  it('keeps Cloudflare out of the CLI, which the cloud runs inside its own objects', async () => {
+    const findings = findForbiddenImports(await readSources(path.dirname(commandDir)), [
+      {
+        label: 'Cloudflare import',
+        pattern: /^(?:cloudflare:|@cloudflare\/|wrangler(?:\/|$))/,
+        reason:
+          'the cloud package composes the CLI with Cloudflare; the CLI stays the same code in every edition',
+      },
+    ]);
+
+    expect(findings).toEqual([]);
+  });
 });
 
 async function readCommandSources(): Promise<Array<{ file: string; source: string }>> {
-  const files = (await listTypeScriptFiles(commandDir)).filter(
+  return readSources(commandDir);
+}
+
+async function readSources(root: string): Promise<Array<{ file: string; source: string }>> {
+  const files = (await listTypeScriptFiles(root)).filter(
     (file) => !file.endsWith('.test.ts')
   );
   return Promise.all(
     files.map(async (file) => ({
-      file: path.relative(commandDir, file).split(path.sep).join('/'),
+      file: path.relative(root, file).split(path.sep).join('/'),
       source: await fs.readFile(file, 'utf8'),
     }))
   );

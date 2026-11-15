@@ -1,4 +1,5 @@
 import type { FdxExportReplacement } from '@gorenku/studio-core/client';
+import { currentCommandFiles } from '../../runtime/command-files.js';
 import type { ScreenplayCommandContext } from './index.js';
 import {
   requiredScreenplayFlag,
@@ -28,7 +29,7 @@ export async function runScreenplayFdxUpdateCommand(
   const replacement = await context.service.replaceFdxExportFile({
     projectName: await resolveScreenplayProjectName(context),
     homeDir: context.homeDir,
-    sourcePath: requiredScreenplayFlag(context.flags.source, '--source'),
+    ...currentCommandFiles().source(requiredScreenplayFlag(context.flags.source, '--source')),
   });
   if (context.json) {
     writeScreenplayJson(context.io, { ...replacement, nextStep: NEXT_STEP[replacement.state] });

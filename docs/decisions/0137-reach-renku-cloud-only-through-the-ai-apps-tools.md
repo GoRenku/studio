@@ -3,7 +3,11 @@
 Date: 2026-11-13
 
 Status: accepted (built by plan 0258; the real-account checks V1–V5 run after
-each deploy)
+each deploy). Its tool contracts stay;
+[ADR 0140](0140-run-renku-cloud-on-durable-objects.md) changes how they run:
+commands run in-process in the Project's and the account's Durable Objects,
+archives are unpacked by the cloud package's own tar reader, and MCP sessions
+are kept in the AccountObject.
 
 Updates [ADR 0134](0134-run-the-cloud-edition-as-one-sandbox-per-person.md)
 and, for media generated in Renku Cloud,

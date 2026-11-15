@@ -197,6 +197,31 @@ describe('where each command runs', () => {
     expect(await providers(agent)).not.toContain('codex');
   });
 
+  it('G4: hands a preview to Studio through the account\'s Studio events: waiting with no tab on the project, delivered once one shows it', async () => {
+    const review = 'tmp/operations/media-generation/harbor-dawn.json';
+    const document = JSON.stringify({ provider: 'acme', model: 'image-basic', mediaKind: 'image', prompt: 'A stone harbor at dawn.', request: { prompt: 'A stone harbor at dawn.' } });
+    const preview = async () => {
+      const answer = await run([{ args: ['generation', 'preview', 'show', '--file', review, '--json'], files: { [review]: document } }]);
+      expect(answer.results[0]!.outcome, answer.results[0]!.stderr).toBe('succeeded');
+      return JSON.parse(answer.results[0]!.stdout!) as { requestCount: number; studio: { delivery: string } };
+    };
+    expect(await preview()).toMatchObject({ requestCount: 1, studio: { delivery: 'waiting' } });
+
+    const browser = await cloud.browser();
+    const shell = await (await browser.fetch('/studio-api/projects/harbor')).json() as { project: { storageRoot: string; project: { id: string; projectName: string } } };
+    const projectRef = { id: shell.project.project.id, name: shell.project.project.projectName, storageRoot: shell.project.storageRoot };
+    const reported = await browser.fetch('/studio-api/studio/events/browser-sessions/active', {
+      method: 'POST',
+      body: JSON.stringify({ browserSessionId: 'studio_browser_harbor', activityKind: 'focused', projectRef, focus: { screen: 'movieStudio', selection: { type: 'projectInformation' } } }),
+      headers: { 'Content-Type': 'application/json' },
+    });
+    expect(reported.status).toBe(200);
+    expect(await preview()).toMatchObject({ studio: { delivery: 'delivered' } });
+    const waiting = await (await browser.fetch(`/studio-api/studio/events/generation-previews/waiting?projectId=${projectRef.id}`)).json() as { previews: { prompt: string }[] };
+    // Both requests wait for the tab to show them; the later preview of the same document replaces the earlier.
+    expect(waiting.previews.map((shown) => shown.prompt)).toEqual(['A stone harbor at dawn.']);
+  });
+
   it('L1: a price the agent found in the provider documentation is saved with no key, in the account, and read back', async () => {
     const price = {
       currency: 'USD',

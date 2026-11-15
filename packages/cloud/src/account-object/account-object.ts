@@ -128,6 +128,11 @@ export class AccountObject extends DurableObject<Env> {
     return await answerRpc(() => finishIncomingTransfer(this.#runtime, this.env, projectName));
   }
 
+  /** The ProjectObject of a transfer abandoned seven days ago frees its name. */
+  async releaseIncomingTransfer(projectName: string, projectId: string): Promise<RpcResult<void>> {
+    return await answerRpc(() => this.#runtime.registry.releaseIncoming(projectName, projectId));
+  }
+
   /** The history page's Projects, after the restores that did not finish have finished. */
   async historyOverview(): Promise<RpcResult<ProjectHistory[]>> {
     return await answerRpc(async () => {

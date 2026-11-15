@@ -1,15 +1,16 @@
 import { expect } from '@playwright/test';
 import { ProjectLibraryPage } from '../../pages/project-library-page';
-import { CLOUD_E2E_SKIP_REASON, readCloudE2eAccount } from '../fixtures/cloud-e2e-environment';
+import { readMissingCloudE2eRequirement } from '../fixtures/cloud-e2e-environment';
 import { test } from '../fixtures/cloud-e2e-test';
 import { GARDEN_SCENE, ROOM_SCENE } from '../fixtures/cloud-fixture-files';
 import { addAdaCastMember, importScreenplay, importStill } from '../fixtures/cloud-projects';
 import { openStudio } from '../fixtures/cloud-studio-pages';
 
-test.skip(readCloudE2eAccount() === null, CLOUD_E2E_SKIP_REASON);
+const missingRequirement = readMissingCloudE2eRequirement();
+test.skip(missingRequirement !== null, missingRequirement ?? '');
 
-/** Studio's smoke checks, run against the real sandbox through the front door. */
-test.describe('Studio through the front door', () => {
+/** Studio's smoke checks, run against the Worker and its objects in Wrangler's local runtime. */
+test.describe('Studio through the Worker', () => {
   test('J1: the Project Library lists a project the agent made and opens it', async ({ page, connectAgent, cloudProjects }) => {
     const agent = await connectAgent();
     const project = await cloudProjects.create(agent, 'J1');
@@ -61,7 +62,7 @@ test.describe('Studio through the front door', () => {
     await expect(page).toHaveURL(new RegExp(`${sceneRoute(garden!.id)}$`));
   });
 
-  test('J1: a Cast Member\'s profile image loads through the front door and opens in its preview', async ({ page, connectAgent, cloudProjects }) => {
+  test('J1: a Cast Member\'s profile image loads through the Worker from R2 and opens in its preview', async ({ page, connectAgent, cloudProjects }) => {
     const agent = await connectAgent();
     const project = await cloudProjects.create(agent, 'J1');
     const adaId = await addAdaCastMember(agent);
@@ -70,7 +71,8 @@ test.describe('Studio through the front door', () => {
     await openStudio(page, `/projects/${encodeURIComponent(project.projectName)}/cast/${encodeURIComponent(adaId)}`);
     await page.getByRole('tab', { name: 'Assets' }).click();
     await expect(page.getByRole('heading', { name: 'Profile Images' })).toBeVisible();
-    const profile = page.getByRole('button', { name: 'Ada Profile' });
+    // The card is named by its role in the Cast Member's picks; an image's title is not shown on it.
+    const profile = page.getByRole('button', { name: 'Current profile image pick' });
     const card = profile.locator('xpath=ancestor::*[@data-media-card]');
     await expect.poll(async () => await card.locator('img').first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
 
@@ -80,13 +82,10 @@ test.describe('Studio through the front door', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
   });
 
-  test('J1: Settings in the cloud has no provider key section', async ({ page }) => {
+  test('J1: Studio in the cloud offers no Settings, so no provider keys, and checks for no update', async ({ page }) => {
     await openStudio(page, '/');
-    await page.getByRole('button', { name: 'Open Settings' }).click();
-    const settings = page.getByRole('dialog', { name: 'Settings' });
-    await expect(settings).toBeVisible();
-    await expect(settings.getByText('Provider API keys')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(settings).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Project Library' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Open Settings' })).toHaveCount(0);
+    await expect(page.getByText('Provider API keys')).toHaveCount(0);
   });
 });

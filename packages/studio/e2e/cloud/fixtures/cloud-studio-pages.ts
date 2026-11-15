@@ -1,26 +1,12 @@
-import { expect, type Locator, type Page, type Response } from '@playwright/test';
-import { CLOUD_E2E_ORIGIN, SANDBOX_WAKE_TIMEOUT_MS } from './cloud-e2e-environment';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { CLOUD_E2E_ORIGIN } from './cloud-e2e-environment';
 
-const WAKING_HEADING = /^Waking your Renku sandbox/;
 /** Studio checks the FDX export every three seconds. */
 const FDX_STATUS_TIMEOUT_MS = 30_000;
 
-/**
- * Opens a Studio page through the front door, as the person does. A page
- * load wakes the sandbox; until it is ready the front door answers with its
- * waking page (503), which reloads itself every two seconds, so this waits
- * for the reload that Studio itself answers.
- */
+/** Opens a Studio page through the Worker, as the person does; a browser that is not signed in is sent to sign-in. */
 export async function openStudio(page: Page, pathname: string): Promise<void> {
-  const deadline = Date.now() + SANDBOX_WAKE_TIMEOUT_MS;
-  let response = await page.goto(pathname);
-  while (response?.status() === 503) {
-    await assertWakingPage(page, pathname);
-    response = await page.waitForEvent('response', {
-      predicate: (candidate) => isMainFrameNavigation(page, candidate),
-      timeout: Math.max(deadline - Date.now(), 1),
-    });
-  }
+  const response = await page.goto(pathname);
   if (new URL(page.url()).origin !== CLOUD_E2E_ORIGIN) {
     throw new Error(`Opening ${pathname} left Renku Cloud for ${new URL(page.url()).origin}: the browser is not signed in.`);
   }
@@ -68,15 +54,4 @@ export async function deleteStudioProjects(page: Page, projectNames: readonly st
   if (failures.length > 0) {
     throw new Error(`Studio could not delete the suite's projects:\n${failures.join('\n')}`);
   }
-}
-
-async function assertWakingPage(page: Page, pathname: string): Promise<void> {
-  const heading = await page.locator('h1').first().textContent();
-  if (!heading || !WAKING_HEADING.test(heading)) {
-    throw new Error(`Opening ${pathname} did not wake Renku Cloud: ${await page.locator('body').innerText()}`);
-  }
-}
-
-function isMainFrameNavigation(page: Page, response: Response): boolean {
-  return response.request().isNavigationRequest() && response.frame() === page.mainFrame();
 }

@@ -1,12 +1,13 @@
 import { expect } from '@playwright/test';
 import type { RenkuCommandReport } from '../fixtures/cloud-agent';
-import { CLOUD_E2E_ORIGIN, CLOUD_E2E_SKIP_REASON, readCloudE2eAccount } from '../fixtures/cloud-e2e-environment';
+import { CLOUD_E2E_ORIGIN, readMissingCloudE2eRequirement } from '../fixtures/cloud-e2e-environment';
 import { test } from '../fixtures/cloud-e2e-test';
 import { ROOM_SCENE } from '../fixtures/cloud-fixture-files';
 import { createStagedPrevisPlan, importScreenplay } from '../fixtures/cloud-projects';
 import { openStudio } from '../fixtures/cloud-studio-pages';
 
-test.skip(readCloudE2eAccount() === null, CLOUD_E2E_SKIP_REASON);
+const missingRequirement = readMissingCloudE2eRequirement();
+test.skip(missingRequirement !== null, missingRequirement ?? '');
 
 // Studio records H.264 video with WebCodecs, which Google Chrome has and Playwright's own Chromium build does not.
 test.use({ channel: 'chrome' });
@@ -47,7 +48,7 @@ test('H1: staging record hands back the recorder link; the person\'s browser rec
   expect(JSON.parse(answer.join('\n')) as StagingRecordingReport).toMatchObject({ shotPlanId, revision: { number: 1 } });
 });
 
-test('H2: the person records a staging with Studio\'s Record button through the front door, and the revision lands in the project', async ({ page, connectAgent, cloudProjects }) => {
+test('H2: the person records a staging with Studio\'s Record button in the cloud, and the revision lands in the project', async ({ page, connectAgent, cloudProjects }) => {
   const agent = await connectAgent();
   const project = await cloudProjects.create(agent, 'H2');
   const [scene] = await importScreenplay(agent, [ROOM_SCENE]);

@@ -43,7 +43,7 @@ it('G4: shows the requested previews, then tells Studio they were shown', async 
 });
 
 it('keeps showing the previews when the acknowledgement fails', async () => {
-  vi.mocked(reportGenerationPreviewsShown).mockRejectedValue(new Error('Studio is asleep'));
+  vi.mocked(reportGenerationPreviewsShown).mockRejectedValue(new Error('Studio is unreachable'));
   render(<MediaGenerationPreviewDialogHost />);
 
   await act(async () => {

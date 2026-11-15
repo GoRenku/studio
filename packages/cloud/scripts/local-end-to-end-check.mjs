@@ -1,4 +1,9 @@
-// Runs Renku Cloud once in Wrangler's local runtime (workerd, with local Durable Objects, R2 and
+// Runs Core's migrations in Durable Object SQLite first: a Project database at the oldest schema a
+// cloud Project can have (made with Drizzle Kit from Core's migrations up to the one that creates
+// project_store_schema) is brought to the bundled schema by a ProjectObject's own start, in
+// Wrangler's local runtime (scripts/durable-migration-check-worker.ts); a newer migration then
+// applies, and one Durable Object SQLite refuses fails, named.
+// Then runs Renku Cloud once in Wrangler's local runtime (workerd, with local Durable Objects, R2 and
 // static assets) and walks Studio through it: sign in, an account set up on first use (setup done,
 // the bundled Default Model List linked), no routes for a computer, an empty library, create a
 // Project, read its shell, Studio's current focus from a tab on its Movie Studio and from the
@@ -31,7 +36,11 @@ import Database from 'better-sqlite3';
 import { createLocalCoreHost, createProjectDataService, installProcessCoreHost } from '@gorenku/studio-core/server';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { unstable_dev } from 'wrangler';
+import { experimental_readRawConfig, unstable_dev } from 'wrangler';
+import bundledMigrations from '../generated/project-migrations.js';
+import { drizzleKitCommand, readCoreMigrations } from './core-migrations.ts';
+import { refusedMigrationStatements, splitAtOldestCloudDatabase } from './durable-sqlite-rules.ts';
+import { exportProjectDatabase } from './project-database-export.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stateFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'renku-cloud-end-to-end-'));
@@ -176,6 +185,93 @@ async function step(label, run) {
   timings.push({ label, ms });
   console.log(`${label.padEnd(58)} ${ms.toFixed(1).padStart(8)} ms`);
   return result;
+}
+
+/**
+ * A Project database at the oldest schema a cloud Project can have: Core's migrations up to the one
+ * that creates project_store_schema, applied with Drizzle Kit as Core's local lifecycle applies
+ * them, exported as the Project template is.
+ */
+function oldestCloudProjectDatabase() {
+  const core = readCoreMigrations();
+  const { history } = splitAtOldestCloudDatabase(core.migrations);
+  const folder = path.join(stateFolder, 'oldest-cloud-database');
+  fs.mkdirSync(path.join(folder, 'drizzle', 'meta'), { recursive: true });
+  fs.writeFileSync(path.join(folder, 'drizzle', 'meta', '_journal.json'), JSON.stringify({ ...core.journal, entries: core.journal.entries.slice(0, history.length) }));
+  for (const migration of history) fs.writeFileSync(path.join(folder, 'drizzle', `${migration.tag}.sql`), migration.sql);
+  const databasePath = path.join(folder, 'project.sqlite');
+  const config = path.join(folder, 'drizzle.config.json');
+  fs.writeFileSync(config, JSON.stringify({ dialect: 'sqlite', out: path.join(folder, 'drizzle'), dbCredentials: { url: databasePath } }));
+  execFileSync(process.execPath, [drizzleKitCommand(), 'migrate', '--config', config], { cwd: folder, stdio: 'pipe' });
+  return exportProjectDatabase(databasePath);
+}
+
+/** The migration check Worker's configuration: the Worker's own compatibility, aliases and defines, one SQLite class and a bucket. */
+function migrationCheckConfig() {
+  const { rawConfig } = experimental_readRawConfig({ config: path.join(packageRoot, 'wrangler.jsonc') });
+  const file = path.join(stateFolder, 'migration-check.wrangler.json');
+  fs.writeFileSync(file, JSON.stringify({
+    name: 'renku-migration-check',
+    main: path.join(packageRoot, 'scripts', 'durable-migration-check-worker.ts'),
+    compatibility_date: rawConfig.compatibility_date,
+    compatibility_flags: rawConfig.compatibility_flags,
+    alias: Object.fromEntries(Object.entries(rawConfig.alias).map(([name, target]) => [name, path.resolve(packageRoot, target)])),
+    define: rawConfig.define,
+    durable_objects: { bindings: [{ name: 'MIGRATION_CHECK', class_name: 'MigrationCheckObject' }] },
+    migrations: [{ tag: 'v1', new_sqlite_classes: ['MigrationCheckObject'] }],
+    r2_buckets: [{ binding: 'RENKU_BUCKET', bucket_name: 'renku-migration-check' }],
+  }));
+  return file;
+}
+
+/** The bundled migrations with one more, newer than every database: its tag and the bundle. */
+function withNewerMigration(name, sql, schemaGeneration = bundledMigrations.schemaGeneration) {
+  const last = bundledMigrations.journal.entries.at(-1);
+  const idx = last.idx + 1;
+  const tag = `${String(idx).padStart(4, '0')}_${name}`;
+  return {
+    tag,
+    sql,
+    migrations: {
+      journal: { entries: [...bundledMigrations.journal.entries, { idx, when: last.when + 1_000, tag, breakpoints: true }] },
+      migrations: { ...bundledMigrations.migrations, [`m${String(idx).padStart(4, '0')}`]: sql },
+      schemaGeneration,
+    },
+  };
+}
+
+const migrationCheck = await unstable_dev(path.join(packageRoot, 'scripts', 'durable-migration-check-worker.ts'), {
+  config: migrationCheckConfig(),
+  local: true,
+  ip: '127.0.0.1',
+  port: await freePort(),
+  persistTo: path.join(stateFolder, 'migration-check-state'),
+  logLevel: 'warn',
+  experimental: { disableExperimentalWarning: true },
+});
+try {
+  const oldestDatabase = oldestCloudProjectDatabase();
+  const migrate = async (migrations) => await (await migrationCheck.fetch('/', { method: 'POST', body: JSON.stringify({ database: oldestDatabase, migrations }) })).json();
+
+  await step('migrations: the bundle brings the oldest cloud database to its schema (Durable Object)', async () => {
+    const answer = await migrate(bundledMigrations);
+    expect(answer.migrated && answer.generation === bundledMigrations.schemaGeneration, 'the bundled migrations did not bring the oldest cloud database to the bundled schema', answer);
+    console.log(`  ${answer.applied} bundled migrations newer than the oldest cloud database applied`);
+  });
+
+  await step('migrations: a newer one applies; one the object refuses fails, named', async () => {
+    const accepted = withNewerMigration('migration_check_note', `CREATE TABLE migration_check_note (id TEXT PRIMARY KEY);\n--> statement-breakpoint\nUPDATE project_store_schema SET generation = ${bundledMigrations.schemaGeneration + 1} WHERE singleton_id = 1;`, bundledMigrations.schemaGeneration + 1);
+    const applied = await migrate(accepted.migrations);
+    expect(applied.migrated && applied.generation === bundledMigrations.schemaGeneration + 1, 'a newer migration did not apply in Durable Object SQLite', applied);
+    // Six terms are past Durable Object SQLite's compound-SELECT limit; only running the migration tells.
+    const terms = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => `SELECT '${id}'`).join(' UNION ALL ');
+    const refused = withNewerMigration('migration_check_terms', `CREATE TABLE migration_check_term (id TEXT PRIMARY KEY);\n--> statement-breakpoint\nINSERT INTO migration_check_term (id) ${terms};`);
+    expect(refusedMigrationStatements([refused]).length === 0, 'the generator\'s rules already refuse the compound SELECT');
+    const failed = await migrate(refused.migrations);
+    expect(!failed.migrated && failed.error.code === 'PROJECT_DATA042' && failed.error.message.includes(`migration ${refused.tag} failed`) && failed.error.message.includes('compound SELECT'), 'a migration Durable Object SQLite refuses did not fail, named', failed);
+  });
+} finally {
+  await migrationCheck.stop();
 }
 
 // The sample film release, made the way the release is (a Project in a tar.gz), published into the
@@ -564,7 +660,10 @@ try {
 
   await step('downloads page: the uploaded Project as one archive', async () => {
     const page = await call('/cloud/downloads');
-    expect(page.status === 200 && page.text.includes(`<h2>${movedProject.projectName}</h2>`) && page.text.includes('<option value="locations/oasis">'), 'the downloads page does not list the Project', page.text.slice(0, 600));
+    const folders = page.text.slice(page.text.indexOf(`aria-label="Folders of ${movedProject.projectName}"`));
+    expect(page.status === 200 && page.text.includes(`<h2>${movedProject.projectName}</h2>`), 'the downloads page does not list the Project', page.text.slice(0, 600));
+    // The top-level folders come first; a folder that holds folders opens to show them.
+    expect(folders.includes('<details><summary><input type="radio" name="folder" value="locations"') && folders.includes('value="locations/oasis/notes"'), 'the downloads page does not offer the Project\'s folders', folders.slice(0, 1200));
     // The page's form posts from the Worker's own address, as the person's browser does.
     const archive = await fetch(`${origin}/cloud/downloads/archive`, { method: 'POST', body: new URLSearchParams({ project: movedProject.projectName }), headers: { Cookie: cookie, Origin: origin } });
     const bytes = Buffer.from(await archive.arrayBuffer());

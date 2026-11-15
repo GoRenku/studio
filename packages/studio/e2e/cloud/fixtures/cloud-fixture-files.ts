@@ -1,16 +1,21 @@
 import { createHash } from 'node:crypto';
 
-/** One Final Draft Scene: its heading, one action line and one line of dialogue. */
+/**
+ * One Final Draft Scene: its production number, heading, one action line and
+ * one line of dialogue. A Scene takes durable media, such as a recorded
+ * staging, only once it has a production number.
+ */
 export interface FinalDraftScene {
+  number: string;
   heading: string;
   action: string;
   character: string;
   line: string;
 }
 
-export const ROOM_SCENE: FinalDraftScene = { heading: 'INT. ROOM - DAY', action: 'Mara waits by the window.', character: 'MARA', line: 'Wait.' };
-export const GARDEN_SCENE: FinalDraftScene = { heading: 'EXT. GARDEN - DUSK', action: 'The gate stands open.', character: 'BEN', line: 'Come in.' };
-export const TOWER_SCENE: FinalDraftScene = { heading: 'INT. TOWER - NIGHT', action: 'The lamp turns over the water.', character: 'MARA', line: 'Keep going.' };
+export const ROOM_SCENE: FinalDraftScene = { number: '1', heading: 'INT. ROOM - DAY', action: 'Mara waits by the window.', character: 'MARA', line: 'Wait.' };
+export const GARDEN_SCENE: FinalDraftScene = { number: '2', heading: 'EXT. GARDEN - DUSK', action: 'The gate stands open.', character: 'BEN', line: 'Come in.' };
+export const TOWER_SCENE: FinalDraftScene = { number: '3', heading: 'INT. TOWER - NIGHT', action: 'The lamp turns over the water.', character: 'MARA', line: 'Keep going.' };
 
 /** A Final Draft screenplay holding these Scenes, as Final Draft writes one. */
 export function finalDraftScreenplay(scenes: readonly FinalDraftScene[]): string {
@@ -32,7 +37,7 @@ export function appendFinalDraftScene(screenplay: string, scene: FinalDraftScene
 
 function finalDraftSceneParagraphs(scene: FinalDraftScene): string {
   return [
-    `    <Paragraph Type="Scene Heading"><Text>${scene.heading}</Text></Paragraph>`,
+    `    <Paragraph Type="Scene Heading" Number="${scene.number}"><Text>${scene.heading}</Text></Paragraph>`,
     `    <Paragraph Type="Action"><Text>${scene.action}</Text></Paragraph>`,
     `    <Paragraph Type="Character"><Text>${scene.character}</Text></Paragraph>`,
     `    <Paragraph Type="Dialogue"><Text>${scene.line}</Text></Paragraph>`,

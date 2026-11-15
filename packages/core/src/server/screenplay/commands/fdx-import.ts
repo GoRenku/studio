@@ -1,4 +1,3 @@
-import path from 'node:path';
 import { readStableFdxExport, requireFdxImport, resolveFdxExportPath, type FdxUpdateProjectInput } from '../fdx/external-file.js';
 import { requireImportSourceSha256 } from '../fdx/persistence/import-record.js';
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
@@ -10,6 +9,7 @@ import {
   createProjectAssetFileWriteSet,
   rollbackProjectAssetFileWriteSet,
 } from '../../project-asset-files/index.js';
+import { projectFileSourceName } from '../../project-files/project-file-source.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type {
   ImportFdxScreenplayInput,
@@ -28,12 +28,12 @@ import { readCanonicalScreenplay } from '../projections/screenplay.js';
 export async function importFdxScreenplay(
   input: ImportFdxScreenplayInput,
 ): Promise<ImportFdxScreenplayReport> {
-  const sourcePath = path.resolve(input.sourcePath);
+  const sourceName = projectFileSourceName(input);
   const { session, files } = await openProjectSession(input);
   try {
-    const stagedSourcePath = await stageFdxSource(files, sourcePath);
+    const stagedSourcePath = await stageFdxSource(files, input);
     try {
-      const source = decodeFdxSource(sourcePath, await readFdxSourceBytes(files, stagedSourcePath));
+      const source = decodeFdxSource(sourceName, await readFdxSourceBytes(files, stagedSourcePath));
       const mapped = mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
       return commitFdxImport({ session, files, source, stagedSourcePath, mapped });
     } finally {

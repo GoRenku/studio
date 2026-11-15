@@ -6,12 +6,15 @@ import type {
   ProjectTransferStarted,
   TransferBlob,
 } from '@gorenku/studio-core/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { bundledSchemaStamp } from '../database/project-schema-stamp.js';
 import type { ProjectDatabaseTemplate } from '../database/project-database-template.js';
 import { readGeneratedProjectDatabase } from '../testing/generated-project-database.js';
 import { openTestCloud, type TestCloud } from '../testing/test-cloud.js';
 import { createTestProjectDatabase } from '../testing/test-project-database.js';
+import { UNFINISHED_TRANSFER_LIFETIME_MS } from './incoming-project.js';
+
+const DAY_MS = 24 * 60 * 60_000;
 
 const FILES: Record<string, string> = {
   'cast/ada.md': '# Ada\n\nThe harbor master.\n',
@@ -75,6 +78,10 @@ async function sendRows(api: ReturnType<typeof transfers>, projectName: string, 
     expect((await api.rows(projectName, { table: table.name, columns, rows })).status).toBe(200);
   }
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('moving a Project into Renku Cloud and out again', () => {
   it('receives a Project from renku cloud upload, lists it once it arrives, and hands it back row for row and byte for byte', async () => {
@@ -157,6 +164,43 @@ describe('moving a Project into Renku Cloud and out again', () => {
     const refusedNewer = await api.start({ projectName: 'the-harbor', schema: newer, blobs: local.blobs });
     expect(refusedNewer.json.error).toMatchObject({ code: 'CLOUD_PROJECT_TRANSFER_SCHEMA_MISMATCH', suggestion: expect.stringContaining('Renku Cloud has not been updated') });
     expect((await api.rows('the-harbor', { table: 'project', columns: [], rows: [] })).json.error!.code).toBe('CLOUD_PROJECT_TRANSFER_NOT_FOUND');
+  });
+
+  it('holds an unfinished upload\'s name for seven days after its last request, then frees it and deletes what it staged', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-15T09:00:00.000Z') });
+    const cloud = await openTestCloud();
+    const local = await localProject('the-harbor');
+    // A browser that signs in again, as the person does days later.
+    const create = async () => await (await cloud.browser()).fetch('/studio-api/projects', { method: 'POST', body: JSON.stringify({ projectName: 'the-harbor', title: 'Harbor' }), headers: { 'Content-Type': 'application/json' } });
+    const started = (await transfers(cloud, await cloud.agentToken()).start({ projectName: 'the-harbor', schema: local.schema, blobs: local.blobs })).json as unknown as ProjectTransferStarted;
+    await sendBlobs(cloud, started, true);
+    const projectId = (await cloud.env.ACCOUNT_OBJECT.getByName(cloud.accountId).incomingProject('the-harbor') as { ok: true; value: string }).value;
+    const objectName = `${cloud.accountId}/${projectId}`;
+    const storage = cloud.projectObjects.storage(objectName);
+    const staged = () => [...cloud.bucket.objects.keys()].filter((key) => key.startsWith(`accounts/${cloud.accountId}/projects/${projectId}/`));
+    expect(staged()).toHaveLength(1);
+    expect(await storage.getAlarm()).toBe(Date.now() + UNFINISHED_TRANSFER_LIFETIME_MS);
+
+    // Six days later the upload goes on, which holds the name seven days from then.
+    vi.setSystemTime(Date.now() + 6 * DAY_MS);
+    await sendRows(transfers(cloud, await cloud.agentToken()), 'the-harbor', local.database);
+    const lastRequest = Date.now();
+    vi.setSystemTime(lastRequest + DAY_MS);
+    await cloud.projectObjects.fireAlarm(objectName);
+    expect(await storage.getAlarm()).toBe(lastRequest + UNFINISHED_TRANSFER_LIFETIME_MS);
+    expect((await (await create()).json() as { error: { code: string } }).error.code).toBe('CLOUD_PROJECT_TRANSFER_IN_PROGRESS');
+
+    vi.setSystemTime(lastRequest + UNFINISHED_TRANSFER_LIFETIME_MS);
+    await cloud.projectObjects.fireAlarm(objectName);
+    expect(staged()).toEqual([]);
+    expect(storage.sql.exec("SELECT name FROM sqlite_master WHERE name LIKE 'transfer\\_%' ESCAPE '\\'").toArray()).toEqual([]);
+    expect(await storage.getAlarm()).toBeNull();
+    const api = transfers(cloud, await cloud.agentToken());
+    expect((await api.rows('the-harbor', { table: 'project', columns: [], rows: [] })).json.error!.code).toBe('CLOUD_PROJECT_TRANSFER_NOT_FOUND');
+    // The name is free: a new upload starts from the beginning, in a new object.
+    const again = (await api.start({ projectName: 'the-harbor', schema: local.schema, blobs: local.blobs })).json as unknown as ProjectTransferStarted;
+    expect(again).toMatchObject({ resumed: false });
+    expect(again.uploads).toHaveLength(local.blobs.length);
   });
 
   it('refuses bytes that are not the content their link was made for, a table a Project does not have, and a file under tmp/', async () => {

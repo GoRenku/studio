@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { ProjectFileSource } from '@gorenku/studio-core/server';
 
 /**
  * The documents a command reads and writes by the path an argument names:
- * --file, --receipt and --provenance documents, and --output answers. The
+ * --file, --receipt and --provenance documents, and --output answers; and
+ * the files a command brings into its Project, such as an FDX to import. The
  * renku program reads and writes them on this computer, relative to its
  * working folder; a runtime that runs commands elsewhere, such as Renku
  * Cloud, where those paths name Project files, passes its own.
@@ -14,10 +16,15 @@ export interface CommandFiles {
   readBytes(file: string): Promise<Uint8Array>;
   /** Writes the document whole and answers the path the command reports for it. */
   writeText(file: string, text: string): Promise<string>;
+  /** Where a file the command brings into its Project comes from, for Core to copy it in. */
+  source(file: string): ProjectFileSource;
 }
 
 /** This computer's files, relative to the working folder; an --output document replaces a regular file whole. */
 export const LOCAL_COMMAND_FILES: CommandFiles = {
+  source(file) {
+    return { sourcePath: file };
+  },
   async readBytes(file) {
     return await fs.readFile(file);
   },

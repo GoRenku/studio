@@ -2,17 +2,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, type Download, type Page } from '@playwright/test';
-import { CLOUD_E2E_SKIP_REASON, readCloudE2eAccount } from '../fixtures/cloud-e2e-environment';
+import { readMissingCloudE2eRequirement } from '../fixtures/cloud-e2e-environment';
 import { test } from '../fixtures/cloud-e2e-test';
 import { finalDraftScreenplay, GARDEN_SCENE, ROOM_SCENE } from '../fixtures/cloud-fixture-files';
 import { addHarborLocation, importScreenplay, importStill } from '../fixtures/cloud-projects';
 import { openExternalScreenplayDialog, openStudio } from '../fixtures/cloud-studio-pages';
 
-test.skip(readCloudE2eAccount() === null, CLOUD_E2E_SKIP_REASON);
+const missingRequirement = readMissingCloudE2eRequirement();
+test.skip(missingRequirement !== null, missingRequirement ?? '');
 
-/** The downloads page lists each Project's folders from its file index as soon as a file is in one. */
-const SAVED_PROJECT_TIMEOUT_MS = 5 * 60_000;
-/** The front door streams an archive from the file index and R2; a large one takes a while. */
+/** The Worker streams an archive from the file index and R2; a large one takes a while. */
 const ARCHIVE_TIMEOUT_MS = 5 * 60_000;
 
 interface SupportingFile {
@@ -28,21 +27,23 @@ test('C7: the project downloads page hands over the whole project and one folder
   const { folders } = await agent.call<{ folders: { folder: string; files: { path: string }[] }[] }>('renku_download', { folders: [folder] });
   const folderFiles = folders[0]!.files.map((file) => path.posix.relative(folder, file.path)).sort();
 
+  await page.goto('/cloud/downloads');
   const actions = page.getByRole('heading', { name: project.projectName, exact: true }).locator('xpath=following-sibling::div[1]');
-  const folderChoice = actions.getByLabel(`Folder of ${project.projectName}`);
-  await expect.poll(async () => {
-    await page.goto('/cloud/downloads');
-    return await folderChoice.locator(`option[value="${folder}"]`).count();
-  }, { timeout: SAVED_PROJECT_TIMEOUT_MS, intervals: [10_000] }).toBe(1);
-
   const wholeProject = await downloadArchive(page, () => actions.getByRole('button', { name: 'Download project' }).click(), testInfo.outputPath('project.tar'));
   expect(wholeProject).toEqual(expect.arrayContaining([sheet.projectRelativePath]));
   // The database stays in the Project's object; renku cloud download brings it to a computer.
   expect(wholeProject.filter((member) => member.startsWith('tmp/') || member.startsWith('.renku/'))).toEqual([]);
 
   await page.goto('/cloud/downloads');
-  await folderChoice.selectOption(folder);
-  const folderArchive = await downloadArchive(page, () => actions.getByRole('button', { name: 'Download folder' }).click(), testInfo.outputPath('folder.tar'));
+  const folderForm = page.getByRole('form', { name: `Folders of ${project.projectName}` });
+  const choice = (path: string) => folderForm.locator(`input[type="radio"][value="${path}"]`);
+  // The top-level folders show first; the sheet's folder is chosen inside the folders that hold it.
+  await expect(choice(folder)).toBeHidden();
+  for (const ancestor of ancestorsOf(folder)) {
+    await folderForm.locator('summary').filter({ has: page.locator(`input[type="radio"][value="${ancestor}"]`) }).click();
+  }
+  await choice(folder).check();
+  const folderArchive = await downloadArchive(page, () => folderForm.getByRole('button', { name: 'Download folder' }).click(), testInfo.outputPath('folder.tar'));
   expect(folderArchive).toEqual(folderFiles);
   expect(wholeProject).toEqual(expect.arrayContaining(folderArchive.map((member) => `${folder}/${member}`)));
 });
@@ -74,6 +75,12 @@ test('J2: Studio in the cloud downloads a supporting file and the FDX export whe
   const fdx = await downloadedBytes(page, () => external.getByRole('button', { name: 'Download FDX' }).click());
   expect(fdx.toString('utf8')).toBe(exported);
 });
+
+/** The folders that hold a Project folder, from the top: `locations` and `locations/harbor` for `locations/harbor/sheets`. */
+function ancestorsOf(folder: string): string[] {
+  const parts = folder.split('/');
+  return parts.slice(0, -1).map((_, index) => parts.slice(0, index + 1).join('/'));
+}
 
 /** Studio's supporting files for a project, read through the person's tab. */
 async function readSupportingFiles(page: Page, projectName: string): Promise<SupportingFile[]> {
