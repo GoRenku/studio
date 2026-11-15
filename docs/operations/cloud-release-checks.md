@@ -574,8 +574,8 @@ finish it.
 ## V14: Publishing The Sample Film
 
 Proves `pnpm publish:sample-film` with the real release (one
-`wrangler r2 object put` per file, 546 for Urban Basilica) and the time an
-account takes to place it.
+`wrangler r2 object put` per distinct file, 153 for release 1.0.0) and the
+time an account takes to place it.
 
 Steps, from the repository root, signed in to Wrangler:
 
