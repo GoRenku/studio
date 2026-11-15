@@ -729,8 +729,9 @@ Done on 2026-11-15, each deletion confirmed by the user:
 - The deploy doc's one-time cleanup steps were removed with them.
 - Sample film 1.0.0 published with `pnpm publish:sample-film` (release check
   V14, steps 1 and 2): 173 files, 153 distinct blobs put, 117 s including the
-  433 MB download from GitHub; run again, it put 0 blobs in 6 s. Step 3,
-  placing it in a new account, is open.
+  433 MB download from GitHub; run again, it put 0 blobs in 6 s. Step 3:
+  opened in the user's account on `app.gorenku.com`, it appeared almost
+  instantly.
 
 ## Design
 
