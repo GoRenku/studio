@@ -28,11 +28,12 @@ second deploy (V7) says so, and the person decides whether to run it.
    `https://app.gorenku.com` shows the Project Library for your signed-in
    account. Note the deployed commit (`git rev-parse HEAD` in the studio
    checkout).
-2. **The Renku Cloud plugin.** In studio-skills, run `pnpm build:cloud-plugin`
-   and install `renku-cloud` from `dist/renku-cloud-marketplace/` in the
-   Codex desktop app (`pnpm codex:cloud` does this for Codex) and in Claude
-   Code. Only one Renku plugin can be installed at a time, so remove the local
-   `renku` plugin first. Start a new chat and sign in when the app asks; the
+2. **The Renku Cloud plugin.** Add `GoRenku/renku-cloud-plugin` in the app you
+   check with, as V16 (Claude app) and V17 (ChatGPT app) describe. Before the
+   first Renku Skills release has published it, build it in studio-skills
+   with `pnpm build:cloud-plugin` and add `dist/renku-cloud-marketplace/`
+   instead (`pnpm codex:cloud` does this for Codex). Only one Renku plugin can
+   be installed at a time, so remove the local `renku` plugin first. The
    plugin's MCP server is `https://app.gorenku.com/mcp`.
 3. **Provider accounts** (V2–V5). fal, ElevenLabs and Replicate accounts with
    a little credit. Connect each provider's own MCP server in the AI app you
@@ -621,3 +622,57 @@ Expected:
 
 If it fails: record the archive's size and the CPU time; the plan needs a
 smaller archive per request.
+
+## V16: Adding Renku Cloud In The Claude App
+
+Proves that a person adds the Renku Cloud plugin, connects it and uses it from
+the Claude desktop app alone, with no terminal. Run it after the first Renku
+Skills release has published `GoRenku/renku-cloud-plugin`, with an invited
+account that has no Renku plugin yet.
+
+Steps:
+
+1. In the Claude desktop app: Customize → Plugins → Add → Add marketplace,
+   enter `GoRenku/renku-cloud-plugin`. Write down whether Renku Cloud appears.
+2. Select Renku Cloud → Add. Open it, go to its Connectors tab and write down
+   the connector's state. Select Add, then Connect, and sign in with the
+   invited email in the browser.
+3. Start a new local session in the Code tab. Type `/renku-cloud:` and write
+   down whether the Renku Cloud skills are listed.
+4. Ask: "Use Renku Cloud to list my projects."
+
+Expected:
+
+- Step 1 needs no terminal, and Renku Cloud is listed.
+- Step 2 ends with the connector Connected.
+- Step 3 lists the skills; step 4 calls `renku_command` and lists the
+  account's projects.
+
+If it fails: record the step, the app's message and the Claude desktop app's
+version (Claude → About Claude). Say whether the marketplace, the connector or
+the Code tab failed.
+
+## V17: Adding Renku Cloud In The ChatGPT App
+
+Proves the same for Codex in the ChatGPT app. Same preconditions as V16.
+
+Steps:
+
+1. In the ChatGPT app: Settings → Manage plugins, skills, and MCPs → Add →
+   Add a marketplace. Source: `GoRenku/renku-cloud-plugin`; leave the Git ref
+   empty. Write down whether the marketplace is added.
+2. Install Renku Cloud. Select Connect when the app asks, and sign in with the
+   invited email in the browser.
+3. Start a new Codex chat and ask: "Use Renku Cloud to list my projects."
+4. Back in Settings → Manage plugins, skills, and MCPs, select Upgrade
+   marketplace for `renku-cloud`.
+
+Expected:
+
+- Steps 1 and 2 need no terminal and end with Renku Cloud installed and
+  connected.
+- Step 3 calls `renku_command` and lists the account's projects.
+- Step 4 finishes without an error.
+
+If it fails: record the step, the app's message and the ChatGPT app's version.
+Say whether the marketplace, the install, the sign-in or the chat failed.

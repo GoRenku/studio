@@ -447,9 +447,10 @@ the installer from a terminal, so Windows does not replace its running Node bina
 
 ## Studio Skills Release
 
-Studio Skills uses the version in `.codex-plugin/plugin.json`; the version in
-`.claude-plugin/plugin.json` must match. Its operator-only `package.json` has no
-version and adds no runtime dependency.
+Studio Skills uses the version in `.codex-plugin/plugin.json`; the versions in
+`.claude-plugin/plugin.json`, `.codex-plugin-cloud/plugin.json` and
+`.claude-plugin-cloud/plugin.json` must match. Its operator-only `package.json`
+has no version and adds no runtime dependency.
 
 From a clean local `main` that exactly matches `origin/main`:
 
@@ -458,20 +459,53 @@ pnpm release
 ```
 
 Patch is the default; `pnpm release:minor` and `pnpm release:major` are also
-available. Prepare changes only the two manifest version fields, runs the
+available. Prepare changes only the four manifest version fields, runs the
 focused release tests, commits `release: vX.Y.Z`, and creates an annotated tag.
 Publish pushes `main` and the tag, creates or reuses the tag's generated-notes
-GitHub Release, verifies that release exists, and then fast-forwards remote
-`beta` to the released commit without checking the branch out locally.
+GitHub Release, verifies that release exists, fast-forwards remote `beta` to
+the released commit without checking the branch out locally, and then
+publishes the Renku Cloud plugin to its generated repository.
 
 Resume publication with:
 
 ```bash
-pnpm release:publish
+pnpm release:publish -- --tag vX.Y.Z
 ```
 
 The release tooling does not change the marketplace catalogs, plugin manifest
 shape, hooks, skills, references, prompts, examples, or evals.
+
+### The Renku Cloud Plugin Repository
+
+`GoRenku/renku-cloud-plugin` is generated: it holds the `renku-cloud` plugin
+exactly as studio-skills' `pnpm build:cloud-plugin` builds it, a generated
+`README.md` and the `LICENSE`. People add it in the Claude app (Customize →
+Plugins → Add → Add marketplace) or the ChatGPT app (Settings → Manage plugins,
+skills, and MCPs → Add → Add a marketplace). Nobody edits it.
+
+- **Publishing.** After `beta`, publish clones the repository, replaces every
+  file except `.git` with the build, the README and the LICENSE, commits
+  `Renku Skills vX.Y.Z` (body: the studio-skills commit), tags it `vX.Y.Z` and
+  pushes `main` and the tag atomically, never forced. If the repository
+  already has the tag with the same files, it reports that and stops; with
+  different files it fails with `SKILLS_RELEASE022`. If the repository's `main`
+  is not its latest release tag's commit, it was changed outside the release
+  and publish fails with `SKILLS_RELEASE023`. After the push, `main` must be
+  the new commit (`SKILLS_RELEASE024`).
+- **Only the release can push.** Two rulesets, "Updated only by the Renku
+  Skills release (branches)" and "(tags)", restrict creating, updating and
+  deleting every branch and tag and block force pushes. Their only bypass is
+  deploy keys, and the repository's only deploy key is "renku-cloud-plugin
+  release" (write). GoRenku allows deploy keys
+  (`deploy_keys_enabled_for_repositories`, turned on with
+  `gh api -X PATCH orgs/GoRenku -F deploy_keys_enabled_for_repositories=true`).
+- **The key.** studio-skills' git-ignored `.env` names its private key file:
+  `RENKU_CLOUD_PLUGIN_DEPLOY_KEY=~/.ssh/renku-cloud-plugin-release`
+  (`.env.example` has the line). The release commands run
+  `node --env-file-if-exists=.env`. `pnpm release` and publish check that the
+  key exists (`SKILLS_RELEASE020`) and reaches the repository
+  (`SKILLS_RELEASE021`) before anything is prepared or pushed, and
+  `pnpm release -- --dry-run` checks the same.
 
 ## Sample Film Release
 
