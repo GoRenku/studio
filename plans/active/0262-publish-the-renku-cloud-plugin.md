@@ -1,6 +1,6 @@
 # 0262 Publish The Renku Cloud Plugin
 
-Status: in progress (slices 2–6 done 2026-11-16; slices 1, 7 and 8 open)
+Status: in progress (slices 1–6 done 2026-11-16; slices 7 and 8 open)
 Date: 2026-11-15
 
 ## Review Attention
@@ -413,7 +413,8 @@ Run `node --test scripts/release/*.test.mjs` with `pnpm test`, as today.
 
 ### Implementation Slices
 
-- [ ] Slice 1: studio-skills `main` includes `experimental-cloud` and is pushed.
+- [x] Slice 1: studio-skills `main` includes `experimental-cloud` and is pushed
+      (`3d3d906`, 2026-11-16).
 - [x] Slice 2: the mirror modules and their tests.
 - [x] Slice 3: the release wiring.
 - [x] Slice 4: the manifest fields.
@@ -434,7 +435,8 @@ Run `node --test scripts/release/*.test.mjs` with `pnpm test`, as today.
 
 ### Final Verification
 
-- [ ] Dry run passes before the first release.
+- [x] Dry run passes before the first release (`pnpm release:minor -- --dry-run`:
+      next tag v0.2.0).
 - [ ] A push from your own account to the mirror is refused.
-- [ ] `git diff --stat` reviewed; no large or mixed-responsibility file added.
+- [x] `git diff --stat` reviewed; no large or mixed-responsibility file added.
 - [ ] Plan marked complete with the results recorded.
