@@ -1,6 +1,6 @@
 # 0262 Publish The Renku Cloud Plugin
 
-Status: in progress (slices 1–6 done 2026-11-16; slices 7 and 8 open)
+Status: in progress (slices 1–7 done 2026-11-16; slice 8's V16 and V17 open)
 Date: 2026-11-15
 
 ## Review Attention
@@ -420,8 +420,14 @@ Run `node --test scripts/release/*.test.mjs` with `pnpm test`, as today.
 - [x] Slice 4: the manifest fields.
 - [x] Slice 5: every document in Documentation.
 - [x] Slice 6: the repository, deploy key, rulesets and `.env` set up.
-- [ ] Slice 7: the first release published, mirror at `v0.2.0`.
-- [ ] Slice 8: the CLI installs from GitHub, V16 and V17.
+- [x] Slice 7: the first release published, mirror at `v0.2.0` (8999d3b). The
+      release's own mirror push was refused: SSH offered the agent's personal
+      key, so GitHub saw the user. Fixed in studio-skills by pushing with only
+      the deploy key and checking GitHub's "Hi GoRenku/renku-cloud-plugin!"
+      before any push; v0.2.0's mirror step was then run with the fixed code.
+- [ ] Slice 8: the CLI installs from GitHub (done 2026-11-16: Codex 0.167.0
+      and Claude Code 2.1.317 install `renku-cloud@renku-cloud` 0.2.0 from
+      `GoRenku/renku-cloud-plugin`), V16 and V17 (open).
 
 ### Tests And Guardrails
 
@@ -437,6 +443,7 @@ Run `node --test scripts/release/*.test.mjs` with `pnpm test`, as today.
 
 - [x] Dry run passes before the first release (`pnpm release:minor -- --dry-run`:
       next tag v0.2.0).
-- [ ] A push from your own account to the mirror is refused.
+- [x] A push from your own account to the mirror is refused (GH013,
+      "Cannot create ref due to creations being restricted", 2026-11-16).
 - [x] `git diff --stat` reviewed; no large or mixed-responsibility file added.
 - [ ] Plan marked complete with the results recorded.

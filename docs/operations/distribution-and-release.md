@@ -503,9 +503,13 @@ skills, and MCPs → Add → Add a marketplace). Nobody edits it.
   `RENKU_CLOUD_PLUGIN_DEPLOY_KEY=~/.ssh/renku-cloud-plugin-release`
   (`.env.example` has the line). The release commands run
   `node --env-file-if-exists=.env`. `pnpm release` and publish check that the
-  key exists (`SKILLS_RELEASE020`) and reaches the repository
-  (`SKILLS_RELEASE021`) before anything is prepared or pushed, and
-  `pnpm release -- --dry-run` checks the same.
+  key exists (`SKILLS_RELEASE020`) and reaches the repository, and that GitHub
+  answers an SSH sign-in with the key as "Hi GoRenku/renku-cloud-plugin!"
+  (`SKILLS_RELEASE021`), before anything is prepared or pushed;
+  `pnpm release -- --dry-run` checks the same. Git pushes with SSH using only
+  that key (`-F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -i <key>`):
+  an SSH agent's own keys are offered before `-i`, and GitHub then sees the
+  person, whom the rulesets refuse.
 
 ## Sample Film Release
 
