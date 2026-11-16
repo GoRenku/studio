@@ -17,11 +17,12 @@ import { fileURLToPath } from 'node:url';
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '..', '..');
 const secretsFile = path.join(packageRoot, '.production.vars');
-const REQUIRED_SECRETS = ['WORKOS_API_KEY', 'SESSION_SIGNING_KEY', 'INVITED_EMAILS', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
+const REQUIRED_SECRETS = ['WORKOS_API_KEY', 'SESSION_SIGNING_KEY', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY'];
 
 const wranglerFlags = process.argv.slice(2).filter((flag) => flag !== '--');
 assertSecretsFileComplete();
 const customDomain = readCustomDomain();
+assertOrganizationNamed();
 
 run('pnpm', ['--filter', '@gorenku/studio-cloud', 'run', 'build:bundle-inputs']);
 run('pnpm', ['--filter', '@gorenku/studio-cloud', 'exec', 'wrangler', 'deploy', '--secrets-file', secretsFile, '--domain', customDomain, ...wranglerFlags]);
@@ -38,6 +39,13 @@ function assertSecretsFileComplete() {
   const missing = REQUIRED_SECRETS.filter((name) => !present.has(name));
   if (missing.length > 0) {
     throw new Error(`CLOUD_DEPLOY_SECRETS_MISSING ${secretsFile} has no value for ${missing.join(', ')}.`);
+  }
+}
+
+function assertOrganizationNamed() {
+  const config = readFileSync(path.join(packageRoot, 'wrangler.jsonc'), 'utf8');
+  if (!/"WORKOS_ORGANIZATION_ID"\s*:\s*"org_[A-Za-z0-9]+"/.test(config)) {
+    throw new Error('CLOUD_DEPLOY_ORGANIZATION_MISSING wrangler.jsonc has no WORKOS_ORGANIZATION_ID (org_…): without it no one can sign in.');
   }
 }
 

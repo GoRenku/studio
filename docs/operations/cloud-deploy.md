@@ -40,8 +40,9 @@ binding. There is no container and nothing to build with Docker.
   - Dynamic Client Registration and Client ID Metadata Documents on, with
     `https://app.gorenku.com/mcp` as the resource indicator. The Worker
     accepts only tokens whose audience is that resource.
-  - with sign-up off, each invited person also needs a WorkOS user: Users →
-    Invite user.
+  - an organization named Renku Cloud, whose id is `WORKOS_ORGANIZATION_ID`
+    in `wrangler.jsonc`. Its active members are the invite list (see
+    [Invite Someone](#invite-someone)).
 - **The studio-skills repository** beside this one, or named by
   `RENKU_SKILLS_REPOSITORY`. Its committed Skill files are bundled into the
   Worker.
@@ -51,7 +52,9 @@ binding. There is no container and nothing to build with Docker.
 ## Variables And Secrets
 
 `vars` in `wrangler.jsonc` (not secret): `WORKOS_CLIENT_ID`,
-`AUTHKIT_DOMAIN`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `PUBLIC_ORIGIN`.
+`AUTHKIT_DOMAIN`, `WORKOS_API_ORIGIN` (`https://api.workos.com`; the test
+harnesses point it at a stand-in), `WORKOS_ORGANIZATION_ID`, `R2_ACCOUNT_ID`,
+`R2_BUCKET_NAME`, `PUBLIC_ORIGIN`.
 
 Secrets live in two git-ignored files in `packages/cloud/`, one `NAME=value`
 per line: `.dev.vars` for `wrangler dev`, and `.production.vars` for the
@@ -62,9 +65,8 @@ contain `$` (Wrangler expands it). Never print or paste the values.
 
 | Secret | Required | Purpose |
 |---|---|---|
-| `WORKOS_API_KEY` | yes | Code exchange and user lookup. |
+| `WORKOS_API_KEY` | yes | Code exchange, user lookup and the membership check. |
 | `SESSION_SIGNING_KEY` | yes | Browser session cookies. Link signatures and each account's Studio API token use keys derived from it, so changing it signs everyone out and ends every link. |
-| `INVITED_EMAILS` | yes | Comma-separated invite list, checked on every request. |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | yes | Presigned uploads over 95 MB. |
 | `OPERATOR_TOKEN` | no | The operator routes (`GET /operator/accounts?email=`, `POST /operator/browser-sessions`, `POST /operator/agent-tokens`). Without it they do not exist. |
 
@@ -140,7 +142,9 @@ pnpm deploy:cloud
 1. stops when `.production.vars` is missing
    (`CLOUD_DEPLOY_SECRETS_FILE_MISSING`) or lacks a required secret
    (`CLOUD_DEPLOY_SECRETS_MISSING`), and when `wrangler.jsonc` has no https
-   `PUBLIC_ORIGIN` (`CLOUD_DEPLOY_ORIGIN_MISSING`);
+   `PUBLIC_ORIGIN` (`CLOUD_DEPLOY_ORIGIN_MISSING`) or no
+   `WORKOS_ORGANIZATION_ID` starting with `org_`
+   (`CLOUD_DEPLOY_ORGANIZATION_MISSING`);
 2. runs `build:bundle-inputs`;
 3. runs `wrangler deploy --secrets-file .production.vars --domain
    app.gorenku.com` (the host of `PUBLIC_ORIGIN`).
@@ -169,13 +173,22 @@ pnpm deploy:cloud
 
 ## Invite Someone
 
-1. Add their email to `INVITED_EMAILS` in `.production.vars` and run
-   `pnpm deploy:cloud` (or `wrangler secret put INVITED_EMAILS` for just that
-   change).
-2. Invite them in WorkOS (Users → Invite user), since sign-up is off.
-3. They open `https://app.gorenku.com` and sign in; the account is created
+The invite list is the WorkOS organization named by `WORKOS_ORGANIZATION_ID`.
+Nothing in Renku changes and nothing is deployed.
+
+1. In the WorkOS dashboard (staging), open Organizations → Renku Cloud →
+   Users and invite their email. WorkOS emails them the invitation.
+2. They accept it, which creates their WorkOS user with an active membership,
+   then open `https://app.gorenku.com` and sign in. The account is created
    then, and set up on its first use.
-4. Removing the email revokes access at their next request.
+3. To remove someone, deactivate or remove their membership in the
+   organization. They lose access within five minutes: the Worker remembers
+   a membership answer for five minutes per isolate.
+
+The Worker asks WorkOS for the membership at sign-in and at most every five
+minutes after. When WorkOS cannot answer, every request that needs a fresh
+answer is refused with `FRONT_DOOR_MEMBERSHIP_CHECK_FAILED` (HTTP 503); a
+person who is not an active member gets `FRONT_DOOR_NOT_INVITED` (HTTP 403).
 
 ## Moving A Local Project In And Out
 

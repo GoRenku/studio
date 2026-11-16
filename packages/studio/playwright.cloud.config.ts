@@ -17,6 +17,10 @@ const missingRequirement = readMissingCloudE2eRequirement();
 const isRunner = process.env.TEST_WORKER_INDEX === undefined;
 // One operator token per run; the workers this process starts inherit it.
 process.env.RENKU_CLOUD_E2E_OPERATOR_TOKEN ??= randomBytes(24).toString('hex');
+process.env.RENKU_CLOUD_E2E_WORKOS_API_KEY ??= randomBytes(16).toString('hex');
+// A stand-in WorkOS API beside the Worker, where the suite's person is a member of the Renku Cloud organization.
+const workosPort = CLOUD_E2E_PORT + 1;
+const workosOrganizationId = 'org_cloud_e2e';
 
 const stateFolder = cloudE2eStateFolder();
 const envFile = path.join(stateFolder, 'cloud-e2e.env');
@@ -28,8 +32,9 @@ if (isRunner && missingRequirement === null) {
     `PUBLIC_ORIGIN=${CLOUD_E2E_ORIGIN}`,
     `SESSION_SIGNING_KEY=${randomBytes(32).toString('hex')}`,
     `OPERATOR_TOKEN=${process.env.RENKU_CLOUD_E2E_OPERATOR_TOKEN}`,
-    `INVITED_EMAILS=${CLOUD_E2E_PERSON.email}`,
-    'WORKOS_API_KEY=cloud-e2e-unused',
+    `WORKOS_API_ORIGIN=http://127.0.0.1:${workosPort}`,
+    `WORKOS_ORGANIZATION_ID=${workosOrganizationId}`,
+    `WORKOS_API_KEY=${process.env.RENKU_CLOUD_E2E_WORKOS_API_KEY}`,
     'R2_ACCESS_KEY_ID=cloud-e2e-unused',
     'R2_SECRET_ACCESS_KEY=cloud-e2e-unused',
     '',
@@ -66,7 +71,14 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   webServer: missingRequirement === null
-    ? {
+    ? [{
+        command: `node tests/fake-workos-api.mjs --port ${workosPort} --api-key ${process.env.RENKU_CLOUD_E2E_WORKOS_API_KEY} --organization-id ${workosOrganizationId} --member ${CLOUD_E2E_PERSON.workosUserId}`,
+        cwd: cloudRoot,
+        port: workosPort,
+        reuseExistingServer: false,
+        stdout: 'pipe',
+        stderr: 'pipe',
+      }, {
         command: `pnpm run build:bundle-inputs && pnpm exec wrangler dev --local --ip 127.0.0.1 --port ${CLOUD_E2E_PORT} --persist-to ${path.join(stateFolder, 'state')} --env-file ${envFile} --show-interactive-dev-session=false`,
         cwd: cloudRoot,
         url: `${CLOUD_E2E_ORIGIN}/.well-known/oauth-protected-resource`,
@@ -75,6 +87,6 @@ export default defineConfig({
         stdout: 'pipe',
         stderr: 'pipe',
         env: { WRANGLER_SEND_METRICS: 'false' },
-      }
+      }]
     : undefined,
 });

@@ -144,8 +144,13 @@ cloud.
 
 Sign-in is WorkOS AuthKit, with no WorkOS SDK. Browsers get a session cookie
 signed with `SESSION_SIGNING_KEY`. AI apps send AuthKit access tokens whose
-audience is this Worker's `/mcp` resource. The invite list (`INVITED_EMAILS`)
-is checked on every request, so removing an email revokes access. An account
+audience is this Worker's `/mcp` resource. The invite list is the WorkOS organization named by
+`WORKOS_ORGANIZATION_ID`: before the Worker reads or creates an account it
+asks WorkOS for the person's membership, and lets in only an active member
+(`FRONT_DOOR_NOT_INVITED`, 403, otherwise). The answer is remembered with the
+account for five minutes per isolate, so removing a membership revokes access
+within five minutes. When WorkOS cannot answer, the request is refused with
+`FRONT_DOOR_MEMBERSHIP_CHECK_FAILED` (503). An account
 is created at a person's first sign-in and recorded in R2 at
 `directory/users/<workosUserId>.json`.
 

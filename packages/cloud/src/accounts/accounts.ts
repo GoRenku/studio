@@ -1,4 +1,4 @@
-import { assertInvited } from './invites.js';
+import { assertMember } from './memberships.js';
 import { fetchWorkosUser, type WorkosUser } from './workos-api.js';
 
 /** A Renku Cloud account, owned by one WorkOS user: its AccountObject is named by the account id, and its Projects' blobs live under `accounts/<accountId>/`. */
@@ -22,17 +22,18 @@ function directoryKey(workosUserId: string): string {
 }
 
 /**
- * Finds or creates the account for a WorkOS user. The invite list is checked
- * every time, so removing an email revokes access.
+ * Finds or creates the account for a WorkOS user. Membership in the Renku Cloud
+ * organization is checked with WorkOS before the account is read or created,
+ * then remembered with the account for five minutes, so a removed member loses
+ * access within five minutes.
  */
 export async function resolveAccount(env: Env, identity: { workosUserId: string; user?: WorkosUser }): Promise<RenkuAccount> {
   const cached = cache.get(identity.workosUserId);
   if (cached && cached.until > Date.now()) {
-    assertInvited(env, cached.account.email);
     return cached.account;
   }
+  await assertMember(env, identity.workosUserId);
   const account = (await readAccount(env, identity.workosUserId)) ?? (await createAccount(env, identity.user ?? (await fetchWorkosUser(env, identity.workosUserId))));
-  assertInvited(env, account.email);
   cache.set(identity.workosUserId, { account, until: Date.now() + CACHE_MS });
   return account;
 }
@@ -46,9 +47,8 @@ async function readAccount(env: Env, workosUserId: string): Promise<RenkuAccount
   return { accountId: record.accountId, workosUserId, email: record.email };
 }
 
+/** Only for a member: resolveAccount checks membership first, so no one else gets an account record. */
 async function createAccount(env: Env, user: WorkosUser): Promise<RenkuAccount> {
-  // Only invited people get an account record at all.
-  assertInvited(env, user.email);
   const record: AccountRecord = { accountId: crypto.randomUUID(), email: user.email, createdAt: new Date().toISOString() };
   const written = await env.RENKU_BUCKET.put(directoryKey(user.id), JSON.stringify(record), {
     onlyIf: { etagDoesNotMatch: '*' },

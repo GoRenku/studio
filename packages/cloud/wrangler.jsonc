@@ -51,6 +51,10 @@
   "vars": {
     "WORKOS_CLIENT_ID": "client_01M73KM4C6N1SZ6YG7TNM50XB6",
     "AUTHKIT_DOMAIN": "https://succinct-image-68-staging.authkit.app",
+    "WORKOS_API_ORIGIN": "https://api.workos.com",
+    // The invite list: active members of this WorkOS organization may use Renku Cloud.
+    // `pnpm deploy:cloud` refuses to deploy until it names an organization (org_…).
+    "WORKOS_ORGANIZATION_ID": "org_01M7JQ8G761P6K7G9SNPMYK0VC",
     // Large agent uploads go straight to R2 with presigned links.
     "R2_ACCOUNT_ID": "4a55d0dde9e497db01f1a934536c4eef",
     "R2_BUCKET_NAME": "renku-cloud",

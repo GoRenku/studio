@@ -2,6 +2,7 @@ import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics'
 import { resolveAccount, type RenkuAccount } from '../accounts/accounts.js';
 import { createOperatorAgentToken } from '../accounts/agent-tokens.js';
 import { createSessionCookie } from '../accounts/browser-sessions.js';
+import { MEMBERSHIP_REFUSAL_STATUS } from '../accounts/memberships.js';
 import { listAllObjects } from '../files/bucket-listing.js';
 import { errorResponse } from '../http/error-response.js';
 import { mcpResource } from './oauth-metadata.js';
@@ -59,7 +60,7 @@ async function requestedAccount(request: Request, env: Env): Promise<RenkuAccoun
   try {
     return await resolveAccount(env, { workosUserId: body.workosUserId, user: { id: body.workosUserId, email: body.email } });
   } catch (error) {
-    if (isStructuredError(error)) return errorResponse(error.code === 'FRONT_DOOR_NOT_INVITED' ? 403 : 400, error);
+    if (isStructuredError(error)) return errorResponse(MEMBERSHIP_REFUSAL_STATUS[error.code] ?? 400, error);
     throw error;
   }
 }

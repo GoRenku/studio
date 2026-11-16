@@ -40,6 +40,7 @@ import { experimental_readRawConfig, unstable_dev } from 'wrangler';
 import bundledMigrations from '../generated/project-migrations.js';
 import { drizzleKitCommand, readCoreMigrations } from './core-migrations.ts';
 import { refusedMigrationStatements, splitAtOldestCloudDatabase } from './durable-sqlite-rules.ts';
+import { startFakeWorkosApi } from '../tests/fake-workos-api.mjs';
 import { exportProjectDatabase } from './project-database-export.mjs';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -151,14 +152,18 @@ async function renku(home, args) {
 // The Worker's own address, which the links it signs name, so the CLI on this computer reaches it.
 const port = await freePort();
 const origin = `http://127.0.0.1:${port}`;
+// A stand-in WorkOS API where the person is a member of the Renku Cloud organization.
+const workosApiKey = randomBytes(16).toString('hex');
+const workos = await startFakeWorkosApi({ apiKey: workosApiKey, organizationId: 'org_end_to_end', members: [person.workosUserId], keepProcessAlive: false });
 // Fictional secrets instead of .dev.vars, and no Wrangler usage metrics.
 const envFile = path.join(stateFolder, 'end-to-end.env');
 fs.writeFileSync(envFile, [
   `PUBLIC_ORIGIN=${origin}`,
   `SESSION_SIGNING_KEY=${randomBytes(32).toString('hex')}`,
   `OPERATOR_TOKEN=${operatorToken}`,
-  `INVITED_EMAILS=${person.email}`,
-  'WORKOS_API_KEY=end-to-end-unused',
+  `WORKOS_API_ORIGIN=${workos.origin}`,
+  'WORKOS_ORGANIZATION_ID=org_end_to_end',
+  `WORKOS_API_KEY=${workosApiKey}`,
   'R2_ACCESS_KEY_ID=end-to-end-unused',
   'R2_SECRET_ACCESS_KEY=end-to-end-unused',
 ].join('\n'));
@@ -706,5 +711,6 @@ try {
   console.log('Renku Cloud local end-to-end check passed.');
 } finally {
   await worker.stop();
+  await workos.close();
   fs.rmSync(stateFolder, { recursive: true, force: true });
 }

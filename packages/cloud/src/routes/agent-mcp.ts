@@ -4,6 +4,7 @@ import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics'
 import type { McpSessionInitialize } from '../account-object/mcp-sessions.js';
 import { resolveAccount } from '../accounts/accounts.js';
 import { verifyAgentToken } from '../accounts/agent-tokens.js';
+import { MEMBERSHIP_REFUSAL_STATUS } from '../accounts/memberships.js';
 import { createAgentToolServer } from '../agent-tools/agent-tool-server.js';
 import { errorResponse } from '../http/error-response.js';
 import { accountObjectOf } from '../objects/object-stubs.js';
@@ -23,7 +24,8 @@ async function agentAccountId(request: Request, env: Env): Promise<string | Resp
     return (await resolveAccount(env, identity)).accountId;
   } catch (error) {
     if (!isStructuredError(error)) throw error;
-    return error.code === 'FRONT_DOOR_NOT_INVITED' ? errorResponse(403, error) : agentSignInChallenge(request, error);
+    const refusal = MEMBERSHIP_REFUSAL_STATUS[error.code];
+    return refusal === undefined ? agentSignInChallenge(request, error) : errorResponse(refusal, error);
   }
 }
 

@@ -1,7 +1,8 @@
 // Node test stand-in for Renku Cloud in one process: the front door Worker's fetch with its
 // bindings, and the AccountObject and ProjectObjects as in-process objects behind stand-in
 // Durable Object namespaces (SQLite storage, alarms, blockConcurrencyWhile), so tool calls,
-// object RPC and stored-object delivery run as they do on Cloudflare, without the network.
+// object RPC and stored-object delivery run as they do on Cloudflare, without the network
+// beyond 127.0.0.1, where a stand-in WorkOS API answers the membership check.
 // Point-in-time restore, which local workerd lacks too, is stood in for by storage snapshots:
 // `captureBookmarks` keeps one of every object's storage, a bookmark names one, and an object
 // reset with `ctx.abort()` starts again on its next call, from the bookmark it was pointed at.
@@ -17,12 +18,22 @@ import { createOperatorAgentToken } from '../accounts/agent-tokens.js';
 import worker from '../index.js';
 import { ProjectObject } from '../project-object/project-object.js';
 import type { PreviewBindings } from '../agent-tools/media-previews.js';
+import { startFakeWorkosApi, type FakeWorkosApi } from '../../tests/fake-workos-api.mjs';
 import { MemoryBucket } from './memory-bucket.js';
 import { sqliteDurableStorage, type StorageSnapshot, type TestDurableStorage } from './sqlite-durable-storage.js';
 import { staticAssetsFetcher } from './static-assets.js';
 
 export const TEST_ORIGIN = 'https://renku-cloud.test';
 const PERSON_EMAIL = 'director@example.test';
+const WORKOS_API_KEY = 'test-workos-api-key';
+const WORKOS_ORGANIZATION_ID = 'org_test_renku_cloud';
+
+/** One stand-in WorkOS API per test process; each cloud's person becomes a member of it. */
+let fakeWorkos: Promise<FakeWorkosApi> | undefined;
+function sharedFakeWorkos(): Promise<FakeWorkosApi> {
+  fakeWorkos ??= startFakeWorkosApi({ apiKey: WORKOS_API_KEY, organizationId: WORKOS_ORGANIZATION_ID, keepProcessAlive: false });
+  return fakeWorkos;
+}
 
 type ObjectClass<T> = new (ctx: DurableObjectState, env: Env) => T;
 
@@ -204,6 +215,8 @@ export interface TestAgent {
 export async function openTestCloud(options: { previews?: PreviewBindings } = {}): Promise<TestCloud> {
   // A person of their own per cloud, so what the front door's isolate keeps by account starts empty.
   const PERSON = { workosUserId: `user_test_director_${crypto.randomUUID()}`, email: PERSON_EMAIL };
+  const workos = await sharedFakeWorkos();
+  workos.setMembership(PERSON.workosUserId, 'active');
   const bucket = new MemoryBucket();
   const calls: RecordedCall[] = [];
   const env = {
@@ -211,7 +224,9 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
     ASSETS: staticAssetsFetcher(),
     SESSION_SIGNING_KEY: 'test-session-signing-key',
     OPERATOR_TOKEN: 'test-operator-token',
-    INVITED_EMAILS: PERSON_EMAIL,
+    WORKOS_API_ORIGIN: workos.origin,
+    WORKOS_API_KEY,
+    WORKOS_ORGANIZATION_ID,
     PUBLIC_ORIGIN: TEST_ORIGIN,
     AUTHKIT_DOMAIN: 'https://authkit.invalid',
     R2_ACCOUNT_ID: 'test-account',

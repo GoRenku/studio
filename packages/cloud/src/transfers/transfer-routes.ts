@@ -3,6 +3,7 @@ import type { ProjectTableRows, ProjectTransferEntry, ProjectTransferStart } fro
 import type { AccountObject } from '../account-object/account-object.js';
 import { resolveAccount } from '../accounts/accounts.js';
 import { verifyAgentToken } from '../accounts/agent-tokens.js';
+import { MEMBERSHIP_REFUSAL_STATUS } from '../accounts/memberships.js';
 import { projectNotInLibrary } from '../database/database-host-errors.js';
 import { errorResponse } from '../http/error-response.js';
 import { accountObjectOf, projectObjectOf } from '../objects/object-stubs.js';
@@ -30,7 +31,7 @@ const STATUS_FOR_CODE: Readonly<Record<string, number>> = {
   CLOUD_PROJECT_TRANSFER_BLOBS_MISSING: 409,
   CLOUD_PROJECT_TRANSFER_NOT_FOUND: 404,
   PROJECT_DATA020: 404,
-  FRONT_DOOR_NOT_INVITED: 403,
+  ...MEMBERSHIP_REFUSAL_STATUS,
   FRONT_DOOR_SIGN_IN_REQUIRED: 401,
   FRONT_DOOR_TOKEN_INVALID: 401,
 };

@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -68,5 +68,12 @@ describe('cloud runtime boundaries', () => {
     const files = runtimeSourceFiles(path.join(packageRoot, 'src'));
     const program = openProgram(files);
     expect(files.flatMap((file) => boundaryOffenses(program, file))).toEqual([]);
+  });
+
+  it('reaches WorkOS from one module only', () => {
+    const callers = runtimeSourceFiles(path.join(packageRoot, 'src'))
+      .filter((file) => readFileSync(file, 'utf8').includes('WORKOS_API_ORIGIN'))
+      .map((file) => path.relative(packageRoot, file));
+    expect(callers).toHaveLength(1);
   });
 });

@@ -2,6 +2,7 @@ import { decodeJwt } from 'jose';
 import { isStructuredError, StructuredError } from '@gorenku/studio-diagnostics';
 import { resolveAccount, type RenkuAccount } from '../accounts/accounts.js';
 import { clearSessionCookie, cookie, createSessionCookie, readBrowserSession, readCookie } from '../accounts/browser-sessions.js';
+import { MEMBERSHIP_REFUSAL_STATUS } from '../accounts/memberships.js';
 import { authenticateWithCode, workosAuthorizeUrl, workosLogoutUrl } from '../accounts/workos-api.js';
 import { errorResponse } from '../http/error-response.js';
 import { escapeHtml, renderPage } from '../pages/page-shell.js';
@@ -48,7 +49,7 @@ export async function finishSignIn(request: Request, env: Env): Promise<Response
 export async function signOut(request: Request, env: Env): Promise<Response> {
   const session = await readBrowserSession(env, request);
   const origin = new URL(request.url).origin;
-  const location = session?.workosSessionId ? workosLogoutUrl(session.workosSessionId, `${origin}/`) : `${origin}/`;
+  const location = session?.workosSessionId ? workosLogoutUrl(env, session.workosSessionId, `${origin}/`) : `${origin}/`;
   return new Response(null, { status: 302, headers: { Location: location, 'Set-Cookie': clearSessionCookie(isSecure(request)) } });
 }
 
@@ -79,7 +80,7 @@ function signInRequired(request: Request): Response {
 function signInProblem(error: StructuredError): Response {
   return renderPage({
     title: 'Sign-in problem',
-    status: error.code === 'FRONT_DOOR_NOT_INVITED' ? 403 : 400,
+    status: MEMBERSHIP_REFUSAL_STATUS[error.code] ?? 400,
     body: `<h1>Renku Cloud sign-in</h1><p>${escapeHtml(error.message)}</p>${error.suggestion ? `<p>${escapeHtml(error.suggestion)}</p>` : ''}<p><a href="/cloud/sign-out">Sign out</a> · <a href="/cloud/sign-in">Sign in again</a></p>`,
   });
 }
