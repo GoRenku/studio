@@ -1,30 +1,37 @@
 import {
+  studioConnectionEventsMessage,
   validateAccountDocumentName,
   type AccountDocumentName,
   type AccountStateStore,
-  type StudioEventLog,
 } from '@gorenku/studio-core/server';
 import type { DurableSqlStorage } from '../database/durable-database-session.js';
+import { AccountObjectBrowserSessions } from './account-object-browser-sessions.js';
 import { AccountObjectStudioEventLog } from './account-object-studio-event-log.js';
+import type { StudioConnectionSockets } from './studio-connection-sockets.js';
 import { accountDocumentLocation, createAccountStateTables, studioEventLogLocation } from './account-state-schema.js';
 
 /**
  * Account state in the AccountObject's SQLite: each document one row of
- * `account_document`, replaced whole, and the Studio event log in
- * `studio_event`. An update reads and replaces its document in one
- * transaction, so no other write lands between. The store creates its
- * tables when they do not exist yet.
+ * `account_document`, replaced whole, the Studio event log in
+ * `studio_event_log`, whose new events go straight to the connected tabs,
+ * and the tabs' presence in `studio_browser_session`. An update reads and
+ * replaces its document in one transaction, so no other write lands
+ * between. The store creates its tables when they do not exist yet.
  */
 export class AccountObjectStateStore implements AccountStateStore {
-  readonly studioEvents: StudioEventLog;
+  readonly studioEvents: AccountObjectStudioEventLog;
+  readonly studioBrowserSessions: AccountObjectBrowserSessions;
   readonly #storage: DurableSqlStorage;
   readonly #accountId: string;
 
-  constructor(input: { storage: DurableSqlStorage; accountId: string }) {
+  constructor(input: { storage: DurableSqlStorage; accountId: string; sockets: StudioConnectionSockets }) {
     this.#storage = input.storage;
     this.#accountId = input.accountId;
     createAccountStateTables(input.storage);
-    this.studioEvents = new AccountObjectStudioEventLog(input.storage, studioEventLogLocation(input.accountId));
+    this.studioEvents = new AccountObjectStudioEventLog(input.storage, studioEventLogLocation(input.accountId), (event, cursor) => {
+      input.sockets.broadcast(studioConnectionEventsMessage({ events: [event], nextCursor: cursor, warnings: [], resetCursor: false }));
+    });
+    this.studioBrowserSessions = new AccountObjectBrowserSessions(input.storage, input.sockets);
   }
 
   async readDocument(name: AccountDocumentName): Promise<string | null> {

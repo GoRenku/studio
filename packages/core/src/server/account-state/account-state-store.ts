@@ -1,3 +1,4 @@
+import type { StudioBrowserSession } from '../studio-coordination/browser-sessions.js';
 import type { StudioEvent, StudioEventReadResult } from '../studio-coordination/events.js';
 import { accountDocumentNameInvalid } from './account-state-errors.js';
 
@@ -107,8 +108,19 @@ export interface StudioEventLog {
 }
 
 /**
+ * The Studio tabs the account's Studio server knows about, read-only. Each
+ * session's `connection` already says whether the server still holds its
+ * connection: one it no longer holds is `lost`. Only the server that holds
+ * the connections writes them.
+ */
+export interface StudioBrowserSessions {
+  list(): Promise<StudioBrowserSession[]>;
+}
+
+/**
  * The state of one Renku account that outlives a Project: named documents,
- * each a whole text replaced at once, and the Studio event log. The local
+ * each a whole text replaced at once, the Studio event log and the Studio
+ * tabs' presence. The local
  * edition keeps them in this computer's Renku config and state folders; the
  * cloud edition keeps them with the signed-in account.
  */
@@ -128,4 +140,5 @@ export interface AccountStateStore {
   /** Where the document lives, for answers and messages that show it; never used to reach it. */
   documentLocation(name: AccountDocumentName): string;
   readonly studioEvents: StudioEventLog;
+  readonly studioBrowserSessions: StudioBrowserSessions;
 }

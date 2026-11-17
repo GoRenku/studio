@@ -143,6 +143,16 @@ describe('Core server architecture boundaries', () => {
     expect(sources.join('\n')).not.toMatch(/from ['"](?:cloudflare:[^'"]*|@cloudflare\/[^'"]*|wrangler(?:\/[^'"]*)?)['"]/);
   });
 
+  it('leaves WebSocket transports to the editions that hold the connections', async () => {
+    const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const sources = await Promise.all(
+      (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
+    );
+    const source = sources.join('\n');
+    expect(source).not.toMatch(/from ['"](?:ws|@hono\/node-ws|hono\/ws)['"]/);
+    expect(source).not.toMatch(/new WebSocket(?:Server|Pair)?\(|\.acceptWebSocket\(/);
+  });
+
   it('keeps Core independent from the Codex panel runtime', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(

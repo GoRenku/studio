@@ -5,7 +5,6 @@ import {
   parseStudioSelection,
   validateStudioFocusRequestForProject,
   type MediaGenerationPreviewResource,
-  type StudioBrowserSessionActivityKind,
   type ProjectDataService,
   type StudioCoordinationService,
   type StudioFocusRequest,
@@ -18,7 +17,7 @@ import {
 } from '@gorenku/studio-diagnostics';
 import { Hono } from 'hono';
 import { projectErrorResponse } from '../errors.js';
-import { toStudioCurrentResponse, toStudioEventReadResponse } from '../http/studio-event-responses.js';
+import { toStudioCurrentResponse } from '../http/studio-event-responses.js';
 import {
   createStudioApiTokenMiddleware,
   createStudioNotificationTokenMiddleware,
@@ -51,16 +50,6 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
   const requireToken = createStudioApiTokenMiddleware(options.token);
 
   const route = new Hono()
-    .get('/', async (c) => {
-      try {
-        const result = await coordination.readStudioEvents({
-          after: c.req.query('after'),
-        });
-        return c.json(toStudioEventReadResponse(result));
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
     .get('/current', async (c) => {
       try {
         return c.json(toStudioCurrentResponse(await coordination.readStudioCurrent()));
@@ -94,30 +83,6 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
           type: 'studio.generationPreviewsShown',
           projectRef: body.projectRef as StudioProjectRef,
           requestEventIds: body.requestEventIds as string[],
-          source: {
-            kind: 'studio',
-            serverInstanceId: options.serverInstanceId,
-            browserSessionId: body.browserSessionId,
-          },
-        });
-        return c.json({ event });
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
-    .post('/focus-changes', requireToken, async (c) => {
-      try {
-        const body = (await c.req.json()) as {
-          browserSessionId?: string;
-          projectRef?: unknown;
-          focus?: unknown;
-          appliedRequestId?: string;
-        };
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.focusChanged',
-          projectRef: body.projectRef as never,
-          focus: body.focus as never,
-          appliedRequestId: body.appliedRequestId,
           source: {
             kind: 'studio',
             serverInstanceId: options.serverInstanceId,
@@ -191,33 +156,6 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
           }
         }
         return c.json({ valid: true });
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
-    .post('/browser-sessions/active', requireToken, async (c) => {
-      try {
-        const body = (await c.req.json()) as {
-          browserSessionId?: string;
-          activityKind?: string;
-          projectRef?: unknown;
-          focus?: unknown;
-        };
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.browserSessionActive',
-          browserSessionId: body.browserSessionId ?? '',
-          activityKind: body.activityKind as
-            | StudioBrowserSessionActivityKind
-            | undefined,
-          projectRef: body.projectRef as StudioProjectRef | undefined,
-          focus: body.focus as StudioFocusRequest | undefined,
-          source: {
-            kind: 'studio',
-            serverInstanceId: options.serverInstanceId,
-            browserSessionId: body.browserSessionId,
-          },
-        });
-        return c.json({ event });
       } catch (error) {
         return projectErrorResponse(c, error);
       }

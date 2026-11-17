@@ -193,7 +193,8 @@ without escalating:
 | --- | --- |
 | `current-project.json` | The Project the CLI works on |
 | `studio-runtime.json` | The running Studio's URL, port, pid, heartbeat and notification token |
-| `studio-events.jsonl` | Resource-changed events that refresh open Studio windows |
+| `studio-event-log.jsonl` | Studio events (refresh, resource-changed, focus and preview requests) that open Studio tabs receive |
+| `studio-browser-sessions.json` | What each Studio tab connected to the running Studio shows, written by that Studio server |
 | `cache/provider-metadata/` | Engines' cache of provider input schemas, prices and recorded price entries |
 | `default-model-list-source.json` | Where the Skill's Default Model List is; Renku reads that file in place |
 | `star-note.json` | When the one-time GitHub star note was shown |

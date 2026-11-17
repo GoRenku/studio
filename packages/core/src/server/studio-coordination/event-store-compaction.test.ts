@@ -16,19 +16,19 @@ import { resolveStudioEventStorePath } from '../account-state/local-studio-event
 import { currentCoreHost } from '../core-host/core-host.js';
 import { claimStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { createStudioCoordinationService } from './service.js';
+import { recordStudioTab } from '../testing/studio-browser-sessions.js';
 
-/** Old activity from a tab long gone, enough to pass the compaction threshold. */
+/** Old resource changes in a Project long gone, enough to pass the compaction threshold. */
 function oldActivity(count: number): string {
   const createdAt = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
   return Array.from({ length: count }, (_, index) => JSON.stringify({
     id: `studio_event_old_${index}`,
     version: STUDIO_COORDINATION_EVENT_VERSION,
     createdAt,
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_browser_gone',
-    activityKind: 'heartbeat',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_browser_gone' },
+    type: 'studio.projectResourcesChanged',
+    projectRef: { name: 'gone-film', id: 'project_gone', storageRoot: '/gone' },
+    resourceKeys: ['project-library'],
+    source: { kind: 'cli', command: 'test' },
   } satisfies StudioEvent)).map((line) => `${line}\n`).join('');
 }
 
@@ -72,20 +72,17 @@ describe('Studio event store compaction', () => {
       }],
       source: { kind: 'cli', command: 'generation preview show' },
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged', projectRef, focus: { screen: 'movieStudio', selection: { type: 'storyArc' } },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_one' },
-    });
+    await recordStudioTab({ homeDir }, { projectRef, focus: { screen: 'movieStudio', selection: { type: 'storyArc' } } });
     const currentBefore = await coordination.readStudioCurrent();
     const waitingBefore = await coordination.readWaitingGenerationPreviews(projectRef.id);
     const cursorBefore = (await coordination.readStudioEvents()).nextCursor;
 
     const compaction = await currentCoreHost().account({ homeDir }).studioEvents.compact();
 
-    expect(compaction).toEqual({ compacted: true, keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS, removedEvents: 1_002 });
+    expect(compaction).toEqual({ compacted: true, keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS, removedEvents: 1_001 });
     const kept = (await coordination.readStudioEvents()).events;
     expect(kept).toHaveLength(STUDIO_EVENT_STORE_KEPT_EVENTS);
-    expect(kept.slice(-2).map((event) => event.type)).toEqual(['studio.generationPreviewsRequested', 'studio.focusChanged']);
+    expect(kept.at(-1)?.type).toBe('studio.generationPreviewsRequested');
     expect(currentBefore).toMatchObject({ studio: { running: true, url: 'http://127.0.0.1:5173' }, project: { id: projectRef.id } });
     expect(await coordination.readStudioCurrent()).toEqual(currentBefore);
     expect(await coordination.readWaitingGenerationPreviews(projectRef.id)).toEqual(waitingBefore);
@@ -101,8 +98,10 @@ describe('Studio event store compaction', () => {
     const [compaction, appended] = await Promise.all([
       currentCoreHost().account({ homeDir }).studioEvents.compact(),
       coordination.appendStudioEvent({
-        type: 'studio.browserSessionActive', browserSessionId: 'studio_browser_new',
-        source: { kind: 'studio', browserSessionId: 'studio_browser_new' },
+        type: 'studio.projectResourcesChanged',
+        projectRef: { name: 'harbor-film', id: 'project_harbor', storageRoot: '/projects' },
+        resourceKeys: ['project-library'],
+        source: { kind: 'cli', command: 'test' },
       }),
     ]);
 

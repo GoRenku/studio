@@ -13,6 +13,7 @@ import { CommandRuns } from './command-runs.js';
 import { McpSessions } from './mcp-sessions.js';
 import { ProjectRegistry } from './project-registry.js';
 import { ProjectRestores } from './project-restores.js';
+import { AccountObjectStudioConnections, type StudioConnectionRuntime } from './studio-connections.js';
 
 /** What an AccountObject runs on: its account, registry, the Projects' rewinds, account state, and Core and Studio composed over them. */
 export interface AccountRuntime {
@@ -23,6 +24,7 @@ export interface AccountRuntime {
   coreHost: CoreHost;
   mcpSessions: McpSessions;
   commandRuns: CommandRuns;
+  studioConnections: AccountObjectStudioConnections;
   /** The sample film placement running now, which a second start waits for. */
   sampleFilmPlacement: { running: Promise<PlacedSampleFilm> | null };
   studioApp(): Promise<StudioServerApp>;
@@ -42,7 +44,12 @@ function accountIdOf(ctx: DurableObjectState): string {
 
 export function openAccountRuntime(ctx: DurableObjectState, env: Env): AccountRuntime {
   const accountId = accountIdOf(ctx);
-  const accountState = new AccountObjectStateStore({ storage: ctx.storage, accountId });
+  const studioConnections: AccountObjectStudioConnections = new AccountObjectStudioConnections({
+    ctx,
+    studioApiToken: async () => (await studioApiTokenFor(env, accountId)).value,
+    runtime: (): StudioConnectionRuntime => ({ presence: accountState.studioBrowserSessions, coreHost: runtime.coreHost }),
+  });
+  const accountState: AccountObjectStateStore = new AccountObjectStateStore({ storage: ctx.storage, accountId, sockets: studioConnections });
   const restores = new ProjectRestores({ storage: ctx.storage });
   const registry = new ProjectRegistry({
     storage: ctx.storage,
@@ -67,6 +74,7 @@ export function openAccountRuntime(ctx: DurableObjectState, env: Env): AccountRu
     }),
     mcpSessions: new McpSessions({ storage: ctx.storage }),
     commandRuns: new CommandRuns(),
+    studioConnections,
     sampleFilmPlacement: { running: null },
     studioApp: () => (studioApp ??= studioApiTokenFor(env, accountId).then(createCloudStudioApp)),
   };

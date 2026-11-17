@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { STUDIO_CONNECTION_PATH } from '@gorenku/studio-core/client';
 import {
   runWithCoreHost,
   type AccountDocumentName,
@@ -9,6 +10,7 @@ import {
   type ProjectTransferFinished,
   type ProjectTransferStart,
   type ProjectTransferStarted,
+  type StudioBrowserSession,
   type StudioEvent,
   type StudioEventLogCompaction,
   type StudioEventLogSummary,
@@ -45,12 +47,16 @@ export class AccountObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.#runtime = openAccountRuntime(ctx, env);
+    this.#runtime.studioConnections.answerPingsWhileAsleep();
     // No request reaches an account that is not set up yet.
     void ctx.blockConcurrencyWhile(async () => await setUpAccount(this.#runtime));
   }
 
-  /** Studio's account routes: the library, setup, settings, Studio events, providers. */
+  /** Studio's account routes: the library, setup, settings, Studio events, providers; and the tabs' Studio connections. */
   async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname === STUDIO_CONNECTION_PATH) {
+      return await this.#runtime.studioConnections.accept(request);
+    }
     const app = await this.#runtime.studioApp();
     return await runWithCoreHost(this.#runtime.coreHost, () => app.fetch(request));
   }
@@ -200,5 +206,26 @@ export class AccountObject extends DurableObject<Env> {
 
   async summarizeStudioEvents(): Promise<RpcResult<StudioEventLogSummary>> {
     return await answerRpc(() => this.#runtime.accountState.studioEvents.summary());
+  }
+
+  async listStudioBrowserSessions(): Promise<RpcResult<StudioBrowserSession[]>> {
+    return await answerRpc(() => this.#runtime.accountState.studioBrowserSessions.list());
+  }
+
+  async webSocketMessage(socket: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    await this.#runtime.studioConnections.message(socket, message);
+  }
+
+  async webSocketClose(socket: WebSocket): Promise<void> {
+    await this.#runtime.studioConnections.closed(socket);
+  }
+
+  async webSocketError(socket: WebSocket): Promise<void> {
+    await this.#runtime.studioConnections.closed(socket);
+  }
+
+  /** The Studio connections' renewal alarm, the only alarm an AccountObject sets. */
+  async alarm(): Promise<void> {
+    await this.#runtime.studioConnections.renew();
   }
 }

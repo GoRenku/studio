@@ -8,7 +8,6 @@ import type {
 import {
   createDeterministicIdGenerator,
   createProjectDataService,
-  createStudioCoordinationService,
 } from '@gorenku/studio-core/server';
 import type { StudioE2eRuntime } from './studio-e2e-runtime';
 import { assertInsideStudioE2eRoot } from './studio-e2e-runtime';
@@ -223,15 +222,6 @@ export async function cleanStudioE2eProject(input: {
   project: StudioE2eProject;
 }): Promise<void> {
   assertInsideStudioE2eRoot(input.runtime, input.project.projectPath);
-  await createStudioCoordinationService({
-    homeDir: input.runtime.isolatedHomeDirectory,
-  }).appendStudioEvent({
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_e2e_cleanup',
-    activityKind: 'focused',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_e2e_cleanup' },
-  });
   const current = await readCurrentProject({ homeDir: input.runtime.isolatedHomeDirectory });
   if (current?.projectName === input.project.projectName) {
     await closeCurrentProject({ homeDir: input.runtime.isolatedHomeDirectory });

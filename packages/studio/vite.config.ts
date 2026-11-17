@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,6 +91,8 @@ export default defineConfig(({ mode }) => {
         apply: 'serve',
         async configureServer(server) {
           const { createStudioApiMiddleware } = await import('./server/vite-studio-api-middleware');
+          const { attachStudioConnections } = await import('./server/studio-connections');
+          const { LocalStudioBrowserSessionStore } = await import('./server/local-browser-session-store');
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,
@@ -99,8 +102,21 @@ export default defineConfig(({ mode }) => {
             createStudioCliNotificationToken,
             heartbeatStudioRuntimeDescriptor,
             releaseStudioRuntimeDescriptor,
+            removeStudioEventLogBeforeConnections,
           } = await import('@gorenku/studio-core/server');
           installProcessCoreHost(createLocalCoreHost());
+          await removeStudioEventLogBeforeConnections({ homeDir: studioE2eIsolatedHomeDirectory });
+          const browserSessions = new LocalStudioBrowserSessionStore({ homeDir: studioE2eIsolatedHomeDirectory });
+          const connections = server.httpServer
+            ? attachStudioConnections({
+                // Studio's dev server runs over HTTP/1.1, never HTTP/2.
+                server: server.httpServer as Server,
+                token: studioRuntimeToken,
+                store: browserSessions,
+                homeDir: studioE2eIsolatedHomeDirectory,
+                log: (message) => server.config.logger.error(message),
+              })
+            : null;
           // The dev server starts Studio without the CLI, so it composes the
           // providers itself: Renku's real providers in development, the
           // fictional ones in browser tests.
@@ -140,8 +156,9 @@ export default defineConfig(({ mode }) => {
                   },
                 });
             void runtimeDescriptorClaim
-              .then((nextDescriptor) => {
+              .then(async (nextDescriptor) => {
                 descriptor = nextDescriptor;
+                await browserSessions.attachServer(nextDescriptor.serverInstanceId);
                 heartbeat = setInterval(() => {
                   if (!descriptor) {
                     return;
@@ -171,6 +188,7 @@ export default defineConfig(({ mode }) => {
           });
 
           server.httpServer?.once('close', () => {
+            connections?.close();
             if (heartbeat) {
               clearInterval(heartbeat);
               heartbeat = null;

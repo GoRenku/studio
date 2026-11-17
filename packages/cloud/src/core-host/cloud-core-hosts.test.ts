@@ -9,6 +9,7 @@ import { MemoryBucket } from '../testing/memory-bucket.js';
 import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { createAccountObjectCoreHost, createProjectObjectCoreHost } from './cloud-core-hosts.js';
+import { noStudioConnections } from '../testing/no-studio-connections.js';
 
 function summary(projectName: string, title: string): ProjectSummary {
   return { projectName, title, folderPath: `/renku-cloud/acct-a/${projectName}`, coverImage: null, counts: null, validationError: null };
@@ -34,7 +35,7 @@ describe('the CoreHosts of the cloud objects', () => {
       migrations,
       library,
     });
-    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections });
     const host = createProjectObjectCoreHost({ projects, accountState, productFiles, publicOrigin: 'https://renku.example', sampleFilm: NO_SAMPLE_FILM_PLACEMENT });
 
     const listed = await runWithCoreHost(host, async () => {
@@ -46,7 +47,7 @@ describe('the CoreHosts of the cloud objects', () => {
   });
 
   it('runs Core in an AccountObject with the account library, and no Project database', async () => {
-    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections });
     const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example', sampleFilm: NO_SAMPLE_FILM_PLACEMENT });
 
     expect(host.account({})).toBe(accountState);
@@ -59,7 +60,7 @@ describe('the CoreHosts of the cloud objects', () => {
   });
 
   it('refuses in the AccountObject, as Core does on a person\'s computer, a Project the account does not have and a name a new Project cannot take', async () => {
-    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections });
     const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example', sampleFilm: NO_SAMPLE_FILM_PLACEMENT });
 
     await expect(host.projects.openProject({ projectName: 'crypt', lifetime: 'operation' })).rejects.toMatchObject({ code: 'PROJECT_DATA020' });
@@ -69,7 +70,7 @@ describe('the CoreHosts of the cloud objects', () => {
   });
 
   it('names Renku Cloud as the edition, so studio current gives the front door\'s address as Studio\'s', async () => {
-    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections });
     const host = createAccountObjectCoreHost({ library, accountState, productFiles, publicOrigin: 'https://renku.example', sampleFilm: NO_SAMPLE_FILM_PLACEMENT });
 
     expect(host.edition).toEqual({ kind: 'cloud', publicOrigin: 'https://renku.example' });

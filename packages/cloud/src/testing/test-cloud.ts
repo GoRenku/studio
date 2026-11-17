@@ -22,6 +22,7 @@ import { startFakeWorkosApi, type FakeWorkosApi } from '../../tests/fake-workos-
 import { MemoryBucket } from './memory-bucket.js';
 import { sqliteDurableStorage, type StorageSnapshot, type TestDurableStorage } from './sqlite-durable-storage.js';
 import { staticAssetsFetcher } from './static-assets.js';
+import { TestWebSocket } from './websocket-stand-ins.js';
 
 export const TEST_ORIGIN = 'https://renku-cloud.test';
 const PERSON_EMAIL = 'director@example.test';
@@ -85,6 +86,21 @@ interface Bookmark {
 function objectNamespace<T extends object>(objectClass: ObjectClass<T>, kind: 'AccountObject' | 'ProjectObject', env: () => Env, calls: RecordedCall[]) {
   const storages = new Map<string, TestDurableStorage & { bookmarks: Bookmark[]; restoreOnStart: StorageSnapshot | null }>();
   const objects = new Map<string, { instance: T; ready: Promise<unknown> }>();
+  // An object's accepted WebSockets outlive its instance, as they outlive hibernation.
+  const sockets = new Map<string, { socket: TestWebSocket; tags: string[] }[]>();
+  const autoResponses = new Map<string, { request: string; response: string }>();
+  const autoResponseTimes = new WeakMap<TestWebSocket, Date>();
+  const deliveries: Promise<unknown>[] = [];
+  const deliver = (name: string, method: 'webSocketMessage' | 'webSocketClose', args: unknown[]) => {
+    const delivery = (async () => {
+      const entry = current(name);
+      await entry.ready;
+      const handler = (entry.instance as Record<string, (...handlerArgs: unknown[]) => Promise<void>>)[method]!;
+      await callMakers.run(kind, async () => await handler.apply(entry.instance, args));
+    })();
+    deliveries.push(delivery);
+    return delivery;
+  };
   const storageOf = (name: string) => {
     let storage = storages.get(name);
     if (!storage) {
@@ -127,6 +143,28 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, kind: 'A
         ready = ready.then(() => done);
         return done;
       },
+      acceptWebSocket: (socket: TestWebSocket, tags: string[] = []) => {
+        sockets.set(name, [...(sockets.get(name) ?? []), { socket, tags }]);
+        socket.hibernation = {
+          message: (from, data) => {
+            const autoResponse = autoResponses.get(name);
+            if (autoResponse && data === autoResponse.request) {
+              autoResponseTimes.set(from, new Date());
+              from.send(autoResponse.response);
+              return;
+            }
+            void deliver(name, 'webSocketMessage', [from, data]);
+          },
+          close: (from, code, reason) => void deliver(name, 'webSocketClose', [from, code, reason, true]),
+        };
+      },
+      getWebSockets: (tag?: string) => (sockets.get(name) ?? [])
+        .filter((entry) => entry.socket.readyState !== TestWebSocket.CLOSED && (tag === undefined || entry.tags.includes(tag)))
+        .map((entry) => entry.socket),
+      setWebSocketAutoResponse: (pair: { request: string; response: string }) => {
+        autoResponses.set(name, { request: pair.request, response: pair.response });
+      },
+      getWebSocketAutoResponseTimestamp: (socket: TestWebSocket) => autoResponseTimes.get(socket) ?? null,
       abort: (reason?: string) => {
         objects.delete(name);
         throw new Error(`The object was reset: ${reason ?? 'no reason'}`);
@@ -169,6 +207,14 @@ function objectNamespace<T extends object>(objectClass: ObjectClass<T>, kind: 'A
       await storageOf(name).deleteAlarm();
       await callMakers.run(kind, async () => await (entry.instance as { alarm(): Promise<void> }).alarm());
     },
+    /** The object leaves memory, as a hibernating object does; its WebSockets stay connected. */
+    hibernate(name: string): void {
+      objects.delete(name);
+    },
+    /** Waits for the WebSocket messages and closes delivered so far to be handled. */
+    async settleWebSockets(): Promise<void> {
+      while (deliveries.length > 0) await deliveries.shift();
+    },
     /** Every object's storage as it is now, for restores to times from now on. */
     captureBookmarks(): void {
       for (const storage of storages.values()) void storage.getCurrentBookmark();
@@ -199,6 +245,8 @@ export interface TestCloud {
 
 export interface TestBrowser {
   fetch(path: string, init?: RequestInit): Promise<Response>;
+  /** Opens a Studio connection through the front door, as a tab does; the client end of the WebSocket, or the HTTP refusal. */
+  openStudioConnection(input: { browserSessionId: string; token?: string; origin?: string }): Promise<{ response: Response; socket: TestWebSocket | null }>;
   /** A form the person posts from one of the front door's pages. */
   postForm(path: string, fields: Record<string, string>): Promise<Response>;
 }
@@ -266,6 +314,13 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
       return {
         fetch: async (path, init) => await frontDoorFetch(path, signedIn(init)),
         postForm: async (path, fields) => await frontDoorFetch(path, signedIn({ method: 'POST', body: new URLSearchParams(fields) })),
+        async openStudioConnection(input) {
+          const query = new URLSearchParams({ token: input.token ?? studioApiToken, browserSessionId: input.browserSessionId });
+          const response = await frontDoorFetch(`/studio-api/studio/connection?${query}`, {
+            headers: { Cookie: cookie, Origin: input.origin ?? TEST_ORIGIN, Upgrade: 'websocket' },
+          });
+          return { response, socket: (response as Response & { webSocket?: TestWebSocket | null }).webSocket ?? null };
+        },
       };
     },
     async connect(clientName = 'claude-code', capabilities = {}) {

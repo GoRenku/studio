@@ -12,6 +12,7 @@ import {
   readProviderMetadataEntryKey,
   type AccountDocumentName,
   type AccountStateStore,
+  type StudioBrowserSessions,
   type StudioEventLog,
 } from './account-state-store.js';
 import {
@@ -25,6 +26,7 @@ import {
   removePlainDocumentFile,
   writePlainDocumentFile,
 } from './local-plain-document-files.js';
+import { LocalStudioBrowserSessions } from './local-studio-browser-sessions.js';
 import { LocalStudioEventLog } from './local-studio-event-log.js';
 
 /**
@@ -86,9 +88,11 @@ function resolveModelLibraryDir(options: RenkuConfigPathOptions): string {
  */
 export class LocalAccountStateStore implements AccountStateStore {
   readonly studioEvents: StudioEventLog;
+  readonly studioBrowserSessions: StudioBrowserSessions;
 
   constructor(private readonly options: RenkuConfigPathOptions) {
     this.studioEvents = new LocalStudioEventLog(options);
+    this.studioBrowserSessions = new LocalStudioBrowserSessions(options);
   }
 
   async readDocument(name: AccountDocumentName): Promise<string | null> {

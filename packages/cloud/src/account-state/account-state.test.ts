@@ -1,3 +1,4 @@
+import type { ProjectRelativePath } from '@gorenku/studio-core/client';
 import {
   STUDIO_EVENT_STORE_COMPACTION_SLACK,
   STUDIO_EVENT_STORE_KEPT_EVENTS,
@@ -8,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { AccountObjectStateStore } from './account-object-state-store.js';
 import { AccountStateClient, type AccountStateRpc } from './account-state-client.js';
+import { noStudioConnections } from '../testing/no-studio-connections.js';
 
 /** The AccountObject's answers, with arguments and results copied as an RPC call would. */
 function inProcessRpc(store: AccountObjectStateStore): AccountStateRpc {
@@ -21,25 +23,27 @@ function inProcessRpc(store: AccountObjectStateStore): AccountStateRpc {
     readStudioEvents: async (input) => copy(await store.studioEvents.read(copy(input))),
     compactStudioEvents: async () => copy(await store.studioEvents.compact()),
     summarizeStudioEvents: async () => copy(await store.studioEvents.summary()),
+    listStudioBrowserSessions: async () => copy(await store.studioBrowserSessions.list()),
   };
 }
 
 function openAccountObjectStore() {
   const storage = sqliteDurableStorage();
-  return { storage, store: new AccountObjectStateStore({ storage, accountId: 'acct-a' }) };
+  return { storage, store: new AccountObjectStateStore({ storage, accountId: 'acct-a', sockets: noStudioConnections }) };
 }
 
-/** Activity from a tab gone for two days, which compaction keeps only among the newest events. */
-function browserActivity(index: number): StudioEvent {
+const harborFilm = { name: 'harbor-film', id: 'project_harbor', storageRoot: '/renku-cloud/acct-a' };
+
+/** A resource change, which compaction keeps only among the newest events. */
+function resourcesChanged(index: number): StudioEvent {
   return {
     id: `studio_event_${index}`,
     version: '0.1.0',
-    createdAt: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_browser_one',
-    activityKind: 'heartbeat',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_browser_one' },
+    createdAt: new Date().toISOString(),
+    type: 'studio.projectResourcesChanged',
+    projectRef: harborFilm,
+    resourceKeys: ['project-library'],
+    source: { kind: 'cli', command: 'test' },
   };
 }
 
@@ -52,14 +56,14 @@ describe('account state in the AccountObject', () => {
     const client = new AccountStateClient({ rpc: inProcessRpc(store), accountId: 'acct-a' });
     expect(store.documentLocation('renkuConfig')).toBe('durable-object://acct-a/account_document/renkuConfig');
     expect(client.documentLocation('starNote')).toBe('durable-object://acct-a/account_document/starNote');
-    await expect(client.studioEvents.summary()).resolves.toMatchObject({ path: 'durable-object://acct-a/studio_event' });
+    await expect(client.studioEvents.summary()).resolves.toMatchObject({ path: 'durable-object://acct-a/studio_event_log' });
   });
 
   it('skips a stored event that no longer passes validation, with one warning', async () => {
     const { storage, store } = openAccountObjectStore();
-    await store.studioEvents.append(browserActivity(1));
-    storage.sql.exec("INSERT INTO studio_event (event_json, created_ms) VALUES ('{\"type\":\"studio.retired\"}', 0)");
-    await store.studioEvents.append(browserActivity(3));
+    await store.studioEvents.append(resourcesChanged(1));
+    storage.sql.exec("INSERT INTO studio_event_log (event_json, created_ms) VALUES ('{\"type\":\"studio.retired\"}', 0)");
+    await store.studioEvents.append(resourcesChanged(3));
 
     const read = await store.studioEvents.read();
     expect(read.events.map((event) => event.id)).toEqual(['studio_event_1', 'studio_event_3']);
@@ -72,12 +76,12 @@ describe('account state in the AccountObject', () => {
     const { store } = openAccountObjectStore();
     const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
     for (let index = 1; index <= limit; index += 1) {
-      await store.studioEvents.append(browserActivity(index));
+      await store.studioEvents.append(resourcesChanged(index));
     }
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: limit });
     const total = limit + 1;
     const nearEnd = String(total - 2);
-    await store.studioEvents.append(browserActivity(total));
+    await store.studioEvents.append(resourcesChanged(total));
 
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS });
     const oldest = (await store.studioEvents.read()).events[0];
@@ -87,30 +91,32 @@ describe('account state in the AccountObject', () => {
     expect(read.events.map((event) => event.id)).toEqual([`studio_event_${total - 1}`, `studio_event_${total}`]);
   });
 
-  it('keeps a tab still in use through compaction, and compacts again only once the log has grown by the slack', async () => {
+  it('keeps a preview request no tab has shown through compaction, and compacts again only once the log has grown by the slack', async () => {
     const { store } = openAccountObjectStore();
     await store.studioEvents.append({
-      id: 'studio_event_engaged',
+      id: 'studio_event_waiting_preview',
       version: '0.1.0',
       createdAt: new Date().toISOString(),
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_engaged',
-      activityKind: 'focused',
-      focus: { screen: 'projectLibrary' },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_engaged' },
+      type: 'studio.generationPreviewsRequested',
+      projectRef: harborFilm,
+      previews: [{
+        kind: 'mediaGenerationPreview', documentPath: 'tmp/hero.json' as ProjectRelativePath, provider: 'acme', model: 'acme/still-v1', mediaKind: 'image',
+        prompt: 'Dawn', references: [], configuration: {}, editable: true, diagnostics: [], requestSha256: null, estimate: null,
+      }],
+      source: { kind: 'cli', command: 'generation preview show' },
     });
     const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
     for (let index = 1; index <= limit; index += 1) {
-      await store.studioEvents.append(browserActivity(index));
+      await store.studioEvents.append(resourcesChanged(index));
     }
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS + 1 });
-    expect((await store.studioEvents.read()).events[0]?.id).toBe('studio_event_engaged');
+    expect((await store.studioEvents.read()).events[0]?.id).toBe('studio_event_waiting_preview');
 
     for (let index = limit + 1; index <= limit + STUDIO_EVENT_STORE_COMPACTION_SLACK; index += 1) {
-      await store.studioEvents.append(browserActivity(index));
+      await store.studioEvents.append(resourcesChanged(index));
     }
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: limit + 1 });
-    await store.studioEvents.append(browserActivity(limit + STUDIO_EVENT_STORE_COMPACTION_SLACK + 1));
+    await store.studioEvents.append(resourcesChanged(limit + STUDIO_EVENT_STORE_COMPACTION_SLACK + 1));
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS + 1 });
   });
 

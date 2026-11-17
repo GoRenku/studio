@@ -16,6 +16,7 @@ import { readGeneratedProductFiles } from '../testing/generated-product-files.js
 import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { BundledProductFileSource } from './bundled-product-file-source.js';
+import { noStudioConnections } from '../testing/no-studio-connections.js';
 
 const coreCatalogFolder = fileURLToPath(new URL('../../node_modules/@gorenku/studio-core/catalog/visual-language/', import.meta.url).href);
 
@@ -29,7 +30,7 @@ async function bundledCoreHost(): Promise<CoreHost> {
       listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
       deleteProject: async (projectName) => ({ projectFolder: `/renku-cloud/acct-a/${projectName}` }),
     },
-    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' }),
+    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections }),
     productFiles: new BundledProductFileSource(await readGeneratedProductFiles()),
     sampleFilm: NO_SAMPLE_FILM_PLACEMENT,
   });

@@ -1,6 +1,6 @@
 # 0264 Push Studio Events Over WebSockets
 
-Status: proposed
+Status: built 2026-11-17 (uncommitted); deploy and the idle-cost measurement wait for the go-ahead
 Date: 2026-11-17
 
 ## Review Attention
@@ -31,19 +31,48 @@ Date: 2026-11-17
   `AccountStateStore` gains `studioBrowserSessions` (read-only presence).
   New Core client contract for connection messages.
 - **New Cloud behavior:** the AccountObject accepts hibernating WebSockets,
-  answers `ping` without waking, and sets an hourly alarm only while tabs
-  are connected (closes connections older than one hour so they reconnect
-  and re-check sign-in and membership).
-- **Destructive, one-way (needs approval):** each account's Studio event log
+  answers `ping` without waking, and runs an alarm every 10 minutes only
+  while tabs are connected. It closes each connection at its own renewal
+  time, a random 50 to 70 minutes after it opened, so the tab reconnects and
+  sign-in and membership are checked again; it also closes silent sockets.
+- **Deploys:** the plan relies on Cloudflare's default Durable Object code
+  update strategy (`deferred`, `max_delay` 300 s, documented). A sleeping
+  AccountObject adopts new code on its next event and keeps its WebSockets.
+  Only an object still active 300 s after a deploy, a Cloudflare runtime
+  update, or a deploy with `--durable-objects-code-update-mode immediate`
+  drops its tabs. Deploys never pass `immediate`.
+- **Reconnect spreading:** every reconnect after an unexpected close waits a
+  random 0 to 10 s first, then backs off with full jitter up to 30 s, so a
+  mass disconnect becomes a spread-out trickle.
+- **Refusals as close codes, no extra check (changed after the operating
+  limits analysis):** the front door answers a refused upgrade by
+  accepting it and closing at once with a code that says why: `4401`
+  signed out, `4403` not a member, `1013` membership check unavailable
+  (WorkOS), `4429` too many connections. Studio needs no follow-up request,
+  so a failed attempt never costs a second WorkOS call, and only `4401` and
+  `4403` reload the page, so a WorkOS outage cannot turn into a reload
+  storm.
+- **Connection guards (added after the operating limits analysis, which
+  found no per-account limits anywhere):** a client message larger than
+  16 KiB, or more than 120 messages a minute on one connection, closes the
+  connection with `1008`; a 51st connection for one account (Cloud) or one
+  local server is refused with `4429`. Presence messages come from user
+  actions, so real tabs stay far below these.
+- **Destructive, one-way (approved 2026-11-17):** each account's Studio event log
   is emptied once at cutover (Cloud: table `studio_event` dropped, new table
   `studio_event_log`; local: `studio-events` file replaced by a new file).
   The log holds only short-lived coordination messages.
-- **New dependency (needs approval):** `ws` as a direct dependency of
+- **New dependency (approved 2026-11-17):** `ws` as a direct dependency of
   `packages/studio` for the local server's WebSocket endpoint (already in the
   lockfile at 8.21.0 as a transitive dependency of other tools;
   `@hono/node-server` 2.0.1 imports it for `upgradeWebSocket`).
-- **No polling fallback:** a network that blocks WebSockets gets a clear
+- **No polling fallback (approved 2026-11-17):** a network that blocks WebSockets gets a clear
   Studio banner after repeated failures, not a second transport.
+- **Browser-test repairs found while verifying (outside the plan, needed to
+  run the checks):** the local Playwright fixtures created Projects without
+  installing Core's host, which every local browser test has failed on since
+  plan 0261; `e2e/fixtures/studio-e2e-test.ts` now installs the local host,
+  and the fixture's cleanup no longer writes a fake tab event.
 - **Kept unchanged:** `renku studio current` output, focus requests from the
   CLI, generation preview delivery rules, waiting previews, focus-failure
   and previews-shown reports (still HTTP), the Codex panels' own polling,
@@ -92,6 +121,14 @@ editions keeps what the current-tab rule reads (Core
   `browser-session-activity.ts`, `generation-preview-requests.ts`,
   `service.ts`, `events.ts`), `packages/cloud/src/account-object/`,
   `packages/cloud/src/account-state/`, `packages/cloud/src/routes/`.
+- Renku Cloud operating limits analysis, 2026-11-17
+  (https://claude.ai/artifact/2Cy5i4b34UockwEEpQqznQ). Measured on
+  2026-11-16: the AccountObject answered 22,898 requests and was active for
+  188 s, which confirms that an idle, hibernation-eligible object is not
+  billed between requests. This plan follows it on three points: refusals as
+  close codes, the connection guards, and no extra WorkOS call per failed
+  attempt. Its other findings (per-account rate limits, WorkOS caching,
+  Codex panel polling, storage growth) belong to a separate plan.
 - Cloudflare docs read 2026-11-17: Durable Objects pricing (20:1 incoming
   message ratio, outgoing free, auto-responses free, no duration while
   hibernatable), Durable Objects WebSocket best practices (hibernation API,
@@ -112,13 +149,18 @@ editions keeps what the current-tab rule reads (Core
 
 ### Connection protocol (both editions)
 
-1. Studio opens `GET /studio-api/studio/connection` as a WebSocket. Local:
-   the request carries the Studio API token as the `token` query parameter
-   (the local server's existing token check). Cloud: the session cookie;
-   the front door checks it, membership and `Origin` (must equal the
-   page's origin) before the AccountObject sees the upgrade.
+1. Studio opens
+   `GET /studio-api/studio/connection?token=<Studio API token>&browserSessionId=<id>`
+   as a WebSocket; the browser session tags the connection, and a
+   connection without one is closed with `1008`. Browsers cannot set headers on a WebSocket, so the token
+   that POSTs send as `X-Renku-Studio-Token` goes in the query. Both
+   editions check it. In the Cloud the front door first checks the session
+   cookie, membership and `Origin` (required, and equal to the page's
+   origin) before the AccountObject sees the upgrade.
 2. Studio sends `studio.connection.open`:
-   `{ type, browserSessionId, after?: cursor, presence: { projectRef?, focus, engagement } }`.
+   `{ type, after?: cursor, engaged, presence: { projectRef?, focus, engagement } }`.
+   An open without `after` (a new page) gets an empty catch-up with
+   `resetCursor: true`: the tab starts from the end of the log.
 3. The server, in one uninterrupted step, reads the events after `after`,
    sends them as `studio.connection.events`
    `{ type, events, nextCursor, resetCursor, warnings }`, saves the
@@ -137,12 +179,38 @@ editions keeps what the current-tab rule reads (Core
    Cloud answers through `setWebSocketAutoResponse` without waking the
    object. Browsers slow timers in background tabs to about once a minute,
    which stays inside Cloudflare's idle timeout.
-6. Close codes: `4401` sign-in ended (Studio reloads the page, as it does
-   for `STUDIO_SERVER021` today); `4408` connection aged (Studio reconnects
-   at once); anything else reconnects with backoff 1 s, 2 s, 4 s … 30 s with
-   ±50 % jitter, sending its cursor. After 5 failed attempts in a row Studio
-   shows the banner "Studio can't get live updates on this network. Reload
-   to try again." and keeps retrying at 30 s.
+6. Close codes. A browser cannot read the HTTP status of a refused
+   handshake, so every refusal Studio must act on is sent as a close code:
+   the server accepts the upgrade and closes it at once.
+
+   | Code | Sent when | Studio does |
+   |---|---|---|
+   | `4401` | No valid session cookie or Studio API token, or the session ended | reloads the page (sign-in, or a fresh token, as for `STUDIO_SERVER021` today) |
+   | `4403` | Signed in but not a member (`FRONT_DOOR_NOT_INVITED`) | reloads the page, which shows the existing "not a member" page |
+   | `4408` | Connection renewal (see Cloud mechanics) | reconnects at once |
+   | `4429` | The account (Cloud) or local server already has 50 connections | waits a random 4 to 6 minutes, then tries again |
+   | `1013` | The membership check could not get an answer (`FRONT_DOOR_MEMBERSHIP_CHECK_FAILED`) | backs off on the schedule below |
+   | `1008` | The tab broke the message limits | backs off on the schedule below |
+
+   A mismatched `Origin` or a missing `Upgrade: websocket` header gets a
+   plain HTTP 403 or 426: a real Studio tab never sends those.
+7. Reconnect schedule after any close not handled above (deploy reset,
+   network loss, `1013`, `1008`, server error). Attempt 1 waits a random
+   time between 0 and 10 s. Attempt n > 1 waits a random time between 0 and
+   min(30 s, 2^n s) ("full jitter"). A `4408` renewal reconnects at once,
+   because only that one tab is renewing. The browser's `online` event or
+   the tab becoming visible starts one attempt early, but only when the
+   last attempt was more than 10 s ago. Each attempt sends the cursor.
+   After 5 failed attempts in a row Studio shows the banner "Studio can't
+   get live updates on this network. Reload to try again." and keeps
+   trying at the 30 s cap.
+   Why this matters: after a mass disconnect, every tab of every account
+   reconnects through the front door. Each account's tabs reach only their
+   own AccountObject, but the front door's membership check calls WorkOS
+   whenever its per-isolate five-minute cache is empty, as it is after a
+   Worker deploy. The 0 to 10 s spread turns N tabs into about N/10
+   connects and WorkOS calls per second instead of N at once. (Today's
+   polling already makes that burst after every deploy, within 2 s.)
 
 ### Presence
 
@@ -163,15 +231,18 @@ focus request. A tab is live for 2 minutes after its last sign of life.
 
 The presence record. One row per browser session,
 `StudioBrowserSession { browserSessionId, projectRef?, focus, engagement,
-engagedAt | null, lastActivityAt, connection: 'open' | 'closed',
-closedAt | null }`, written only when the tab reports a change, when its
+engagedAt | null, lastActivityAt, connection: 'open' | 'lost' | 'ended',
+closedAt | null }` (`lost`: the connection went away without a goodbye;
+`ended`: the tab said goodbye), written only when the tab reports a change, when its
 connection opens or closes, or when the server finds it dead. Never on a
 ping.
 
 - **Reconnects never move engagement.** `studio.connection.open` restores the
-  row by `browserSessionId` and keeps `engagedAt`. The open message updates
-  `focus` and `engagement` but does not bump `engagedAt`, even if the tab
-  reports `focused`; only a later change event does. Deploys, hourly
+  row by `browserSessionId` and keeps `engagedAt` unless the open says
+  `engaged`. The client says `engaged` only on the first open after the page
+  loaded in a focused window, or when the person used the tab while it was
+  disconnected (that report travels with the open); a reconnect alone never
+  does. Deploys, hourly
   renewals, Wi-Fi drops and laptop wake therefore cannot reorder tabs.
 - **Grace window, as today.** A tab whose connection closed without saying
   goodbye stays live for 2 minutes from `closedAt`. The server sets
@@ -192,11 +263,13 @@ ping.
 
 Where it lives.
 
-- Local: the Studio server keeps the rows in memory and writes them into
-  `studio-runtime.json` (new field `browserSessions`) on every change, so the
-  CLI process reads them the way it already reads the runtime descriptor.
-  At server start every row is closed, because no tab can still be connected
-  to a server that just started.
+- Local: the Studio server keeps the rows in memory and writes them whole
+  into `studio-browser-sessions.json` in the Renku state folder on every
+  change, with its `serverInstanceId`, so the CLI process reads them. A file
+  of its own, not a field of `studio-runtime.json`, so presence writes never
+  race the runtime descriptor's heartbeat. When the runtime descriptor of
+  that server instance is no longer usable (or another server took its
+  place), the reader counts its open rows as lost from the last heartbeat.
 - Cloud: table `studio_browser_session` in the AccountObject's SQLite. Each
   WebSocket is tagged with its `browserSessionId`, so the live check is
   `getWebSockets(id)` plus `getWebSocketAutoResponseTimestamp`, with no wake
@@ -234,6 +307,12 @@ and activity rules it reads live in `browser-session-activity.ts`, shared
 with `current-projection.ts`. When presence leaves the log in slice 1, the
 presence part of the rule goes with it.
 
+- **Duplicated tabs** share one browser session (`sessionStorage` is copied);
+  the session's presence ends or is lost only when its last connection
+  closes.
+- **Presence reports are throttled** in the client to one every 500 ms, the
+  latest state winning; a report that applies a focus request goes at once.
+
 ### Event log after cutover
 
 Holds only messages: `studio.projectRefreshRequested`,
@@ -252,21 +331,34 @@ about 1,440 rows per tab per day to a few rows per agent action.
 - AccountObject: `fetch` hands the upgrade to
   `account-object/studio-connections.ts`, which creates a `WebSocketPair`,
   calls `ctx.acceptWebSocket(server, [browserSessionId])` and stores
-  `{ browserSessionId, connectedAt }` as the socket's attachment (presence
-  itself is in `studio_browser_session`). Its constructor calls
+  `{ browserSessionId, connectedAt, renewAt, state }` as the socket's attachment, `state` being Core's connection state (opened, and the message count of the current minute)
+  (presence itself is in `studio_browser_session`). `opened` turns true
+  when the open message has been answered with catch-up; pushes go only to
+  opened sockets, so an event appended between accept and open reaches the
+  tab once, through catch-up. Its constructor calls
   `ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))`.
   `webSocketMessage`, `webSocketClose` and `webSocketError` delegate to the
   same module, which delegates protocol handling to Core.
 - Push: `AccountObjectStudioEventLog` takes an `onAppended(event, cursor)`
   callback; the AccountObject passes one that sends to every socket.
   Outgoing messages are free.
-- Aging: when the first socket opens and no alarm is set, set one for one
-  hour later. `alarm()` closes sockets connected more than one hour ago with
-  `4408`, closes sockets whose last ping is older than 3 minutes, sets
-  `closedAt` on presence rows whose socket is gone, deletes rows closed more
-  than 24 hours ago, and sets the next alarm only if sockets remain. Membership removal therefore takes
-  effect on the connection within an hour (HTTP requests keep today's
-  five-minute check; the connection carries only event notices).
+- Renewal: each socket's attachment holds `renewAt`, a random time 50 to
+  70 minutes after it opened. Randomizing it matters: tabs that reconnected
+  together after a deploy would otherwise all renew in the same minute,
+  every hour. When the first socket opens and no alarm is set, set one 10
+  minutes later. `alarm()` closes sockets past their `renewAt` with `4408`,
+  then reads presence, which closes sockets whose last ping is older than 3
+  minutes with `1001` and sets `closedAt` on presence rows whose socket is
+  gone, deletes rows closed more than 24 hours
+  ago, and sets the next alarm 10 minutes later only if sockets remain.
+  Membership removal therefore takes effect on the connection within about
+  80 minutes (HTTP requests keep today's five-minute check; the connection
+  carries only event notices).
+- Deploys: no `code_update_strategy` is set, so Cloudflare's default
+  `deferred` with `max_delay` 300 s applies (documented). An AccountObject
+  that hibernates within 300 s of a deploy adopts the new code on its next
+  event and its WebSockets stay connected (documented). One still active at
+  300 s resets and its tabs reconnect on the schedule above.
 - Nothing else in the AccountObject may keep it awake while idle: no
   `setTimeout`/`setInterval` outside a running command batch (true today:
   only `command-runs.ts` waits).
@@ -276,18 +368,17 @@ about 1,440 rows per tab per day to a few rows per agent action.
 - `packages/studio/server/studio-connections.ts` attaches a `ws`
   `WebSocketServer` to the runtime's `http.Server` `upgrade` event and to the
   Vite dev server's `httpServer` (`pnpm dev:studio`, browser tests).
-- Push: events appended by the Studio server go out at once. Events the CLI
-  appends straight into the log file (`renku project select …` focus
-  requests) are picked up by reading the log after the last pushed cursor
-  once a second while at least one tab is connected. This is a local file
-  read, not network traffic.
+- Push: every event, whether the Studio server or renku on this computer
+  wrote it, is sent by reading the log after each tab's cursor once a second
+  while the tab is connected. This is a local file read, not network
+  traffic, and one path instead of two.
 
 ### Cost (estimates from Cloudflare's published prices)
 
 | One tab, one month | Polling today | WebSocket |
 |---|---|---|
 | Worker requests | 1,339,200 ($0.40) | ~1,500 reconnects ($0.0005) |
-| Durable Object requests | 1,339,200 ($0.20) | ~1,500 + focus messages ÷ 20 + 720 alarms ($0.0004) |
+| Durable Object requests | 1,339,200 ($0.20) | ~1,500 + focus messages ÷ 20 + 4,320 alarms per account ($0.001) |
 | Rows written | 43,200 ($0.04) | a few per agent action |
 | Active time | ~840 GB-s ($0.01) | wakes only (~$0.0001) |
 | **Total** | **≈ $0.70** | **< $0.01** |
@@ -317,8 +408,9 @@ measures it.
     StudioBrowserSessions` with `list(): Promise<StudioBrowserSession[]>`.
 - **Studio server (local edition)** owns only the Node transport:
   `server/studio-connections.ts` (accept, token check, ping time, file
-  follow), `server/local-browser-sessions.ts` (presence in memory plus
-  `studio-runtime.json`). `routes/studio-events.ts` loses the poll and
+  follow), `server/local-browser-session-store.ts` (presence in memory plus
+  `studio-browser-sessions.json` through Core's writer).
+  `routes/studio-events.ts` loses the poll and
   presence routes and stays a thin route file.
 - **Cloud** owns only the Durable Object transport:
   `routes/studio-connection.ts` (front door), 
@@ -365,13 +457,22 @@ measures it.
   (`studio.connection.open`, `studio.connection.presence`,
   `studio.connection.close`),
   `StudioConnectionServerMessage` (`studio.connection.events`),
-  `STUDIO_CONNECTION_CLOSE_CODES` (`signInEnded: 4401`,
-  `connectionAged: 4408`).
+  `STUDIO_CONNECTION_CLOSE_CODES` (`signedOut: 4401`, `notMember: 4403`,
+  `connectionAged: 4408`, `tooManyConnections: 4429`, plus the standard
+  `policyViolation: 1008` and `tryAgainLater: 1013`), and the guard limits
+  `STUDIO_CONNECTION_MAX_MESSAGE_BYTES` (16 KiB),
+  `STUDIO_CONNECTION_MAX_MESSAGES_PER_MINUTE` (120) and
+  `STUDIO_CONNECTION_MAX_CONNECTIONS` (50).
 - Core: `StudioBrowserSession`
   `{ browserSessionId, projectRef?, focus, engagement, engagedAt | null,
-  lastActivityAt, connection, closedAt | null }`, `StudioBrowserSessions`,
+  lastActivityAt, connection, closedAt | null }`,
+  `StudioBrowserPresence { projectRef?, focus, engagement }` (what a tab
+  reports), `StudioBrowserSessions`,
   `StudioConnectionHost`, `selectRetainedStudioEvents` (built in 0a).
-- `StudioRuntimeDescriptor.browserSessions: StudioBrowserSession[]`.
+- Local presence file `studio-browser-sessions.json`
+  (`LocalStudioBrowserSessionsFile { version, serverInstanceId, updatedAt,
+  sessions }`), written by `writeLocalStudioBrowserSessions`; error
+  `STUDIO_COORDINATION046` when it cannot be read.
 - Cloud storage: table `studio_event_log` (same columns as today's
   `studio_event`); `studio_event` dropped once. Table
   `studio_browser_session` (`browser_session_id TEXT PRIMARY KEY`,
@@ -396,9 +497,9 @@ measures it.
    presence.** Client contract, `browser-sessions.ts`,
    `connection-handler.ts`, event type changes, projections reading
    presence, `AccountStateStore.studioBrowserSessions` with the local
-   implementation reading `studio-runtime.json`. Tests first.
-2. **Local server transport.** Add `ws` (after approval, with `sfw`),
-   `studio-connections.ts`, `local-browser-sessions.ts`, Vite dev wiring,
+   implementation reading `studio-browser-sessions.json`. Tests first.
+2. **Local server transport.** Add `ws` (approved; install with `sfw`),
+   `studio-connections.ts`, `local-browser-session-store.ts`, Vite dev wiring,
    remove the three routes, event log file cutover.
 3. **Studio client.** `services/studio-connection.ts`, rewrite
    `use-studio-coordination.ts`, banner, update `studio-current-contracts.ts`,
@@ -410,7 +511,9 @@ measures it.
 5. **Docs.** Decision record 0141, `studio-coordination-events.md`
    (Event Types, Studio Event Delivery, Applying Events, File Growth),
    `cloud-edition.md` (account state, AccountObject).
-6. **Deploy and measure (needs the user's go-ahead to deploy).** With one
+6. **Deploy and measure (needs the user's go-ahead to deploy).** Keep a
+   tab open across a second, no-op deploy and confirm it stays connected
+   (deferred update). With one
    tab left open for an hour, read the AccountObject namespace's request
    count and active time from Cloudflare's GraphQL Analytics API
    (`durableObjectsInvocationsAdaptiveGroups`,
@@ -432,15 +535,21 @@ measures it.
   Cloud stores.
 - Local server: a `ws` client connects with the token, gets catch-up,
   receives a pushed event, receives a CLI-appended event within ~1 s,
-  presence appears in `studio-runtime.json`, wrong token is refused.
+  presence appears in `studio-browser-sessions.json`, wrong token is refused.
 - Cloud (in-process Durable Object test doubles): upgrade refused without
   `Upgrade` or with a foreign `Origin`; accept uses `acceptWebSocket` with
   the session tag; auto-response set in the constructor; alarm closes aged
   and silent sockets and stops when none remain; appended event reaches
   every socket; ProjectObject reads presence over RPC.
 - Studio client: reconnect with cursor after close; `4401` reloads;
-  `4408` reconnects at once; banner after 5 failures; no `setInterval`
-  except the ping.
+  `4408` reconnects at once; attempt 1 waits within 0 to 10 s and later
+  attempts within 0 to min(30 s, 2^n s) (fake timers, seeded randomness);
+  `online` starts at most one early attempt per 10 s; `4403` reloads; `1013` and `1008` back off; `4429` waits 4 to 6
+  minutes; no follow-up HTTP request after a failed attempt; banner after
+  5 failures; no
+  `setInterval` except the ping.
+- Cloud alarm: renewal times fall within 50 to 70 minutes of opening; the
+  alarm closes only sockets past their own `renewAt`.
 - Architecture: Core imports no WebSocket or `ws` module; React feature code
   imports no WebSocket transport except through
   `services/studio-connection.ts` (import-boundary checks, no helper names).
@@ -475,53 +584,53 @@ measures it.
 
 ### Review Area
 
-- [ ] Presence rules live only in Core; editions only move bytes and store
+- [x] Presence rules live only in Core; editions only move bytes and store
       presence.
-- [ ] No polling path remains for Studio events in either edition.
-- [ ] Module shape matches the Architecture Shape Gate.
-- [ ] No broad dispatcher or god file added.
+- [x] No polling path remains for Studio events in either edition.
+- [x] Module shape matches the Architecture Shape Gate.
+- [x] No broad dispatcher or god file added.
 
 ### Architecture And Contracts
 
-- [ ] `studio.connection.*` messages and close codes defined once in Core.
-- [ ] Removed routes and event types deleted, callers updated, no aliases.
-- [ ] `studio.focusRequestApplied` added and validated.
-- [ ] `AccountStateStore.studioBrowserSessions` in both stores.
-- [ ] Structured `STUDIO_CONNECTION` diagnostics.
+- [x] `studio.connection.*` messages and close codes defined once in Core.
+- [x] Removed routes and event types deleted, callers updated, no aliases.
+- [x] `studio.focusRequestApplied` added and validated.
+- [x] `AccountStateStore.studioBrowserSessions` in both stores.
+- [x] Structured `STUDIO_CONNECTION` diagnostics.
 
 ### Implementation Slices
 
 - [x] Slice 0: Cloud event log trims on append.
 - [x] Slice 0a: Core retention rule keeps each tab's latest focus report.
-- [ ] Slice 1a: parity scenario tests pass against today's code.
-- [ ] Slice 1: Core protocol and presence; parity tests still pass.
-- [ ] Slice 2: local server transport (after `ws` approval).
-- [ ] Slice 3: Studio client and banner.
-- [ ] Slice 4: Cloud transport, alarm, push, presence RPC.
-- [ ] Event log cutover in both editions (after approval).
-- [ ] Slice 5: docs and decision record.
+- [x] Slice 1a: parity scenario tests pass against today's code.
+- [x] Slice 1: Core protocol and presence; parity tests still pass.
+- [x] Slice 2: local server transport (`ws` approved 2026-11-17).
+- [x] Slice 3: Studio client and banner.
+- [x] Slice 4: Cloud transport, alarm, push, presence RPC.
+- [x] Event log cutover in both editions (approved 2026-11-17).
+- [x] Slice 5: docs and decision record.
 - [ ] Slice 6: deploy (after approval) and measurement.
 
 ### Tests And Guardrails
 
-- [ ] Core protocol, presence and projection tests.
-- [ ] Account state contract tests for presence.
-- [ ] Local server connection tests, including CLI-appended events.
-- [ ] Cloud upgrade, hibernation, alarm and push tests.
-- [ ] Studio client reconnect, close-code and banner tests.
-- [ ] Import-boundary checks.
-- [ ] Two-tab end-to-end check.
+- [x] Core protocol, presence and projection tests.
+- [x] Account state contract tests for presence.
+- [x] Local server connection tests, including CLI-appended events.
+- [x] Cloud upgrade, hibernation, alarm and push tests.
+- [x] Studio client reconnect, close-code and banner tests.
+- [x] Import-boundary checks.
+- [x] Two-tab end-to-end check (in-process Cloud through the front door; one-tab check in Wrangler's local runtime).
 
 ### Documentation
 
-- [ ] Decision record 0141.
-- [ ] `studio-coordination-events.md` updated.
-- [ ] `cloud-edition.md` updated.
+- [x] Decision record 0141.
+- [x] `studio-coordination-events.md` updated.
+- [x] `cloud-edition.md` updated.
 
 ### Final Verification
 
-- [ ] Root build, tests, lint, check.
+- [x] Root build, tests, lint, check.
 - [ ] Idle tab sends only pings for 5 minutes.
-- [ ] `git diff --stat` and large-file review.
+- [x] `git diff --stat` and large-file review.
 - [ ] AccountObject active time near zero with an idle tab connected.
 - [ ] Only then mark the plan complete.

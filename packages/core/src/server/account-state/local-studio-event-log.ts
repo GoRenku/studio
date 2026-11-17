@@ -15,7 +15,7 @@ import {
   type StudioEventLogSummary,
 } from './account-state-store.js';
 
-export const STUDIO_EVENTS_FILE_NAME = 'studio-events.jsonl' as const;
+export const STUDIO_EVENTS_FILE_NAME = 'studio-event-log.jsonl' as const;
 
 /** Another process appending while a compaction runs makes it start again, at most this often. */
 const STUDIO_EVENT_STORE_COMPACTION_ATTEMPTS = 3;
@@ -25,6 +25,15 @@ let appendQueue = Promise.resolve();
 
 export function resolveStudioEventStorePath(options: RenkuConfigPathOptions = {}): string {
   return path.join(resolveRenkuStateDir(options), STUDIO_EVENTS_FILE_NAME);
+}
+
+/**
+ * One-way cleanup for plan 0264: the log before it (`studio-events.jsonl`)
+ * also held tab presence, which now lives with the Studio server. Studio
+ * starts from an empty log in the new file instead of reading it.
+ */
+export async function removeStudioEventLogBeforeConnections(options: RenkuConfigPathOptions = {}): Promise<void> {
+  await fs.rm(path.join(resolveRenkuStateDir(options), 'studio-events.jsonl'), { force: true });
 }
 
 /**
@@ -173,7 +182,7 @@ async function compactNow(options: RenkuConfigPathOptions): Promise<StudioEventL
     }
     // The last element is the text after the final newline: empty, or a line still being written.
     const eventLines = lines.slice(0, eventCount);
-    const retained = selectRetainedStudioEvents(eventLines.map(readEventLine), new Date());
+    const retained = selectRetainedStudioEvents(eventLines.map(readEventLine));
     const kept = [...eventLines.filter((_, index) => retained.has(index)), lines[eventCount]].join('\n');
     if (await replaceEventStoreIfUnchanged(eventStorePath, contents.length, kept)) {
       return {

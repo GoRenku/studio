@@ -5,21 +5,19 @@ import type {
   ScenePanelTab,
   StudioSelection,
 } from '../../client/index.js';
+import {
+  findCurrentStudioBrowserSession,
+  findLiveMovieStudioFocus,
+  type StudioBrowserSession,
+} from './browser-sessions.js';
 import { studioCoordinationWarning } from './errors.js';
 import { isStudioRuntimeDescriptorUsable, readStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { resolveStudioSelectionForProject } from './focus-validation.js';
-import {
-  isLiveBrowserSessionActivity,
-  readBrowserSessionFocusReport,
-  recordBrowserSessionActivity,
-} from './browser-session-activity.js';
 import { readStudioUrl } from './studio-url.js';
 import type {
-  StudioBrowserSessionActiveEvent,
   StudioCurrent,
   StudioCurrentContext,
   StudioEvent,
-  StudioFocus,
   StudioFocusRequestedEvent,
   StudioProjectRef,
 } from './events.js';
@@ -28,6 +26,7 @@ const FOCUS_REQUEST_STALE_AFTER_MS = 5 * 60_000;
 
 export interface ProjectStudioCurrentInput extends RenkuConfigPathOptions {
   events: StudioEvent[];
+  sessions: StudioBrowserSession[];
   warnings: StudioCurrent['warnings'];
   now?: Date;
 }
@@ -40,14 +39,13 @@ export async function projectStudioCurrent(
   const runtimeActive = Boolean(
     runtime && isStudioRuntimeDescriptorUsable(runtime, now)
   );
-  const sessions = collectStudioSessions(input.events);
   const appliedRequests = new Set<string>();
   const failedRequests = new Set<string>();
   let latestFocusRequest: StudioFocusRequestedEvent | null = null;
 
   for (const event of input.events) {
-    if (event.type === 'studio.focusChanged' && event.appliedRequestId) {
-      appliedRequests.add(event.appliedRequestId);
+    if (event.type === 'studio.focusRequestApplied') {
+      appliedRequests.add(event.requestEventId);
     }
     if (event.type === 'studio.focusRequestFailed') {
       failedRequests.add(event.requestEventId);
@@ -90,8 +88,7 @@ export async function projectStudioCurrent(
     );
   }
 
-  const currentSessionId = findMostRecentLiveSessionId(sessions.activity, now);
-  const running = runtimeActive || currentSessionId !== null;
+  const running = runtimeActive || findCurrentStudioBrowserSession(input.sessions, now) !== null;
 
   const base: StudioCurrent = {
     studio: {
@@ -117,7 +114,7 @@ export async function projectStudioCurrent(
     return base;
   }
 
-  const movieStudioFocus = findMovieStudioFocus(sessions, now);
+  const movieStudioFocus = findLiveMovieStudioFocus(input.sessions, now);
   if (!movieStudioFocus) {
     return base;
   }
@@ -134,159 +131,6 @@ export async function projectStudioCurrent(
     context: enriched.context,
     warnings: [...base.warnings, ...enriched.warnings],
   };
-}
-
-/** The Project and selection a live Studio tab shows in Movie Studio. */
-export interface LiveMovieStudioFocus {
-  projectRef: StudioProjectRef;
-  selection: StudioSelection;
-}
-
-/**
- * The Movie Studio focus of the live Studio tab the person engaged last,
- * which projectStudioCurrent describes by opening its Project; null when no
- * live tab shows a Project in Movie Studio.
- */
-export function findLiveMovieStudioFocus(
-  events: StudioEvent[],
-  now: Date
-): LiveMovieStudioFocus | null {
-  return findMovieStudioFocus(collectStudioSessions(events), now);
-}
-
-interface StudioSessionFocusCandidate {
-  browserSessionId: string;
-  createdAt: string;
-  focus: StudioFocus;
-  projectRef?: StudioProjectRef;
-  activityKind?: StudioBrowserSessionActiveEvent['activityKind'];
-}
-
-/** Each Studio tab's latest activity, and the focus each one reported last. */
-interface StudioSessions {
-  activity: Map<string, StudioBrowserSessionActiveEvent>;
-  focus: Map<string, StudioSessionFocusCandidate>;
-}
-
-function collectStudioSessions(events: StudioEvent[]): StudioSessions {
-  const activity = new Map<string, StudioBrowserSessionActiveEvent>();
-  const focus = new Map<string, StudioSessionFocusCandidate>();
-  for (const event of events) {
-    recordBrowserSessionActivity(activity, event);
-    const report = readBrowserSessionFocusReport(event);
-    if (report && (report.replacesEarlier || !focus.has(report.browserSessionId))) {
-      focus.set(report.browserSessionId, {
-        browserSessionId: report.browserSessionId,
-        createdAt: event.createdAt,
-        focus: report.focus,
-        projectRef: report.projectRef,
-        activityKind: report.activityKind,
-      });
-    }
-  }
-  return { activity, focus };
-}
-
-function findMovieStudioFocus(
-  sessions: StudioSessions,
-  now: Date
-): LiveMovieStudioFocus | null {
-  if (!findMostRecentLiveSessionId(sessions.activity, now)) {
-    return null;
-  }
-  const currentFocus = findCurrentLiveSessionFocus({
-    activity: sessions.activity,
-    focus: sessions.focus,
-    now,
-  });
-  if (
-    !currentFocus ||
-    currentFocus.focus.screen !== 'movieStudio' ||
-    !currentFocus.projectRef
-  ) {
-    return null;
-  }
-  return { projectRef: currentFocus.projectRef, selection: currentFocus.focus.selection };
-}
-
-function findMostRecentLiveSessionId(
-  activity: Map<string, StudioBrowserSessionActiveEvent>,
-  now: Date
-): string | null {
-  let result: StudioBrowserSessionActiveEvent | null = null;
-  for (const event of activity.values()) {
-    if (!isLiveBrowserSessionActivity(event, now)) {
-      continue;
-    }
-    if (!result || Date.parse(event.createdAt) >= Date.parse(result.createdAt)) {
-      result = event;
-    }
-  }
-  return result?.browserSessionId ?? null;
-}
-
-function findCurrentLiveSessionFocus(input: {
-  activity: Map<string, StudioBrowserSessionActiveEvent>;
-  focus: Map<string, StudioSessionFocusCandidate>;
-  now: Date;
-}): StudioSessionFocusCandidate | null {
-  let result: StudioSessionFocusCandidate | null = null;
-  for (const candidate of input.focus.values()) {
-    const activity = input.activity.get(candidate.browserSessionId);
-    if (!activity || !isLiveBrowserSessionActivity(activity, input.now)) {
-      continue;
-    }
-    if (
-      !result ||
-      compareSessionFocusCandidates({
-        left: candidate,
-        right: result,
-        activity: input.activity,
-      }) >= 0
-    ) {
-      result = candidate;
-    }
-  }
-  return result;
-}
-
-function compareSessionFocusCandidates(input: {
-  left: StudioSessionFocusCandidate;
-  right: StudioSessionFocusCandidate;
-  activity: Map<string, StudioBrowserSessionActiveEvent>;
-}): number {
-  const leftActivity = input.activity.get(input.left.browserSessionId);
-  const rightActivity = input.activity.get(input.right.browserSessionId);
-  const activityRankDiff =
-    activityKindRank(input.left.activityKind) -
-    activityKindRank(input.right.activityKind);
-  if (activityRankDiff !== 0) {
-    return activityRankDiff;
-  }
-  const focusTimeDiff =
-    Date.parse(input.left.createdAt) - Date.parse(input.right.createdAt);
-  if (focusTimeDiff !== 0) {
-    return focusTimeDiff;
-  }
-  return (
-    Date.parse(leftActivity?.createdAt ?? input.left.createdAt) -
-    Date.parse(rightActivity?.createdAt ?? input.right.createdAt)
-  );
-}
-
-function activityKindRank(
-  activityKind: StudioBrowserSessionActiveEvent['activityKind']
-): number {
-  if (activityKind === 'focused') {
-    return 3;
-  }
-  if (activityKind === 'visible') {
-    return 2;
-  }
-  if (activityKind === 'heartbeat') {
-    return 1;
-  }
-  return 0;
 }
 
 async function enrichMovieStudioFocus(

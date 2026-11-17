@@ -40,6 +40,7 @@ export * from './generation-types.js';
 export * from './default-models.js';
 export type * from './route-choice.js';
 export * from './generation-cost-estimate.js';
+export * from './studio-connection.js';
 export * from './media-generation-context.js';
 export type {
   CastMember,

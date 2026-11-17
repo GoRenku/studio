@@ -13,9 +13,8 @@ export type StudioEventType =
   | 'studio.projectRefreshRequested'
   | 'studio.projectResourcesChanged'
   | 'studio.focusRequested'
-  | 'studio.focusChanged'
+  | 'studio.focusRequestApplied'
   | 'studio.focusRequestFailed'
-  | 'studio.browserSessionActive'
   | 'studio.generationPreviewsRequested'
   | 'studio.generationPreviewsShown';
 
@@ -117,11 +116,13 @@ export interface StudioFocusRequestedEvent extends StudioEventBase {
   refresh?: StudioRefreshRequest;
 }
 
-export interface StudioFocusChangedEvent extends StudioEventBase {
-  type: 'studio.focusChanged';
+/** A Studio tab showed what a focus request asked for. */
+export interface StudioFocusRequestAppliedEvent extends StudioEventBase {
+  type: 'studio.focusRequestApplied';
+  requestEventId: string;
+  browserSessionId: string;
   projectRef?: StudioProjectRef;
   focus: StudioFocus;
-  appliedRequestId?: string;
 }
 
 export type StudioFocusRequestFailureReason =
@@ -137,26 +138,12 @@ export interface StudioFocusRequestFailedEvent extends StudioEventBase {
   diagnostics: DiagnosticIssue[];
 }
 
-export type StudioBrowserSessionActivityKind =
-  | 'focused'
-  | 'visible'
-  | 'heartbeat';
-
-export interface StudioBrowserSessionActiveEvent extends StudioEventBase {
-  type: 'studio.browserSessionActive';
-  browserSessionId: string;
-  activityKind?: StudioBrowserSessionActivityKind;
-  projectRef?: StudioProjectRef;
-  focus?: StudioFocus;
-}
-
 export type StudioEvent =
   | StudioProjectRefreshRequestedEvent
   | StudioProjectResourcesChangedEvent
   | StudioFocusRequestedEvent
-  | StudioFocusChangedEvent
+  | StudioFocusRequestAppliedEvent
   | StudioFocusRequestFailedEvent
-  | StudioBrowserSessionActiveEvent
   | StudioGenerationPreviewsRequestedEvent
   | StudioGenerationPreviewsShownEvent;
 
@@ -166,9 +153,8 @@ export type AppendStudioEventInput =
   | (Omit<StudioProjectRefreshRequestedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioProjectResourcesChangedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioFocusRequestedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
-  | (Omit<StudioFocusChangedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
+  | (Omit<StudioFocusRequestAppliedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioFocusRequestFailedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
-  | (Omit<StudioBrowserSessionActiveEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioGenerationPreviewsRequestedEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput)
   | (Omit<StudioGenerationPreviewsShownEvent, StudioAssignedEnvelopeKeys> & StudioEventMetadataInput);
 

@@ -26,7 +26,7 @@ const projectDirectory = new ProjectDirectory();
 const PROJECT_OBJECT_MISMATCH = 'CLOUD_PROJECT_OBJECT_MISMATCH';
 
 /** The request as an object receives it: the browser's session cookie belongs to the front door. */
-function forwardedRequest(request: Request, body?: string): Request {
+export function forwardedRequest(request: Request, body?: string): Request {
   const headers = new Headers(request.headers);
   headers.delete('Cookie');
   return body === undefined ? new Request(request, { headers }) : new Request(request.url, { method: request.method, headers, body });

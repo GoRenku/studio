@@ -14,6 +14,7 @@ import { readGeneratedProductFiles } from '../testing/generated-product-files.js
 import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { BUNDLED_DEFAULT_MODEL_LIST, setUpAccount } from './account-setup.js';
+import { noStudioConnections } from '../testing/no-studio-connections.js';
 
 const token = { value: 'studio-api-token' };
 
@@ -27,7 +28,7 @@ async function openAccount(extraSkillFiles: Record<string, string> = {}): Promis
       listProjects: async () => ({ storageRoot: '/renku-cloud/acct-a', projects: [] }),
       deleteProject: async (projectName) => ({ projectFolder: `/renku-cloud/acct-a/${projectName}` }),
     },
-    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' }),
+    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections }),
     productFiles: new BundledProductFileSource(files),
     sampleFilm: NO_SAMPLE_FILM_PLACEMENT,
   });

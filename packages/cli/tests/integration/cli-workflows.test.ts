@@ -6,10 +6,10 @@ import {
   claimStudioRuntimeDescriptor,
   createDeterministicIdGenerator,
   createProjectDataService,
-  createStudioCoordinationService,
   resolveStudioEventStorePath,
   resolveStudioRuntimeDescriptorPath,
 } from '@gorenku/studio-core/server';
+import { recordStudioTab } from '@gorenku/studio-core/testing/studio-browser-sessions';
 import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runRenkuCli } from '../../src/cli.js';
@@ -1976,7 +1976,6 @@ describe('renku CLI', () => {
       homeDir,
       projectName: 'constantinople',
     });
-    const coordination = createStudioCoordinationService({ homeDir });
     const now = new Date();
     await claimStudioRuntimeDescriptor({
       homeDir,
@@ -1985,14 +1984,8 @@ describe('renku CLI', () => {
       serverUrl: 'http://127.0.0.1:5173',
       now,
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_test',
-      source: { kind: 'studio', browserSessionId: 'studio_browser_test' },
-      createdAt: now.toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
       projectRef: {
         name: project.projectName,
         id: project.id,
@@ -2007,8 +2000,6 @@ describe('renku CLI', () => {
           beatId: 'beat_test0002',
         },
       },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_test' },
-      createdAt: now.toISOString(),
     });
 
     stdout = [];
@@ -2067,7 +2058,7 @@ describe('renku CLI', () => {
         },
       },
       eventStore: {
-        path: '~/.local/state/renku/studio-events.jsonl',
+        path: '~/.local/state/renku/studio-event-log.jsonl',
         lineCount: 0,
         invalidEventCount: 0,
         warningCount: 0,
@@ -2097,7 +2088,7 @@ describe('renku CLI', () => {
           id: 'studio_event_unsupported',
           version: '0.1.0',
           createdAt: new Date().toISOString(),
-          type: 'studio.focusChanged',
+          type: 'studio.focusRequested',
           projectRef: {
             name: 'constantinople',
             id: 'project_test0001',

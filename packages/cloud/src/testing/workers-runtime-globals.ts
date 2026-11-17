@@ -1,5 +1,6 @@
 // Node test stand-ins for the Workers runtime globals the cloud code uses.
 import { timingSafeEqual } from 'node:crypto';
+import './websocket-stand-ins.js';
 
 // FixedLengthStream: the Workers runtime checks that exactly the declared bytes pass; here they pass unchanged.
 class FixedLengthStreamStandIn extends TransformStream<Uint8Array, Uint8Array> {

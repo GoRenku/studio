@@ -183,6 +183,15 @@ function expect(condition, message, details) {
   if (!condition) fail(message, details);
 }
 
+/** Checks `ready` every 50 ms for up to 5 s, then fails with `message`. */
+async function waitUntil(ready, message) {
+  const started = performance.now();
+  while (!(await ready())) {
+    if (performance.now() - started > 5_000) fail(message);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
 async function step(label, run) {
   const started = performance.now();
   const result = await run();
@@ -410,12 +419,33 @@ try {
     expect(shell.status === 200, 'the warm shell read failed', shell.json);
   });
 
-  const browserSessionId = 'studio_browser_end_to_end';
+  // A Studio tab's connection, through the front door to the AccountObject, as the browser opens it.
+  const tab = await step('a Studio tab connects (AccountObject WebSocket)', async () => {
+    const query = new URLSearchParams({ token: studioToken, browserSessionId: 'studio_browser_end_to_end' });
+    const socket = new WebSocket(`${origin.replace('http', 'ws')}/studio-api/studio/connection?${query}`, { headers: { Cookie: cookie, Origin: origin } });
+    const messages = [];
+    socket.addEventListener('message', (event) => messages.push(event.data === 'pong' ? 'pong' : JSON.parse(event.data)));
+    await new Promise((resolve, reject) => {
+      socket.addEventListener('open', resolve, { once: true });
+      socket.addEventListener('close', (event) => reject(new Error(`The Studio connection closed with ${event.code} ${event.reason}`)), { once: true });
+    });
+    socket.send(JSON.stringify({ type: 'studio.connection.open', engaged: true, presence: { focus: { screen: 'projectLibrary' }, engagement: 'focused' } }));
+    await waitUntil(() => messages.length > 0, 'the connection sent no catch-up');
+    expect(messages[0].type === 'studio.connection.events' && messages[0].resetCursor === true, 'the catch-up does not start from the end of the log', messages[0]);
+    socket.send('ping');
+    await waitUntil(() => messages.includes('pong'), 'the connection did not answer a ping');
+    return { socket, messages };
+  });
   const reportTab = async (focus) => {
-    const reported = await call('/studio-api/studio/events/browser-sessions/active', sendJson('POST', {
-      browserSessionId, activityKind: 'focused', ...(focus.screen === 'movieStudio' ? { projectRef } : {}), focus,
+    tab.socket.send(JSON.stringify({
+      type: 'studio.connection.presence',
+      engaged: true,
+      presence: { ...(focus.screen === 'movieStudio' ? { projectRef } : {}), focus, engagement: 'focused' },
     }));
-    expect(reported.status === 200, 'the tab\'s focus was not recorded', reported.json);
+    await waitUntil(async () => {
+      const current = await call('/studio-api/studio/events/current');
+      return focus.screen === 'movieStudio' ? current.json?.project?.id === projectRef.id : current.json?.project === null;
+    }, 'the tab\'s focus was not recorded');
   };
 
   await step('current focus: a tab on Movie Studio (ProjectObject)', async () => {
@@ -430,6 +460,16 @@ try {
     await reportTab({ screen: 'projectLibrary' });
     const current = await call('/studio-api/studio/events/current');
     expect(current.status === 200 && current.json.studio.running === true && current.json.project === null, 'the current focus still names a Project', current.json);
+  });
+
+  await step('an event is pushed to the connected tab (AccountObject)', async () => {
+    const before = tab.messages.length;
+    const shown = await call('/studio-api/studio/events/generation-previews/shown', sendJson('POST', {
+      browserSessionId: 'studio_browser_end_to_end', projectRef, requestEventIds: ['studio_event_end_to_end'],
+    }));
+    expect(shown.status === 200, 'the event was not written', shown.json);
+    await waitUntil(() => tab.messages.slice(before).some((message) => message.events?.some((event) => event.type === 'studio.generationPreviewsShown')), 'the event was not pushed to the tab');
+    tab.socket.close();
   });
 
   await step('change the Project information', async () => {

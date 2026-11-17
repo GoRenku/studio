@@ -33,6 +33,7 @@ export function createAccountObjectClient(env: Pick<Env, 'ACCOUNT_OBJECT'>, acco
       readStudioEvents: async (input) => await unwrapRpc((account as unknown as Pick<AccountObject, 'readStudioEvents'>).readStudioEvents(input)),
       compactStudioEvents: async () => await unwrapRpc(account.compactStudioEvents()),
       summarizeStudioEvents: async () => await unwrapRpc(account.summarizeStudioEvents()),
+      listStudioBrowserSessions: async () => await unwrapRpc(account.listStudioBrowserSessions()),
     },
     library: {
       listProjects: async () => await unwrapRpc(account.listLibrary()),

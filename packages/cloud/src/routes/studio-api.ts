@@ -1,5 +1,7 @@
+import { STUDIO_CONNECTION_PATH } from '@gorenku/studio-core/client';
 import { errorResponse } from '../http/error-response.js';
 import { forwardStudioApiRequest } from './object-forwarding.js';
+import { routeStudioConnection } from './studio-connection.js';
 import { requireBrowserAccount } from './sign-in.js';
 import { studioOriginRejected } from './studio-api-errors.js';
 
@@ -9,6 +11,9 @@ import { studioOriginRejected } from './studio-api-errors.js';
  * request.
  */
 export async function routeStudioApiRequest(request: Request, env: Env): Promise<Response> {
+  if (new URL(request.url).pathname === STUDIO_CONNECTION_PATH) {
+    return await routeStudioConnection(request, env);
+  }
   const account = await requireBrowserAccount(request, env);
   if (account instanceof Response) {
     return account;

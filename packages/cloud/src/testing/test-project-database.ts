@@ -11,6 +11,7 @@ import { readGeneratedProjectDatabase } from './generated-project-database.js';
 import { MemoryBucket } from './memory-bucket.js';
 import { NO_SAMPLE_FILM_PLACEMENT } from './sample-film-placements.js';
 import { sqliteDurableStorage } from './sqlite-durable-storage.js';
+import { noStudioConnections } from './no-studio-connections.js';
 
 /** The tables the cloud keeps beside Core's, which a local install does not have. */
 const CLOUD_TABLES = new Set(['project_file', 'released_blob', 'pending_upload']);
@@ -46,7 +47,7 @@ export async function createTestProjectDatabase(projectName: string, title: stri
   await projects.prepare();
   const coreHost = createProjectObjectCoreHost({
     projects,
-    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'computer' }),
+    accountState: new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'computer', sockets: noStudioConnections }),
     productFiles: new BundledProductFileSource({ visualLanguageCatalog: {}, skills: {} }),
     publicOrigin: 'https://renku.example',
     sampleFilm: NO_SAMPLE_FILM_PLACEMENT,

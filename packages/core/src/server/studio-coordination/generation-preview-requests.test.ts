@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { MediaGenerationPreviewResource, ProjectRelativePath } from '../../client/index.js';
 import { createStudioCoordinationService, type StudioCoordinationService } from './service.js';
 import type { StudioProjectRef } from './events.js';
+import { recordStudioTab } from '../testing/studio-browser-sessions.js';
 
 const projectRef: StudioProjectRef = { name: 'harbor-film', id: 'project_harbor', storageRoot: '/projects' };
 const otherProjectRef: StudioProjectRef = { name: 'tower-film', id: 'project_tower', storageRoot: '/projects' };
@@ -19,21 +20,21 @@ function preview(documentPath: string, prompt: string): MediaGenerationPreviewRe
 
 describe('Studio Preview delivery', () => {
   let coordination: StudioCoordinationService;
+  let homeDir: string;
 
   beforeEach(async () => {
-    const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-preview-delivery-'));
+    homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-preview-delivery-'));
     coordination = createStudioCoordinationService({ homeDir });
   });
 
-  async function tabOn(browserSessionId: string, project: StudioProjectRef | undefined, secondsAgo = 0) {
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+  /** A visible tab on the project; `lostSecondsAgo` makes it a tab whose connection was lost that long ago. */
+  async function tabOn(browserSessionId: string, project: StudioProjectRef | undefined, lostSecondsAgo?: number) {
+    await recordStudioTab({ homeDir }, {
       browserSessionId,
-      activityKind: 'visible',
+      engagement: 'visible',
       projectRef: project,
       focus: project ? { screen: 'movieStudio', selection: { type: 'storyArc' } } : { screen: 'projectLibrary' },
-      source: { kind: 'studio', browserSessionId },
-      createdAt: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+      ...(lostSecondsAgo === undefined ? {} : { connection: 'lost', closedAt: new Date(Date.now() - lostSecondsAgo * 1000).toISOString() }),
     });
   }
 
@@ -55,11 +56,8 @@ describe('Studio Preview delivery', () => {
   });
 
   it('G4: a tab that left the project for the Project Library no longer receives it', async () => {
-    await tabOn('studio_browser_one', projectRef, 30);
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged', focus: { screen: 'projectLibrary' },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_one' },
-    });
+    await tabOn('studio_browser_one', projectRef);
+    await tabOn('studio_browser_one', undefined);
 
     expect((await coordination.requestGenerationPreviews({ projectRef, previews: [preview('tmp/a.json', 'Dawn')], source: cli })).delivery).toBe('waiting');
   });

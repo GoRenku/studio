@@ -103,13 +103,17 @@ Example:
 
 ## Current Contract
 
-Use a local append-only Studio coordination event store as the source of truth
-for Studio focus, Studio navigation requests, and UI-facing coordination.
+Studio coordination has two parts, each with one owner:
 
-The event store is the only durable source for meaningful Studio coordination
-state. Do not add separate focus files, current-screen files, selected-project
-files, or other duplicated state that must later be reconciled with the event
-store.
+- an append-only Studio event log carries coordination messages: refresh
+  requests, resource changes, focus requests and what became of them, and
+  generation preview requests;
+- Studio tab presence records what each open Studio tab shows now, as one
+  `StudioBrowserSession` per tab, written only by the Studio server that
+  holds the tab's connection (see [Studio Tab Presence](#studio-tab-presence)).
+
+Do not add separate focus files, current-screen files, selected-project files,
+or other duplicated state that must later be reconciled with these two.
 
 Project SQLite databases remain the source of truth for durable project data.
 The coordination event store does not replace project databases and must not
@@ -124,24 +128,26 @@ The boundary is:
 project SQLite
   -> durable project metadata and relationships
 
-Studio coordination event store
-  -> current Studio focus, focus requests, project refresh requests,
-     UI-applied focus observations, and agent-readable session context
+Studio event log
+  -> focus requests, applied and failed focus requests, project refresh
+     requests, resource changes, generation preview requests
+
+Studio tab presence
+  -> what each Studio tab shows, whether it is live, and when the person
+     last used it
 ```
 
 The coordination projection must not collapse distinct concepts into one
 ambiguous "current" value. It must be able to distinguish:
 
-- the latest focus observed from a live running Studio browser session;
+- the focus of the live Studio tab the person used last;
 - the latest non-stale pending focus request;
 - focus requests that failed or were rejected.
 
-The event store may contain historical focus observations, but
-`renku studio current --json` must not treat old observations as actionable
-current UI state when Studio is not running. If no live Studio session can report
-what the user is looking at, the command should return `selection: null` and
-`context: null` so agents ask the user for the missing target instead of
-guessing.
+`renku studio current --json` reads focus only from live tabs. If no live
+Studio tab can report what the user is looking at, the command returns
+`selection: null` and `context: null` so agents ask the user for the missing
+target instead of guessing.
 
 ## UI Coordination Boundary Rules
 
@@ -152,7 +158,7 @@ To keep that boundary from regressing:
 
 - event types in this store should use the `studio.` namespace;
 - event names should describe UI coordination facts or requests, such as
-  `studio.focusRequested`, `studio.focusChanged`, and
+  `studio.focusRequested`, `studio.focusRequestApplied`, and
   `studio.projectRefreshRequested`;
 - do not add `project.*`, `cast.*`, `clip.*`, or other domain-event namespaces to
   this store;
@@ -226,7 +232,8 @@ Tests should reinforce this boundary:
 The coordination system must support both directions:
 
 - CLI and agents can request UI changes after data mutations.
-- Studio can record the focus the user actually reached.
+- Studio can record whether it applied each request, and each tab reports
+  what it shows as presence.
 
 An append-only event store keeps those facts honest.
 
@@ -258,7 +265,9 @@ applied result separately:
 
 ```json
 {
-  "type": "studio.focusChanged",
+  "type": "studio.focusRequestApplied",
+  "requestEventId": "studio_event_01HU...",
+  "browserSessionId": "studio_browser_01HX...",
   "projectRef": {
     "name": "constantinople",
     "id": "project_01HT...",
@@ -267,18 +276,17 @@ applied result separately:
   "focus": {
     "screen": "movieStudio",
     "selection": { "type": "projectInformation" }
-  },
-  "appliedRequestId": "studio_event_01HU..."
+  }
 }
 ```
 
-This distinction matters because `renku studio current --json` should report the
-latest applied focus from a live active Studio session, not only the latest
-requested focus.
+This distinction matters because `renku studio current --json` should report
+what a live Studio tab shows, not only the latest requested focus.
 
-When a focus change was caused by a focus request, the `studio.focusChanged`
-event must reference the request it applied. A focus observation caused by direct
-user navigation may omit that reference.
+What a tab shows is its presence, not an event. A tab that applied a focus
+request reports its new presence with the id of the request it applied, and its
+Studio server appends `studio.focusRequestApplied`. A selection the person
+changes directly is reported as presence only.
 
 ## Non-Goals
 
@@ -298,18 +306,29 @@ Do not keep aliases or shims for obsolete event names.
 
 ## Location
 
-The event store lives under the Core-resolved Renku state directory:
+In the local edition the event store lives under the Core-resolved Renku state
+directory:
 
 ```text
-macOS:   $HOME/.local/state/renku/studio-events.jsonl
-Windows: %LOCALAPPDATA%\Renku\Studio\State\studio-events.jsonl
-Linux:   ${XDG_STATE_HOME:-$HOME/.local/state}/renku/studio-events.jsonl
+macOS:   $HOME/.local/state/renku/studio-event-log.jsonl
+Windows: %LOCALAPPDATA%\Renku\Studio\State\studio-event-log.jsonl
+Linux:   ${XDG_STATE_HOME:-$HOME/.local/state}/renku/studio-event-log.jsonl
 ```
 
 Each line is one JSON event.
 
-The event store path should be owned by `@gorenku/studio-core/server` so the CLI,
-Studio server, and tests use one implementation.
+Tab presence is `studio-browser-sessions.json` in the same directory: the
+running Studio server's `serverInstanceId`, when it last wrote the file, and
+its `StudioBrowserSession` list. The server replaces the file whole on every
+change (it writes a file beside it and renames it over), so the CLI reads it
+from another process and never sees a partial file.
+
+The cloud edition keeps both in the account's AccountObject, in the
+`studio_event_log` and `studio_browser_session` tables (see
+`../cloud-edition.md`).
+
+Both paths are owned by `@gorenku/studio-core/server` so the CLI, Studio
+server, and tests use one implementation.
 
 The global config uses the same directory:
 
@@ -337,7 +356,7 @@ Allowed operational state:
 - heartbeat timestamp.
 - limited CLI notification token.
 
-Forbidden semantic state in runtime files:
+Forbidden semantic state in the lock or runtime descriptor:
 
 - selected project;
 - selected screen;
@@ -345,45 +364,113 @@ Forbidden semantic state in runtime files:
 - pending focus request;
 - current project information.
 
-The meaningful Studio focus and session state is derived from
-`studio-events.jsonl`. The runtime descriptor only helps local tools discover a
-fresh running Studio server and authenticate limited notification requests.
+What each tab shows lives in tab presence, and requests live in the event log.
+The runtime descriptor only helps local tools discover a fresh running Studio
+server and authenticate limited notification requests.
 
 The singleton server rule does not imply one visible Studio UI. Multiple browser
-tabs or windows may connect to the same local server. Any browser instance that
-can report applied focus must have a browser session identity so the projection
-can distinguish "the server is running" from "this specific UI session is the
-current one."
+tabs or windows may connect to the same local server. Each tab has a browser
+session identity so the projection can distinguish "the server is running" from
+"this specific tab is the current one."
 
-For v1, each browser Studio instance should generate a `browserSessionId` for
-the lifetime of that tab or window and include it when reporting focus
-observations. The local server may also expose a `serverInstanceId` from its
-operational runtime descriptor. These identifiers are local coordination
-identifiers only; they are not durable project IDs.
+Each Studio tab creates a `browserSessionId` once and keeps it in
+`sessionStorage`, so a reload keeps it, and names it when it opens its Studio
+connection. The local server also has a `serverInstanceId` in its operational
+runtime descriptor. These identifiers are local coordination identifiers only;
+they are not durable project IDs.
 
-`renku studio current --json` should use the most recently active live browser
-session. Studio can make that reliable enough for local coordination by emitting
-activity observations when a tab receives focus, becomes visible, or receives
-direct user input such as pointer or keyboard activity. The server-side
-projection should ignore browser sessions whose heartbeat has expired.
+## Studio Tab Presence
 
-Focused activity and explicit `studio.focusChanged` observations identify the
-most recently engaged Studio view. Visible and heartbeat activity keep a browser
-session live, but they must not replace that engagement order. Otherwise, when
-multiple Studio windows remain visible after the user switches to another app,
-the window whose heartbeat timer happens to fire last would incorrectly become
-the current Studio target.
+Tab presence is state, not events. The Studio server that holds a tab's
+connection keeps one `StudioBrowserSession` per tab. Core owns the record and
+its rules in `packages/core/src/server/studio-coordination/browser-sessions.ts`:
 
-Hidden tabs continue sending heartbeat activity while their page is running,
-so switching to Codex does not expire the selected Studio view. Explicit focus
-changes also renew liveness immediately; route loading does not report a
-project-library focus before the route resolves.
+```ts
+export interface StudioBrowserPresence {
+  projectRef?: StudioProjectRef;
+  focus: StudioFocus;
+  engagement: StudioBrowserEngagement; // 'focused' | 'visible' | 'hidden'
+}
+
+export interface StudioBrowserSession extends StudioBrowserPresence {
+  browserSessionId: string;
+  engagedAt: string | null;
+  lastActivityAt: string;
+  connection: 'open' | 'lost' | 'ended';
+  closedAt: string | null;
+}
+```
+
+`StudioBrowserPresence` is what a tab reports about itself. `engagement` says
+how the tab is shown: its window has focus, it is shown without focus, or it is
+hidden. `engagedAt` is the last time the person used the tab. `connection` is
+`lost` when the connection went away without a goodbye and `ended` when the tab
+said goodbye.
+
+A session is written only when its tab reports a change, when its connection
+opens or closes, or when its server finds the connection gone or silent; never
+on a ping. Readers use `AccountStateStore.studioBrowserSessions`, whose only
+method is `list()`; only the server that holds the connections writes them.
+Sessions closed more than 24 hours ago are forgotten.
+
+The rules:
+
+- **Live.** A session is live while its connection is open, and for 2 minutes
+  after its connection was lost (`STUDIO_BROWSER_SESSION_GRACE_MS`), so a
+  short network drop never moves the current tab. A session whose tab said
+  goodbye is not live.
+- **Current tab.** Among live sessions, one that was ever engaged ranks above
+  one that never was. Engaged sessions rank by `engagedAt`; a session never
+  engaged ranks by how it is shown now, `focused` or `visible` above `hidden`.
+  Ties go to the latest `lastActivityAt`.
+- **Engaging.** A tab is engaged when its window gains focus, when it becomes
+  visible in a focused window, when the person changes its project or
+  selection while its window has focus, or when it applies an agent's focus
+  request.
+- **Reconnects never move engagement.** `studio.connection.open` restores the
+  session by `browserSessionId` and keeps its `engagedAt`. Only the first open
+  after the page loaded in a focused window engages the tab, and an engagement
+  the tab reported while it was disconnected travels with its next open.
+  Deploys, connection renewals, network drops and laptop wake therefore do not
+  reorder tabs.
+- **Loading is not engaging.** A tab that loads hidden or in an unfocused
+  window (browser restore, background reload) does not become engaged by
+  connecting.
+- **Goodbye ends presence at once.** On `pagehide` the tab sends
+  `studio.connection.close`; its session becomes `ended` and is no longer
+  live. A reload keeps the `browserSessionId`, so the reloaded tab reconnects
+  and its session comes back with its `engagedAt`.
+- **Duplicated tabs.** A duplicated tab carries the same `browserSessionId`,
+  so one session can have several connections. It is lost or ended only when
+  its last connection goes.
+- **Silent connections.** A server closes a connection that has not pinged
+  for 3 minutes (`STUDIO_CONNECTION_SILENT_AFTER_MS`), and its session is lost
+  from then.
+
+Presence decides `renku studio current --json` (including `studio.running`),
+whether a generation preview is `delivered` or `waiting`, and, in the cloud
+edition, which Project's object answers
+`GET /studio-api/studio/events/current`. Agent commands that work on a Project
+use the account's current Project or `--project`, never a tab.
+
+Where presence lives:
+
+- **Local edition.** The Studio server keeps the sessions in memory
+  (`packages/studio/server/local-browser-session-store.ts`) and writes them to
+  `studio-browser-sessions.json` under its `serverInstanceId`. A server that
+  starts has no sessions. When the file's server is no longer running,
+  readers treat its open sessions as lost: from the server's last heartbeat
+  when its runtime descriptor went stale, or from the file's last write when
+  the descriptor is gone or names another server.
+- **Cloud edition.** Rows of the AccountObject's `studio_browser_session`
+  table. Listing checks each open row against the object's WebSockets; a
+  ProjectObject reads presence over RPC (`listStudioBrowserSessions`) through
+  `AccountStateClient`.
 
 This is not a hard guarantee that the OS user is visually looking at that exact
 pixel at the moment the command runs. It is a local product rule: the best
-available current Studio target is the live browser session with the newest
-engagement observation. If there is no non-stale live browser session,
-`renku studio current --json` returns no actionable selection.
+available current Studio target is the live tab the person used last. If no tab
+is live, `renku studio current --json` returns no actionable selection.
 
 ## Layering
 
@@ -393,16 +480,21 @@ The first implementation should use this layering:
 renku CLI
   -> @gorenku/studio-core/server project services
     -> project SQLite
+  -> @gorenku/studio-core/server coordination services (focus requests)
+    -> studio-event-log.jsonl
   -> running Studio server notification endpoint
     -> @gorenku/studio-core/server coordination services
-      -> studio-events.jsonl
+      -> studio-event-log.jsonl
 
 browser Studio UI
   -> Studio server HTTP adapter
     -> @gorenku/studio-core/server project services
       -> project SQLite
     -> @gorenku/studio-core/server coordination services
-      -> studio-events.jsonl
+      -> studio-event-log.jsonl
+  -> Studio connection (WebSocket) on the Studio server
+    -> @gorenku/studio-core/server connection handler
+      -> studio-event-log.jsonl, studio-browser-sessions.json
 ```
 
 The CLI should mutate project data through core services directly. It should not
@@ -417,8 +509,10 @@ The Studio server remains a thin adapter:
 - validate and parse HTTP requests;
 - call core services;
 - serialize project responses and structured errors;
-- expose coordination events to the browser;
-- append UI observation events when the browser reports applied focus.
+- hold each tab's Studio connection and pass its messages to Core's
+  connection handler, which sends the tab its events and saves its presence;
+- append `studio.focusRequestFailed` and `studio.generationPreviewsShown` when
+  the browser reports them over HTTP.
 
 The Studio server must not own project mutation rules or duplicate data-layer
 logic.
@@ -433,6 +527,9 @@ export interface StudioCoordinationService {
   appendStudioEvent(input: AppendStudioEventInput): Promise<StudioEvent>;
   readStudioEvents(input?: ReadStudioEventsInput): Promise<StudioEventReadResult>;
   readStudioCurrent(): Promise<StudioCurrent>;
+  readStudioFocusedProject(): Promise<StudioProjectRef | null>;
+  requestGenerationPreviews(input: RequestStudioGenerationPreviewsInput): Promise<StudioGenerationPreviewsRequestResult>;
+  readWaitingGenerationPreviews(projectId: string): Promise<StudioWaitingGenerationPreviews>;
 }
 ```
 
@@ -450,7 +547,7 @@ The service owns:
 - projection of pending focus requests;
 - request/application correlation;
 - failed or rejected focus request projection;
-- live browser-session activity projection;
+- the current tab and preview delivery, read from tab presence;
 - enrichment of current context from project data where appropriate.
 
 Use structured diagnostics for invalid event records, unreadable stores, and
@@ -460,6 +557,8 @@ Suggested code prefixes:
 
 - `STUDIO_COORDINATION001...` for event store, projection, and runtime
   coordination failures;
+- `STUDIO_CONNECTION001...` for Studio connection messages that are not
+  valid;
 - existing `CLI001...` for CLI argument failures;
 - existing `STUDIO_SERVER001...` for HTTP adapter failures.
 
@@ -505,7 +604,8 @@ consume, or correct them. Append a new event for any new fact.
 Event ids are identities, not ordering guarantees.
 
 The coordination service must expose an append-order cursor for event reads and
-browser polling. V1 uses a byte-offset cursor owned by the JSONL reader.
+Studio connections. The local edition uses a byte-offset cursor owned by the
+JSONL reader; the cloud edition uses the row sequence of the last event read.
 
 Do not sort by `createdAt` or by random event id. Wall clocks can move backward,
 and event ids may not be lexicographically meaningful.
@@ -513,7 +613,7 @@ and event ids may not be lexicographically meaningful.
 Whichever cursor strategy is chosen must be used consistently by:
 
 - `readStudioEvents`;
-- the browser polling route;
+- the Studio connection's catch-up and pushed events;
 - `readStudioCurrent`;
 - tests that simulate concurrent appends.
 
@@ -545,6 +645,12 @@ successfully applied to the new or wrong project.
 ## Initial Event Types
 
 The first event set should stay small and focused.
+
+The log holds only messages: `studio.projectRefreshRequested`,
+`studio.projectResourcesChanged`, `studio.focusRequested`,
+`studio.focusRequestApplied`, `studio.focusRequestFailed`,
+`studio.generationPreviewsRequested` and `studio.generationPreviewsShown`.
+What a tab shows, and whether it is live, is tab presence, not an event.
 
 ### `studio.projectRefreshRequested`
 
@@ -668,10 +774,11 @@ neither command emits a generic Project Asset refresh.
 For CLI mutations, Core returns the durable project identity and resource keys
 in the successful mutation report. The CLI forwards that report once to the
 running Studio server, the server appends `studio.projectResourcesChanged`, and
-the browser coordination poller publishes the event locally. The mounted panel
-matches the key through the shared resource-refresh hook and reloads its
-authoritative API projection. Studio server mutation routes likewise serialize
-Core reports unchanged; adapters do not reconstruct attachment keys.
+each tab receives it over its Studio connection and publishes it locally. The
+mounted panel matches the key through the shared resource-refresh hook and
+reloads its authoritative API projection. Studio server mutation routes
+likewise serialize Core reports unchanged; adapters do not reconstruct
+attachment keys.
 
 Project Settings replacement follows the same boundary. Core returns the
 complete committed settings resource with the `project-settings` key; the CLI
@@ -735,18 +842,23 @@ Example:
 }
 ```
 
-### `studio.focusChanged`
+### `studio.focusRequestApplied`
 
-Written after Studio applies focus.
+Written by the Studio server when a tab applied a focus request: the tab's
+`studio.connection.presence` message carries the request id as
+`appliedRequestId`, and the server saves the tab's presence and appends this
+event.
 
-This is the source event for the current Studio focus projection.
+It resolves the request for the pending-request projection. What the tab shows
+afterwards is its presence, not this event.
 
 ```ts
-export interface StudioFocusChangedEvent extends StudioEventBase {
-  type: 'studio.focusChanged';
+export interface StudioFocusRequestAppliedEvent extends StudioEventBase {
+  type: 'studio.focusRequestApplied';
+  requestEventId: string;
+  browserSessionId: string;
   projectRef?: StudioProjectRef;
   focus: StudioFocus;
-  appliedRequestId?: string;
 }
 
 export type StudioFocus =
@@ -761,7 +873,9 @@ Example:
   "id": "studio_event_01HV...",
   "version": "0.1.0",
   "createdAt": "2026-05-06T10:31:03.000Z",
-  "type": "studio.focusChanged",
+  "type": "studio.focusRequestApplied",
+  "requestEventId": "studio_event_01HU...",
+  "browserSessionId": "studio_browser_01HX...",
   "projectRef": {
     "name": "constantinople",
     "id": "project_01HT...",
@@ -771,10 +885,8 @@ Example:
     "screen": "movieStudio",
     "selection": { "type": "projectInformation" }
   },
-  "appliedRequestId": "studio_event_01HU...",
   "source": {
     "kind": "studio",
-    "serverInstanceId": "studio_server_01HW...",
     "browserSessionId": "studio_browser_01HX..."
   }
 }
@@ -822,44 +934,6 @@ Example:
       "suggestion": "Refresh current Studio context before targeting a clip."
     }
   ],
-  "source": {
-    "kind": "studio",
-    "serverInstanceId": "studio_server_01HW...",
-    "browserSessionId": "studio_browser_01HX..."
-  }
-}
-```
-
-### `studio.browserSessionActive`
-
-Written by Studio to report browser-session liveness and activity.
-
-This event supports the "most recently active tab" rule for
-`renku studio current --json`. Studio should emit it when a tab becomes visible,
-receives focus, or receives direct user input. The browser should debounce these
-events so ordinary pointer movement or typing does not flood the coordination
-store.
-
-The projection uses `focused` activity as an engagement observation. `visible`
-and `heartbeat` activity prove only that the session is still live; repeated
-passive activity must not reorder otherwise live tabs or windows.
-
-```ts
-export interface StudioBrowserSessionActiveEvent extends StudioEventBase {
-  type: 'studio.browserSessionActive';
-  browserSessionId: string;
-}
-```
-
-Example:
-
-```json
-{
-  "id": "studio_event_01HZ...",
-  "version": "0.1.0",
-  "createdAt": "2026-05-06T10:31:05.000Z",
-  "type": "studio.browserSessionActive",
-  "browserSessionId": "studio_browser_01HX...",
   "source": {
     "kind": "studio",
     "serverInstanceId": "studio_server_01HW...",
@@ -1082,19 +1156,17 @@ Project-mutating commands should accept:
 --project <project-name>
 ```
 
-When omitted, the CLI resolves the current project from the Studio coordination
-event projection.
+When omitted, the CLI uses the account's current Project. It never resolves the
+project from Studio tab presence or the event log.
 
 Resolution order:
 
 1. explicit `--project`;
-2. latest applied `studio.focusChanged` with a valid `projectRef` from the most
-   recently active live browser session;
+2. the account's current Project, set by `renku project open <project-name>`;
 3. fail with a structured CLI error.
 
-Do not silently choose a project by scanning the storage root or by using a
-historical focus observation from a stopped Studio session. If no live current
-project is known, say what the caller should do.
+Do not silently choose a project by scanning the storage root or from what a
+Studio tab shows. If no current project is known, say what the caller should do.
 
 Example failure:
 
@@ -1133,33 +1205,30 @@ Add:
 renku studio current --json
 ```
 
-This command reads the event store projection and enriches the result with
-project data where appropriate.
+This command reads Studio tab presence and the event log projection, and
+enriches the result with project data where appropriate.
 
 It should be useful for an agent that needs to understand what the user is
 currently looking at.
 
-The actionable current focus is the latest focus from the most recently active
-live browser session. Studio can approximate this reliably enough for local
-coordination by recording trusted browser activity observations, but it should
-still treat expired sessions as not current.
+The actionable current focus is the presence of the live tab the person used
+last, by the rules in [Studio Tab Presence](#studio-tab-presence). A session
+that is no longer live is never current, even though it stays in tab presence
+for a day after it closed.
 
-When Studio is not running, the user is not actively using Studio and Renku
-cannot know what the user is looking at. In that state,
+`studio.running` is true when the local Studio server's runtime descriptor is
+fresh or any tab is live. When no tab is live, the user is not actively using
+Studio and Renku cannot know what the user is looking at. In that state,
 `renku studio current --json` must return `project: null`, `selection: null`,
-and `context: null`, even if the event log contains an older focus observation.
-This keeps agent commands from guessing a target such as a cast member, clip, or
-character sheet.
+and `context: null`. The same holds when the current tab shows the Project
+Library rather than a Project. This keeps agent commands from guessing a target
+such as a cast member, clip, or character sheet.
 
 The projection should therefore expose these concepts separately:
 
-- live focus from the most recently active browser session;
+- the focus of the live tab the person used last;
 - latest non-stale pending request;
 - latest request failure when it is useful for agents.
-
-The coordination service may keep last-known focus as an internal projection or
-debug field, but it must not use that historical value as actionable current
-context after Studio stops.
 
 Context enrichment is intentionally product-evolutionary. Different agent
 features may need different context depth. The stable contract is the selection
@@ -1250,44 +1319,175 @@ should be able to rely on nullable fields being present even when their value is
 
 ## Studio Event Delivery
 
-The browser cannot read local files directly. The Studio server should expose
-coordination events to the browser through a thin HTTP adapter.
-
-The first implementation can use polling:
-
-```text
-browser
-  -> GET /studio-api/studio/events?after=<cursor>
-  -> server reads studio-events.jsonl through core coordination service
-  -> browser applies new events
-```
-
-Polling is acceptable for v1 because focus changes do not require sub-second
-delivery. The route contract should leave room for later Server-Sent Events
-without changing CLI commands or event shapes.
-
-Possible future route:
+The browser cannot read local files directly. Each Studio tab keeps one
+WebSocket, the Studio connection, to its Studio server: the local Studio server,
+or the account's AccountObject in the cloud edition. The server pushes events
+over it and learns the tab's presence from it. There is no polling route for
+events and no second transport.
 
 ```text
-GET /studio-api/studio/events/stream
+browser tab
+  -> WebSocket /studio-api/studio/connection?token=<token>&browserSessionId=<id>
+  -> studio.connection.open        (cursor, presence)
+  <- studio.connection.events      (catch-up, then each new event)
+  -> studio.connection.presence    (when what the tab shows changes)
+  -> ping / <- pong                (every 30 s)
+  -> studio.connection.close       (on pagehide)
 ```
 
-Do not make the CLI depend on these HTTP routes for domain mutation.
+Core owns the protocol and the presence rules: the client contract in
+`packages/core/src/client/studio-connection.ts` (path, query names, ping,
+close codes, limits), message parsing in
+`studio-coordination/connection-protocol.ts`, and message handling in
+`studio-coordination/connection-handler.ts`, written against a
+`StudioConnectionHost` that each edition implements. The editions only accept
+connections, move bytes and store presence. Core imports no WebSocket API.
+
+Do not make the CLI depend on the Studio connection or on the Studio HTTP routes
+for domain mutation.
+
+### Opening A Connection
+
+The path is `STUDIO_CONNECTION_PATH`, `/studio-api/studio/connection`.
+Browsers cannot set headers on a WebSocket, so the tab passes its Studio API
+token as the `token` query parameter, and its `browserSessionId` as the
+`browserSessionId` query parameter, which tags the connection. The server
+checks the page's `Origin`, then the token. In the cloud edition the front door
+first checks the session cookie and membership.
+
+A tab connects once it knows what it shows, and keeps the connection for the
+life of the page; route changes inside Studio keep it open.
+
+### Messages
+
+Client messages (`StudioConnectionClientMessage`) are JSON text:
+
+| Message | Fields | Sent when |
+| --- | --- | --- |
+| `studio.connection.open` | `after?` (cursor), `engaged`, `presence` | First, on every connection |
+| `studio.connection.presence` | `engaged`, `presence`, `appliedRequestId?` | The tab's project, selection, window focus or visibility changed, or it applied a focus request |
+| `studio.connection.close` | none | `pagehide` |
+
+The server sends one message type (`StudioConnectionServerMessage`):
+`studio.connection.events` `{ type, events, nextCursor, resetCursor, warnings }`.
+
+- **Catch-up, then live.** On `open` the server saves the tab's presence, reads
+  the events after `after`, sends them as one `studio.connection.events`
+  message, and from then on sends each appended event. Marking the connection
+  opened and sending the catch-up happen in one step, so an event appended
+  meanwhile reaches the tab once, through one or the other.
+- **No history for a new page.** A tab without a cursor, the first connection
+  after a page load, gets an empty catch-up with `resetCursor: true` and the
+  log's end as `nextCursor`. It then reads
+  `GET /studio-api/studio/events/current` once for a pending focus request, and
+  `GET /studio-api/studio/events/generation-previews/waiting` for previews
+  waiting on its Project. A reconnect sends its cursor and gets what it missed;
+  a cursor past the log's end also gets `resetCursor: true`, and the tab checks
+  waiting previews again.
+- **Engagement.** `engaged` says whether the message is the person using the
+  tab (see [Studio Tab Presence](#studio-tab-presence)). On `open` it is true
+  only for the first connection after the page loaded in a focused window, or
+  when the tab reported an engagement while it was disconnected.
+- **Applied requests.** With `appliedRequestId` the server also appends
+  `studio.focusRequestApplied`.
+- **Pacing.** A tab sends presence reports at most every 500 ms and the latest
+  report wins; a report with `appliedRequestId` is sent at once.
+- **Protocol errors.** A message that is not valid is `STUDIO_CONNECTION001`;
+  `presence` before `open` (`STUDIO_CONNECTION002`) and a second `open`
+  (`STUDIO_CONNECTION003`) are refused too. Each closes the connection with
+  `1008`, with the code in the close reason.
+
+### Ping
+
+Every 30 s (`STUDIO_CONNECTION_PING_INTERVAL_MS`) the tab sends the text frame
+`ping`, and the server answers `pong`. Pings are not messages: they do not count
+toward the message limit and write nothing. A server closes a connection that
+has not pinged for 3 minutes, and the tab's session is lost from then.
+
+### Guards
+
+- A binary message, a client message larger than 16 KiB
+  (`STUDIO_CONNECTION_MAX_MESSAGE_BYTES`), or more than 120 messages in one
+  minute on one connection (`STUDIO_CONNECTION_MAX_MESSAGES_PER_MINUTE`) closes
+  the connection with `1008`.
+- A connection beyond 50 (`STUDIO_CONNECTION_MAX_CONNECTIONS`) for one local
+  server, or for one account in the cloud edition, is closed with `4429`.
+- A connection that names no browser session is closed with `1008`.
+
+Presence reports come from user actions, so real tabs stay far below these.
+
+### Close Codes
+
+A browser cannot read the HTTP status of a refused upgrade, so every refusal
+Studio acts on is an accepted connection closed at once with a code from
+`STUDIO_CONNECTION_CLOSE_CODES`:
+
+| Code | Sent when | Studio does |
+| --- | --- | --- |
+| `1000` | The tab said goodbye, or the local server is stopping | Nothing after its own goodbye; reconnects on the schedule below otherwise |
+| `1001` | The cloud edition closed a connection that stopped pinging | Reconnects on the schedule below |
+| `1008` | The tab broke the message limits or the protocol, or named no browser session | Reconnects on the schedule below |
+| `1011` | The server failed while handling the connection | Reconnects on the schedule below |
+| `1013` | The cloud membership check could not get an answer | Reconnects on the schedule below |
+| `4401` | No valid session cookie or Studio API token | Reloads the page |
+| `4403` | Signed in, but not a member of Renku Cloud | Reloads the page, which shows the "not a member" page |
+| `4408` | The connection reached its renewal time (cloud edition) | Reconnects at once |
+| `4429` | The local server or the account already has 50 connections | Waits a random 4 to 6 minutes, then tries again |
+
+A missing or foreign `Origin` gets a plain HTTP 403, and in the cloud edition a
+request without `Upgrade: websocket` gets 426; a real Studio tab never sends
+those. A failed attempt makes no follow-up HTTP request to learn why.
+
+### Reconnecting
+
+After any close that the table does not handle otherwise, attempt 1 waits a
+random time between 0 and 10 s, and attempt n > 1 waits a random time between 0
+and min(30 s, 2^n s). The spread turns a mass disconnect, such as after a
+deploy, into a trickle of reconnects. The browser's `online` event, or the tab
+becoming visible, starts one attempt early, but only when the last attempt was
+more than 10 s ago. Each attempt sends the tab's cursor.
+
+After 5 failed attempts in a row Studio shows the banner "Studio can't get live
+updates on this network. Reload to try again." and keeps trying at the 30 s cap.
+The banner goes away once a connection opens.
+
+### Local Edition
+
+`packages/studio/server/studio-connections.ts` attaches a `ws`
+`WebSocketServer` to the upgrade event of the runtime's `http.Server`, and of
+the Vite dev server in `pnpm dev:studio` and browser tests. It checks the
+`Origin` and the token, answers pings, runs Core's handler for every message,
+and checks for silent connections every minute.
+
+Every second, for each opened connection, it reads the log after that
+connection's cursor and sends what is new. This one path delivers both the
+events the Studio server appends and the ones `renku` appends straight into
+`studio-event-log.jsonl`, such as `renku project select` focus requests. It is
+a local file read, not network traffic.
+
+### Cloud Edition
+
+The front door hands the upgrade to the account's AccountObject, which holds
+the connections with Cloudflare's WebSocket hibernation API, answers pings
+while asleep, pushes each event as it is appended, and renews each connection
+50 to 70 minutes after it opened (`4408`). See `../cloud-edition.md`.
 
 ### Local HTTP Trust Boundary
 
-The Studio event routes are local, but they are still HTTP routes. A random web
-page open in the user's browser must not be able to drive Studio coordination by
-issuing requests to `127.0.0.1`.
+The Studio event routes and the Studio connection are local, but they are still
+HTTP. A random web page open in the user's browser must not be able to drive
+Studio coordination by issuing requests to `127.0.0.1`.
 
 The local trust mechanism is:
 
 - generate a per-server runtime token and keep it in server memory;
 - expose that token only to the served Studio app through same-origin bootstrap
   data;
-- require the token on mutating Studio API routes, including routes that report
-  `studio.focusChanged` or `studio.focusRequestFailed`;
-- reject unexpected `Origin` headers on mutating routes;
+- require the token on mutating Studio API routes, including the route that
+  reports `studio.focusRequestFailed`, and on the Studio connection, which
+  takes it from its `token` query parameter;
+- reject unexpected `Origin` headers on mutating routes and on the Studio
+  connection;
 - keep `GET` routes non-mutating.
 
 Browser API tokens have no time-based or inactivity expiration. They remain
@@ -1297,7 +1497,9 @@ the `X-Renku-Studio-Bootstrap: 1` header, rejects unexpected origins, and grants
 no CORS access. The shared browser API transport refreshes missing tokens and
 retries once after `STUDIO_SERVER021`, which is emitted before the route handler
 runs. Concurrent requests share bootstrap retrieval. Other failures are not
-retried, and recovery does not reload the page or discard unsaved edits.
+retried, and recovery does not reload the page or discard unsaved edits. The
+Studio connection does not refresh its token: a connection closed with `4401`
+reloads the page.
 
 CLI notification uses a separate `cliNotificationToken` in the runtime
 descriptor. That token authorizes only local notification endpoints such as
@@ -1324,9 +1526,11 @@ When receiving a focus request:
 6. If `refresh.library` is true and the project library is visible or needed,
    refresh the library.
 7. Apply the requested focus inside the already-open screen.
-8. Append or report a `studio.focusChanged` event with `appliedRequestId`.
-9. If the focus cannot be applied, append or report a
-   `studio.focusRequestFailed` event.
+8. Report the new presence over the Studio connection with `appliedRequestId`;
+   the Studio server appends `studio.focusRequestApplied`.
+9. If the focus cannot be applied, report it through
+   `POST /studio-api/studio/events/focus-failures`, which appends
+   `studio.focusRequestFailed`.
 
 Browser route ownership is recorded in
 `docs/decisions/0008-use-url-owned-studio-routes.md`. Coordination events may
@@ -1340,22 +1544,25 @@ CLI updates SQLite.
 CLI notifies the running Studio server.
 Studio server appends studio.projectRefreshRequested.
 Studio server appends studio.focusRequested.
-Browser receives focus request.
+Browser receives focus request over its Studio connection.
 Browser refreshes the project.
 Browser selects Project Information.
-Browser records studio.focusChanged.
+Browser reports its new presence with the applied request id.
+Studio server appends studio.focusRequestApplied.
 ```
 
-If a user manually changes Studio selection in the UI, Studio should also append
-`studio.focusChanged`. This makes `renku studio current --json` useful even when
-the latest focus was created by direct UI interaction rather than a CLI command.
+If a user changes the Studio selection in the UI, the tab reports its new
+presence, engaged when its window has focus. This makes
+`renku studio current --json` useful even when the latest focus was created by
+direct UI interaction rather than a CLI command.
 
 ## Pending Requests
 
 A pending focus request is a `studio.focusRequested` event that has not been
 followed by either:
 
-- a `studio.focusChanged` event with `appliedRequestId` equal to the request id;
+- a `studio.focusRequestApplied` event with `requestEventId` equal to the
+  request id;
 - a `studio.focusRequestFailed` event with `requestEventId` equal to the request
   id.
 
@@ -1375,11 +1582,11 @@ Recommended v1 behavior:
 
 - treat only the newest `studio.focusRequested` event as eligible to become the
   current pending request;
-- when the browser receives a polling batch with multiple focus requests, apply
-  only the newest focus request in that batch;
-- ignore pending focus requests older than five minutes when Studio starts or
-  resumes polling;
-- keep old events in the log;
+- when a tab receives a `studio.connection.events` message with multiple focus
+  requests, apply only the newest focus request in that message;
+- ignore pending focus requests older than five minutes when a tab loads and
+  reads the pending request;
+- keep old events in the log until compaction removes them;
 - make the staleness rule part of the coordination service projection so the CLI,
   Studio server, and browser agree.
 
@@ -1403,8 +1610,8 @@ Rules:
 - multi-event CLI operations should use one `operationId`;
 - final project validation happens after applying each patch;
 - last writer wins for ordinary scalar field conflicts;
-- the latest applied `studio.focusChanged` is actionable current focus only when
-  it belongs to the most recently active live browser session;
+- a tab's presence is actionable current focus only while its session is live
+  and it is the tab the person used last;
 - newer focus requests may supersede older pending requests in projections.
 
 This is enough for local agent-assisted v1 workflows.
@@ -1432,31 +1639,30 @@ every field now.
 
 ## File Growth And Retention
 
-The event store is append-only, but local coordination events are not permanent
-project history.
+The event store is append-only, but its events are short-lived coordination
+messages, not permanent project history. Tab presence is not in the log, so the
+log grows only with agent and Studio actions, a few events per action.
 
 Compaction runs once the log holds more than 2,500 events: at local Studio
 server start, and in the cloud edition on the append that passes the limit.
-Core's `selectRetainedStudioEvents` decides what it keeps; each store only
-deletes the rest. It keeps:
+Core's `selectRetainedStudioEvents`
+(`packages/core/src/server/studio-coordination/event-retention.ts`) decides
+what it keeps; each store only deletes the rest. It keeps:
 
 - the newest 2,000 events;
-- for each browser session that reported activity within the last 24 hours,
-  the report its focus comes from (its latest focused report or focus change,
-  or its first passive report when it was never engaged) and its latest
-  activity, so `renku studio current` names the same tab after compaction;
 - every `studio.generationPreviewsRequested` no tab has shown yet.
 
 Do not implement ad hoc truncation that can break `renku studio current`.
 
 The retention rule must preserve enough information to recompute:
 
-- non-actionable last-known focus, if retained for diagnostics or debugging;
-- the active browser-session focus records needed by the most-recently-active
-  current policy;
 - latest non-stale pending request;
 - latest request failure relevant to agent feedback;
 - delivery cursors or enough cursor state for browsers to recover cleanly.
+
+Local cursors are byte offsets, so a tab that reconnects after a compaction
+with a cursor past the new end gets `resetCursor: true` and continues from the
+end. Cloud cursors are row sequences and stay valid across compaction.
 
 ## Validation And Failure Behavior
 

@@ -13,6 +13,7 @@ import { NO_SAMPLE_FILM_PLACEMENT } from '../testing/sample-film-placements.js';
 import { sqliteDurableStorage } from '../testing/sqlite-durable-storage.js';
 import { DurableProjectDatabaseHost } from './durable-project-database-host.js';
 import { writeProjectDatabaseTemplate } from './project-database-template.js';
+import { noStudioConnections } from '../testing/no-studio-connections.js';
 
 const coreDrizzleFolder = fileURLToPath(new URL('../../node_modules/@gorenku/studio-core/drizzle/', import.meta.url).href);
 
@@ -67,7 +68,7 @@ describe('the generated Project database bundle', () => {
       },
     });
     await projects.prepare();
-    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a' });
+    const accountState = new AccountObjectStateStore({ storage: sqliteDurableStorage(), accountId: 'acct-a', sockets: noStudioConnections });
     const projectData = createProjectDataService();
 
     const productFiles = new BundledProductFileSource(await readGeneratedProductFiles());

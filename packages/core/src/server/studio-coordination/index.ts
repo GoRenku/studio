@@ -9,6 +9,32 @@ export {
 } from './errors.js';
 export { formatStudioEventCursor, parseStudioEventCursor } from './event-cursors.js';
 export { selectRetainedStudioEvents } from './event-retention.js';
+export {
+  STUDIO_BROWSER_SESSION_GRACE_MS,
+  STUDIO_CONNECTION_SILENT_AFTER_MS,
+  findCurrentStudioBrowserSession,
+  findLiveMovieStudioFocus,
+  hasLiveStudioBrowserSessionOnProject,
+  isLiveStudioBrowserSession,
+  type LiveMovieStudioFocus,
+  type StudioBrowserPresence,
+  type StudioBrowserSession,
+} from './browser-sessions.js';
+export {
+  parseStudioConnectionClientMessage,
+  studioConnectionEventsMessage,
+  type StudioConnectionClientMessage,
+  type StudioConnectionEventsMessage,
+  type StudioConnectionServerMessage,
+} from './connection-protocol.js';
+export {
+  handleStudioConnectionClose,
+  handleStudioConnectionMessage,
+  initialStudioConnectionState,
+  type StudioConnectionHost,
+  type StudioConnectionMessageInput,
+  type StudioConnectionState,
+} from './connection-handler.js';
 export { validateStudioEvent } from './event-validation.js';
 export { readRenkuPublicOrigin } from './studio-url.js';
 export {
@@ -74,8 +100,6 @@ export type {
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
   RequestStudioGenerationPreviewsInput,
-  StudioBrowserSessionActiveEvent,
-  StudioBrowserSessionActivityKind,
   StudioCurrent,
   StudioCurrentContext,
   StudioCurrentProject,
@@ -83,8 +107,8 @@ export type {
   StudioEventReadResult,
   StudioEventSource,
   StudioFocus,
-  StudioFocusChangedEvent,
   StudioFocusRequest,
+  StudioFocusRequestAppliedEvent,
   StudioFocusRequestFailedEvent,
   StudioFocusRequestedEvent,
   StudioGenerationPreviewDelivery,

@@ -1,20 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { StudioSelection } from '@gorenku/studio-core/client';
+import { useEffect, useRef, useState } from 'react';
+import type { StudioBrowserEngagement, StudioSelection } from '@gorenku/studio-core/client';
 import type { ProjectSession } from '@/app/use-project-session';
 import type { ProjectShellWithHttp } from '@/services/studio-project-contracts';
 import {
-  readStudioEvents,
   readStudioCurrent,
   readWaitingGenerationPreviews,
-  reportBrowserSessionActive,
-  reportStudioFocusChanged,
   reportStudioFocusRequestFailed,
   validateStudioFocusRequest,
 } from '@/services/studio-events-api';
-import { isStudioApiErrorCode } from '@/services/studio-api-errors';
+import { openStudioConnection, type StudioConnection } from '@/services/studio-connection';
 import type {
-  StudioBrowserSessionActivityKind,
-  StudioFocus,
+  StudioBrowserPresence,
+  StudioConnectionEventsMessage,
   StudioEvent,
   StudioFocusRequestedEvent,
   GenerationPreviewsResourceRequestedEvent,
@@ -28,29 +25,34 @@ import {
 import type { GenerationPreviewsRequest } from '@/features/media-generation-request/media-generation-preview-dialog-host';
 
 const BROWSER_SESSION_KEY = 'renku.studio.browserSessionId';
-const POLLING_INTERVAL_MS = 2_000;
-const ACTIVITY_DEBOUNCE_MS = 30_000;
-const HEARTBEAT_INTERVAL_MS = 60_000;
 
 export interface StudioCoordinationSelection {
   selection: StudioSelection;
 }
 
+export interface StudioCoordination {
+  /** True after repeated failures to reach the Studio server over the tab's connection. */
+  liveUpdatesUnavailable: boolean;
+}
+
+/**
+ * Keeps this tab's Studio connection: applies the events it receives,
+ * reports what the tab shows when that changes, and checks for a pending
+ * focus request and waiting previews once the tab is connected.
+ */
 export function useStudioCoordination(input: {
   projectSession: ProjectSession;
   studioSelection: StudioCoordinationSelection | null;
-}) {
+}): StudioCoordination {
   const { projectSession, studioSelection } = input;
   const [browserSessionId] = useState(readBrowserSessionId);
-  const cursorRef = useRef<string | undefined>(undefined);
-  const hasInitializedEventCursorRef = useRef(false);
+  const [liveUpdatesUnavailable, setLiveUpdatesUnavailable] = useState(false);
   const [isEventCursorReady, setIsEventCursorReady] = useState(false);
-  // Counts first connections and reconnections to a replaced or trimmed event store.
+  // Counts first connections and reconnections that start from the end of the event log.
   const [eventConnectionVersion, setEventConnectionVersion] = useState(0);
+  const connectionRef = useRef<StudioConnection | null>(null);
   const hasCheckedStartupPendingRequestRef = useRef(false);
-  const pollInFlightRef = useRef(false);
-  const pollAgainRef = useRef(false);
-  const lastActivityRef = useRef(0);
+  const eventBatchesRef = useRef<Promise<void>>(Promise.resolve());
   const focusRequestInProgressRef = useRef<string | null>(null);
   const appliedRequestIdRef = useRef<string | null>(null);
   const appliedFocusRequestIdsRef = useRef<Set<string>>(new Set());
@@ -63,12 +65,6 @@ export function useStudioCoordination(input: {
   const requestFocusReportRef = useRef(() => {
     setFocusReportVersion((version) => version + 1);
   });
-  // Starting, or resuming after the server's event store was replaced, means
-  // the server may not know this tab's focus: report it even if unchanged.
-  const reportFocusOnConnectRef = useRef(() => {
-    lastReportedFocusKeyRef.current = null;
-    setFocusReportVersion((version) => version + 1);
-  });
 
   useEffect(() => {
     projectSessionRef.current = projectSession;
@@ -79,107 +75,64 @@ export function useStudioCoordination(input: {
     currentSelectionRef.current = selection;
   }, [selection]);
 
-  const reportActivity = useCallback(async (
-    activityKind: StudioBrowserSessionActivityKind,
-    options: { force?: boolean } = {}
-  ) => {
-    if (projectSessionRef.current.isLoadingProjectRoute) {
+  const isLoadingProjectRoute = projectSession.isLoadingProjectRoute;
+  useEffect(() => {
+    // The tab connects once it knows what it shows.
+    if (isLoadingProjectRoute || connectionRef.current) {
       return;
     }
-    const now = Date.now();
-    if (!options.force && now - lastActivityRef.current < ACTIVITY_DEBOUNCE_MS) {
-      return;
-    }
-    lastActivityRef.current = now;
-    const project = currentProjectRef.current;
-    const currentSelection = currentSelectionRef.current;
-    const projectRef = project && currentSelection ? toProjectRef(project) : undefined;
-    const focus: StudioFocus = project && currentSelection
-      ? { screen: 'movieStudio', selection: currentSelection }
-      : { screen: 'projectLibrary' };
-    try {
-      await reportBrowserSessionActive({
+    const onEvents = (message: StudioConnectionEventsMessage) => {
+      if (message.resetCursor) {
+        setIsEventCursorReady(true);
+        setEventConnectionVersion((version) => version + 1);
+        return;
+      }
+      // Batches apply one after another, in the order they arrived.
+      eventBatchesRef.current = eventBatchesRef.current.then(() => applyStudioEventBatch({
+        events: message.events,
         browserSessionId,
-        activityKind,
-        projectRef,
-        focus,
+        projectSessionRef,
+        currentProjectRef,
+        focusRequestInProgressRef,
+        appliedRequestIdRef,
+        appliedFocusRequestIdsRef,
+        requestFocusReportRef,
+      })).catch(() => {
+        // A failed refresh or focus request leaves the tab as it was; later events still apply.
       });
-    } catch (error) {
-      handleStudioCoordinationReportError(error);
-      // Browser activity is best-effort local coordination.
-    }
-  }, [browserSessionId]);
-
-  const processEventBatch = useCallback(async () => {
-    const response = await readStudioEvents(cursorRef.current);
-    cursorRef.current = response.nextCursor;
-    if (!hasInitializedEventCursorRef.current || response.resetCursor) {
-      hasInitializedEventCursorRef.current = true;
-      setIsEventCursorReady(true);
-      setEventConnectionVersion((version) => version + 1);
-      reportFocusOnConnectRef.current();
-      return;
-    }
-    await applyStudioEventBatch({
-      events: response.events,
+    };
+    const connection = openStudioConnection({
       browserSessionId,
-      projectSessionRef,
-      currentProjectRef,
-      focusRequestInProgressRef,
-      appliedRequestIdRef,
-      appliedFocusRequestIdsRef,
-      requestFocusReportRef,
+      readPresence: () => readPresence(currentProjectRef.current, currentSelectionRef.current),
+      onEvents,
+      onUnavailableChange: setLiveUpdatesUnavailable,
+      onReloadRequired: () => window.location.reload(),
     });
-  }, [browserSessionId]);
+    connectionRef.current = connection;
+    lastReportedFocusKeyRef.current = focusKeyOf(currentProjectRef.current, currentSelectionRef.current);
+  }, [browserSessionId, isLoadingProjectRoute]);
 
-  const requestPoll = useCallback(() => {
-    if (pollInFlightRef.current) {
-      pollAgainRef.current = true;
-      return;
-    }
-
-    pollInFlightRef.current = true;
-    void (async () => {
-      try {
-        do {
-          pollAgainRef.current = false;
-          await processEventBatch();
-        } while (pollAgainRef.current);
-      } catch {
-        // Polling retries on the next tick. The API also exposes warnings for malformed history.
-      } finally {
-        pollInFlightRef.current = false;
-      }
-    })();
-  }, [processEventBatch]);
+  // The connection lives as long as the app: route loads within it keep it open.
+  useEffect(() => () => {
+    connectionRef.current?.close();
+    connectionRef.current = null;
+  }, []);
 
   useEffect(() => {
-    void reportActivity(readDocumentActivityKind(), { force: true });
-    requestPoll();
-    const interval = window.setInterval(() => {
-      requestPoll();
-    }, POLLING_INTERVAL_MS);
-    return () => window.clearInterval(interval);
-  }, [requestPoll, reportActivity]);
-
-  useEffect(() => {
-    const reportVisibleActivity = () => {
-      if (document.visibilityState === 'visible') {
-        void reportActivity(readDocumentActivityKind(), { force: true });
-        requestPoll();
-      }
+    const reportEngagement = () => {
+      connectionRef.current?.reportPresence({
+        engaged: document.hasFocus() && document.visibilityState === 'visible',
+      });
     };
-    window.addEventListener('focus', reportVisibleActivity);
-    document.addEventListener('visibilitychange', reportVisibleActivity);
-    const heartbeat = window.setInterval(() => {
-      void reportActivity(readDocumentActivityKind());
-    }, HEARTBEAT_INTERVAL_MS);
+    window.addEventListener('focus', reportEngagement);
+    window.addEventListener('blur', reportEngagement);
+    document.addEventListener('visibilitychange', reportEngagement);
     return () => {
-      window.removeEventListener('focus', reportVisibleActivity);
-      document.removeEventListener('visibilitychange', reportVisibleActivity);
-      window.clearInterval(heartbeat);
+      window.removeEventListener('focus', reportEngagement);
+      window.removeEventListener('blur', reportEngagement);
+      document.removeEventListener('visibilitychange', reportEngagement);
     };
-  }, [requestPoll, reportActivity]);
+  }, []);
 
   // Previews requested while no tab was on this project show once this tab
   // connects or opens the project.
@@ -216,62 +169,44 @@ export function useStudioCoordination(input: {
       appliedFocusRequestIdsRef,
       requestFocusReportRef,
     }).catch(() => {
-      // Startup coordination retries through the regular polling path.
+      // A pending request that cannot be applied stays for the agent to see as unresolved.
     });
   }, [browserSessionId, isEventCursorReady, projectSession.isLoadingProjectRoute]);
 
   useEffect(() => {
-    if (
-      !isEventCursorReady ||
-      projectSession.isLoadingProjectRoute ||
-      focusRequestInProgressRef.current
-    ) {
+    if (projectSession.isLoadingProjectRoute || focusRequestInProgressRef.current) {
       return;
     }
-
-    const project = projectSession.project;
-    const observation = project && selection
-      ? {
-          focus: { screen: 'movieStudio', selection } as StudioFocus,
-          focusKey: `movieStudio:${project.project.id}:${JSON.stringify(selection)}`,
-          projectRef: toProjectRef(project),
-        }
-      : {
-          focus: { screen: 'projectLibrary' } as StudioFocus,
-          focusKey: 'projectLibrary',
-          projectRef: undefined,
-        };
-
+    const focusKey = focusKeyOf(projectSession.project, selection);
     const appliedRequestId = appliedRequestIdRef.current ?? undefined;
-    if (!appliedRequestId && lastReportedFocusKeyRef.current === observation.focusKey) {
+    if (!appliedRequestId && lastReportedFocusKeyRef.current === focusKey) {
       return;
     }
     appliedRequestIdRef.current = null;
-    lastReportedFocusKeyRef.current = observation.focusKey;
-
-    void reportStudioFocusChanged({
-      browserSessionId,
-      projectRef: observation.projectRef,
-      focus: observation.focus,
+    lastReportedFocusKeyRef.current = focusKey;
+    // A selection the person changed in a focused tab, or one an agent's focus request applied.
+    connectionRef.current?.reportPresence({
+      engaged: appliedRequestId !== undefined || document.hasFocus(),
       appliedRequestId,
-    }).catch((error) => {
-      handleStudioCoordinationReportError(error);
-      // Local coordination reporting should not break the Studio UI render path.
     });
   }, [
-    browserSessionId,
-    isEventCursorReady,
     projectSession.isLoadingProjectRoute,
     selection,
     projectSession.project,
     focusReportVersion,
   ]);
+
+  return { liveUpdatesUnavailable };
 }
 
-function handleStudioCoordinationReportError(error: unknown): void {
-  if (isStudioApiErrorCode(error, 'STUDIO_SERVER021')) {
-    window.location.reload();
-  }
+function readPresence(project: ProjectShellWithHttp | null, selection: StudioSelection | null): StudioBrowserPresence {
+  return project && selection
+    ? { projectRef: toProjectRef(project), focus: { screen: 'movieStudio', selection }, engagement: readEngagement() }
+    : { focus: { screen: 'projectLibrary' }, engagement: readEngagement() };
+}
+
+function focusKeyOf(project: ProjectShellWithHttp | null, selection: StudioSelection | null): string {
+  return project && selection ? `movieStudio:${project.project.id}:${JSON.stringify(selection)}` : 'projectLibrary';
 }
 
 interface StudioCoordinationRefs {
@@ -558,14 +493,11 @@ function readBrowserSessionId(): string {
   return browserSessionId;
 }
 
-function readDocumentActivityKind(): StudioBrowserSessionActivityKind {
+function readEngagement(): StudioBrowserEngagement {
   if (document.hasFocus()) {
     return 'focused';
   }
-  if (document.visibilityState === 'visible') {
-    return 'visible';
-  }
-  return 'heartbeat';
+  return document.visibilityState === 'visible' ? 'visible' : 'hidden';
 }
 
 function toProjectRef(project: ProjectShellWithHttp): StudioProjectRef {

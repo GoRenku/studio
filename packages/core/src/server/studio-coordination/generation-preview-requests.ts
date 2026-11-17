@@ -1,5 +1,5 @@
 import type { MediaGenerationPreviewResource } from '../../client/index.js';
-import { hasLiveBrowserSessionOnProject } from './browser-session-activity.js';
+import { hasLiveStudioBrowserSessionOnProject, type StudioBrowserSession } from './browser-sessions.js';
 import type {
   StudioEvent,
   StudioGenerationPreviewDelivery,
@@ -9,11 +9,11 @@ import type {
 
 /** A preview is delivered only when a live Studio tab is on its project; otherwise it waits for one. */
 export function decideGenerationPreviewDelivery(
-  events: StudioEvent[],
+  sessions: readonly StudioBrowserSession[],
   projectId: string,
   now: Date
 ): StudioGenerationPreviewDelivery {
-  return hasLiveBrowserSessionOnProject(events, projectId, now) ? 'delivered' : 'waiting';
+  return hasLiveStudioBrowserSessionOnProject(sessions, projectId, now) ? 'delivered' : 'waiting';
 }
 
 /**

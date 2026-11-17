@@ -76,15 +76,16 @@ describe('local account state store', () => {
       id: 'studio_event_one',
       version: STUDIO_COORDINATION_EVENT_VERSION,
       createdAt: new Date().toISOString(),
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: { kind: 'studio', browserSessionId: 'studio_browser_one' },
+      type: 'studio.projectResourcesChanged',
+      projectRef: { name: 'harbor-film', id: 'project_harbor', storageRoot: '/projects' },
+      resourceKeys: ['project-library'],
+      source: { kind: 'cli', command: 'test' },
     });
     const { events, nextCursor } = await store.studioEvents.read();
     expect(events.map((event) => event.id)).toEqual(['studio_event_one']);
     await expect(store.studioEvents.read({ after: nextCursor })).resolves.toMatchObject({ events: [], resetCursor: false });
     await expect(store.studioEvents.summary()).resolves.toEqual({
-      path: path.join(homeDir, '.local', 'state', 'renku', 'studio-events.jsonl'),
+      path: path.join(homeDir, '.local', 'state', 'renku', 'studio-event-log.jsonl'),
       exists: true,
       lineCount: 1,
       invalidEventCount: 0,

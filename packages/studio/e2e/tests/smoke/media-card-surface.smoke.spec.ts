@@ -53,7 +53,7 @@ test('opens media preview, updates profile pick, and refreshes after resource ch
     project: movieProject,
     relativePath: source,
   });
-  const refreshed = movieStudio.waitForResourcePoll(
+  const refreshed = movieStudio.waitForResourceChange(
     `surface:castMember:${movieProject.castMemberId}`
   );
   await runStudioE2eMediaImport({

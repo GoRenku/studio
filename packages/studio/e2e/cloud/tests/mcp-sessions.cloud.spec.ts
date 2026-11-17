@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { readMissingCloudE2eRequirement } from '../fixtures/cloud-e2e-environment';
 import { test } from '../fixtures/cloud-e2e-test';
 import { generationJobsDocument, generationReview, ROOM_SCENE, stillPng } from '../fixtures/cloud-fixture-files';
@@ -17,13 +17,6 @@ interface RecordedJob {
   id: string;
   providerJobId: string;
   status: string;
-}
-
-interface StudioEvent {
-  id: string;
-  type: string;
-  projectRef?: { name: string };
-  focus?: { screen: string; selection?: { type: string } };
 }
 
 interface StudioCurrent {
@@ -60,22 +53,21 @@ test.describe('MCP sessions and Studio events across requests', () => {
     expect(after.jobs.map((job) => job.providerJobId)).not.toContain(providerJobId);
   });
 
-  test('G5: Studio events are kept with the account, and the open tab reports what the person is looking at again as it reloads', async ({ page, connectAgent, cloudProjects }) => {
+  test('G5: the open tab reconnects to the account as it reloads, and the agent still sees what the person is looking at', async ({ page, connectAgent, cloudProjects }) => {
     const agent = await connectAgent();
     const project = await cloudProjects.create(agent, 'G5');
     await importScreenplay(agent, [ROOM_SCENE]);
     await openStudio(page, `/projects/${encodeURIComponent(project.projectName)}/screenplay`);
     await expect.poll(async () => focusOf(await agent.renkuJson<StudioCurrent>(['studio', 'current'])), { timeout: FOCUS_REPORT_TIMEOUT_MS })
       .toEqual({ project: project.projectName, selection: 'screenplay' });
-    const before = await readStudioEvents(page);
 
+    const reconnected = page.waitForEvent('websocket', (socket) => socket.url().includes('/studio-api/studio/connection'));
     await page.reload();
-    await expect.poll(async () => newFocusReports(await readStudioEvents(page), before, project.projectName).length, {
+    const connection = await reconnected;
+    await connection.waitForEvent('framereceived', {
+      predicate: (frame) => String(frame.payload).includes('studio.connection.events'),
       timeout: FOCUS_REPORT_TIMEOUT_MS,
-      intervals: [2_000],
-    }).toBeGreaterThan(0);
-    const after = await readStudioEvents(page);
-    expect(after.map((event) => event.id)).toEqual(expect.arrayContaining(before.map((event) => event.id)));
+    });
     expect(focusOf(await agent.renkuJson<StudioCurrent>(['studio', 'current']))).toEqual({ project: project.projectName, selection: 'screenplay' });
   });
 
@@ -104,21 +96,4 @@ test.describe('MCP sessions and Studio events across requests', () => {
 
 function focusOf(current: StudioCurrent): { project: string | null; selection: string | null } {
   return { project: current.project?.name ?? null, selection: current.selection?.type ?? null };
-}
-
-/** Studio's event log, read by the person's tab as Studio reads it. */
-async function readStudioEvents(page: Page): Promise<StudioEvent[]> {
-  return await page.evaluate(async () => {
-    const response = await fetch('/studio-api/studio/events', { cache: 'no-store' });
-    return response.ok ? ((await response.json()) as { events: StudioEvent[] }).events : [];
-  });
-}
-
-/** Activity the tab reported after `before`, naming the project and the Screenplay it shows. */
-function newFocusReports(events: StudioEvent[], before: StudioEvent[], projectName: string): StudioEvent[] {
-  const known = new Set(before.map((event) => event.id));
-  return events.filter((event) => !known.has(event.id)
-    && event.type === 'studio.browserSessionActive'
-    && event.projectRef?.name === projectName
-    && event.focus?.selection?.type === 'screenplay');
 }

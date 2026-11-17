@@ -47,10 +47,11 @@ AI app ───┼── app.gorenku.com ───────┤     Project r
   the Worker; they run in the objects.
 - **AccountObject**, named by the account id. Its SQLite holds the Project
   registry (`project_registry`: each Project's name, id and library summary),
-  the account state (`account_document`, `studio_event`) and the saved MCP
-  sessions (`mcp_session`, `mcp_session_panel_project`). It answers Studio's
-  account routes, creates and deletes Projects, runs `renku_command` batches,
-  and says which Project's object answers each Codex panel message.
+  the account state (`account_document`, `studio_event_log`,
+  `studio_browser_session`) and the saved MCP sessions (`mcp_session`,
+  `mcp_session_panel_project`). It answers Studio's account routes, holds the
+  Studio tabs' connections, creates and deletes Projects, runs `renku_command`
+  batches, and says which Project's object answers each Codex panel message.
 - **ProjectObject**, named `<accountId>/<projectId>` (the id is a random UUID
   the registry gives the Project). Its SQLite holds Core's schema, the file
   index tables and the Project's identity; its key-value storage holds the
@@ -80,8 +81,8 @@ Core reads where it runs only through `CoreHost`
 - `projects`: a `ProjectDatabaseHost`, which opens, creates, migrates, lists
   and deletes Projects; an opened Project has a database session and a
   `ProjectFileStore`;
-- `account(options)`: an `AccountStateStore`, the account's named documents
-  and Studio event log;
+- `account(options)`: an `AccountStateStore`, the account's named documents,
+  Studio event log and Studio tab presence;
 - `productFiles`: a `ProductFileSource`, the files that ship with Renku;
 - `edition`: `{ kind: 'local' }` or `{ kind: 'cloud', publicOrigin }`.
 
@@ -171,9 +172,18 @@ is created at a person's first sign-in and recorded in R2 at
 | `DELETE /studio-api/projects/:projectName` | The AccountObject: removes the Project from the registry and deletes its blobs and its object's storage at once. |
 | `/studio-api/projects/:projectName` and everything under it | That Project's ProjectObject. |
 | `POST /studio-api/star-note`, `POST /studio-api/studio/events/focus-requests/validate` | The ProjectObject of the Project the JSON body names (the account's when it names none), because Core reads that Project. |
-| `GET /studio-api/studio/events/current` | The ProjectObject of the Project Studio's focus shows, which the AccountObject reads from the Studio events without opening a Project; the AccountObject when no tab shows one. |
+| `GET /studio-api/studio/events/current` | The ProjectObject of the Project Studio's focus shows, which the AccountObject reads from the Studio tabs' presence without opening a Project; the AccountObject when no tab shows one. |
 | every other `/studio-api/*` route | The AccountObject: the library, setup, default models, Studio events, providers, the sample film, bootstrap and health. |
 
+- **The Studio connection.** `GET /studio-api/studio/connection` is not in the
+  route table: `routes/studio-api.ts` gives it to `routes/studio-connection.ts`,
+  which requires `Upgrade: websocket` (426 otherwise) and an `Origin` equal to
+  its own (403 otherwise), checks the session and membership, and forwards the
+  upgrade to the AccountObject. A refusal Studio acts on is a connection
+  accepted and closed at once: `4401` signed out, `4403` not a member, `1013`
+  membership check unavailable. Each connect is one Worker request. See
+  [Studio In The Cloud](#studio-in-the-cloud) and Studio Event Delivery in
+  `reference/studio-coordination-events.md`.
 - **Finding a Project's object.** The Worker keeps, per isolate, which
   ProjectObject holds each Project name, so most requests cost one object
   call. A ProjectObject that holds no Project answers 421; the Worker forgets
@@ -408,16 +418,27 @@ Blob links carry the SHA-256 as `ETag` and `Cache-Control: private, max-age=3600
   restarts.
 - Account state is Core's named documents (`renkuConfig`, `currentProject`,
   `defaultModelListSource`, `starNote`, `personalMediaModelLibrary`,
-  `personalModelGuide/<key>`, `providerMetadata/<key>`) and the Studio event
-  log. A ProjectObject reaches them by RPC to its AccountObject.
-- The cloud edition has no Studio start to compact at, so an append that
-  takes the event log past 2,500 events compacts it: it keeps the newest
-  2,000 and the older events Studio current still reads (see File Growth
-  And Retention in `reference/studio-coordination-events.md`). Older
-  events kept this way do not count toward the next compaction, which waits
-  for 500 new events.
-  A tab whose cursor is past the end gets `resetCursor: true` and starts
-  again from the end.
+  `personalModelGuide/<key>`, `providerMetadata/<key>`) in `account_document`,
+  the Studio event log in `studio_event_log`, and the Studio tabs' presence in
+  `studio_browser_session`. A ProjectObject reaches them by RPC to its
+  AccountObject; it reads presence with `listStudioBrowserSessions`.
+- The event log holds only Studio's coordination messages. A cursor is the
+  sequence of the last event read, so it stays valid when older events are
+  removed. The cloud edition has no Studio start to compact at, so an append
+  that takes the log past 2,500 events compacts it: it keeps the newest 2,000
+  and every generation preview request no tab has shown yet (see File Growth
+  And Retention in `reference/studio-coordination-events.md`). Older events
+  kept this way do not count toward the next compaction, which waits for 500
+  new events. A tab whose cursor is past the end gets `resetCursor: true` and
+  starts again from the end.
+- Presence is one `studio_browser_session` row per tab
+  (`browser_session_id`, `session_json`, `updated_ms`), written only when the
+  tab reports a change or its connection opens or closes, never on a ping.
+  Listing presence checks each open row against the AccountObject's
+  WebSockets tagged with that browser session: a row whose sockets are gone,
+  or have not pinged for 3 minutes, is marked lost from then, and its silent
+  sockets are closed with `1001`. Rows closed more than a day ago are deleted
+  by the alarm.
 
 ## Files That Ship With Renku
 
@@ -472,10 +493,48 @@ differs.
   HTTP. In the cloud, Studio's routes run beside every command and panel, so
   Core's Studio notifications (`notifyStudioGenerationPreviews`,
   `notifyStudioProjectResourcesChanged`) write the preview request or the
-  change to the account's Studio events through Studio coordination, and open
-  tabs read them from there.
-- **Focus.** Studio's event log is kept with the account, and an open tab
-  reports what the person is looking at again as it reconnects.
+  change to the account's Studio events through Studio coordination, and the
+  AccountObject pushes them to the open tabs.
+- **Studio connections.** Each Studio tab keeps one WebSocket to the
+  account's AccountObject. Its `fetch` hands an upgrade on
+  `/studio-api/studio/connection` to `account-object/studio-connections.ts`,
+  which accepts it with the hibernation API
+  (`ctx.acceptWebSocket(server, [browserSessionId])`), checks the Studio API
+  token (`4401`), the browser session (`1008`) and the account's connection
+  count (`4429` beyond 50), and stores
+  `{ browserSessionId, connectedAt, renewAt, state }` as the socket's
+  attachment, where `state` is whether the tab's `open` was answered and its
+  message count for the current minute. `webSocketMessage`, `webSocketClose`
+  and `webSocketError` hand each message and close to Core's connection
+  handler. Pushes go only to sockets whose `open` was answered.
+- **Sleeping while tabs stay connected.** The AccountObject's constructor sets
+  `setWebSocketAutoResponse` for `ping`/`pong`, so Cloudflare answers a tab's
+  pings without waking the object, and the auto-response time is the socket's
+  last sign of life. The object wakes only for a client message, a close or
+  its alarm. Nothing else may keep it awake while idle: no
+  `setTimeout`/`setInterval` outside a running `renku_command` batch.
+- **Push on append.** `AccountObjectStudioEventLog` calls back on every
+  append, and the AccountObject sends the event to every open tab as a
+  `studio.connection.events` message with the cursor that follows it. This
+  covers events from Studio's routes, from commands and from panels.
+- **The renewal alarm.** The Studio connections' alarm is the only alarm an
+  AccountObject sets. When a connection opens and no alarm is set, one is set
+  10 minutes later. Each connection's `renewAt` is a random time 50 to 70
+  minutes after it opened, so tabs that connected together do not renew
+  together. The alarm closes connections past their `renewAt` with `4408` (the
+  tab reconnects at once, and the front door checks sign-in and membership
+  again), lists presence, which closes silent sockets and marks their tabs
+  lost, deletes presence rows closed more than a day ago, and sets the next
+  alarm 10 minutes later only while connections remain. Removing a membership
+  therefore ends a connection within about 80 minutes; HTTP requests keep the
+  five-minute check.
+- **Deploys.** No `code_update_strategy` is set, so Cloudflare's default
+  deferred Durable Object code update applies (`max_delay` 300 s). An
+  AccountObject that hibernates within 300 s of a deploy takes the new code
+  on its next event and keeps its WebSockets; one still active at 300 s
+  resets, and its tabs reconnect on Studio's spread-out schedule. Deploys
+  (`pnpm deploy:cloud`) never pass
+  `--durable-objects-code-update-mode immediate`.
 - **Download in place of "Open containing folder"** for supporting files and
   the FDX. The External screenplay dialog offers the FDX export as a download
   and takes the edited file back as an upload; `screenplay fdx update
@@ -741,6 +800,7 @@ Tested with the Node stand-ins counting every object and R2 call
 | Saved MCP sessions | 7 days after they were saved |
 | Codex panel records | One day after their last use |
 | Studio event log | Cut to the newest 2,000 events once it reaches 2,500 |
+| Studio connections | 50 per account; client messages up to 16 KiB and 120 a minute per connection; renewed 50 to 70 minutes after opening |
 | CPU | `limits.cpu_ms` 30,000 per request |
 
 ## Known Limits

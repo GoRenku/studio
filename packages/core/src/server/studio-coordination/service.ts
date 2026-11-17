@@ -15,7 +15,8 @@ import {
   type StudioWaitingGenerationPreviews,
 } from './events.js';
 import { validateStudioEvent } from './event-validation.js';
-import { findLiveMovieStudioFocus, projectStudioCurrent } from './current-projection.js';
+import { findLiveMovieStudioFocus } from './browser-sessions.js';
+import { projectStudioCurrent } from './current-projection.js';
 import { decideGenerationPreviewDelivery, projectWaitingGenerationPreviews } from './generation-preview-requests.js';
 
 export interface StudioCoordinationService {
@@ -38,6 +39,7 @@ export function createStudioCoordinationService(
   options: RenkuConfigPathOptions = {}
 ): StudioCoordinationService {
   const studioEvents = () => currentCoreHost().account(options).studioEvents;
+  const browserSessions = async () => await currentCoreHost().account(options).studioBrowserSessions.list();
   const appendStudioEvent = async (input: AppendStudioEventInput): Promise<StudioEvent> => {
     const event = validateStudioEvent({
       ...input,
@@ -51,8 +53,7 @@ export function createStudioCoordinationService(
   return {
     appendStudioEvent,
     async requestGenerationPreviews(input) {
-      const { events } = await studioEvents().read();
-      const delivery = decideGenerationPreviewDelivery(events, input.projectRef.id, new Date());
+      const delivery = decideGenerationPreviewDelivery(await browserSessions(), input.projectRef.id, new Date());
       const event = await appendStudioEvent({ ...input, type: 'studio.generationPreviewsRequested' });
       return { event: event as StudioGenerationPreviewsRequestedEvent, delivery };
     },
@@ -64,14 +65,14 @@ export function createStudioCoordinationService(
       return await studioEvents().read(input);
     },
     async readStudioFocusedProject() {
-      const { events } = await studioEvents().read();
-      return findLiveMovieStudioFocus(events, new Date())?.projectRef ?? null;
+      return findLiveMovieStudioFocus(await browserSessions(), new Date())?.projectRef ?? null;
     },
     async readStudioCurrent() {
       const result = await studioEvents().read();
       return await projectStudioCurrent({
         ...options,
         events: result.events,
+        sessions: await browserSessions(),
         warnings: result.warnings,
       });
     },

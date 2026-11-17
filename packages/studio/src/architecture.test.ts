@@ -155,6 +155,18 @@ describe('Studio frontend architecture', () => {
     expect(localDetailTypeFiles).toEqual([]);
   });
 
+  it('opens the Studio connection in one service, and no other WebSocket', async () => {
+    const files = (await listTypeScriptFiles(studioSourceRoot)).filter((file) => !isTestFile(file));
+    const openers: string[] = [];
+    for (const file of files) {
+      if ((await fs.readFile(file, 'utf8')).includes('new WebSocket(')) {
+        openers.push(relativeSourcePath(file));
+      }
+    }
+
+    expect(openers, 'Studio talks to its server over one connection, kept by the connection service.').toEqual(['services/studio-connection.ts']);
+  });
+
   it('keeps server, filesystem, and database imports out of browser feature code', async () => {
     const files = (await listTypeScriptFiles(studioSourceRoot)).filter(
       (file) => !isTestFile(file)

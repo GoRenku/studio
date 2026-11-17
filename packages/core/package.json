@@ -32,6 +32,10 @@
     "./testing/product-file-source-contract": {
       "types": "./dist/server/testing/product-file-source-contract.d.ts",
       "import": "./dist/server/testing/product-file-source-contract.js"
+    },
+    "./testing/studio-browser-sessions": {
+      "types": "./dist/server/testing/studio-browser-sessions.d.ts",
+      "import": "./dist/server/testing/studio-browser-sessions.js"
     }
   },
   "imports": {

@@ -61,7 +61,7 @@ function invalidEventWarnings(invalid: InvalidStoredEvent[]): DiagnosticIssue[] 
 
 /**
  * The account's Studio event log as rows of the AccountObject's
- * `studio_event` table. A cursor is the sequence of the last event read, so
+ * `studio_event_log` table. A cursor is the sequence of the last event read, so
  * it stays valid when compaction removes older events; a cursor past the
  * newest event continues from the end with `resetCursor`. The cloud edition
  * has no Studio start to compact at, so an append that takes the log past
@@ -75,14 +75,21 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
   /** The held event count past which an append compacts the log. */
   #compactAfter = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
 
-  constructor(storage: DurableSqlStorage, location: string) {
+  readonly #onAppended: (event: StudioEvent, cursor: string) => void;
+
+  /** `onAppended` hears each event as it is written, with the cursor that follows it, to push it to the connected tabs. */
+  constructor(storage: DurableSqlStorage, location: string, onAppended: (event: StudioEvent, cursor: string) => void) {
     this.#storage = storage;
     this.#location = location;
+    this.#onAppended = onAppended;
   }
 
   async append(event: StudioEvent): Promise<void> {
     validateStudioEvent(event);
-    this.#storage.sql.exec('INSERT INTO studio_event (event_json, created_ms) VALUES (?, ?)', JSON.stringify(event), Date.now());
+    const { sequence } = this.#storage.sql
+      .exec<{ sequence: number }>('INSERT INTO studio_event_log (event_json, created_ms) VALUES (?, ?) RETURNING sequence', JSON.stringify(event), Date.now())
+      .one();
+    this.#onAppended(event, formatStudioEventCursor(Number(sequence)));
     this.#heldEvents = this.#heldEvents === undefined ? this.#eventCount() : this.#heldEvents + 1;
     if (this.#heldEvents > this.#compactAfter) {
       await this.compact();
@@ -96,7 +103,7 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
       return { events: [], nextCursor: formatStudioEventCursor(newest), warnings: [], resetCursor: true };
     }
     const rows = this.#storage.sql
-      .exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event WHERE sequence > ? ORDER BY sequence', after)
+      .exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event_log WHERE sequence > ? ORDER BY sequence', after)
       .toArray();
     const events: StudioEvent[] = [];
     const invalid: InvalidStoredEvent[] = [];
@@ -132,12 +139,12 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
     if (eventCount <= STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK) {
       return { compacted: false, keptEvents: eventCount, removedEvents: 0 };
     }
-    const rows = this.#storage.sql.exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event ORDER BY sequence').toArray();
+    const rows = this.#storage.sql.exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event_log ORDER BY sequence').toArray();
     const entries = rows.map((row) => {
       const stored = readStoredEvent(row);
       return 'event' in stored ? stored.event : null;
     });
-    const retained = selectRetainedStudioEvents(entries, new Date());
+    const retained = selectRetainedStudioEvents(entries);
     // Deletes each run of removed rows between kept ones with one statement.
     let runStart: number | undefined;
     rows.forEach((row, index) => {
@@ -146,7 +153,7 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
         return;
       }
       if (runStart !== undefined) {
-        this.#storage.sql.exec('DELETE FROM studio_event WHERE sequence BETWEEN ? AND ?', runStart, rows[index - 1]!.sequence);
+        this.#storage.sql.exec('DELETE FROM studio_event_log WHERE sequence BETWEEN ? AND ?', runStart, rows[index - 1]!.sequence);
         runStart = undefined;
       }
     });
@@ -155,7 +162,7 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
   }
 
   async summary(): Promise<StudioEventLogSummary> {
-    const rows = this.#storage.sql.exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event').toArray();
+    const rows = this.#storage.sql.exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event_log').toArray();
     const invalidEventCount = rows.map(readStoredEvent).filter((stored) => 'invalid' in stored).length;
     return {
       path: this.#location,
@@ -167,10 +174,10 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
   }
 
   #newestSequence(): number {
-    return Number(this.#storage.sql.exec<{ newest: number }>('SELECT coalesce(max(sequence), 0) AS newest FROM studio_event').one().newest);
+    return Number(this.#storage.sql.exec<{ newest: number }>('SELECT coalesce(max(sequence), 0) AS newest FROM studio_event_log').one().newest);
   }
 
   #eventCount(): number {
-    return Number(this.#storage.sql.exec<{ events: number }>('SELECT count(*) AS events FROM studio_event').one().events);
+    return Number(this.#storage.sql.exec<{ events: number }>('SELECT count(*) AS events FROM studio_event_log').one().events);
   }
 }

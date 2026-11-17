@@ -6,36 +6,37 @@ import {
   type AccountDocumentName,
   type AccountStateStore,
 } from '../account-state/account-state-store.js';
+import type { ProjectRelativePath } from '../../client/index.js';
 import { STUDIO_COORDINATION_EVENT_VERSION, type StudioEvent } from '../studio-coordination/events.js';
 
-/**
- * A valid Studio event; `index` makes its id unique. It comes from a tab gone
- * for two days, so compaction keeps it only among the newest events.
- */
-function browserActivity(index: number): StudioEvent {
+const contractProject = { name: 'harbor-film', id: 'project_contract', storageRoot: '/projects' };
+
+/** A valid Studio event; `index` makes its id unique. */
+function resourcesChanged(index: number): StudioEvent {
   return {
     id: `studio_event_contract_${index}`,
     version: STUDIO_COORDINATION_EVENT_VERSION,
-    createdAt: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_browser_contract',
-    activityKind: 'heartbeat',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_browser_contract' },
+    createdAt: new Date().toISOString(),
+    type: 'studio.projectResourcesChanged',
+    projectRef: contractProject,
+    resourceKeys: ['project-library'],
+    source: { kind: 'cli', command: 'contract' },
   };
 }
 
-/** A tab the person engaged a moment ago, on the Project Library. */
-function engagedTab(): StudioEvent {
+/** A preview request no tab has shown yet. */
+function waitingPreviewRequest(): StudioEvent {
   return {
-    id: 'studio_event_contract_engaged',
+    id: 'studio_event_contract_waiting_preview',
     version: STUDIO_COORDINATION_EVENT_VERSION,
     createdAt: new Date().toISOString(),
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_browser_engaged',
-    activityKind: 'focused',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_browser_engaged' },
+    type: 'studio.generationPreviewsRequested',
+    projectRef: contractProject,
+    previews: [{
+      kind: 'mediaGenerationPreview', documentPath: 'tmp/hero.json' as ProjectRelativePath, provider: 'acme', model: 'acme/still-v1', mediaKind: 'image',
+      prompt: 'Dawn', references: [], configuration: {}, editable: true, diagnostics: [], requestSha256: null, estimate: null,
+    }],
+    source: { kind: 'cli', command: 'generation preview show' },
   };
 }
 
@@ -83,10 +84,10 @@ export function describeAccountStateStoreContract(name: string, openStore: () =>
     it('reads Studio events after a cursor it gave, and refuses other cursors', async () => {
       const store = await openStore();
       await expect(store.studioEvents.read()).resolves.toEqual({ events: [], nextCursor: '0', warnings: [], resetCursor: false });
-      await store.studioEvents.append(browserActivity(1));
+      await store.studioEvents.append(resourcesChanged(1));
       const first = await store.studioEvents.read();
       expect(first.events.map((event) => event.id)).toEqual(['studio_event_contract_1']);
-      await store.studioEvents.append(browserActivity(2));
+      await store.studioEvents.append(resourcesChanged(2));
       const second = await store.studioEvents.read({ after: first.nextCursor });
       expect(second).toMatchObject({ resetCursor: false, warnings: [] });
       expect(second.events.map((event) => event.id)).toEqual(['studio_event_contract_2']);
@@ -99,11 +100,11 @@ export function describeAccountStateStoreContract(name: string, openStore: () =>
       const store = await openStore();
       const empty = await store.studioEvents.read({ after: '987654321' });
       expect(empty).toMatchObject({ events: [], resetCursor: true });
-      await store.studioEvents.append(browserActivity(1));
+      await store.studioEvents.append(resourcesChanged(1));
       const first = await store.studioEvents.read();
       const reset = await store.studioEvents.read({ after: '987654321' });
       expect(reset).toEqual({ events: [], nextCursor: first.nextCursor, warnings: [], resetCursor: true });
-      await store.studioEvents.append(browserActivity(2));
+      await store.studioEvents.append(resourcesChanged(2));
       const after = await store.studioEvents.read({ after: reset.nextCursor });
       expect(after.events.map((event) => event.id)).toEqual(['studio_event_contract_2']);
     });
@@ -113,10 +114,10 @@ export function describeAccountStateStoreContract(name: string, openStore: () =>
       await expect(store.studioEvents.compact()).resolves.toEqual({ compacted: false, keptEvents: 0, removedEvents: 0 });
       const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
       for (let index = 1; index <= limit; index += 1) {
-        await store.studioEvents.append(browserActivity(index));
+        await store.studioEvents.append(resourcesChanged(index));
       }
       await expect(store.studioEvents.compact()).resolves.toEqual({ compacted: false, keptEvents: limit, removedEvents: 0 });
-      await store.studioEvents.append(browserActivity(limit + 1));
+      await store.studioEvents.append(resourcesChanged(limit + 1));
       // A store may compact when that append takes it past the limit; either way compaction leaves the newest events.
       await store.studioEvents.compact();
       const { events } = await store.studioEvents.read();
@@ -125,25 +126,30 @@ export function describeAccountStateStoreContract(name: string, openStore: () =>
       expect(events.at(-1)?.id).toBe(`studio_event_contract_${limit + 1}`);
     });
 
-    it('keeps the focus report of a tab still in use through compaction', async () => {
+    it('keeps a preview request no tab has shown through compaction', async () => {
       const store = await openStore();
-      await store.studioEvents.append(engagedTab());
+      await store.studioEvents.append(waitingPreviewRequest());
       const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
       for (let index = 1; index <= limit; index += 1) {
-        await store.studioEvents.append(browserActivity(index));
+        await store.studioEvents.append(resourcesChanged(index));
       }
       await store.studioEvents.compact();
       const { events } = await store.studioEvents.read();
       expect(events).toHaveLength(STUDIO_EVENT_STORE_KEPT_EVENTS + 1);
-      expect(events[0]?.id).toBe('studio_event_contract_engaged');
+      expect(events[0]?.id).toBe('studio_event_contract_waiting_preview');
       expect(events[1]?.id).toBe(`studio_event_contract_${STUDIO_EVENT_STORE_COMPACTION_SLACK + 1}`);
+    });
+
+    it('knows no Studio tabs before one connects', async () => {
+      const store = await openStore();
+      await expect(store.studioBrowserSessions.list()).resolves.toEqual([]);
     });
 
     it('summarizes the Studio event log', async () => {
       const store = await openStore();
       await expect(store.studioEvents.summary()).resolves.toMatchObject({ exists: false, lineCount: 0, invalidEventCount: 0, warningCount: 0 });
-      await store.studioEvents.append(browserActivity(1));
-      await store.studioEvents.append(browserActivity(2));
+      await store.studioEvents.append(resourcesChanged(1));
+      await store.studioEvents.append(resourcesChanged(2));
       await expect(store.studioEvents.summary()).resolves.toMatchObject({ exists: true, lineCount: 2, invalidEventCount: 0, warningCount: 0 });
     });
   });

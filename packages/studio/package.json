@@ -70,7 +70,8 @@
     "@gorenku/studio-core": "workspace:*",
     "@gorenku/studio-diagnostics": "workspace:*",
     "@hono/node-server": "^2.0.1",
-    "hono": "^4.12.17"
+    "hono": "^4.12.17",
+    "ws": "8.22.2"
   },
   "devDependencies": {
     "@gorenku/studio-codex": "workspace:*",
@@ -98,6 +99,7 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@types/three": "^0.180.0",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/ui": "^3.2.4",
     "babel-plugin-react-compiler": "^1.0.0",

@@ -16,9 +16,12 @@ import {
   heartbeatStudioRuntimeDescriptor,
   recordTelemetryEvent,
   releaseStudioRuntimeDescriptor,
+  removeStudioEventLogBeforeConnections,
   type ProviderAvailabilityReader,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
+import { LocalStudioBrowserSessionStore } from './local-browser-session-store.js';
+import { attachStudioConnections } from './studio-connections.js';
 import type { StudioEdition } from './studio-edition.js';
 import {
   createStudioBootstrapScript,
@@ -59,6 +62,7 @@ export async function startMovieStudioServer(
   if (!existsSync(distDir)) {
     throw new Error(`Renku Studio assets not found at ${distDir}`);
   }
+  await removeStudioEventLogBeforeConnections();
   // Tabs from before this start reconnect with resetCursor when the log was trimmed.
   await currentCoreHost().account({}).studioEvents.compact();
 
@@ -89,6 +93,8 @@ export async function startMovieStudioServer(
 
     await serveStaticAssetFile(req, res, distDir, token, options.edition);
   });
+  const browserSessions = new LocalStudioBrowserSessionStore({});
+  const connections = attachStudioConnections({ server, token, store: browserSessions, log });
 
   return await new Promise<MovieStudioServerInstance>((resolve, reject) => {
     server.once('error', reject);
@@ -106,8 +112,9 @@ export async function startMovieStudioServer(
         serverUrl: url,
         cliNotificationToken,
       })
-        .then((descriptor) => {
+        .then(async (descriptor) => {
           runtimeDescriptor = descriptor;
+          await browserSessions.attachServer(descriptor.serverInstanceId);
           heartbeat = setInterval(() => {
             if (runtimeDescriptor) {
               void heartbeatStudioRuntimeDescriptor(runtimeDescriptor).then((next) => {
@@ -127,6 +134,7 @@ export async function startMovieStudioServer(
                   clearInterval(heartbeat);
                   heartbeat = null;
                 }
+                connections.close();
                 server.close((error) => {
                   if (error) {
                     stopReject(error);

@@ -53,20 +53,35 @@ export async function signOut(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 302, headers: { Location: location, 'Set-Cookie': clearSessionCookie(isSecure(request)) } });
 }
 
-/** The signed-in account for browser traffic, or the response that asks the person to sign in. */
-export async function requireBrowserAccount(request: Request, env: Env): Promise<RenkuAccount | Response> {
+/** Who sent browser traffic: a signed-in account, no valid session, or a person the membership check refused or could not check. */
+export type BrowserAccountCheck =
+  | { kind: 'account'; account: RenkuAccount }
+  | { kind: 'signedOut' }
+  | { kind: 'refused'; error: StructuredError };
+
+export async function checkBrowserAccount(request: Request, env: Env): Promise<BrowserAccountCheck> {
   const session = await readBrowserSession(env, request);
   if (!session) {
-    return signInRequired(request);
+    return { kind: 'signedOut' };
   }
   try {
-    return await resolveAccount(env, { workosUserId: session.account.workosUserId, user: { id: session.account.workosUserId, email: session.account.email } });
+    const account = await resolveAccount(env, { workosUserId: session.account.workosUserId, user: { id: session.account.workosUserId, email: session.account.email } });
+    return { kind: 'account', account };
   } catch (error) {
     if (isStructuredError(error)) {
-      return signInProblem(error);
+      return { kind: 'refused', error };
     }
     throw error;
   }
+}
+
+/** The signed-in account for browser traffic, or the response that asks the person to sign in. */
+export async function requireBrowserAccount(request: Request, env: Env): Promise<RenkuAccount | Response> {
+  const check = await checkBrowserAccount(request, env);
+  if (check.kind === 'signedOut') {
+    return signInRequired(request);
+  }
+  return check.kind === 'refused' ? signInProblem(check.error) : check.account;
 }
 
 function signInRequired(request: Request): Response {

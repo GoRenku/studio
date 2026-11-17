@@ -50,11 +50,17 @@ export type {
   AccountDocumentName,
   AccountStateStore,
   PersonalModelGuideDocumentName,
+  StudioBrowserSessions,
   StudioEventLog,
   StudioEventLogCompaction,
   StudioEventLogSummary,
 } from './account-state/account-state-store.js';
-export { resolveStudioEventStorePath } from './account-state/local-studio-event-log.js';
+export { removeStudioEventLogBeforeConnections, resolveStudioEventStorePath } from './account-state/local-studio-event-log.js';
+export {
+  resolveStudioBrowserSessionsPath,
+  writeLocalStudioBrowserSessions,
+  type LocalStudioBrowserSessionsFile,
+} from './account-state/local-studio-browser-sessions.js';
 export { readCodexPluginInstallation, recordCodexPluginInstallation } from './installation/codex-plugin.js';
 export {
   readCodexPermissionsFile,
@@ -472,6 +478,17 @@ export {
   releaseStudioRuntimeDescriptor,
   resolveStudioRuntimeDescriptorPath,
   selectRetainedStudioEvents,
+  STUDIO_BROWSER_SESSION_GRACE_MS,
+  STUDIO_CONNECTION_SILENT_AFTER_MS,
+  findCurrentStudioBrowserSession,
+  findLiveMovieStudioFocus,
+  handleStudioConnectionClose,
+  handleStudioConnectionMessage,
+  hasLiveStudioBrowserSessionOnProject,
+  initialStudioConnectionState,
+  isLiveStudioBrowserSession,
+  parseStudioConnectionClientMessage,
+  studioConnectionEventsMessage,
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
   studioCoordinationWarning,
@@ -514,8 +531,6 @@ export type {
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
   RequestStudioGenerationPreviewsInput,
-  StudioBrowserSessionActiveEvent,
-  StudioBrowserSessionActivityKind,
   StudioCoordinationService,
   StudioCurrent,
   StudioCurrentContext,
@@ -524,8 +539,8 @@ export type {
   StudioEventReadResult,
   StudioEventSource,
   StudioFocus,
-  StudioFocusChangedEvent,
   StudioFocusRequest,
+  StudioFocusRequestAppliedEvent,
   StudioFocusRequestFailedEvent,
   StudioFocusRequestValidation,
   StudioFocusRequestedEvent,
@@ -546,6 +561,15 @@ export type {
   StudioRuntimeDescriptor,
   StudioSelectionParseResult,
   StudioWaitingGenerationPreviews,
+  LiveMovieStudioFocus,
+  StudioBrowserPresence,
+  StudioBrowserSession,
+  StudioConnectionClientMessage,
+  StudioConnectionEventsMessage,
+  StudioConnectionHost,
+  StudioConnectionMessageInput,
+  StudioConnectionServerMessage,
+  StudioConnectionState,
 } from './studio-coordination/index.js';
 export type { ProjectSupportingFile, ProjectSupportingFilePage, ProjectSupportingFileInformation } from '../client/screenplay/supporting-files.js';
 

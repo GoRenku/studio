@@ -2,6 +2,8 @@ import { StructuredError } from '@gorenku/studio-diagnostics';
 import type {
   AccountDocumentName,
   AccountStateStore,
+  StudioBrowserSession,
+  StudioBrowserSessions,
   StudioEvent,
   StudioEventLog,
   StudioEventLogCompaction,
@@ -24,6 +26,7 @@ export interface AccountStateRpc {
   readStudioEvents(input: { after?: string }): Promise<StudioEventReadResult>;
   compactStudioEvents(): Promise<StudioEventLogCompaction>;
   summarizeStudioEvents(): Promise<StudioEventLogSummary>;
+  listStudioBrowserSessions(): Promise<StudioBrowserSession[]>;
 }
 
 /** Reads before giving up when other writes keep landing between an update's read and its write. */
@@ -69,6 +72,7 @@ class AccountStateClientEventLog implements StudioEventLog {
  */
 export class AccountStateClient implements AccountStateStore {
   readonly studioEvents: StudioEventLog;
+  readonly studioBrowserSessions: StudioBrowserSessions;
   readonly #rpc: AccountStateRpc;
   readonly #accountId: string;
 
@@ -76,6 +80,7 @@ export class AccountStateClient implements AccountStateStore {
     this.#rpc = input.rpc;
     this.#accountId = input.accountId;
     this.studioEvents = new AccountStateClientEventLog(input.rpc);
+    this.studioBrowserSessions = { list: async () => await input.rpc.listStudioBrowserSessions() };
   }
 
   async readDocument(name: AccountDocumentName): Promise<string | null> {

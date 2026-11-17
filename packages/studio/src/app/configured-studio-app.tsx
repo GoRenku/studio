@@ -2,7 +2,8 @@ import { Loader2 } from 'lucide-react';
 import type { StudioSelection } from '@gorenku/studio-core/client';
 import { ProjectLibraryScreen } from '@/features/project-library/project-library-screen';
 import { MovieStudioScreen } from '@/features/movie-studio/movie-studio-screen';
-import { useProjectSession } from '@/app/use-project-session';
+import { useProjectSession, type ProjectSession } from '@/app/use-project-session';
+import { StudioLiveUpdatesBanner } from '@/app/studio-live-updates-banner';
 import { useStudioCoordination } from '@/app/use-studio-coordination';
 import { useStarNote } from '@/app/use-star-note';
 import type { StudioUpdateController } from './use-studio-update';
@@ -13,8 +14,7 @@ const defaultStudioSelection: StudioSelection = {
 
 export function ConfiguredStudioApp({ update }: { update: StudioUpdateController }) {
   const projectSession = useProjectSession();
-
-  useStudioCoordination({
+  const { liveUpdatesUnavailable } = useStudioCoordination({
     projectSession,
     studioSelection: {
       selection:
@@ -23,6 +23,21 @@ export function ConfiguredStudioApp({ update }: { update: StudioUpdateController
   });
   useStarNote(projectSession.project?.project.projectName ?? null);
 
+  return (
+    <>
+      {liveUpdatesUnavailable ? <StudioLiveUpdatesBanner /> : null}
+      <ConfiguredStudioScreen projectSession={projectSession} update={update} />
+    </>
+  );
+}
+
+function ConfiguredStudioScreen({
+  projectSession,
+  update,
+}: {
+  projectSession: ProjectSession;
+  update: StudioUpdateController;
+}) {
   if (projectSession.isLoadingProjectRoute) {
     return (
       <div className='min-h-screen flex items-center justify-center bg-background text-foreground px-6'>

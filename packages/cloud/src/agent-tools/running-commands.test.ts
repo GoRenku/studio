@@ -229,12 +229,9 @@ describe('where each command runs', () => {
     const browser = await cloud.browser();
     const shell = await (await browser.fetch('/studio-api/projects/harbor')).json() as { project: { storageRoot: string; project: { id: string; projectName: string } } };
     const projectRef = { id: shell.project.project.id, name: shell.project.project.projectName, storageRoot: shell.project.storageRoot };
-    const reported = await browser.fetch('/studio-api/studio/events/browser-sessions/active', {
-      method: 'POST',
-      body: JSON.stringify({ browserSessionId: 'studio_browser_harbor', activityKind: 'focused', projectRef, focus: { screen: 'movieStudio', selection: { type: 'projectInformation' } } }),
-      headers: { 'Content-Type': 'application/json' },
-    });
-    expect(reported.status).toBe(200);
+    const { socket } = await browser.openStudioConnection({ browserSessionId: 'studio_browser_harbor' });
+    socket!.send(JSON.stringify({ type: 'studio.connection.open', engaged: true, presence: { projectRef, focus: { screen: 'movieStudio', selection: { type: 'projectInformation' } }, engagement: 'focused' } }));
+    await cloud.accountObjects.settleWebSockets();
     expect(await preview()).toMatchObject({ studio: { delivery: 'delivered' } });
     const waiting = await (await browser.fetch(`/studio-api/studio/events/generation-previews/waiting?projectId=${projectRef.id}`)).json() as { previews: { prompt: string }[] };
     // Both requests wait for the tab to show them; the later preview of the same document replaces the earlier.
