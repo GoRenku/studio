@@ -4,6 +4,7 @@ import {
   STUDIO_EVENT_STORE_KEPT_EVENTS,
   formatStudioEventCursor,
   parseStudioEventCursor,
+  selectRetainedStudioEvents,
   studioCoordinationWarning,
   validateStudioEvent,
   type StudioEvent,
@@ -62,11 +63,17 @@ function invalidEventWarnings(invalid: InvalidStoredEvent[]): DiagnosticIssue[] 
  * The account's Studio event log as rows of the AccountObject's
  * `studio_event` table. A cursor is the sequence of the last event read, so
  * it stays valid when compaction removes older events; a cursor past the
- * newest event continues from the end with `resetCursor`.
+ * newest event continues from the end with `resetCursor`. The cloud edition
+ * has no Studio start to compact at, so an append that takes the log past
+ * the kept events and their slack compacts it.
  */
 export class AccountObjectStudioEventLog implements StudioEventLog {
   readonly #storage: DurableSqlStorage;
   readonly #location: string;
+  /** The events the table holds: counted at the first append, then kept up to date by this object, the table's only writer. */
+  #heldEvents: number | undefined;
+  /** The held event count past which an append compacts the log. */
+  #compactAfter = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
 
   constructor(storage: DurableSqlStorage, location: string) {
     this.#storage = storage;
@@ -76,6 +83,10 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
   async append(event: StudioEvent): Promise<void> {
     validateStudioEvent(event);
     this.#storage.sql.exec('INSERT INTO studio_event (event_json, created_ms) VALUES (?, ?)', JSON.stringify(event), Date.now());
+    this.#heldEvents = this.#heldEvents === undefined ? this.#eventCount() : this.#heldEvents + 1;
+    if (this.#heldEvents > this.#compactAfter) {
+      await this.compact();
+    }
   }
 
   async read(input: { after?: string } = {}): Promise<StudioEventReadResult> {
@@ -101,19 +112,46 @@ export class AccountObjectStudioEventLog implements StudioEventLog {
     };
   }
 
-  /** Keeps only the newest events once the log holds well more than them; cursors stay valid. */
+  /**
+   * Once the log holds well more than the newest events, keeps them and the
+   * older ones Studio current still reads (selectRetainedStudioEvents);
+   * cursors stay valid. Older events it keeps do not count toward the next
+   * compaction, which waits for as many new events as this one did.
+   */
   async compact(): Promise<StudioEventLogCompaction> {
-    return this.#storage.transactionSync(() => {
-      const eventCount = this.#eventCount();
-      if (eventCount <= STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK) {
-        return { compacted: false, keptEvents: eventCount, removedEvents: 0 };
-      }
-      this.#storage.sql.exec(
-        'DELETE FROM studio_event WHERE sequence <= (SELECT sequence FROM studio_event ORDER BY sequence DESC LIMIT 1 OFFSET ?)',
-        STUDIO_EVENT_STORE_KEPT_EVENTS,
-      );
-      return { compacted: true, keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS, removedEvents: eventCount - STUDIO_EVENT_STORE_KEPT_EVENTS };
+    const compaction = this.#storage.transactionSync(() => this.#compactNow());
+    this.#heldEvents = compaction.keptEvents;
+    this.#compactAfter = compaction.compacted
+      ? Math.max(STUDIO_EVENT_STORE_KEPT_EVENTS, compaction.keptEvents) + STUDIO_EVENT_STORE_COMPACTION_SLACK
+      : STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
+    return compaction;
+  }
+
+  #compactNow(): StudioEventLogCompaction {
+    const eventCount = this.#eventCount();
+    if (eventCount <= STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK) {
+      return { compacted: false, keptEvents: eventCount, removedEvents: 0 };
+    }
+    const rows = this.#storage.sql.exec<StoredEventRow>('SELECT sequence, event_json FROM studio_event ORDER BY sequence').toArray();
+    const entries = rows.map((row) => {
+      const stored = readStoredEvent(row);
+      return 'event' in stored ? stored.event : null;
     });
+    const retained = selectRetainedStudioEvents(entries, new Date());
+    // Deletes each run of removed rows between kept ones with one statement.
+    let runStart: number | undefined;
+    rows.forEach((row, index) => {
+      if (!retained.has(index)) {
+        runStart ??= row.sequence;
+        return;
+      }
+      if (runStart !== undefined) {
+        this.#storage.sql.exec('DELETE FROM studio_event WHERE sequence BETWEEN ? AND ?', runStart, rows[index - 1]!.sequence);
+        runStart = undefined;
+      }
+    });
+    const removedEvents = rows.length - retained.size;
+    return { compacted: removedEvents > 0, keptEvents: retained.size, removedEvents };
   }
 
   async summary(): Promise<StudioEventLogSummary> {

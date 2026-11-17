@@ -8,7 +8,11 @@ import type {
 import { studioCoordinationWarning } from './errors.js';
 import { isStudioRuntimeDescriptorUsable, readStudioRuntimeDescriptor } from './runtime-descriptor.js';
 import { resolveStudioSelectionForProject } from './focus-validation.js';
-import { isLiveBrowserSessionActivity, recordBrowserSessionActivity } from './browser-session-activity.js';
+import {
+  isLiveBrowserSessionActivity,
+  readBrowserSessionFocusReport,
+  recordBrowserSessionActivity,
+} from './browser-session-activity.js';
 import { readStudioUrl } from './studio-url.js';
 import type {
   StudioBrowserSessionActiveEvent,
@@ -169,35 +173,15 @@ function collectStudioSessions(events: StudioEvent[]): StudioSessions {
   const focus = new Map<string, StudioSessionFocusCandidate>();
   for (const event of events) {
     recordBrowserSessionActivity(activity, event);
-    if (event.type === 'studio.browserSessionActive') {
-      const existingFocus = focus.get(event.browserSessionId);
-      // Passive activity proves liveness without changing which session the user engaged last.
-      if (
-        event.focus &&
-        (!existingFocus || event.activityKind === 'focused')
-      ) {
-        focus.set(event.browserSessionId, {
-          browserSessionId: event.browserSessionId,
-          createdAt: event.createdAt,
-          focus: event.focus,
-          projectRef: event.projectRef,
-          activityKind: event.activityKind,
-        });
-      }
-    }
-    if (event.type === 'studio.focusChanged') {
-      const browserSessionId = event.source.kind === 'studio'
-        ? event.source.browserSessionId
-        : undefined;
-      if (browserSessionId) {
-        focus.set(browserSessionId, {
-          browserSessionId,
-          createdAt: event.createdAt,
-          focus: event.focus,
-          projectRef: event.projectRef,
-          activityKind: 'focused',
-        });
-      }
+    const report = readBrowserSessionFocusReport(event);
+    if (report && (report.replacesEarlier || !focus.has(report.browserSessionId))) {
+      focus.set(report.browserSessionId, {
+        browserSessionId: report.browserSessionId,
+        createdAt: event.createdAt,
+        focus: report.focus,
+        projectRef: report.projectRef,
+        activityKind: report.activityKind,
+      });
     }
   }
   return { activity, focus };

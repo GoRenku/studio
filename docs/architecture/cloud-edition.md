@@ -410,7 +410,12 @@ Blob links carry the SHA-256 as `ETag` and `Cache-Control: private, max-age=3600
   `defaultModelListSource`, `starNote`, `personalMediaModelLibrary`,
   `personalModelGuide/<key>`, `providerMetadata/<key>`) and the Studio event
   log. A ProjectObject reaches them by RPC to its AccountObject.
-- Once the event log holds 2,500 events, compaction keeps the newest 2,000.
+- The cloud edition has no Studio start to compact at, so an append that
+  takes the event log past 2,500 events compacts it: it keeps the newest
+  2,000 and the older events Studio current still reads (see File Growth
+  And Retention in `reference/studio-coordination-events.md`). Older
+  events kept this way do not count toward the next compaction, which waits
+  for 500 new events.
   A tab whose cursor is past the end gets `resetCursor: true` and starts
   again from the end.
 

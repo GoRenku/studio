@@ -1435,16 +1435,21 @@ every field now.
 The event store is append-only, but local coordination events are not permanent
 project history.
 
-Retaining all events is acceptable while the event volume is tiny. Once needed,
-add a documented compaction command or retention policy that preserves the latest
-projection-relevant events.
+Compaction runs once the log holds more than 2,500 events: at local Studio
+server start, and in the cloud edition on the append that passes the limit.
+Core's `selectRetainedStudioEvents` decides what it keeps; each store only
+deletes the rest. It keeps:
+
+- the newest 2,000 events;
+- for each browser session that reported activity within the last 24 hours,
+  the report its focus comes from (its latest focused report or focus change,
+  or its first passive report when it was never engaged) and its latest
+  activity, so `renku studio current` names the same tab after compaction;
+- every `studio.generationPreviewsRequested` no tab has shown yet.
 
 Do not implement ad hoc truncation that can break `renku studio current`.
 
-A future compaction event or snapshot should still be represented through the
-coordination service, not by callers manually rewriting the log.
-
-Any compaction design must preserve enough information to recompute:
+The retention rule must preserve enough information to recompute:
 
 - non-actionable last-known focus, if retained for diagnostics or debugging;
 - the active browser-session focus records needed by the most-recently-active

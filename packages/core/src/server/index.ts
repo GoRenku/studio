@@ -471,6 +471,7 @@ export {
   readStudioRuntimeDescriptor,
   releaseStudioRuntimeDescriptor,
   resolveStudioRuntimeDescriptorPath,
+  selectRetainedStudioEvents,
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
   studioCoordinationWarning,

@@ -8,17 +8,34 @@ import {
 } from '../account-state/account-state-store.js';
 import { STUDIO_COORDINATION_EVENT_VERSION, type StudioEvent } from '../studio-coordination/events.js';
 
-/** A valid Studio event; `index` makes its id unique. */
+/**
+ * A valid Studio event; `index` makes its id unique. It comes from a tab gone
+ * for two days, so compaction keeps it only among the newest events.
+ */
 function browserActivity(index: number): StudioEvent {
   return {
     id: `studio_event_contract_${index}`,
     version: STUDIO_COORDINATION_EVENT_VERSION,
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
     type: 'studio.browserSessionActive',
     browserSessionId: 'studio_browser_contract',
     activityKind: 'heartbeat',
     focus: { screen: 'projectLibrary' },
     source: { kind: 'studio', browserSessionId: 'studio_browser_contract' },
+  };
+}
+
+/** A tab the person engaged a moment ago, on the Project Library. */
+function engagedTab(): StudioEvent {
+  return {
+    id: 'studio_event_contract_engaged',
+    version: STUDIO_COORDINATION_EVENT_VERSION,
+    createdAt: new Date().toISOString(),
+    type: 'studio.browserSessionActive',
+    browserSessionId: 'studio_browser_engaged',
+    activityKind: 'focused',
+    focus: { screen: 'projectLibrary' },
+    source: { kind: 'studio', browserSessionId: 'studio_browser_engaged' },
   };
 }
 
@@ -100,15 +117,26 @@ export function describeAccountStateStoreContract(name: string, openStore: () =>
       }
       await expect(store.studioEvents.compact()).resolves.toEqual({ compacted: false, keptEvents: limit, removedEvents: 0 });
       await store.studioEvents.append(browserActivity(limit + 1));
-      await expect(store.studioEvents.compact()).resolves.toEqual({
-        compacted: true,
-        keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS,
-        removedEvents: STUDIO_EVENT_STORE_COMPACTION_SLACK + 1,
-      });
+      // A store may compact when that append takes it past the limit; either way compaction leaves the newest events.
+      await store.studioEvents.compact();
       const { events } = await store.studioEvents.read();
       expect(events).toHaveLength(STUDIO_EVENT_STORE_KEPT_EVENTS);
       expect(events[0]?.id).toBe(`studio_event_contract_${STUDIO_EVENT_STORE_COMPACTION_SLACK + 2}`);
       expect(events.at(-1)?.id).toBe(`studio_event_contract_${limit + 1}`);
+    });
+
+    it('keeps the focus report of a tab still in use through compaction', async () => {
+      const store = await openStore();
+      await store.studioEvents.append(engagedTab());
+      const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
+      for (let index = 1; index <= limit; index += 1) {
+        await store.studioEvents.append(browserActivity(index));
+      }
+      await store.studioEvents.compact();
+      const { events } = await store.studioEvents.read();
+      expect(events).toHaveLength(STUDIO_EVENT_STORE_KEPT_EVENTS + 1);
+      expect(events[0]?.id).toBe('studio_event_contract_engaged');
+      expect(events[1]?.id).toBe(`studio_event_contract_${STUDIO_EVENT_STORE_COMPACTION_SLACK + 1}`);
     });
 
     it('summarizes the Studio event log', async () => {

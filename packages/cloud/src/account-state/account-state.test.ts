@@ -29,11 +29,12 @@ function openAccountObjectStore() {
   return { storage, store: new AccountObjectStateStore({ storage, accountId: 'acct-a' }) };
 }
 
+/** Activity from a tab gone for two days, which compaction keeps only among the newest events. */
 function browserActivity(index: number): StudioEvent {
   return {
     id: `studio_event_${index}`,
     version: '0.1.0',
-    createdAt: new Date().toISOString(),
+    createdAt: new Date(Date.now() - 48 * 60 * 60_000).toISOString(),
     type: 'studio.browserSessionActive',
     browserSessionId: 'studio_browser_one',
     activityKind: 'heartbeat',
@@ -67,18 +68,50 @@ describe('account state in the AccountObject', () => {
     await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: 3, invalidEventCount: 1, warningCount: 1 });
   });
 
-  it('keeps a cursor from before compaction valid', async () => {
+  it('compacts itself when an append takes the log past its limit, and keeps a cursor from before that valid', async () => {
     const { store } = openAccountObjectStore();
-    const total = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK + 1;
-    for (let index = 1; index <= total; index += 1) {
+    const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
+    for (let index = 1; index <= limit; index += 1) {
       await store.studioEvents.append(browserActivity(index));
     }
+    await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: limit });
+    const total = limit + 1;
     const nearEnd = String(total - 2);
-    await expect(store.studioEvents.compact()).resolves.toMatchObject({ compacted: true });
+    await store.studioEvents.append(browserActivity(total));
 
+    await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS });
+    const oldest = (await store.studioEvents.read()).events[0];
+    expect(oldest?.id).toBe(`studio_event_${STUDIO_EVENT_STORE_COMPACTION_SLACK + 2}`);
     const read = await store.studioEvents.read({ after: nearEnd });
     expect(read).toMatchObject({ resetCursor: false, nextCursor: String(total) });
     expect(read.events.map((event) => event.id)).toEqual([`studio_event_${total - 1}`, `studio_event_${total}`]);
+  });
+
+  it('keeps a tab still in use through compaction, and compacts again only once the log has grown by the slack', async () => {
+    const { store } = openAccountObjectStore();
+    await store.studioEvents.append({
+      id: 'studio_event_engaged',
+      version: '0.1.0',
+      createdAt: new Date().toISOString(),
+      type: 'studio.browserSessionActive',
+      browserSessionId: 'studio_browser_engaged',
+      activityKind: 'focused',
+      focus: { screen: 'projectLibrary' },
+      source: { kind: 'studio', browserSessionId: 'studio_browser_engaged' },
+    });
+    const limit = STUDIO_EVENT_STORE_KEPT_EVENTS + STUDIO_EVENT_STORE_COMPACTION_SLACK;
+    for (let index = 1; index <= limit; index += 1) {
+      await store.studioEvents.append(browserActivity(index));
+    }
+    await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS + 1 });
+    expect((await store.studioEvents.read()).events[0]?.id).toBe('studio_event_engaged');
+
+    for (let index = limit + 1; index <= limit + STUDIO_EVENT_STORE_COMPACTION_SLACK; index += 1) {
+      await store.studioEvents.append(browserActivity(index));
+    }
+    await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: limit + 1 });
+    await store.studioEvents.append(browserActivity(limit + STUDIO_EVENT_STORE_COMPACTION_SLACK + 1));
+    await expect(store.studioEvents.summary()).resolves.toMatchObject({ lineCount: STUDIO_EVENT_STORE_KEPT_EVENTS + 1 });
   });
 
   it('updates a document through the client again when another write lands first, and gives up when writes keep landing', async () => {

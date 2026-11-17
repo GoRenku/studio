@@ -101,7 +101,7 @@ export interface StudioEventLog {
   append(event: StudioEvent): Promise<void>;
   /** The events after `after`, or from the start; a cursor past the end continues from the end with `resetCursor`. */
   read(input?: { after?: string }): Promise<StudioEventReadResult>;
-  /** Keeps only the newest events once the log has grown well past them. */
+  /** Once the log has grown well past the newest events, keeps them and the older ones selectRetainedStudioEvents keeps. */
   compact(): Promise<StudioEventLogCompaction>;
   summary(): Promise<StudioEventLogSummary>;
 }

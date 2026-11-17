@@ -8,6 +8,7 @@ export {
   studioCoordinationWarning,
 } from './errors.js';
 export { formatStudioEventCursor, parseStudioEventCursor } from './event-cursors.js';
+export { selectRetainedStudioEvents } from './event-retention.js';
 export { validateStudioEvent } from './event-validation.js';
 export { readRenkuPublicOrigin } from './studio-url.js';
 export {

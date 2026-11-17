@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveRenkuStateDir, type RenkuConfigPathOptions } from '../config/index.js';
 import { studioCoordinationWarning, StudioCoordinationError } from '../studio-coordination/errors.js';
 import { formatStudioEventCursor, parseStudioEventCursor } from '../studio-coordination/event-cursors.js';
+import { selectRetainedStudioEvents } from '../studio-coordination/event-retention.js';
 import { validateStudioEvent } from '../studio-coordination/event-validation.js';
 import type { StudioEvent, StudioEventReadResult } from '../studio-coordination/events.js';
 import {
@@ -40,7 +41,8 @@ export class LocalStudioEventLog implements StudioEventLog {
   }
 
   /**
-   * Keeps only the newest events, rewriting the store atomically: the kept
+   * Keeps the newest events and the older ones Studio current still reads
+   * (selectRetainedStudioEvents), rewriting the store atomically: the kept
    * lines go to a file beside it, which replaces it by rename. Appends in this
    * process wait for it; when another process appends meanwhile, the
    * compaction starts again from the grown store. Readers holding a cursor
@@ -170,12 +172,14 @@ async function compactNow(options: RenkuConfigPathOptions): Promise<StudioEventL
       return { compacted: false, keptEvents: eventCount, removedEvents: 0 };
     }
     // The last element is the text after the final newline: empty, or a line still being written.
-    const kept = lines.slice(eventCount - STUDIO_EVENT_STORE_KEPT_EVENTS).join('\n');
+    const eventLines = lines.slice(0, eventCount);
+    const retained = selectRetainedStudioEvents(eventLines.map(readEventLine), new Date());
+    const kept = [...eventLines.filter((_, index) => retained.has(index)), lines[eventCount]].join('\n');
     if (await replaceEventStoreIfUnchanged(eventStorePath, contents.length, kept)) {
       return {
         compacted: true,
-        keptEvents: STUDIO_EVENT_STORE_KEPT_EVENTS,
-        removedEvents: eventCount - STUDIO_EVENT_STORE_KEPT_EVENTS,
+        keptEvents: retained.size,
+        removedEvents: eventCount - retained.size,
       };
     }
   }
@@ -272,6 +276,18 @@ interface InvalidStudioEventLine {
   lineNumber: number;
   eventType?: string;
   reason: string;
+}
+
+/** The event a stored line holds, or null for a blank line or one that no longer passes validation. */
+function readEventLine(line: string): StudioEvent | null {
+  if (!line.trim()) {
+    return null;
+  }
+  try {
+    return validateStudioEvent(JSON.parse(line));
+  } catch {
+    return null;
+  }
 }
 
 function countCompleteEventLines(contents: string): number {
