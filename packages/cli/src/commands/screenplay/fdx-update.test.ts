@@ -6,7 +6,12 @@ import {
   createDeterministicIdGenerator,
   createProjectDataService,
 } from '@gorenku/studio-core/server';
+import { appendStudioResourceChangedEvent } from '../studio-resource-event-command.js';
 import { runScreenplayFdxUpdateCommand } from './fdx-update.js';
+
+vi.mock('../studio-resource-event-command.js', () => ({
+  appendStudioResourceChangedEvent: vi.fn(async () => undefined),
+}));
 import type { ScreenplayCommandContext } from './index.js';
 
 const fdx = (speech: string) => '<FinalDraft DocumentType="Script"><Content>'
@@ -57,6 +62,10 @@ describe('screenplay fdx update command', () => {
     expect(await fs.readFile(exportPath, 'utf8')).toBe(fdx('Wait!'));
     expect(await service.readFdxUpdateStatus({ projectName: 'harbor-film', homeDir })).toMatchObject({ state: 'pending' });
     expect(await service.readScreenplayStructure({ projectName: 'harbor-film', homeDir })).toEqual(before);
+    expect(appendStudioResourceChangedEvent).toHaveBeenCalledWith(expect.objectContaining({
+      command: 'screenplay fdx update',
+      report: expect.objectContaining({ resourceKeys: ['screenplay:fdx-export'] }),
+    }));
   });
 
   it('says there is nothing to review when the export is the accepted screenplay', async () => {

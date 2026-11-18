@@ -58,6 +58,13 @@ describe('reviewed external FDX updates', () => {
     expect(await fs.readFile(exportPath, 'utf8')).toBe(changed);
   });
 
+  it('locates the handoff file in the Project folder, with or without an accepted FDX import', async () => {
+    await expect(service.readFdxExportLocation(input)).resolves.toEqual({ exportPath });
+    const blank = await createBlankMovieProject({ homeDir: input.homeDir, projectData: service, projectName: 'authored', title: 'Authored' });
+    const location = await service.readFdxExportLocation({ ...input, projectName: blank!.projectName });
+    expect(location.exportPath).toMatch(/authored[/\\]screenplay[/\\]edit[/\\]script\.fdx$/);
+  });
+
   it('requires FDX ownership without creating a handoff for authored Projects', async () => {
     const blank = await createBlankMovieProject({ homeDir: input.homeDir, projectData: service, projectName: 'authored', title: 'Authored' });
     const other = { ...input, projectName: blank!.projectName };
@@ -104,7 +111,7 @@ describe('reviewed external FDX updates', () => {
     expect(candidate.change).toBe('sourceOnly');
     const reports = await Promise.all([1, 2].map(() => service.applyFdxUpdate({ ...input, reviewFingerprint: candidate.reviewFingerprint })));
     expect(reports.map((report) => report.status).sort()).toEqual(['refreshed', 'unchanged']);
-    expect(reports.find((report) => report.status === 'refreshed')?.resourceKeys).toEqual(['surface:project:assets']);
+    expect(reports.find((report) => report.status === 'refreshed')?.resourceKeys).toEqual(['screenplay:fdx-export', 'surface:project:assets']);
     expect(await screenplay()).toEqual(before);
     expect(await revisions()).toEqual(history);
     const prior = await review(original);
@@ -218,7 +225,7 @@ describe('reviewed external FDX updates', () => {
     await expect(service.readFdxExportFile(input)).rejects.toMatchObject({ code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND' });
     const uploaded = fdx(scene('A', 'Wait!') + scene('B'));
     const placed = await service.replaceFdxExportFile({ ...input, bytes: new TextEncoder().encode(uploaded) });
-    expect(placed).toMatchObject({ exportPath: 'screenplay/edit/script.fdx', sourceSha256: hash(uploaded), state: 'pending', project: { projectName: input.projectName } });
+    expect(placed).toMatchObject({ exportPath: 'screenplay/edit/script.fdx', sourceSha256: hash(uploaded), state: 'pending', project: { projectName: input.projectName }, resourceKeys: ['screenplay:fdx-export'] });
     expect(await fs.readFile(exportPath, 'utf8')).toBe(uploaded);
     expect(await service.readFdxExportFile(input)).toEqual({ fileName: 'script.fdx', bytes: Buffer.from(uploaded) });
     expect(await service.readFdxUpdateStatus(input)).toMatchObject({ state: 'pending', sourceSha256: hash(uploaded) });

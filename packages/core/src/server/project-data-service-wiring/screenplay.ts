@@ -2,7 +2,7 @@ import {
   applyScreenplayOperations,
   createScreenplay,
   importFdxScreenplay,
-  readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
+  readFdxExportLocation, readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
   readFdxExportFile, replaceFdxExportFile,
   importScreenplaySupportingMaterial,
   listSceneProductionNumbers,
@@ -49,7 +49,7 @@ export function createScreenplayServiceWiring(): Pick<
   | 'readScreenplaySection' | 'readScreenplayScene'
   | 'listSceneProductionNumbers' | 'resolveSceneProductionNumber'
   | 'createScreenplay' | 'importFdxScreenplay' | 'importScreenplaySupportingMaterial'
-  | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
+  | 'readFdxExportLocation' | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
   | 'readFdxExportFile' | 'replaceFdxExportFile'
   | 'applyScreenplayOperations'
   | 'listScreenplayRevisions' | 'readScreenplayRevision'
@@ -65,7 +65,7 @@ export function createScreenplayServiceWiring(): Pick<
   | 'selectSceneStoryboardImageCandidate' | 'discardSceneStoryboardImageCandidate'
 > {
   return {
-    readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
+    readFdxExportLocation, readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate,
     readFdxExportFile, replaceFdxExportFile,
     uploadScreenplaySupportingMaterial,
     listProjectSupportingFiles, readProjectSupportingFileInformation,

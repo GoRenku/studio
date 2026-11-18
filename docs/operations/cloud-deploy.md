@@ -156,10 +156,15 @@ pnpm deploy:cloud
   `wrangler deploy` flags pass through the same way. The dry run reports the
   bundle size: 11,736 KiB, 1,921 KiB gzipped, on 2026-11-15; Workers
   Paid allows 10 MB gzipped.
-- A deploy restarts every object. A `renku_command` batch running at that
-  moment is lost, and its run id answers `CLOUD_COMMAND_RUN_LOST`. MCP
-  sessions continue, since each request replays the saved initialize, and
-  Studio tabs reconnect.
+- Durable Objects take new code with Cloudflare's default deferred update
+  (`max_delay` 300 s): an object that sleeps within 300 s of the deploy
+  starts on the new code at its next event, and its Studio tabs' WebSocket
+  connections stay open. An object still busy at 300 s restarts: a
+  `renku_command` batch running then is lost, and its run id answers
+  `CLOUD_COMMAND_RUN_LOST`; its Studio tabs reconnect on their spread-out
+  schedule. MCP sessions continue either way, since each request replays the
+  saved initialize. Never deploy with
+  `--durable-objects-code-update-mode immediate`.
 - When a deploy brings new Core migrations, each ProjectObject applies them
   the next time it starts, before it serves a request. Never roll the Worker
   back past a version whose migrations have run: the older code refuses the

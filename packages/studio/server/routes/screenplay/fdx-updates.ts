@@ -36,7 +36,9 @@ export function createFdxUpdatesRoute({ projectData, requireToken, edition }: Cr
   route.put('/screenplay/fdx-update/file', requireToken, async (c) => {
     c.header('Cache-Control', 'no-store');
     const bytes = new Uint8Array(await c.req.arrayBuffer());
-    return c.json(await projectData.replaceFdxExportFile({ projectName: c.req.param('projectName')!, bytes }));
+    const replacement = await projectData.replaceFdxExportFile({ projectName: c.req.param('projectName')!, bytes });
+    await announceResourceChanges(replacement);
+    return c.json(replacement);
   });
   route.post('/screenplay/fdx-update/review', requireToken, async (c) => {
     c.header('Cache-Control', 'no-store');
@@ -46,16 +48,22 @@ export function createFdxUpdatesRoute({ projectData, requireToken, edition }: Cr
   route.post('/screenplay/fdx-update/apply', requireToken, async (c) => {
     const reviewFingerprint = readFingerprint(await readRequest(c.req.raw), 'reviewFingerprint');
     const report = await projectData.applyFdxUpdate({ projectName: c.req.param('projectName')!, reviewFingerprint });
-    if (report.resourceKeys.length > 0) {
-      await createStudioCoordinationService().appendStudioEvent({
-        type: 'studio.projectResourcesChanged', source: { kind: 'studio' },
-        projectRef: { id: report.project.id, name: report.project.projectName, storageRoot: await resolveRenkuStorageRoot() },
-        resourceKeys: report.resourceKeys,
-      });
-    }
+    await announceResourceChanges(report);
     return c.json(report);
   });
   return route;
+}
+
+/** Tells every open Studio tab which of the Project's resources a change touched. */
+async function announceResourceChanges(report: { project: { id: string; projectName: string }; resourceKeys: string[] }): Promise<void> {
+  if (report.resourceKeys.length === 0) {
+    return;
+  }
+  await createStudioCoordinationService().appendStudioEvent({
+    type: 'studio.projectResourcesChanged', source: { kind: 'studio' },
+    projectRef: { id: report.project.id, name: report.project.projectName, storageRoot: await resolveRenkuStorageRoot() },
+    resourceKeys: report.resourceKeys,
+  });
 }
 
 function readFingerprint(body: unknown, field: 'sourceSha256' | 'reviewFingerprint'): string {

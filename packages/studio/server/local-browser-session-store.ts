@@ -1,7 +1,9 @@
 import {
+  isLiveStudioBrowserSession,
   writeLocalStudioBrowserSessions,
   type RenkuConfigPathOptions,
   type StudioBrowserSession,
+  type StudioProjectRef,
 } from '@gorenku/studio-core/server';
 
 /** A tab that closed this long ago is forgotten. */
@@ -26,6 +28,17 @@ export class LocalStudioBrowserSessionStore {
 
   read(browserSessionId: string): StudioBrowserSession | null {
     return this.#sessions.get(browserSessionId) ?? null;
+  }
+
+  /** The Projects live tabs show, each once. */
+  shownProjects(now = new Date()): StudioProjectRef[] {
+    const projects = new Map<string, StudioProjectRef>();
+    for (const session of this.#sessions.values()) {
+      if (session.projectRef && isLiveStudioBrowserSession(session, now)) {
+        projects.set(session.projectRef.id, session.projectRef);
+      }
+    }
+    return [...projects.values()];
   }
 
   async save(session: StudioBrowserSession): Promise<void> {

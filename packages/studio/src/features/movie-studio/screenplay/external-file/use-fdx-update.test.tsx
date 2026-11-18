@@ -11,6 +11,10 @@ vi.mock('@/services/screenplay/fdx-updates', () => ({
   uploadFdxExport: vi.fn(), downloadFdxExport: vi.fn(),
 }));
 const pending = (source = 'a') => ({ status: { state: 'pending' as const, exportPath: '/movie/screenplay/edit/script.fdx', acceptedSourceSha256: '0'.repeat(64), sourceSha256: source.repeat(64) }, folderActionLabel: 'Open in Finder' });
+const current = { status: { state: 'current' as const, exportPath: '/movie/screenplay/edit/script.fdx', acceptedSourceSha256: '0'.repeat(64), sourceSha256: '0'.repeat(64) }, folderActionLabel: 'Open in Finder' };
+const settling = { status: { state: 'settling' as const, exportPath: '/movie/screenplay/edit/script.fdx', acceptedSourceSha256: '0'.repeat(64) }, folderActionLabel: 'Open in Finder' };
+const announce = (resourceKeys: string[]) => window.dispatchEvent(new CustomEvent('renku:studio-resource-changed', { detail: { projectName: 'movie', resourceKeys } }));
+const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(0); });
 const review: FdxUpdateReview = { sourceSha256: 'a'.repeat(64), reviewFingerprint: 'b'.repeat(64), change: 'screenplay',
   beforeSceneCount: 1, afterSceneCount: 1, retainedSceneCount: 0, survivingSceneOrderChanged: false, openingChanged: false,
   removedOrReplacedScenes: [], newScenes: [], analysisNeedsRefresh: false, diagnostics: [],
@@ -24,7 +28,7 @@ describe('Project FDX update controller', () => {
     vi.mocked(readFdxUpdateStatus).mockResolvedValue(pending());
     vi.mocked(reviewFdxUpdate).mockResolvedValue(review);
   });
-  afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
   it('prompts once, defers in session state and prompts a new export', async () => {
     const { result } = renderHook(() => useFdxUpdate('movie', 'id'));
@@ -120,7 +124,7 @@ describe('Project FDX update controller', () => {
     const { result } = renderHook(() => useFdxUpdate('movie', 'id'));
     await waitFor(() => expect(result.current.status?.state).toBe('missing'));
     act(() => result.current.show());
-    vi.mocked(uploadFdxExport).mockResolvedValue({ project: { id: 'id', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx', sourceSha256: 'a'.repeat(64), state: 'pending' });
+    vi.mocked(uploadFdxExport).mockResolvedValue({ project: { id: 'id', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx', sourceSha256: 'a'.repeat(64), state: 'pending', resourceKeys: ['screenplay:fdx-export'] });
     vi.mocked(readFdxUpdateStatus).mockResolvedValue(pending());
     const file = new File(['<FinalDraft/>'], 'script.fdx');
 
@@ -130,6 +134,51 @@ describe('Project FDX update controller', () => {
     await waitFor(() => expect(result.current.review).toEqual(review));
     expect(reviewFdxUpdate).toHaveBeenCalledWith('movie', 'a'.repeat(64), expect.anything());
     await expect(result.current.upload([file, file])).rejects.toThrow('Choose one FDX file.');
+  });
+
+  it('asks only on open, return, online and announced export changes', async () => {
+    vi.useFakeTimers();
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(current);
+    renderHook(() => useFdxUpdate('movie', 'id'));
+    await settle();
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000); });
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(1);
+    act(() => announce(['screenplay:structure']));
+    await settle();
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(1);
+    act(() => announce(['screenplay:fdx-export']));
+    await settle();
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(2);
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await settle();
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+    await settle();
+    act(() => { window.dispatchEvent(new Event('online')); });
+    await settle();
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(5);
+  });
+
+  it('asks again every second while the export settles, at most 30 times in a row', async () => {
+    vi.useFakeTimers();
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(settling);
+    renderHook(() => useFdxUpdate('movie', 'id'));
+    await settle();
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(31);
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(current);
+    act(() => announce(['screenplay:fdx-export']));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(32);
+  });
+
+  it('re-verifies an open review when anything in the Project changes', async () => {
+    const { result } = renderHook(() => useFdxUpdate('movie', 'id'));
+    await waitFor(() => expect(result.current.review).toEqual(review));
+    vi.mocked(reviewFdxUpdate).mockResolvedValue({ ...review, reviewFingerprint: 'c'.repeat(64) });
+    act(() => announce(['scene:scene_1']));
+    await waitFor(() => expect(result.current.stale).toBe(true));
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(2);
   });
 
   it('rechecks after an uncertain apply response without resubmitting', async () => {

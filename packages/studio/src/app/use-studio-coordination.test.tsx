@@ -164,3 +164,17 @@ it('G4: shows a live preview request for the open project, naming its request', 
   expect(captured.requests).toEqual([expect.objectContaining({ projectRef, previews: [livePreview], requestEventIds: ['studio_event_live'], eventId: 'studio_event_live' })]);
   captured.stop();
 });
+
+it('asks the open project to check its FDX export after a reset, whose changes are not replayed', async () => {
+  const announced: unknown[] = [];
+  const listen = (event: Event) => announced.push((event as CustomEvent).detail);
+  window.addEventListener('renku:studio-resource-changed', listen);
+  render(<Harness />);
+  await act(async () => {});
+
+  deliver({ nextCursor: '400', resetCursor: true });
+  deliver({ nextCursor: '410' });
+
+  expect(announced).toEqual([{ projectName: 'movie', resourceKeys: ['screenplay:fdx-export'] }]);
+  window.removeEventListener('renku:studio-resource-changed', listen);
+});

@@ -95,4 +95,4 @@ export {
 } from './schemas/operations.js';
 
 export type { FdxExportReplacement, FdxUpdateStatus, FdxUpdateReview, FdxSceneUpdateLabel, FdxSceneUpdateImpact } from './fdx-updates.js';
-export { FDX_EXPORT_PATH, fdxUpdateStatusSchema, fdxUpdateReviewSchema } from './fdx-updates.js';
+export { FDX_EXPORT_PATH, STUDIO_FDX_EXPORT_RESOURCE_KEY, fdxUpdateStatusSchema, fdxUpdateReviewSchema } from './fdx-updates.js';

@@ -52,7 +52,7 @@ describe('FDX update HTTP adapter', () => {
   });
   it('I5: hands uploaded bytes to Core only with mutation authorization', async () => {
     const { app, projectData } = setup();
-    const placed = { project: { id: 'project', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx' as const, sourceSha256: 'a'.repeat(64), state: 'pending' as const };
+    const placed = { project: { id: 'project', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx' as const, sourceSha256: 'a'.repeat(64), state: 'pending' as const, resourceKeys: ['screenplay:fdx-export'] };
     const replace = vi.spyOn(projectData, 'replaceFdxExportFile').mockResolvedValue(placed);
     expect((await app.request(`${base}/file`, { method: 'PUT', body: '<FinalDraft/>' })).status).toBe(401);
     expect(replace).not.toHaveBeenCalled();
@@ -60,6 +60,12 @@ describe('FDX update HTTP adapter', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(placed);
     expect(replace).toHaveBeenCalledWith({ projectName: 'movie', bytes: new TextEncoder().encode('<FinalDraft/>') });
+    // Open tabs check the update status again.
+    expect(mocks.append).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'studio.projectResourcesChanged',
+      projectRef: { id: 'project', name: 'movie', storageRoot: '/tmp/projects' },
+      resourceKeys: ['screenplay:fdx-export'],
+    }));
   });
   it('rejects caller paths and translates structured review errors', async () => {
     const { app, projectData } = setup();

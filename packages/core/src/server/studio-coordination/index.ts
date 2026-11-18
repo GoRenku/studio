@@ -69,6 +69,7 @@ export {
   studioSceneVideoGenerationsResourceKey,
   studioScreenplayResourceKey,
   studioScreenplaySectionResourceKey,
+  studioScreenplayFdxExportResourceKey,
   studioScreenplayStructureResourceKey,
   studioStoryArcSurfaceResourceKey,
   studioVisualLanguageInspirationFolderResourceKey,

@@ -504,6 +504,7 @@ export {
   studioSceneShotPlansResourceKey,
   studioScreenplayResourceKey,
   studioScreenplaySectionResourceKey,
+  studioScreenplayFdxExportResourceKey,
   studioScreenplayStructureResourceKey,
   studioStoryArcSurfaceResourceKey,
   studioVisualLanguageInspirationFolderResourceKey,
@@ -606,7 +607,7 @@ export type { SampleFilm, SampleFilmInstallation, SampleFilmInstallationReport }
 export * from './telemetry/index.js';
 export { offerStarNote } from './star-note/star-note.js';
 export type { StarNoteOffer } from '../client/star-note.js';
-export { readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate, readFdxExportFile, replaceFdxExportFile } from './screenplay/index.js';
+export { readFdxExportLocation, readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate, readFdxExportFile, replaceFdxExportFile } from './screenplay/index.js';
 export type { FdxExportFile, ReplaceFdxExportFileInput } from './screenplay/index.js';
 export { listMediaModels, readMediaModel, importPersonalMediaModel, removePersonalMediaModel,
   readPersonalModelGuide, writePersonalModelGuide } from './media-model-library/index.js';

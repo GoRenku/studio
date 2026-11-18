@@ -11,6 +11,7 @@ import { createStudioServerApp } from './app.js';
 import {
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   claimStudioRuntimeDescriptor,
+  createProjectDataService,
   createStudioCliNotificationToken,
   currentCoreHost,
   heartbeatStudioRuntimeDescriptor,
@@ -20,6 +21,7 @@ import {
   type ProviderAvailabilityReader,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
+import { attachFdxExportCheck } from './fdx-export-check.js';
 import { LocalStudioBrowserSessionStore } from './local-browser-session-store.js';
 import { attachStudioConnections } from './studio-connections.js';
 import type { StudioEdition } from './studio-edition.js';
@@ -95,6 +97,7 @@ export async function startMovieStudioServer(
   });
   const browserSessions = new LocalStudioBrowserSessionStore({});
   const connections = attachStudioConnections({ server, token, store: browserSessions, log });
+  const fdxExportCheck = attachFdxExportCheck({ store: browserSessions, projectData: createProjectDataService(), log });
 
   return await new Promise<MovieStudioServerInstance>((resolve, reject) => {
     server.once('error', reject);
@@ -135,6 +138,7 @@ export async function startMovieStudioServer(
                   heartbeat = null;
                 }
                 connections.close();
+                fdxExportCheck.close();
                 server.close((error) => {
                   if (error) {
                     stopReject(error);

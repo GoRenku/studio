@@ -2,6 +2,7 @@ import type { FdxExportReplacement } from '@gorenku/studio-core/client';
 import { currentCommandFiles } from '../../runtime/command-files.js';
 import type { ScreenplayCommandContext } from './index.js';
 import {
+  notifyScreenplayMutation,
   requiredScreenplayFlag,
   resolveScreenplayProjectName,
   unknownScreenplayCommand,
@@ -31,6 +32,8 @@ export async function runScreenplayFdxUpdateCommand(
     homeDir: context.homeDir,
     ...currentCommandFiles().source(requiredScreenplayFlag(context.flags.source, '--source')),
   });
+  // Open Studio tabs check the update status again when the export changes.
+  await notifyScreenplayMutation(context, replacement, 'screenplay fdx update');
   if (context.json) {
     writeScreenplayJson(context.io, { ...replacement, nextStep: NEXT_STEP[replacement.state] });
   } else {

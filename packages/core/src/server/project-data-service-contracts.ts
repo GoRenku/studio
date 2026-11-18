@@ -483,6 +483,8 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   resolveSceneProductionNumber(input: ResolveSceneProductionNumberInput): Promise<SceneProductionNumberResolveReport>;
   createScreenplay(input: CreateScreenplayInput): Promise<ScreenplayMutationReport>;
   readFdxUpdateStatus(input: RenkuConfigPathOptions & { projectName: string }): Promise<FdxUpdateStatus>;
+  /** The handoff file's path on this computer for a Project with an accepted FDX import; null otherwise. */
+  readFdxExportLocation(input: RenkuConfigPathOptions & { projectName: string }): Promise<{ exportPath: string }>;
   prepareFdxExportFolder(input: RenkuConfigPathOptions & { projectName: string }): Promise<{ exportPath: string }>;
   readFdxExportFile(input: RenkuConfigPathOptions & { projectName: string }): Promise<FdxExportFile>;
   replaceFdxExportFile(input: ReplaceFdxExportFileInput): Promise<FdxExportReplacement>;

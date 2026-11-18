@@ -4,6 +4,7 @@ import { FDX_EXPORT_PATH, type FdxExportReplacement } from '../../../client/scre
 import { readProjectRecord } from '../../database/access/project.js';
 import { openProjectSession } from '../../database/lifecycle/active-session.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import { studioScreenplayFdxExportResourceKey } from '../../studio-coordination/resource-keys.js';
 import type { ProjectFileSource } from '../../project-files/project-file-source.js';
 import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import { createFdxExportFolders, requireFdxImport, resolveFdxExportPath, type FdxUpdateProjectInput } from './external-file.js';
@@ -63,6 +64,7 @@ export async function replaceFdxExportFile(input: ReplaceFdxExportFileInput): Pr
       exportPath: FDX_EXPORT_PATH,
       sourceSha256: source.sha256,
       state: source.sha256 === accepted ? 'current' : 'pending',
+      resourceKeys: [studioScreenplayFdxExportResourceKey()],
     };
   } finally {
     session.close();

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { StudioBrowserEngagement, StudioSelection } from '@gorenku/studio-core/client';
+import { STUDIO_FDX_EXPORT_RESOURCE_KEY, type StudioBrowserEngagement, type StudioSelection } from '@gorenku/studio-core/client';
 import type { ProjectSession } from '@/app/use-project-session';
 import type { ProjectShellWithHttp } from '@/services/studio-project-contracts';
 import {
@@ -85,6 +85,11 @@ export function useStudioCoordination(input: {
       if (message.resetCursor) {
         setIsEventCursorReady(true);
         setEventConnectionVersion((version) => version + 1);
+        // Changes made while the tab was away are not replayed; the FDX update check asks again.
+        const project = currentProjectRef.current;
+        if (project) {
+          publishChangedResources({ projectRef: toProjectRef(project), resourceKeys: [STUDIO_FDX_EXPORT_RESOURCE_KEY] });
+        }
         return;
       }
       // Batches apply one after another, in the order they arrived.

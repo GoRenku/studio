@@ -1,6 +1,6 @@
 # 0264 Push Studio Events Over WebSockets
 
-Status: built 2026-11-17 (uncommitted); deploy and the idle-cost measurement wait for the go-ahead
+Status: complete 2026-11-17 (commit ab3c90ea, deployed and measured on Renku Cloud)
 Date: 2026-11-17
 
 ## Review Attention
@@ -521,6 +521,41 @@ measures it.
    the same numbers in the Cloudflare dashboard. Expected: requests from
    reconnects and alarms only, active time near zero.
 
+   Results, 2026-11-17 (commit ab3c90ea; versions fa5b49a2, then the no-op
+   b1301879):
+   - Deployed with `pnpm deploy:cloud`. In a signed-in Studio tab on
+     app.gorenku.com the connection delivered its catch-up (Studio then made
+     its startup `studio/events/current` call) and no `studio/events?after=`
+     poll was made. With the tab on Basilica, `renku studio current` (agent,
+     through `renku_command`) named Basilica and Project information.
+   - A passive probe connection opened from the same page (hidden, never
+     engaged) got an empty catch-up with `resetCursor: true` and its `ping`
+     was answered. It stayed connected through the no-op deploy (finished
+     16:26:29 UTC) with no close event, its ping was answered after it, and a
+     presence message woke the AccountObject on the new code without a
+     disconnect. The probe did not take "current" from the engaged tab.
+   - Idle hour 16:27–17:27 UTC (Cloudflare GraphQL Analytics, measured), the
+     Studio tab in the Claude browser pane open on Basilica:
+     - WebSocket traffic: 3 messages sent to tabs, 0 counted in (pings
+       answered by the runtime), at most 3 connections open.
+     - Front door: 4,205 requests, all accounted for by two other sources:
+       1,802 `GET /studio-api/studio/events` and 58 heartbeat POSTs, all 404,
+       from a Safari tab opened before the deploy and still running the old
+       code; and 2,375 `GET …/screenplay/fdx-update` from the Final Draft
+       update check, which polls every 3 s in each visible project tab (Safari
+       1,070, Claude pane 1,029, Chrome 276). None came from the connections.
+     - AccountObject: 2,402 requests (1,860 of them the stale Safari tab's
+       404s), 8.0 s active, 2.0 s CPU. ProjectObject: 2,348 requests (the
+       Final Draft check), 322.6 s active, 12.9 s CPU, 484,224 rows read.
+     - The probe, which never pinged on its own, was closed with `1001` "The
+       tab stopped pinging." at 16:39:35, as designed. After the hour the
+       pane's own connection was still live and `renku studio current` still
+       named Basilica.
+   - Findings outside this plan: a tab opened before a deploy keeps its old
+     code until reloaded (here, polling the removed route); and the Final
+     Draft update check is now the largest idle cost, about as large per
+     visible project tab as the removed coordination poll was.
+
 ## Tests And Guardrails
 
 - Core: protocol parse (valid, malformed, message before open); catch-up
@@ -609,7 +644,7 @@ measures it.
 - [x] Slice 4: Cloud transport, alarm, push, presence RPC.
 - [x] Event log cutover in both editions (approved 2026-11-17).
 - [x] Slice 5: docs and decision record.
-- [ ] Slice 6: deploy (after approval) and measurement.
+- [x] Slice 6: deploy (after approval) and measurement.
 
 ### Tests And Guardrails
 
@@ -630,7 +665,7 @@ measures it.
 ### Final Verification
 
 - [x] Root build, tests, lint, check.
-- [ ] Idle tab sends only pings for 5 minutes.
+- [x] Idle tab sends only pings for 5 minutes.
 - [x] `git diff --stat` and large-file review.
-- [ ] AccountObject active time near zero with an idle tab connected.
-- [ ] Only then mark the plan complete.
+- [x] AccountObject active time near zero with an idle tab connected.
+- [x] Only then mark the plan complete.

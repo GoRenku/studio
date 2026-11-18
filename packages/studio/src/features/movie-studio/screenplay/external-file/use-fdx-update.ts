@@ -1,8 +1,19 @@
 import { useStudioResourceRefresh } from '@/hooks/use-studio-resource-refresh';
 import { useEffect, useRef, useState } from 'react';
-import type { FdxUpdateReview, FdxUpdateStatus } from '@gorenku/studio-core/client';
+import { STUDIO_FDX_EXPORT_RESOURCE_KEY, type FdxUpdateReview, type FdxUpdateStatus } from '@gorenku/studio-core/client';
 import { isStudioApiErrorCode } from '@/services/studio-api-errors';
 import { applyFdxUpdate, downloadFdxExport, openFdxExportFolder, readFdxUpdateStatus, reviewFdxUpdate, uploadFdxExport } from '@/services/screenplay/fdx-updates';
+
+/** While the export is still being written, Studio asks again this often, at most this many times in a row. */
+const SETTLING_RECHECK_MS = 1_000;
+const SETTLING_RECHECKS = 30;
+
+/**
+ * Studio checks the FDX update status when the Project opens, when the person
+ * comes back to the tab, and when the handoff file or its accepted baseline
+ * is announced as changed. An open review re-verifies on any change to the
+ * Project, so changed Scenes, Beats or Shot Plans still mark it stale.
+ */
 
 export function useFdxUpdate(projectName: string, projectId: string) {
   const [status, setStatus] = useState<FdxUpdateStatus | null>(null);
@@ -17,10 +28,10 @@ export function useFdxUpdate(projectName: string, projectId: string) {
     setOwner(projectId);
     setStatus(null); setReview(null); setOpen(false); setStale(false); setBusy(false); setError(null);
   }
-  const actions = useRef({ check: () => {}, show: () => {}, dismiss: () => {}, reviewLatest: () => {}, apply: () => {}, openFolder: () => {},
+  const actions = useRef({ check: () => {}, refresh: (_resourceKeys: string[]) => {}, show: () => {}, dismiss: () => {}, reviewLatest: () => {}, apply: () => {}, openFolder: () => {},
     upload: async (_files: File[]) => {}, download: () => {} });
 
-  useStudioResourceRefresh({ projectName, matches: () => true, onRefresh: () => actions.current.check() });
+  useStudioResourceRefresh({ projectName, matches: () => true, onRefresh: ({ resourceKeys }) => actions.current.refresh(resourceKeys) });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -35,6 +46,7 @@ export function useFdxUpdate(projectName: string, projectId: string) {
     let polling = false;
     let checkAgain = false;
     let reviewSequence = 0;
+    let settlingRechecks = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const invalidate = () => {
       invalidated = true;
@@ -104,10 +116,19 @@ export function useFdxUpdate(projectName: string, projectId: string) {
       } finally {
         polling = false;
         if (!controller.signal.aborted && document.visibilityState === 'visible') {
-          timer = setTimeout(() => void check(), checkAgain ? 0 : 3000);
-          checkAgain = false;
+          if (checkAgain) {
+            checkAgain = false;
+            void check();
+          } else if (currentStatus?.state === 'settling' && settlingRechecks < SETTLING_RECHECKS) {
+            settlingRechecks += 1;
+            timer = setTimeout(() => void check(), SETTLING_RECHECK_MS);
+          }
         }
+        if (currentStatus?.state !== 'settling') settlingRechecks = 0;
       }
+    };
+    const refresh = (resourceKeys: string[]) => {
+      if (resourceKeys.includes(STUDIO_FDX_EXPORT_RESOURCE_KEY) || (dialogOpen && currentReview)) void check();
     };
     const closeReview = () => {
       dialogOpen = false; setOpen(false); currentReview = null; setReview(null); ++reviewSequence;
@@ -139,7 +160,7 @@ export function useFdxUpdate(projectName: string, projectId: string) {
       catch (failure) { if (!controller.signal.aborted) setError(message(failure)); }
     };
     // Where the person cannot export into the project folder, the updated FDX is uploaded in place
-    // and the regular check finds it; its review loads when this upload is still the latest export.
+    // and checked at once; its review loads when this upload is still the latest export.
     const upload = async (files: File[]) => {
       if (files.length !== 1) throw new Error('Choose one FDX file.');
       const placed = await uploadFdxExport(projectName, files[0]!);
@@ -148,7 +169,7 @@ export function useFdxUpdate(projectName: string, projectId: string) {
       await check();
       if (dialogOpen && currentStatus?.state === 'pending' && currentStatus.sourceSha256 === placed.sourceSha256) await loadReview();
     };
-    actions.current = { check: () => void check(), show, dismiss, reviewLatest: () => void loadReview(), apply: () => void apply(), openFolder: () => void openFolder(),
+    actions.current = { check: () => void check(), refresh, show, dismiss, reviewLatest: () => void loadReview(), apply: () => void apply(), openFolder: () => void openFolder(),
       upload, download: () => downloadFdxExport(projectName) };
     const onVisibility = () => { clearTimeout(timer); if (document.visibilityState === 'visible') void check(); };
     const onFocus = () => { autoOpen(); void check(); };

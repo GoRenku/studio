@@ -94,6 +94,18 @@ export async function readStableFdxExport(files: ProjectFileStore, acceptedHash:
   return { exportPath, bytes: second, sha256 };
 }
 
+/**
+ * Where the Project's handoff file is, or would be, on this computer. It
+ * opens the Project but not the file, so the local Studio server can watch
+ * the file for changes saved outside Renku; whether the Project has an
+ * accepted FDX import is the update status's answer, not this one's.
+ */
+export async function readFdxExportLocation(input: FdxUpdateProjectInput): Promise<{ exportPath: string }> {
+  const { session, projectFolder } = await openProjectSession(input);
+  session.close();
+  return { exportPath: path.join(projectFolder, FDX_EXPORT_FILE) };
+}
+
 export async function readFdxUpdateStatus(input: FdxUpdateProjectInput): Promise<FdxUpdateStatus> {
   const { session, projectFolder, files } = await openProjectSession(input);
   try {

@@ -3,6 +3,7 @@ import type { ProjectFileStore } from '../../project-files/project-file-store.js
 import type { ProjectRelativePath } from '../../../client/index.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../../entity-ids.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import { studioScreenplayFdxExportResourceKey } from '../../studio-coordination/resource-keys.js';
 import type { ProjectAssetFileWriteSet } from '../../project-asset-files/types.js';
 import { readLatestScreenplayRevisionSummary } from '../persistence/revisions.js';
 import { readScreenplaySubjectIds } from '../persistence/references.js';
@@ -88,7 +89,8 @@ export function refreshFdxScreenplay(input: {
       source: input.source,
       screenplayImport: nextImport,
       mapped: { ...input.mapped, candidates: equal.candidates },
-      resourceKeys: [],
+      // The screenplay is unchanged, but the accepted export moved.
+      resourceKeys: [studioScreenplayFdxExportResourceKey()],
     });
   }
 

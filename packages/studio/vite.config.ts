@@ -92,11 +92,13 @@ export default defineConfig(({ mode }) => {
         async configureServer(server) {
           const { createStudioApiMiddleware } = await import('./server/vite-studio-api-middleware');
           const { attachStudioConnections } = await import('./server/studio-connections');
+          const { attachFdxExportCheck } = await import('./server/fdx-export-check');
           const { LocalStudioBrowserSessionStore } = await import('./server/local-browser-session-store');
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,
             createLocalCoreHost,
+            createProjectDataService,
             installProcessCoreHost,
             createLocalProviderAvailabilityReader,
             createStudioCliNotificationToken,
@@ -117,6 +119,12 @@ export default defineConfig(({ mode }) => {
                 log: (message) => server.config.logger.error(message),
               })
             : null;
+          const fdxExportCheck = attachFdxExportCheck({
+            store: browserSessions,
+            projectData: createProjectDataService(),
+            homeDir: studioE2eIsolatedHomeDirectory,
+            log: (message) => server.config.logger.error(message),
+          });
           // The dev server starts Studio without the CLI, so it composes the
           // providers itself: Renku's real providers in development, the
           // fictional ones in browser tests.
@@ -189,6 +197,7 @@ export default defineConfig(({ mode }) => {
 
           server.httpServer?.once('close', () => {
             connections?.close();
+            fdxExportCheck.close();
             if (heartbeat) {
               clearInterval(heartbeat);
               heartbeat = null;

@@ -35,6 +35,6 @@ export { readScreenplayStatus } from './resources/status.js';
 export { readScreenplayStructure } from './resources/structure.js';
 export { readScreenplayText } from './text/screenplay-text-resource.js';
 
-export { readFdxUpdateStatus, prepareFdxExportFolder } from './fdx/external-file.js';
+export { readFdxExportLocation, readFdxUpdateStatus, prepareFdxExportFolder } from './fdx/external-file.js';
 export { readFdxExportFile, replaceFdxExportFile, type FdxExportFile, type ReplaceFdxExportFileInput } from './fdx/export-file-transfer.js';
 export { reviewFdxUpdate } from './fdx/update-review.js';

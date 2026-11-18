@@ -12,6 +12,9 @@ export type FdxUpdateStatus = { state: 'notApplicable' } | ({
 /** The project-relative handoff file an updated FDX export goes to. */
 export const FDX_EXPORT_PATH = 'screenplay/edit/script.fdx' as const;
 
+/** Announced when the handoff file or its accepted baseline may have changed: Studio checks the update status again. */
+export const STUDIO_FDX_EXPORT_RESOURCE_KEY = 'screenplay:fdx-export' as const;
+
 /**
  * An updated FDX export put in place of the handoff file. Nothing is
  * accepted yet: `pending` waits for the person to review and apply it in
@@ -22,6 +25,8 @@ export interface FdxExportReplacement {
   exportPath: typeof FDX_EXPORT_PATH;
   sourceSha256: string;
   state: 'pending' | 'current';
+  /** The Studio resources this replacement changed, for the caller to announce. */
+  resourceKeys: string[];
 }
 
 export interface FdxSceneUpdateLabel {

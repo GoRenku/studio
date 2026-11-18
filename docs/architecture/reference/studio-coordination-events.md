@@ -742,6 +742,8 @@ than direct `window` listeners. Current examples include:
 - `project-shell`;
 - `project-information`;
 - `project-settings`;
+- `screenplay:fdx-export` (the FDX handoff file or its accepted baseline may
+  have changed; [ADR 0142](../../decisions/0142-announce-fdx-export-changes.md));
 - `navigation:cast`;
 - `navigation:locations`;
 - `navigation:props`;
