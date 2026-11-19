@@ -55,7 +55,7 @@ export function insertCastingRoundRecord(session: DatabaseSession, round: Castin
 
 export function insertCastingCandidateRecord(
   session: DatabaseSession,
-  input: { assetFileId: string; roundId: string; modelKey: string }
+  input: { assetFileId: string; roundId: string; modelKey: string | null }
 ): void {
   session.db.insert(castingCandidates).values({
     assetFileId: input.assetFileId,

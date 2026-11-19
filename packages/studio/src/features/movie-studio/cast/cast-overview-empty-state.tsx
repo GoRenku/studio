@@ -3,7 +3,7 @@ import { PanelEmptyState } from '@/ui/panel-empty-state';
 import {
   addCastMemberRequest,
   castMainCharactersRequest,
-  castWithPortraitsRequest,
+  castEveryoneRequest,
 } from '../agent-request-copy';
 
 export function CastOverviewEmptyState() {
@@ -13,7 +13,7 @@ export function CastOverviewEmptyState() {
       title='No cast yet'
       description='Your agent can read the screenplay and create a Cast Member for each character.'
       request={castMainCharactersRequest}
-      moreRequests={[addCastMemberRequest, castWithPortraitsRequest]}
+      moreRequests={[addCastMemberRequest, castEveryoneRequest]}
     />
   );
 }

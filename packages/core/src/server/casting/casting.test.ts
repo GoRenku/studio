@@ -188,7 +188,7 @@ describe('casting', () => {
     await projectData.setCastingCandidateStatus({ homeDir, assetFileId: first.assetFile.id, status: 'hidden' });
     const look = await projectData.showCastingLook({ homeDir, lookId: young.id });
     expect(look.rounds[0]).toMatchObject({ number: 1, expectedCount: 3 });
-    expect(look.rounds[0]!.candidates.map((candidate) => [candidate.status, candidate.model.name])).toEqual([
+    expect(look.rounds[0]!.candidates.map((candidate) => [candidate.status, candidate.model?.name])).toEqual([
       ['hidden', 'Model A'],
       ['candidate', 'Model B'],
     ]);
@@ -291,7 +291,6 @@ describe('casting', () => {
     })).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
     const youngRound = await createRound(lookSubject(young.id));
     await expect(importSheet(youngRound.id)).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
-    await expect(importSheet(round.id, true)).rejects.toMatchObject({ code: 'CORE_ASSET_SELECTION_UNSUPPORTED' });
 
     const first = await importSheet(round.id);
     const second = await importSheet(round.id);
@@ -376,6 +375,63 @@ describe('casting', () => {
     await expect(projectData.showCastingCostume({ homeDir, costumeId: armour.id })).rejects.toMatchObject({ code: 'CASTING_COSTUME_NOT_FOUND' });
     const assets = await projectData.readCastCastingResource({ ...project, homeDir, castMemberId: MEHMED });
     expect(assets.costumes.map((costume) => costume.rounds)).toEqual([[]]);
+  });
+
+  it('casts a candidate or picks a sheet in the same write when importing with select', async () => {
+    const { older } = await writeTwoLooks();
+    const { armour } = await writeArmour(older.id);
+    const lookRound = await createRound(lookSubject(older.id));
+    const candidate = await projectData.attachGenerationMedia({
+      homeDir, purpose: 'cast.casting-candidate', target: { kind: 'castingRound', id: lookRound.id },
+      sourceProjectRelativePath: 'tmp/image.png', castingModelKey: 'model-a', select: true,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+    const sheetRound = await createRound(costumeSubject(armour.id));
+    const sheet = await importSheet(sheetRound.id, true);
+
+    const resource = await projectData.readCastCastingResource({ ...project, homeDir, castMemberId: MEHMED });
+    expect(resource.looks.find((look) => look.id === older.id)?.castCandidateAssetFileId).toBe(candidate.assetFile.id);
+    expect(resource.costumes.find((costume) => costume.id === armour.id)?.characterSheetAssetFileId).toBe(sheet.assetFile.id);
+  });
+
+  it('adds an outside image to a round with no model, and asks a generated one for its model', async () => {
+    const { older } = await writeTwoLooks();
+    const round = await createRound(lookSubject(older.id));
+    const added = await projectData.attachGenerationMedia({
+      homeDir, purpose: 'cast.casting-candidate', target: { kind: 'castingRound', id: round.id },
+      sourceProjectRelativePath: 'tmp/image.png', providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+    const look = await projectData.showCastingLook({ homeDir, lookId: older.id });
+    expect(look.rounds[0]!.candidates).toEqual([
+      expect.objectContaining({ assetFileId: added.assetFile.id, modelKey: null, model: null, status: 'candidate' }),
+    ]);
+
+    await expect(projectData.attachGenerationMedia({
+      homeDir, purpose: 'cast.casting-candidate', target: { kind: 'castingRound', id: round.id },
+      sourceProjectRelativePath: 'tmp/image.png',
+      generationProvenance: { provider: 'acme', model: 'acme/image-basic', mediaKind: 'image', prompt: 'A face', request: { prompt: 'A face' } },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    })).rejects.toMatchObject({ code: 'CASTING_CANDIDATE_MODEL_INVALID' });
+  });
+
+  it('reports a Cast Member as cast once every Look is cast and every costume has a picked sheet', async () => {
+    const readiness = async () => (await projectData.readCastContext({ homeDir, castMemberId: MEHMED })).generationReadiness;
+    expect((await readiness()).casting).toMatchObject({ hasLook: false, isCast: false });
+
+    const { young, older } = await writeTwoLooks();
+    const { armour, robe } = await writeArmour(older.id);
+    expect((await readiness()).casting).toMatchObject({
+      hasLook: true,
+      uncastLookIds: [young.id, older.id],
+      lookIdsWithoutCostume: [young.id],
+      unpickedCostumeIds: [armour.id, robe.id],
+      isCast: false,
+    });
+    expect((await readiness()).profile).toBe(false);
+
+    await castLook(older.id);
+    expect((await readiness()).profile).toBe(true);
+    expect((await readiness()).casting).toMatchObject({ uncastLookIds: [young.id] });
   });
 
   it('saves casting defaults in Project Settings', async () => {

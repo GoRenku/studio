@@ -1,5 +1,11 @@
 # Drizzle Migrations
 
+Migration 0103 makes `casting_candidate.model_key` nullable (ADR 0143) with
+Drizzle Kit's generated table rebuild. No table references
+`casting_candidate`, so the rebuild needs no foreign-key workaround. The only
+custom addition advances `project_store_schema.generation` to 83, because
+round views now read a null model key. Existing rows are copied unchanged.
+
 Migration 0102 adds the one-row `project_store_schema` table (plan 0261) with
 Drizzle Kit's schema generation. The only custom addition inserts its row at
 generation 82:

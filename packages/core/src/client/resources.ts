@@ -3,6 +3,7 @@ import type { AssetFilePage } from './asset-files.js';
 import type { AssetFile } from './asset-files.js';
 import type { CastMember } from './cast-members.js';
 import type { CastMemberCharacterArcSummary } from './character-arcs/model.js';
+import type { CastMemberCastingReadiness } from './casting/model.js';
 import type { CastVoice } from './cast-voices.js';
 import type { Location } from './locations.js';
 import type { Prop } from './props.js';
@@ -289,9 +290,9 @@ export interface DirectorCastReadiness {
   castMemberCount: number;
   activeCastDesignCount: number;
   missingActiveCastDesignCastMemberIds: string[];
-  visualReferenceCount: number;
-  missingVisualReferenceCastMemberIds: string[];
-  everyCastMemberHasVisualReference: boolean;
+  /** On-screen Cast Members that are not fully cast yet. */
+  castMembersMissingCasting: CastMemberCastingReadiness[];
+  everyCastMemberIsCast: boolean;
 }
 
 export interface DirectorProductionDesignReadiness {
@@ -330,7 +331,7 @@ export type DirectorNextStepId =
   | 'analyze-screenplay'
   | 'author-production-lookbook'
   | 'author-storyboard-lookbook'
-  | 'design-cast'
+  | 'cast-the-cast'
   | 'design-production'
   | 'design-props'
   | 'design-scene-beats'

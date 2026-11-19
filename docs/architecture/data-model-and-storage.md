@@ -161,9 +161,13 @@ Use the focused documents below for current direction.
   (`casting_round`, exactly one of `cast_look_id` and `cast_costume_id`).
   Casting candidates (`casting_candidate` Asset files) and Character Sheets
   (`character_sheet` Asset files) are linked to their round with a durable
-  status in the `casting_candidate` table. The Look's cast candidate and each
-  costume's picked Character Sheet are scoped selections (`castLook`,
-  `castCostume`), each chosen only from the subject's own rounds.
+  status in the `casting_candidate` table. Core saves a casting candidate or
+  Character Sheet only into a round (ADR 0143); its `model_key` names the
+  round route that generated it, or is null for an edited or added image. A
+  stored round lists no routes when every image in it was added. The Look's
+  cast candidate and each costume's picked Character Sheet are scoped
+  selections (`castLook`, `castCostume`), each chosen only from the
+  subject's own rounds.
 - Cast Members, Locations, and Props have one canonical authoring path each:
   `renku cast`, `renku location`, and `renku prop`. Screenplay JSON references
   all three existing Project subject types by durable ids without embedding or

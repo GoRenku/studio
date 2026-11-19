@@ -3,7 +3,7 @@
 // npx vitest run src/server/json-validation -u
 "use strict";
 export const storedCastingRoutesValidator = validate20;
-const schema31 = {"$id":"https://schemas.gorenku.com/studio/stored-casting-routes.schema.json","$schema":"https://json-schema.org/draft/2020-12/schema","type":"array","items":{"$ref":"https://schemas.gorenku.com/studio/casting-route.schema.json"},"minItems":1};
+const schema31 = {"$id":"https://schemas.gorenku.com/studio/stored-casting-routes.schema.json","$schema":"https://json-schema.org/draft/2020-12/schema","type":"array","items":{"$ref":"https://schemas.gorenku.com/studio/casting-route.schema.json"}};
 const schema32 = {"$id":"https://schemas.gorenku.com/studio/casting-route.schema.json","$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","required":["provider","model","count"],"properties":{"provider":{"type":"string","minLength":1,"maxLength":64,"pattern":"^[a-z0-9]+(?:-[a-z0-9]+)*$"},"model":{"type":"object","required":["key","name"],"properties":{"key":{"type":"string","minLength":1,"maxLength":128,"pattern":"^[a-z0-9]+(?:[.-][a-z0-9]+)*$"},"name":{"type":"string","minLength":1,"maxLength":128}},"additionalProperties":false},"count":{"type":"integer","minimum":1,"maximum":50}},"additionalProperties":false};
 const func1 = function ucs2length(str) {
     const len = str.length;
@@ -37,8 +37,12 @@ if(evaluated0.dynamicItems){
 evaluated0.items = undefined;
 }
 if(Array.isArray(data)){
-if(data.length < 1){
-const err0 = {instancePath,schemaPath:"#/minItems",keyword:"minItems",params:{limit: 1},message:"must NOT have fewer than 1 items"};
+const len0 = data.length;
+for(let i0=0; i0<len0; i0++){
+let data0 = data[i0];
+if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
+if(data0.provider === undefined){
+const err0 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "provider"},message:"must have required property '"+"provider"+"'"};
 if(vErrors === null){
 vErrors = [err0];
 }
@@ -47,12 +51,8 @@ vErrors.push(err0);
 }
 errors++;
 }
-const len0 = data.length;
-for(let i0=0; i0<len0; i0++){
-let data0 = data[i0];
-if(data0 && typeof data0 == "object" && !Array.isArray(data0)){
-if(data0.provider === undefined){
-const err1 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "provider"},message:"must have required property '"+"provider"+"'"};
+if(data0.model === undefined){
+const err1 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "model"},message:"must have required property '"+"model"+"'"};
 if(vErrors === null){
 vErrors = [err1];
 }
@@ -61,8 +61,8 @@ vErrors.push(err1);
 }
 errors++;
 }
-if(data0.model === undefined){
-const err2 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "model"},message:"must have required property '"+"model"+"'"};
+if(data0.count === undefined){
+const err2 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "count"},message:"must have required property '"+"count"+"'"};
 if(vErrors === null){
 vErrors = [err2];
 }
@@ -71,8 +71,9 @@ vErrors.push(err2);
 }
 errors++;
 }
-if(data0.count === undefined){
-const err3 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/required",keyword:"required",params:{missingProperty: "count"},message:"must have required property '"+"count"+"'"};
+for(const key0 in data0){
+if(!(((key0 === "provider") || (key0 === "model")) || (key0 === "count"))){
+const err3 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err3];
 }
@@ -81,9 +82,12 @@ vErrors.push(err3);
 }
 errors++;
 }
-for(const key0 in data0){
-if(!(((key0 === "provider") || (key0 === "model")) || (key0 === "count"))){
-const err4 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
+}
+if(data0.provider !== undefined){
+let data1 = data0.provider;
+if(typeof data1 === "string"){
+if(func1(data1) > 64){
+const err4 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/maxLength",keyword:"maxLength",params:{limit: 64},message:"must NOT have more than 64 characters"};
 if(vErrors === null){
 vErrors = [err4];
 }
@@ -92,12 +96,8 @@ vErrors.push(err4);
 }
 errors++;
 }
-}
-if(data0.provider !== undefined){
-let data1 = data0.provider;
-if(typeof data1 === "string"){
-if(func1(data1) > 64){
-const err5 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/maxLength",keyword:"maxLength",params:{limit: 64},message:"must NOT have more than 64 characters"};
+if(func1(data1) < 1){
+const err5 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err5];
 }
@@ -106,8 +106,8 @@ vErrors.push(err5);
 }
 errors++;
 }
-if(func1(data1) < 1){
-const err6 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+if(!pattern4.test(data1)){
+const err6 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"},message:"must match pattern \""+"^[a-z0-9]+(?:-[a-z0-9]+)*$"+"\""};
 if(vErrors === null){
 vErrors = [err6];
 }
@@ -116,8 +116,9 @@ vErrors.push(err6);
 }
 errors++;
 }
-if(!pattern4.test(data1)){
-const err7 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"},message:"must match pattern \""+"^[a-z0-9]+(?:-[a-z0-9]+)*$"+"\""};
+}
+else {
+const err7 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err7];
 }
@@ -127,8 +128,11 @@ vErrors.push(err7);
 errors++;
 }
 }
-else {
-const err8 = {instancePath:instancePath+"/" + i0+"/provider",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/provider/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data0.model !== undefined){
+let data2 = data0.model;
+if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
+if(data2.key === undefined){
+const err8 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/required",keyword:"required",params:{missingProperty: "key"},message:"must have required property '"+"key"+"'"};
 if(vErrors === null){
 vErrors = [err8];
 }
@@ -137,12 +141,8 @@ vErrors.push(err8);
 }
 errors++;
 }
-}
-if(data0.model !== undefined){
-let data2 = data0.model;
-if(data2 && typeof data2 == "object" && !Array.isArray(data2)){
-if(data2.key === undefined){
-const err9 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/required",keyword:"required",params:{missingProperty: "key"},message:"must have required property '"+"key"+"'"};
+if(data2.name === undefined){
+const err9 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/required",keyword:"required",params:{missingProperty: "name"},message:"must have required property '"+"name"+"'"};
 if(vErrors === null){
 vErrors = [err9];
 }
@@ -151,8 +151,9 @@ vErrors.push(err9);
 }
 errors++;
 }
-if(data2.name === undefined){
-const err10 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/required",keyword:"required",params:{missingProperty: "name"},message:"must have required property '"+"name"+"'"};
+for(const key1 in data2){
+if(!((key1 === "key") || (key1 === "name"))){
+const err10 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err10];
 }
@@ -161,9 +162,12 @@ vErrors.push(err10);
 }
 errors++;
 }
-for(const key1 in data2){
-if(!((key1 === "key") || (key1 === "name"))){
-const err11 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
+}
+if(data2.key !== undefined){
+let data3 = data2.key;
+if(typeof data3 === "string"){
+if(func1(data3) > 128){
+const err11 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/maxLength",keyword:"maxLength",params:{limit: 128},message:"must NOT have more than 128 characters"};
 if(vErrors === null){
 vErrors = [err11];
 }
@@ -172,12 +176,8 @@ vErrors.push(err11);
 }
 errors++;
 }
-}
-if(data2.key !== undefined){
-let data3 = data2.key;
-if(typeof data3 === "string"){
-if(func1(data3) > 128){
-const err12 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/maxLength",keyword:"maxLength",params:{limit: 128},message:"must NOT have more than 128 characters"};
+if(func1(data3) < 1){
+const err12 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err12];
 }
@@ -186,8 +186,8 @@ vErrors.push(err12);
 }
 errors++;
 }
-if(func1(data3) < 1){
-const err13 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+if(!pattern5.test(data3)){
+const err13 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$"},message:"must match pattern \""+"^[a-z0-9]+(?:[.-][a-z0-9]+)*$"+"\""};
 if(vErrors === null){
 vErrors = [err13];
 }
@@ -196,8 +196,9 @@ vErrors.push(err13);
 }
 errors++;
 }
-if(!pattern5.test(data3)){
-const err14 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/pattern",keyword:"pattern",params:{pattern: "^[a-z0-9]+(?:[.-][a-z0-9]+)*$"},message:"must match pattern \""+"^[a-z0-9]+(?:[.-][a-z0-9]+)*$"+"\""};
+}
+else {
+const err14 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err14];
 }
@@ -207,8 +208,11 @@ vErrors.push(err14);
 errors++;
 }
 }
-else {
-const err15 = {instancePath:instancePath+"/" + i0+"/model/key",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/key/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(data2.name !== undefined){
+let data4 = data2.name;
+if(typeof data4 === "string"){
+if(func1(data4) > 128){
+const err15 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/maxLength",keyword:"maxLength",params:{limit: 128},message:"must NOT have more than 128 characters"};
 if(vErrors === null){
 vErrors = [err15];
 }
@@ -217,12 +221,8 @@ vErrors.push(err15);
 }
 errors++;
 }
-}
-if(data2.name !== undefined){
-let data4 = data2.name;
-if(typeof data4 === "string"){
-if(func1(data4) > 128){
-const err16 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/maxLength",keyword:"maxLength",params:{limit: 128},message:"must NOT have more than 128 characters"};
+if(func1(data4) < 1){
+const err16 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
 if(vErrors === null){
 vErrors = [err16];
 }
@@ -231,8 +231,9 @@ vErrors.push(err16);
 }
 errors++;
 }
-if(func1(data4) < 1){
-const err17 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/minLength",keyword:"minLength",params:{limit: 1},message:"must NOT have fewer than 1 characters"};
+}
+else {
+const err17 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"};
 if(vErrors === null){
 vErrors = [err17];
 }
@@ -242,8 +243,9 @@ vErrors.push(err17);
 errors++;
 }
 }
+}
 else {
-const err18 = {instancePath:instancePath+"/" + i0+"/model/name",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/properties/name/type",keyword:"type",params:{type: "string"},message:"must be string"};
+const err18 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err18];
 }
@@ -253,9 +255,10 @@ vErrors.push(err18);
 errors++;
 }
 }
-}
-else {
-const err19 = {instancePath:instancePath+"/" + i0+"/model",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/model/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(data0.count !== undefined){
+let data5 = data0.count;
+if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
+const err19 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
 if(vErrors === null){
 vErrors = [err19];
 }
@@ -264,11 +267,9 @@ vErrors.push(err19);
 }
 errors++;
 }
-}
-if(data0.count !== undefined){
-let data5 = data0.count;
-if(!(((typeof data5 == "number") && (!(data5 % 1) && !isNaN(data5))) && (isFinite(data5)))){
-const err20 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/type",keyword:"type",params:{type: "integer"},message:"must be integer"};
+if((typeof data5 == "number") && (isFinite(data5))){
+if(data5 > 50 || isNaN(data5)){
+const err20 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/maximum",keyword:"maximum",params:{comparison: "<=", limit: 50},message:"must be <= 50"};
 if(vErrors === null){
 vErrors = [err20];
 }
@@ -277,9 +278,8 @@ vErrors.push(err20);
 }
 errors++;
 }
-if((typeof data5 == "number") && (isFinite(data5))){
-if(data5 > 50 || isNaN(data5)){
-const err21 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/maximum",keyword:"maximum",params:{comparison: "<=", limit: 50},message:"must be <= 50"};
+if(data5 < 1 || isNaN(data5)){
+const err21 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
 if(vErrors === null){
 vErrors = [err21];
 }
@@ -288,8 +288,11 @@ vErrors.push(err21);
 }
 errors++;
 }
-if(data5 < 1 || isNaN(data5)){
-const err22 = {instancePath:instancePath+"/" + i0+"/count",schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/properties/count/minimum",keyword:"minimum",params:{comparison: ">=", limit: 1},message:"must be >= 1"};
+}
+}
+}
+else {
+const err22 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/type",keyword:"type",params:{type: "object"},message:"must be object"};
 if(vErrors === null){
 vErrors = [err22];
 }
@@ -300,26 +303,13 @@ errors++;
 }
 }
 }
-}
 else {
-const err23 = {instancePath:instancePath+"/" + i0,schemaPath:"https://schemas.gorenku.com/studio/casting-route.schema.json/type",keyword:"type",params:{type: "object"},message:"must be object"};
+const err23 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "array"},message:"must be array"};
 if(vErrors === null){
 vErrors = [err23];
 }
 else {
 vErrors.push(err23);
-}
-errors++;
-}
-}
-}
-else {
-const err24 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "array"},message:"must be array"};
-if(vErrors === null){
-vErrors = [err24];
-}
-else {
-vErrors.push(err24);
 }
 errors++;
 }

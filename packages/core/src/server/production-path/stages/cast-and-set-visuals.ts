@@ -3,7 +3,8 @@ import { readProductionDesignReadiness } from '../../production-readiness/produc
 import { statusFromProgress, type ProductionPathStageReader } from '../stage-status.js';
 
 /**
- * Counts on-screen Cast Members, Locations and Props that have their reference media.
+ * Counts on-screen Cast Members that are fully cast, and Locations and Props that have their
+ * reference media.
  * Complete only when all of them do and there is at least one on-screen Cast Member.
  */
 export const readCastAndSetVisualsStage: ProductionPathStageReader = (session) => {
@@ -11,7 +12,7 @@ export const readCastAndSetVisualsStage: ProductionPathStageReader = (session) =
   const design = readProductionDesignReadiness(session);
   const total = cast.castMemberCount + design.locationCount + design.propCount;
   const missing =
-    cast.missingVisualReferenceCastMemberIds.length +
+    cast.castMembersMissingCasting.length +
     design.missingEnvironmentSheetLocationIds.length +
     design.missingPropSheetPropIds.length;
   const progress = { done: total - missing, total };

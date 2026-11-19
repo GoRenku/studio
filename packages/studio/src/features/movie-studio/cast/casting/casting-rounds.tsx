@@ -1,3 +1,4 @@
+import { candidateOriginLabel } from '@/features/casting-views/candidate-origin';
 import { useState } from 'react';
 import type { CastingCandidateStatus, CastingRoundKind } from '@gorenku/studio-core/client';
 import { CandidatePreviewActions } from '@/features/casting-views/candidate-actions';
@@ -64,7 +65,7 @@ function CastingRound({
               key={candidate.assetFileId}
               kind={kind}
               imageUrl={candidate.assetFile.url}
-              modelLabel={candidate.model.name}
+              modelLabel={candidateOriginLabel(candidate)}
               status={candidate.status}
               isChosen={candidate.assetFileId === chosenAssetFileId}
               disabled={pendingAssetFileId === candidate.assetFileId}
@@ -79,7 +80,7 @@ function CastingRound({
         <ImagePreviewDialog
           images={previewCandidates.map((candidate) => ({
             src: candidate.assetFile.url,
-            alt: `${labels.imageName} from ${candidate.model.name}`,
+            alt: `${labels.imageName} · ${candidateOriginLabel(candidate)}`,
             title: `${subjectName} · Round ${round.number}`,
           }))}
           currentIndex={preview.index}

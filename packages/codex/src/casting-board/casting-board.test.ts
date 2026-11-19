@@ -57,7 +57,7 @@ describe('Casting board', () => {
     const board = await openCandidates();
     expect(board).toMatchObject({ mode: 'candidates', castMember: { name: 'Ana Komnene' }, look: { id: fixture.looks.young.id, name: 'Young', castAssetFileId: null }, action: null });
     expect(board.rounds).toHaveLength(1);
-    expect(board.rounds[0]!.candidates.map((candidate) => [candidate.assetFileId, candidate.model.name])).toEqual([[first.id, 'Acme Portrait'], [second.id, 'Acme Faces']]);
+    expect(board.rounds[0]!.candidates.map((candidate) => [candidate.assetFileId, candidate.model?.name])).toEqual([[first.id, 'Acme Portrait'], [second.id, 'Acme Faces']]);
     expect(board.rounds[0]!.pending).toEqual([{ model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 1 }]);
     const media = await fixture.client.readResource({ uri: board.rounds[0]!.candidates[0]!.imageUri });
     expect(media.contents[0]).toMatchObject({ blob: expect.any(String) });

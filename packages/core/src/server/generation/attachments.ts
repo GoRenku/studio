@@ -11,6 +11,8 @@ import { validateMediaGenerationProvenance } from '../asset-files/generation-pro
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { assetFileSelectionTargetForOwnerType } from '../asset-files/selection.js';
 import { readProjectRecord } from '../database/access/project.js';
+import type { CastingRound } from '../../client/casting/model.js';
+import { castingRoundSelectionTarget } from '../casting/rounds/round-images.js';
 import { readCastingRoundRecord } from '../database/access/casting/rounds.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import type { ProjectFileStore } from '../project-files/project-file-store.js';
@@ -43,7 +45,10 @@ export interface AttachGenerationMediaInput {
   clipId?: string;
   takeTitle?: string;
   sourceTakeId?: string;
-  /** For a casting candidate: the Skill model key of the round route that generated it. */
+  /**
+   * For a casting candidate or character sheet: the Skill model key of the round route that
+   * generated it. Required with a generation record; omitted for an outside image.
+   */
   castingModelKey?: string;
 }
 
@@ -147,12 +152,14 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     );
   }
   validateLookbookKind(input);
-  const selectionTarget = input.select
-    ? assetFileSelectionTargetForOwnerType(
-        attachment.destination.owner,
-        attachment.assetFileType,
-      )
+  const castingRound = attachment.castingRoundId
+    ? readCastingRoundRecord(input.session, attachment.castingRoundId)
     : null;
+  const selectionTarget = !input.select
+    ? null
+    : castingRound
+      ? castingRoundSelectionTarget(castingRound)
+      : assetFileSelectionTargetForOwnerType(attachment.destination.owner, attachment.assetFileType);
   const authoredFromShotPlanId = input.target.kind === 'shotPlan'
     ? input.target.id
     : null;
@@ -175,8 +182,8 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     ...(selectionTarget ? { selectionTarget } : {}),
     ...(generationProvenance ? { generationProvenance } : {}),
     ...(authoredFromShotPlanId ? { authoredFromShotPlanId } : {}),
-    ...(attachment.castingRoundId
-      ? { castingCandidate: castingCandidate(input.session, attachment.castingRoundId, input.castingModelKey) }
+    ...(castingRound
+      ? { castingCandidate: castingCandidate(castingRound, input.castingModelKey, generationProvenance !== null) }
       : {}),
   });
   const project = readProjectRecord(input.session);
@@ -212,21 +219,26 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
   };
 }
 
-/** A casting candidate names which of its round's routes generated it. */
+/**
+ * A generated round image names which of its round's routes made it; an outside image without a
+ * generation record may name none and shows as added.
+ */
 function castingCandidate(
-  session: DatabaseSession,
-  roundId: string,
-  modelKey: string | undefined
-): { roundId: string; modelKey: string } {
-  const round = readCastingRoundRecord(session, roundId);
-  if (!modelKey || !round?.routes.some((route) => route.model.key === modelKey)) {
+  round: CastingRound,
+  modelKey: string | undefined,
+  hasGenerationRecord: boolean
+): { roundId: string; modelKey: string | null } {
+  if (modelKey === undefined && !hasGenerationRecord) {
+    return { roundId: round.id, modelKey: null };
+  }
+  if (!modelKey || !round.routes.some((route) => route.model.key === modelKey)) {
     throw new ProjectDataError(
       'CASTING_CANDIDATE_MODEL_INVALID',
-      'A casting candidate must name the model key of one of its round\'s routes.',
-      { suggestion: `Pass --casting-model with one of: ${round?.routes.map((route) => route.model.key).join(', ') ?? 'the round routes'}.` },
+      'A generated casting image must name the model key of one of its round\'s routes.',
+      { suggestion: `Pass --casting-model with one of: ${round.routes.map((route) => route.model.key).join(', ') || 'the round routes'}.` },
     );
   }
-  return { roundId, modelKey };
+  return { roundId: round.id, modelKey };
 }
 
 function validateLookbookKind(

@@ -11,6 +11,10 @@ Applies [ADR 0041](0041-keep-ai-artifacts-and-prompts-opaque.md) and
 [ADR 0114](0114-describe-models-as-skill-data-in-codex-panels.md).
 Implemented by plans 0242, 0244, 0246, 0247 and 0248.
 
+Updated by [ADR 0143](0143-one-casting-path-for-every-character.md): every
+casting candidate and character sheet belongs to a round, image edits join
+their source's round, and `media import --select` casts or picks.
+
 ## Context
 
 Directors could not audition looks. The only image of a character was a

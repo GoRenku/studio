@@ -48,9 +48,9 @@ export function castCastingResource(
           createdAt: '2026-10-23T00:00:00.000Z',
           expectedCount: 3,
           candidates: [
-            { assetFileId: 'asset_young_a', roundId: 'round_young_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: castingImage('asset_young_a') },
-            { assetFileId: 'asset_young_b', roundId: 'round_young_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: castingImage('asset_young_b') },
-            { assetFileId: 'asset_young_c', roundId: 'round_young_1', status: 'hidden', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: castingImage('asset_young_c') },
+            { assetFileId: 'asset_young_a', roundId: 'round_young_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: castingImage('asset_young_a') },
+            { assetFileId: 'asset_young_b', roundId: 'round_young_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: castingImage('asset_young_b') },
+            { assetFileId: 'asset_young_c', roundId: 'round_young_1', status: 'hidden', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: castingImage('asset_young_c') },
           ],
         }],
       },
@@ -76,7 +76,7 @@ export function castCastingResource(
           createdAt: '2026-10-23T00:00:00.000Z',
           expectedCount: 4,
           candidates: [
-            { assetFileId: 'asset_older_a', roundId: 'round_older_1', status: 'candidate', modelKey: 'prism', model: { key: 'prism', name: 'Prism' }, assetFile: castingImage('asset_older_a') },
+            { assetFileId: 'asset_older_a', roundId: 'round_older_1', status: 'candidate', modelKey: 'prism', model: { key: 'prism', name: 'Prism' }, isEdit: false, assetFile: castingImage('asset_older_a') },
           ],
         }],
       },
@@ -95,8 +95,8 @@ export function castCastingResource(
           createdAt: '2026-10-24T00:00:00.000Z',
           expectedCount: 2,
           candidates: [
-            { assetFileId: 'asset_sheet_overalls', roundId: 'round_overalls_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: castingImage('asset_sheet_overalls', 'character_sheet') },
-            { assetFileId: 'asset_sheet_overalls_b', roundId: 'round_overalls_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: castingImage('asset_sheet_overalls_b', 'character_sheet') },
+            { assetFileId: 'asset_sheet_overalls', roundId: 'round_overalls_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: castingImage('asset_sheet_overalls', 'character_sheet') },
+            { assetFileId: 'asset_sheet_overalls_b', roundId: 'round_overalls_1', status: 'candidate', modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: castingImage('asset_sheet_overalls_b', 'character_sheet') },
           ],
         }],
       },

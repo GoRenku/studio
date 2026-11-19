@@ -42,8 +42,10 @@ interface CastingBoardBase {
 export interface CastingBoardCandidate {
   assetFileId: string;
   status: CastingCandidateStatus;
-  /** The round route model that generated the candidate. */
-  model: GenerationTypeModel;
+  /** The round route model that generated the candidate; null for an edited or added image. */
+  model: GenerationTypeModel | null;
+  /** True when the image is an edit of another image. */
+  isEdit: boolean;
   imageUri: string;
 }
 

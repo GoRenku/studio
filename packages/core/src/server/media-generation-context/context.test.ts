@@ -38,7 +38,7 @@ describe('media generation context', () => {
     expect(second.workflowPolicy.askBeforeGenerating).toBe(first.workflowPolicy.askBeforeGenerating);
   });
 
-  it('projects current same-owner evidence without selecting or excluding creative alternatives', async () => {
+  it('suggests the cast pictures and picked sheets for a profile, and nothing of another owner', async () => {
     const created = await createSampleMovieProject({ projectData, homeDir });
     if (!created) {
       return;
@@ -48,15 +48,16 @@ describe('media generation context', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, castPath), 'cast');
     await fs.writeFile(path.join(created.projectPath, locationPath), 'location');
-    const castAssetFile = await createTestAssetFileFixture({
-      projectName: 'constantinople',
-      homeDir,
-      owner: { kind: 'castMember', id: 'cast_test0002' },
-      type: 'character_sheet',
-      mediaKind: 'image',
-      title: 'Mehmed continuity',
-      projectRelativePath: castPath,
+    const rounds = await createCostumeSheetRound({
+      projectData, homeDir, projectName: 'constantinople', castMemberId: 'cast_test0002', sourceProjectRelativePath: castPath,
     });
+    const importSheet = (select: boolean) => projectData.attachGenerationMedia({
+      homeDir, purpose: 'cast.character-sheet', target: { kind: 'castingRound', id: rounds.sheetRoundId },
+      sourceProjectRelativePath: castPath, castingModelKey: rounds.modelKey, select,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+    const picked = await importSheet(true);
+    const other = await importSheet(false);
     const unrelatedAssetFile = await createTestAssetFileFixture({
       projectName: 'constantinople',
       homeDir,
@@ -66,30 +67,33 @@ describe('media generation context', () => {
       title: 'Council chamber continuity',
       projectRelativePath: locationPath,
     });
+    const casting = await projectData.readCastCastingResource({ projectName: 'constantinople', homeDir, castMemberId: 'cast_test0002' });
+    const castPicture = casting.looks[0]!.castCandidateAssetFileId;
 
     const report = await projectData.readMediaGenerationContext({
       homeDir,
       purpose: 'cast.profile',
       target: { kind: 'castMember', id: 'cast_test0002' },
     });
+    const identity = report.suggestedReferences.find((group) => group.id === 'cast-identity');
     const continuity = report.suggestedReferences.find((group) => group.id === 'cast-continuity');
 
     expect(report.targetContext).toMatchObject({
       kind: 'castMember',
       castMember: { id: 'cast_test0002', name: 'Mehmed II' },
     });
-    expect(continuity?.candidates).toEqual([
-      expect.objectContaining({
-        assetFileId: castAssetFile.id,
-        available: true,
-        isDisplaySelected: false,
-      }),
+    expect(identity?.candidates).toEqual([
+      expect.objectContaining({ assetFileId: castPicture, isWorkflowSelected: true }),
     ]);
-    expect(continuity?.candidates.map((candidate) => candidate.assetFileId)).not.toContain(unrelatedAssetFile.id);
+    expect(continuity?.candidates).toEqual([
+      expect.objectContaining({ assetFileId: picked.assetFile.id, available: true, isDisplaySelected: true }),
+    ]);
+    const suggested = report.suggestedReferences.flatMap((group) => group.candidates.map((candidate) => candidate.assetFileId));
+    expect(suggested).not.toContain(other.assetFile.id);
+    expect(suggested).not.toContain(unrelatedAssetFile.id);
     expect(report).not.toHaveProperty('provider');
     expect(report).not.toHaveProperty('model');
     expect(report).not.toHaveProperty('request');
-    expect(continuity).not.toHaveProperty('selectedCandidateId');
   });
 
   it('resolves an exact Scene Beats revision and returns requested Beats in canonical order', async () => {

@@ -1,3 +1,4 @@
+import { readCastDesignGenerationReadiness } from '../casting/readiness.js';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import {
   createDiagnosticError,
@@ -117,7 +118,7 @@ export async function readCastContext(
       }),
       assetFiles: ownedAssetFiles.map((assetFile) => toListedAssetFile(assetFile, input)),
       assetFileTypeCounts: typeCounts(assetFiles),
-      generationReadiness: castGenerationReadiness(castMember, assetFiles),
+      generationReadiness: readCastDesignGenerationReadiness(session, castMember),
     };
   });
 }
@@ -264,31 +265,6 @@ function requireCastMember(
     });
   }
   return castMember;
-}
-
-function castGenerationReadiness(
-  castMember: CastMember,
-  assetFiles: Array<{ type: string }>
-): CastDesignContextReport['generationReadiness'] {
-  if (castMember.isVoiceOver) {
-    return {
-      characterSheet: false,
-      profile: true,
-      notes: [
-        'Voice-over Cast Members do not require visual character sheets.',
-        'Use cast.profile for a symbolic navigation image only; it must not be treated as a physical character reference.',
-        'Use Cast Voice records for durable voice identity and samples.',
-      ],
-    };
-  }
-  return {
-    characterSheet: true,
-    profile: assetFiles.some((assetFile) => assetFile.type === 'character_sheet'),
-    notes: [
-      'Use media-producer for cast.character-sheet and cast.profile generation.',
-      'Costume-variant media and voice media do not have first-class generation targets yet.',
-    ],
-  };
 }
 
 function validateCastDraft(input: {

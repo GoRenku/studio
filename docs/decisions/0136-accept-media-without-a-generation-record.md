@@ -14,6 +14,10 @@ Updated by [ADR 0137](0137-reach-renku-cloud-only-through-the-ai-apps-tools.md):
 media from a provider job recorded with `generation job record` imports with
 `--job` and the provider's receipt, and Renku writes its provenance.
 
+Updated by [ADR 0143](0143-one-casting-path-for-every-character.md): an
+outside casting candidate or character sheet joins its round without a model
+key and shows as "Added".
+
 ## Context
 
 ADR 0086 gave each generated Asset one exact generation record

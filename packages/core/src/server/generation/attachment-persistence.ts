@@ -1,5 +1,6 @@
 import type { ShotPlanClipTake } from '../../client/shot-plan-clips.js';
 import { registerClipTakeInSession } from '../shot-plan-clips/commands.js';
+import { assertCastingImageHasRound } from '../casting/rounds/round-images.js';
 import { insertCastingCandidateRecord } from '../database/access/casting/rounds.js';
 import { selectAssetFileInSession, selectFirstContinuityImageInSession } from '../asset-files/selection.js';
 import type { AssetFileOwner, AssetFileSelectionTarget } from '../../client/asset-files.js';
@@ -49,8 +50,11 @@ export interface PersistGeneratedMediaAttachmentInput {
   authoredFromShotPlanId?: string;
   previsRevisionId?: string;
   clipTake?: { clipId: string; title?: string; sourceTakeId?: string };
-  /** Registers the file as a candidate of this Casting Round in the same transaction. */
-  castingCandidate?: { roundId: string; modelKey: string };
+  /**
+   * Registers the file as a candidate of this Casting Round in the same transaction; a null model
+   * key marks an edited or added image that none of the round's routes generated.
+   */
+  castingCandidate?: { roundId: string; modelKey: string | null };
 }
 
 export interface PersistedGeneratedMediaAttachment {
@@ -139,6 +143,10 @@ export function persistOwnedGeneratedMediaAssetFileInSession(
 export function persistGeneratedMediaAttachment(
   input: PersistGeneratedMediaAttachmentInput
 ): PersistedGeneratedMediaAttachment {
+  assertCastingImageHasRound({
+    assetFileType: input.assetFileMetadata.type,
+    castingRoundId: input.castingCandidate?.roundId,
+  });
   const assetFileId = input.idGenerator.next('asset_file');
   const lookbookDetailKind = input.destination.owner.kind === 'lookbook'
     ? input.assetFileMetadata.type === 'lookbook_image'
@@ -158,6 +166,9 @@ export function persistGeneratedMediaAttachment(
   const writeSet = createProjectAssetFileWriteSet({
     files: input.files,
   });
+  // A round image is selected only once it is registered in its round, which the selection checks.
+  const castingSelectionTarget = input.castingCandidate ? input.selectionTarget : undefined;
+  const ownerSelectionTarget = input.castingCandidate ? undefined : input.selectionTarget;
   let take: ShotPlanClipTake | undefined;
   try {
     input.session.db.transaction((tx) => {
@@ -173,7 +184,7 @@ export function persistGeneratedMediaAttachment(
         sourceProjectRelativePath: input.sourceProjectRelativePath,
         destination: input.destination.file,
         owner: input.destination.owner,
-        ...(input.selectionTarget ? { selectionTarget: input.selectionTarget } : {}),
+        ...(ownerSelectionTarget ? { selectionTarget: ownerSelectionTarget } : {}),
         assetFileMetadata: input.assetFileMetadata,
         ...(input.generationProvenance
           ? { generationProvenance: input.generationProvenance }
@@ -187,6 +198,9 @@ export function persistGeneratedMediaAttachment(
       }
       if (input.castingCandidate) {
         insertCastingCandidateRecord(session, { assetFileId, ...input.castingCandidate });
+        if (castingSelectionTarget) {
+          selectAssetFileInSession(session, { target: castingSelectionTarget, assetFileId, now: input.now });
+        }
       }
       if (input.destination.owner.kind === 'lookbook' && ownerRecord?.kind === 'lookbookImage') {
         insertLookbookImageRecord(session, {

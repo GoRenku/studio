@@ -16,6 +16,7 @@ export function projectBoardRound(record: CastingBoardSessionRecord, round: Cast
       assetFileId: candidate.assetFileId,
       status: candidate.status,
       model: candidate.model,
+      isEdit: candidate.isEdit,
       imageUri: panelMediaUri(record.media, candidate.assetFile.projectRelativePath),
     })),
   };
@@ -46,7 +47,7 @@ function pendingImages(round: CastingRoundView): CastingBoardRound['pending'] {
     pending.set(route.model.key, entry);
   }
   for (const candidate of round.candidates) {
-    const entry = pending.get(candidate.modelKey);
+    const entry = candidate.modelKey === null ? undefined : pending.get(candidate.modelKey);
     if (entry) entry.count -= 1;
   }
   return [...pending.values()].filter((entry) => entry.count > 0);

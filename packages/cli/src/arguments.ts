@@ -66,7 +66,9 @@ Commands
   shot-plan clip take clear Clear the selected take for --clip
   shot-plan clip take update Set the short --title of --take
   media import --clip      Atomically attach and register a raw take; optional --take-title/--source-take
-  media import --casting-model  Model key of the round route that made a cast.casting-candidate
+  media import --casting-model  Model key of the round route that made a casting candidate or sheet;
+                            omit for an outside image without a generation record
+  media import --select    For a casting candidate, cast it; for a character sheet, pick it
   sample-film install  Download the Basilica sample film into the Project Library
   codex permissions status  Show whether Codex may run Renku in the Project Library
   codex permissions set     Add Renku's Codex permissions to the Project Library (asks first; --yes)

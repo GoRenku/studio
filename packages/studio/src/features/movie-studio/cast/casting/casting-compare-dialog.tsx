@@ -1,3 +1,4 @@
+import { candidateOriginLabel } from '@/features/casting-views/candidate-origin';
 import { X } from 'lucide-react';
 import type { CastingRoundKind } from '@gorenku/studio-core/client';
 import { CompareView } from '@/features/casting-views/compare-view';
@@ -32,7 +33,7 @@ export function CastingCompareDialog({
   const candidates = keptCandidates(rounds, chosenAssetFileId).map((candidate) => ({
     assetFileId: candidate.assetFileId,
     imageUrl: candidate.assetFile.url,
-    label: `Round ${roundNumbers.get(candidate.roundId)} · ${candidate.model.name}`,
+    label: `Round ${roundNumbers.get(candidate.roundId)} · ${candidateOriginLabel(candidate)}`,
   }));
   return (
     <Dialog open={open && candidates.length >= 2} onOpenChange={onOpenChange}>

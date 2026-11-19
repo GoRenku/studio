@@ -75,6 +75,9 @@ export function attachImageEditMedia(input: {
     ...(continuation.authoredFromShotPlanId
       ? { authoredFromShotPlanId: continuation.authoredFromShotPlanId }
       : {}),
+    ...(continuation.castingRoundId
+      ? { castingCandidate: { roundId: continuation.castingRoundId, modelKey: null } }
+      : {}),
   });
   const assetFile = readOwnedAssetFile(input.session, {
     owner: continuation.owner,

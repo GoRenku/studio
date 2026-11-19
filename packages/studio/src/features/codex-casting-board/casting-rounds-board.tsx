@@ -1,3 +1,4 @@
+import { candidateOriginLabel } from '@/features/casting-views/candidate-origin';
 import { useState, type ReactNode } from 'react';
 import type { CastingRoundKind } from '@gorenku/studio-core/client';
 import type { CastingBoardRound } from '@gorenku/studio-codex/casting-board';
@@ -54,7 +55,7 @@ export function CastingRoundsBoard(input: {
       {showCompare ? (
         <CompareView
           kind={kind}
-          candidates={kept.map((candidate) => ({ assetFileId: candidate.assetFileId, imageUrl: keptUrls.get(candidate.imageUri), label: `Round ${candidate.roundNumber} · ${candidate.model.name}` }))}
+          candidates={kept.map((candidate) => ({ assetFileId: candidate.assetFileId, imageUrl: keptUrls.get(candidate.imageUri), label: `Round ${candidate.roundNumber} · ${candidateOriginLabel(candidate)}` }))}
           chosenAssetFileId={chosenAssetFileId}
           disabled={input.disabled}
           chooseDisabled={input.disabled || input.chooseDisabled}
@@ -159,7 +160,7 @@ function BoardTile(input: {
     <CandidateTile
       kind={input.kind}
       imageUrl={url}
-      modelLabel={input.candidate.model.name}
+      modelLabel={candidateOriginLabel(input.candidate)}
       status={input.candidate.status}
       isChosen={input.isChosen}
       disabled={input.disabled}

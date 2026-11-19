@@ -303,13 +303,13 @@ function readinessDiagnostics(input: {
       )
     );
   }
-  if (!input.cast.everyCastMemberHasVisualReference) {
+  if (!input.cast.everyCastMemberIsCast) {
     diagnostics.push(
       directorWarning(
         'DIRECTOR_CONTEXT005',
-        'One or more cast members do not have character-sheet or profile media.',
-        ['cast', 'missingVisualReferenceCastMemberIds'],
-        'Generate or select cast character sheets or profiles before relying on cast visuals.'
+        'One or more on-screen cast members are not fully cast: a Look is not cast or has no costume, or a costume has no picked character sheet.',
+        ['cast', 'castMembersMissingCasting'],
+        'Run casting with casting-director before relying on cast visuals.'
       )
     );
   }
@@ -404,12 +404,12 @@ function buildNextSteps(input: {
       command: 'renku lookbook apply --file <storyboard-lookbook-json> --json',
     });
   }
-  if (!input.cast.everyCastMemberHasVisualReference) {
+  if (!input.cast.everyCastMemberIsCast) {
     steps.push({
-      id: 'design-cast',
-      title: 'Establish cast visuals',
-      specialistSkill: 'media-producer',
-      reason: 'Cast members need available character-sheet or profile media for visual continuity.',
+      id: 'cast-the-cast',
+      title: 'Cast every character',
+      specialistSkill: 'casting-director',
+      reason: 'Each Look needs a cast picture and each costume a picked character sheet for visual continuity.',
       command: 'renku cast design context --cast <cast-member-id> --json',
     });
   }

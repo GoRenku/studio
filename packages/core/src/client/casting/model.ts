@@ -59,6 +59,7 @@ export interface CastingRound {
   id: string;
   subject: CastingRoundSubject;
   number: number;
+  /** The confirmed models and counts; empty when every image in the round was added. */
   routes: CastingRoute[];
   maxConcurrentGenerations: number;
   referenceAssetFileIds: string[];
@@ -75,8 +76,8 @@ export interface CastingCandidate {
   assetFileId: string;
   roundId: string;
   status: CastingCandidateStatus;
-  /** The round route's Skill model key that generated it. */
-  modelKey: string;
+  /** The round route's Skill model key that generated it; null for an edited or added image. */
+  modelKey: string | null;
 }
 
 export interface CastLooksPlanDocument {
@@ -114,6 +115,19 @@ export interface CastingRoundCreateDocument {
   estimatedCost: CastingEstimatedCost | null;
 }
 
+/**
+ * How far casting has come for one on-screen Cast Member. It is cast when it has a Look, every
+ * Look is cast and has a costume, and every costume has a picked character sheet.
+ */
+export interface CastMemberCastingReadiness {
+  castMemberId: CastMemberId;
+  hasLook: boolean;
+  uncastLookIds: string[];
+  lookIdsWithoutCostume: string[];
+  unpickedCostumeIds: string[];
+  isCast: boolean;
+}
+
 /** Project-level casting defaults that pre-fill the Casting Round panel. */
 export interface CastingSettings {
   /** Models and counts a casting round for a Look opens with. */
@@ -129,7 +143,13 @@ export interface CastingSettings {
 export interface CastingRoundView extends CastingRound {
   /** Sum of route counts. */
   expectedCount: number;
-  candidates: Array<CastingCandidate & { assetFile: AssetFile; model: GenerationTypeModel }>;
+  candidates: Array<CastingCandidate & {
+    assetFile: AssetFile;
+    /** The route model that generated the image; null for an edited or added image. */
+    model: GenerationTypeModel | null;
+    /** True when the image is an edit of another image. */
+    isEdit: boolean;
+  }>;
 }
 
 /** Everything the Casting tab and the casting board show for one Cast Member. */
