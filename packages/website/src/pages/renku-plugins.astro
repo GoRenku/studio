@@ -46,18 +46,16 @@ import '../styles/learn.css';
           <p>On claude.ai, open <strong>Customize</strong>, then <strong>Plugins</strong>. Select <strong>Add</strong>, then <strong>Add marketplace</strong>, and enter:</p>
           <pre class="tutorial-command"><code>GoRenku/renku-cloud-plugin</code></pre>
           <p>This adds the marketplace, listed as <code>renku-cloud-plugin</code>, but not the plugin yet.</p>
-          <h3>2. Keep it up to date</h3>
-          <p>Select <strong>Add</strong>, then <strong>Manage marketplaces</strong>. Open <strong>⋯</strong> on <code>renku-cloud-plugin</code> and turn on <strong>Sync automatically</strong>.</p>
-          <h3>3. Add the plugin</h3>
+          <h3>2. Add the plugin</h3>
           <p>Search for <code>renku</code> in Plugins, open <strong>Renku cloud</strong>, and select <strong>Add</strong>.</p>
-          <h3>4. Connect to Renku Cloud</h3>
+          <h3>3. Connect to Renku Cloud</h3>
           <p>On Renku cloud’s page, select <strong>Connect</strong> next to the <code>renku</code> connector. Your browser opens Renku Cloud’s sign-in page: sign in with your invited email. The first sign-in creates your Renku Cloud account.</p>
-          <h3>5. Start a session in the Code tab</h3>
+          <h3>4. Start a session in the Code tab</h3>
           <p>The Claude desktop app picks up plugins on your account within about 20 minutes. Then start a new local session in its Code tab. Claude Code in a terminal, signed in to the same account, gets the plugin too. Then <a href="#check">check that it works</a>.</p>
         </section>
         <section class="lesson-section" id="cloud-chatgpt">
           <h2>Renku Cloud in the ChatGPT app</h2>
-          <p>You need an invitation to Renku Cloud. Sign in with the email address it was sent to. These steps are for Codex in the ChatGPT app, or the Codex app on Windows.</p>
+          <p>You need an invitation to Renku Cloud. Sign in with the email address it was sent to. These steps are for Codex in the ChatGPT desktop app. ChatGPT on the web can’t add a marketplace, so use the desktop app.</p>
           <h3>1. Add Renku Cloud’s marketplace</h3>
           <p>Open <strong>Settings</strong>, then <strong>Manage plugins, skills, and MCPs</strong>. Select <strong>Add</strong>, then <strong>Add a marketplace</strong>. In <strong>Source</strong>, enter the line below and leave the Git ref empty:</p>
           <pre class="tutorial-command"><code>GoRenku/renku-cloud-plugin</code></pre>
@@ -101,12 +99,17 @@ codex mcp login renku</code></pre>
           <p>Your Renku Cloud account and projects stay when you update or remove the plugin. Each app keeps its own copy of Renku Cloud’s marketplace and shows a new version only after it refreshes that copy.</p>
           <h3>Claude app</h3>
           <ul>
-            <li><strong>Update:</strong> on claude.ai, open <strong>Customize</strong> → <strong>Plugins</strong>, select <strong>Add</strong>, then <strong>Manage marketplaces</strong>, open <strong>⋯</strong> on <code>renku-cloud-plugin</code> and select <strong>Check for updates</strong>. The desktop app downloads the new version within about 20 minutes; then start a new session.</li>
+            <li><strong>Update:</strong> after each new Renku release, on claude.ai open <strong>Customize</strong> → <strong>Plugins</strong>, select <strong>Add</strong>, then <strong>Manage marketplaces</strong>, open <strong>⋯</strong> on <code>renku-cloud-plugin</code> and select <strong>Check for updates</strong>. Don’t count on Claude to fetch a new version by itself. The desktop app downloads it within about an hour; then start a new session.</li>
             <li><strong>Remove:</strong> on claude.ai, open Renku Cloud in <strong>Customize</strong> → <strong>Plugins</strong>, open its menu and select <strong>Remove</strong>.</li>
           </ul>
           <h3>ChatGPT app</h3>
           <ul>
-            <li><strong>Update:</strong> the app has no update button. Codex looks for a new version only when its background service starts, which can be days apart. To update now, run <code>codex plugin marketplace upgrade renku-cloud</code> in a terminal, then start a new chat. Without <code>codex</code> in the terminal, use the app’s own: on a Mac, <code>/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex</code>; on Windows, <code>codex.exe</code> in the Codex app’s folder, <code>C:\Program Files\WindowsApps\OpenAI.Codex_&lt;version&gt;_x64__2p2nqsd0c76g0\app\resources\</code>.</li>
+            <li><strong>Update:</strong> the app has no update button. Codex looks for a new version only when it starts, and the ChatGPT app keeps it running while the app is open, often for days. After each new Renku release, quit the ChatGPT app completely (closing its window isn’t enough) and open it again, then start a new chat.</li>
+            <li><strong>If the new version still isn’t there:</strong> run the app’s own <code>codex</code> in a terminal, then start a new chat. On a Mac, in Terminal:
+              <pre class="tutorial-command"><code>/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex plugin marketplace upgrade renku-cloud</code></pre>
+              On Windows, in PowerShell:
+              <pre class="tutorial-command"><code>&amp; (Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe') plugin marketplace upgrade renku-cloud</code></pre>
+            </li>
             <li><strong>Remove:</strong> in <strong>Settings</strong> → <strong>Manage plugins, skills, and MCPs</strong>, uninstall Renku Cloud. The app can’t remove the marketplace; to remove it too, run <code>codex plugin marketplace remove renku-cloud</code> in a terminal.</li>
           </ul>
           <h3>Terminal</h3>
