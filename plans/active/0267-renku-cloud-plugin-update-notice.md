@@ -1,7 +1,7 @@
 # 0267 Renku Cloud Plugin Update Notice
 
-Status: approved for the autonomous run (2026-11-20); in progress, see
-[As Built](#as-built)
+Status: built, released (studio-skills v0.5.0) and deployed 2026-11-20; one
+check left, see [As Built](#as-built)
 Date: 2026-11-19
 Review page: https://claude.ai/artifact/81RjeHo8WZ1kPf8YYUZE2W (the picks
 are written into [Decisions](#decisions))
@@ -164,6 +164,35 @@ Where the build differs from the sections below (2026-11-20):
   `origin/main`.
 - **Release docs** are in studio's `distribution-and-release.md`; the
   studio-skills README has no release table.
+- **This Mac's Code-tab sessions use the account copy.** The approval list
+  below says the run would update this Mac's `renku-cloud` with
+  `claude plugin update`. That was wrong: `claude plugin list` lists no
+  `renku-cloud`; the Code tab takes it from the Claude account, through the
+  desktop app's copy (`local-agent-mode-sessions/…/rpm/`, 0.4.1 on the day).
+  So the run changed nothing on this Mac. The production check ran
+  `claude -p --plugin-dir` instead, with this Mac's existing sign-in: once on
+  the account copy (0.4.1), once on the built 0.5.0 plugin.
+- **Production results (2026-11-20).** Renku Cloud version `f352ce56` bundles
+  studio-skills `2a55a53` (v0.5.0, nothing required).
+  - Account copy 0.4.1: the instructions began "Renku Cloud did not get this
+    person's Renku Cloud plugin version; older plugins don't send it. The
+    latest is 0.5.0."; `renku_command` completed with no `pluginUpdate`; the
+    log line was `pluginVersion: null`, `notice: "unreported"`.
+  - Built 0.5.0: no notice; `renku_command` completed; no new sign-in; the
+    log line was `pluginVersion: "0.5.0"`, `aiApp: "other"`,
+    `notice: "none"`.
+  - The header test against the fake server, with the built plugin, passed
+    in Claude Code and in the ChatGPT app's `codex` 0.171.0-alpha.13.
+- **Left:** checking the account copy itself once it reaches 0.5.0. That
+  needs Check for updates on claude.ai (or the account's own re-sync) and the
+  desktop app's next full sync, up to about 80 minutes. Not done: Check for
+  updates on claude.ai was not in the approved actions.
+- **Another test that already fails, outside this plan:** the cloud browser
+  suite's `final-draft-round-trip.cloud.spec.ts` (I5) fails twice in a row at
+  the second review: "Update screenplay" stays disabled after the person's
+  upload. That flow changed in `6089f6a0` (FDX export changes announced);
+  this plan does not touch it. The other 16 cases pass, the three new ones
+  included.
 - **A test that already fails, outside this plan:**
   `packages/cloud/src/routes/call-budgets.test.ts` walks
   `/studio-api/studio/events`, which answers 404 since Studio events moved to
@@ -980,11 +1009,14 @@ tests and the browser-suite spec cover them against the real Worker code.
 - [x] Slice 2: `connectCloudAgent` plugin version and
       `plugin-update-notice.cloud.spec.ts`.
 - [x] Slice 3: docs written before the release.
-- [ ] Slice 4: every local check passed, the header test included.
-- [ ] Slice 5: v0.5.0 released; cloud and website deployed.
-- [ ] Slice 5: before the update, the unreported sentence and its tail line.
-- [ ] Slice 5: this Mac's plugin updated to 0.5.0; after the update, no
-      notice, Renku answers, no new sign-in, and the tail line shows 0.5.0.
+- [x] Slice 4: every local check passed, the header test included (two
+      failures that already existed, listed in As Built).
+- [x] Slice 5: v0.5.0 released; cloud and website deployed.
+- [x] Slice 5: before the update, the unreported sentence and its tail line.
+- [x] Slice 5: the 0.5.0 plugin with this Mac's sign-in: no notice, Renku
+      answers, no new sign-in, and the tail line shows 0.5.0.
+- [ ] Slice 5: the desktop app's account copy, once at 0.5.0, checked the
+      same way.
 
 ### Agent-Facing Text
 
@@ -992,7 +1024,7 @@ tests and the browser-suite spec cover them against the real Worker code.
       is under 512 characters.
 - [x] The required notice says Renku may fail or give wrong results, and
       asks whether to go on.
-- [ ] The steps match the website's `#update` section on the day of the
+- [x] The steps match the website's `#update` section on the day of the
       release.
 - [x] No skill's text changed.
 
@@ -1009,11 +1041,11 @@ tests and the browser-suite spec cover them against the real Worker code.
 
 ### Documentation
 
-- [ ] studio-skills `docs/renku-plugins.md` sections updated, slice 5
+- [x] studio-skills `docs/renku-plugins.md` sections updated, slice 5
       results included.
 - [x] studio `distribution-and-release.md` release section names `--required`.
 - [x] Public mirror README (generated) mentions the notice.
-- [ ] Website `#update` line added and deployed.
+- [x] Website `#update` line added and deployed.
 - [x] `docs/operations/cloud-deploy.md` says when to deploy, when to use
       `--required`, and how to read the session log line.
 - [x] ADR 0144 written.
@@ -1023,13 +1055,13 @@ tests and the browser-suite spec cover them against the real Worker code.
 
 - [x] studio-skills `pnpm test`, `pnpm release:test` and
       `pnpm build:cloud-plugin` pass.
-- [ ] Both dry runs report correctly and change nothing.
-- [ ] studio cloud test, type-check and lint pass.
+- [x] Both dry runs report correctly and change nothing.
+- [x] studio cloud test, type-check and lint pass.
 - [x] Header test re-run against the built plugin: header sent, no new
       sign-in, in both apps.
-- [ ] `git diff --stat` reviewed in both repositories; large or heavily
+- [x] `git diff --stat` reviewed in both repositories; large or heavily
       changed files read in full; no formatting churn; commits hold only
       this plan's files.
 - [x] `index.ts` files unchanged or still thin.
-- [ ] No checklist item satisfied by accepting unreviewable structure.
+- [x] No checklist item satisfied by accepting unreviewable structure.
 - [ ] Only then mark this plan complete.
