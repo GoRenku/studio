@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi, type MockInstance } from 'vitest';
+import { pluginUpdateNoticeText, renkuCloudMcpInstructions } from '../agent-tools/mcp-server-info.js';
+import { pluginReleases, type PluginReleases } from '../agent-tools/plugin-release.js';
 import { panelCatalog } from '../panels/panel-catalog.js';
+import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { openTestCloud } from '../testing/test-cloud.js';
 
 const TOOLS = ['renku_command', 'renku_download', 'renku_guide', 'renku_upload', 'renku_view'];
@@ -81,5 +84,67 @@ describe('/mcp', () => {
       expect((await post(unknown)).status).toBe(404);
     }
     expect((await cloud.fetch('/mcp', { headers: { Authorization: `Bearer ${token}` } })).status).toBe(405);
+  });
+});
+
+describe('/mcp and the person\'s Renku Cloud plugin', () => {
+  async function bundledReleases(): Promise<PluginReleases> {
+    const releases = await pluginReleases(BUNDLED_PRODUCT_FILES);
+    expect(releases, 'the bundled studio-skills commit has a release tag merged into it').not.toBeNull();
+    return releases!;
+  }
+
+  function sessionLines(log: MockInstance<typeof console.log>): unknown[] {
+    return log.mock.calls.map(([line]) => String(line)).filter((line) => line.includes('renku-cloud-plugin-session')).map((line) => JSON.parse(line) as unknown);
+  }
+
+  it('tells an AI app whose plugin is older than the latest release that a newer one is out, with that app\'s own update steps', async () => {
+    const releases = await bundledReleases();
+    const cloud = await openTestCloud();
+    const notice = { kind: 'available' as const, installed: '0.0.1', latest: releases.latest };
+    const codex = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.0.1' });
+    expect(codex.client.getInstructions()).toBe(renkuCloudMcpInstructions(notice, 'codex'));
+    const claude = await cloud.connect('claude-code', {}, { pluginVersion: '0.0.1' });
+    expect(claude.client.getInstructions()).toBe(renkuCloudMcpInstructions(notice, 'other'));
+    expect(pluginUpdateNoticeText(notice, 'codex').length).toBeLessThanOrEqual(512);
+  });
+
+  it('says nothing about a plugin at the latest release', async () => {
+    const releases = await bundledReleases();
+    const cloud = await openTestCloud();
+    const agent = await cloud.connect('claude-code', {}, { pluginVersion: releases.latest });
+    expect(agent.client.getInstructions()).toBe(renkuCloudMcpInstructions(null, 'other'));
+  });
+
+  it('gives the conditional sentence when no version arrives, or one it cannot read, and logs the unreadable one', async () => {
+    const releases = await bundledReleases();
+    const cloud = await openTestCloud();
+    const unreported = { kind: 'unreported' as const, latest: releases.latest, required: releases.required };
+    expect((await cloud.connect('codex-mcp-client')).client.getInstructions()).toBe(renkuCloudMcpInstructions(unreported, 'codex'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const agent = await cloud.connect('claude-code', {}, { pluginVersion: 'v0.5' });
+      expect(agent.client.getInstructions()).toBe(renkuCloudMcpInstructions(unreported, 'other'));
+      expect(warn.mock.calls.map(([line]) => String(line)).some((line) => line.includes('CLOUD_PLUGIN_VERSION_UNREADABLE'))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('writes one log line when a session opens and none for its later requests, which keep working and carry no update field', async () => {
+    await bundledReleases();
+    const cloud = await openTestCloud();
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const agent = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.0.1' });
+      expect(sessionLines(log)).toEqual([{ event: 'renku-cloud-plugin-session', pluginVersion: '0.0.1', aiApp: 'codex', notice: 'available' }]);
+      await agent.client.listTools();
+      const answer = await agent.call('renku_command', { commands: [{ args: ['about', '--json'] }] });
+      expect(answer).toHaveProperty('results');
+      expect(answer).not.toHaveProperty('pluginUpdate');
+      expect(sessionLines(log)).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+    }
   });
 });

@@ -170,6 +170,37 @@ pnpm deploy:cloud
   back past a version whose migrations have run: the older code refuses the
   newer database (`PROJECT_DATA044`).
 
+### After A Skills Release
+
+Deploy after each studio-skills release. The Worker learns the latest and the
+required Renku Cloud plugin release only from the skills it bundles, and tells
+an AI app whose plugin is older (ADR 0144). The bundle summary the build
+prints names both.
+
+When a Renku Cloud change stops older skills from working, such as a renamed
+command or a changed answer the skills read:
+
+1. adapt the skills and cut that release with `--required`
+   (`pnpm release:minor -- --required` in studio-skills);
+2. deploy Renku Cloud with the change.
+
+The bundle fails with `CLOUD_PRODUCT_FILES_REQUIRED_RELEASE_INVALID` when the
+required release is not a release merged into the bundled commit, so the
+required release must be cut first.
+
+Each new MCP session writes one log line naming the plugin version its AI
+app sent, the app and the notice, with no account or person:
+
+```bash
+pnpm --filter @gorenku/studio-cloud exec wrangler tail --format json --search renku-cloud-plugin-session
+```
+
+`{"event":"renku-cloud-plugin-session","pluginVersion":"0.5.0","aiApp":"other","notice":"none"}`
+says a session's plugin sent its version; `pluginVersion: null` with
+`notice: "unreported"` is a plugin before 0.5.0, an app without the plugin,
+or an install whose `headersHelper` printed nothing. An unreadable header is
+logged as `CLOUD_PLUGIN_VERSION_UNREADABLE`.
+
 ## Spend
 
 - `limits.cpu_ms` 30,000: CPU time per Worker request.

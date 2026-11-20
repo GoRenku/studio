@@ -142,10 +142,12 @@ export class CloudAgent {
   }
 }
 
-export async function connectCloudAgent(agentToken: string, clientName: CloudAgentClientName): Promise<CloudAgent> {
+/** An AI app connected to /mcp; with `pluginVersion`, every request carries it as a Renku Cloud plugin's connection file sends it. */
+export async function connectCloudAgent(agentToken: string, clientName: CloudAgentClientName, pluginVersion?: string): Promise<CloudAgent> {
   const exchanges: McpExchange[] = [];
+  const pluginHeader: Record<string, string> = pluginVersion === undefined ? {} : { 'Renku-Plugin-Version': pluginVersion };
   const transport = new StreamableHTTPClientTransport(CLOUD_MCP_URL, {
-    requestInit: { headers: { Authorization: `Bearer ${agentToken}` } },
+    requestInit: { headers: { Authorization: `Bearer ${agentToken}`, ...pluginHeader } },
     fetch: observingFetch(exchanges),
   });
   const client = new Client(

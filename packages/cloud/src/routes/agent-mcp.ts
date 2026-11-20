@@ -6,10 +6,12 @@ import { resolveAccount } from '../accounts/accounts.js';
 import { verifyAgentToken } from '../accounts/agent-tokens.js';
 import { MEMBERSHIP_REFUSAL_STATUS } from '../accounts/memberships.js';
 import { createAgentToolServer } from '../agent-tools/agent-tool-server.js';
+import { pluginReleases, pluginSessionLogRecord, readPluginSession } from '../agent-tools/plugin-release.js';
 import { errorResponse } from '../http/error-response.js';
 import { accountObjectOf } from '../objects/object-stubs.js';
 import { panelCatalog, type PanelCatalog } from '../panels/panel-catalog.js';
 import { answerFromCatalog, forwardPanelRequest, mcpMessageDestination, withPanelTools } from '../panels/panel-messages.js';
+import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import { agentSignInChallenge, mcpResource } from './oauth-metadata.js';
 
@@ -106,6 +108,10 @@ async function replay(transport: WebStandardStreamableHTTPServerTransport, reque
  * are forwarded to the object of the Project the account names for the
  * session, which answers them with the session's own initialize. The front
  * door only routes these messages; it has no panel logic.
+ *
+ * Each request's server is told the session's plugin (the version header and
+ * the client name; see agent-tools/plugin-release.ts), and a new session
+ * writes one log line naming them.
  */
 export async function routeAgentRequest(request: Request, env: Env): Promise<Response> {
   const accountId = await agentAccountId(request, env);
@@ -119,14 +125,17 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
   const sessionId = request.headers.get(SESSION_HEADER);
   if (sessionId === null) {
     const initialize = findInitializeRequest(body.json);
+    const session = readPluginSession(request, initialize?.params.clientInfo.name, await pluginReleases(BUNDLED_PRODUCT_FILES));
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
       enableJsonResponse: true,
       onsessioninitialized: async (id) => {
-        if (initialize) await unwrapRpc(account.saveMcpSession(id, initialize.params as McpSessionInitialize));
+        if (!initialize) return;
+        await unwrapRpc(account.saveMcpSession(id, initialize.params as McpSessionInitialize));
+        console.log(JSON.stringify(pluginSessionLogRecord(session)));
       },
     });
-    await createAgentToolServer(env, accountId).connect(transport);
+    await createAgentToolServer(env, accountId, session).connect(transport);
     return await transport.handleRequest(request, { parsedBody: body.json });
   }
   if (!SESSION_ID.test(sessionId)) return sessionNotFound();
@@ -146,7 +155,8 @@ export async function routeAgentRequest(request: Request, env: Env): Promise<Res
     enableJsonResponse: true,
     onsessionclosed: async (id) => await unwrapRpc(account.forgetMcpSession(id)),
   });
-  await createAgentToolServer(env, accountId).connect(transport);
+  const session = readPluginSession(request, (saved as McpSessionInitialize).clientInfo.name, await pluginReleases(BUNDLED_PRODUCT_FILES));
+  await createAgentToolServer(env, accountId, session).connect(transport);
   await replay(transport, request, { jsonrpc: '2.0', id: `renku-session-rebuild-${sessionId}`, method: 'initialize', params: saved });
   await replay(transport, request, { jsonrpc: '2.0', method: 'notifications/initialized' }, sessionId);
   const response = await transport.handleRequest(request, { parsedBody: body.json });

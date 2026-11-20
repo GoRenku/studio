@@ -11,7 +11,7 @@ const CONTENTS: ProductFileContents = {
     'camera/locked-off-tripod/illustration.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
   },
   skills: {
-    'SKILLS_RELEASE.json': '{"commit":"abc123","tag":null}\n',
+    'SKILLS_RELEASE.json': '{"commit":"abc123","tag":null,"latestRelease":null,"requiredRelease":null}\n',
     'skills/acme-producer/references/models.json': '{}\n',
     'skills/acme-producer/SKILL.md': '# Acme producer\n',
   },

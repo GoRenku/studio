@@ -22,8 +22,12 @@ interface CloudE2eWorkerFixtures {
 }
 
 interface CloudE2eTestFixtures {
-  /** Connects an AI app to the Worker's /mcp as the suite's person; every connection closes when the case ends. */
-  connectAgent: (clientName?: CloudAgentClientName) => Promise<CloudAgent>;
+  /**
+   * Connects an AI app to the Worker's /mcp as the suite's person, sending
+   * `pluginVersion` as a Renku Cloud plugin does when given; every connection
+   * closes when the case ends.
+   */
+  connectAgent: (clientName?: CloudAgentClientName, pluginVersion?: string) => Promise<CloudAgent>;
 }
 
 export const test = base.extend<CloudE2eTestFixtures, CloudE2eWorkerFixtures>({
@@ -59,8 +63,8 @@ export const test = base.extend<CloudE2eTestFixtures, CloudE2eWorkerFixtures>({
 
   connectAgent: async ({}, use) => {
     const agents: CloudAgent[] = [];
-    await use(async (clientName = 'claude-code') => {
-      const agent = await connectCloudAgent(await issueCloudAgentToken(), clientName);
+    await use(async (clientName = 'claude-code', pluginVersion) => {
+      const agent = await connectCloudAgent(await issueCloudAgentToken(), clientName, pluginVersion);
       agents.push(agent);
       return agent;
     });

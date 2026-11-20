@@ -4,6 +4,7 @@ import type { BatchCommand, CommandBatchPlan, CommandBatchReport } from '../comm
 import { unwrapRpc } from '../rpc/rpc-result.js';
 import type { AgentToolContext } from './agent-tool-context.js';
 import { planCommandBatch } from './command-batch-plan.js';
+import { pluginUpdateNoticeText } from './mcp-server-info.js';
 import { guardedTool, toolError, toolResult } from './tool-results.js';
 
 const COMMAND_TOOL_DESCRIPTION = [
@@ -40,7 +41,18 @@ export function registerCommandTool(server: McpServer, context: AgentToolContext
     description: COMMAND_TOOL_DESCRIPTION,
     inputSchema: commandInput,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, (input) => guardedTool(async () => toolResult(await runCommandInput(context, input))));
+  }, (input) => guardedTool(async () => toolResult(withPluginUpdate(await runCommandInput(context, input), context))));
+}
+
+/**
+ * While the person's plugin is older than the required release, every
+ * command result carries the notice too, so the agent meets it mid-work.
+ * The commands still ran.
+ */
+function withPluginUpdate(report: CommandBatchReport, context: AgentToolContext): Record<string, unknown> {
+  const notice = context.pluginUpdateNotice;
+  if (notice?.kind !== 'required') return { ...report };
+  return { ...report, pluginUpdate: { ...notice, notice: pluginUpdateNoticeText(notice, context.aiApp()) } };
 }
 
 /**

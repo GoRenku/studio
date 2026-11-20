@@ -205,7 +205,7 @@ describe('renku CLI', () => {
     const skillsRoot = path.join(homeDir, 'bundled-skills');
     await fs.mkdir(skillsRoot, { recursive: true });
     await fs.writeFile(path.join(skillsRoot, 'SKILLS_RELEASE.json'), JSON.stringify({
-      repository: 'studio-skills', commit: 'abc123', tag: 'v1.4.0', files: 12,
+      repository: 'studio-skills', commit: 'abc123', tag: 'v1.4.0', latestRelease: 'v1.4.0', requiredRelease: null, files: 12,
     }));
 
     const configuredSkillsRoot = process.env.RENKU_SKILLS_ROOT;
@@ -221,7 +221,7 @@ describe('renku CLI', () => {
       expect(await runRenkuCli(['info', 'show', '--project', 'constantinople', '--json'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);
       expect(JSON.parse(stdout.join('\n'))).toMatchObject({
         project: { projectName: 'constantinople' },
-        bundledSkills: { commit: 'abc123', tag: 'v1.4.0' },
+        bundledSkills: { commit: 'abc123', tag: 'v1.4.0', latestRelease: 'v1.4.0', requiredRelease: null },
       });
       stdout = [];
       expect(await runRenkuCli(['info', 'show', '--project', 'constantinople'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);

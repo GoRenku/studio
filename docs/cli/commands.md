@@ -1609,7 +1609,10 @@ Behavior:
   duplicate Screenplay metadata object.
 - Where Renku bundles the skills (`RENKU_SKILLS_ROOT`, set in Renku Cloud),
   also shows `bundledSkills`: the studio-skills `commit` and its release `tag`,
-  `null` when that commit is not a release. A missing or invalid
+  `null` when that commit is not a release; `latestRelease`, the newest
+  release merged into that commit; and `requiredRelease`, the oldest Renku
+  Cloud plugin release that still works with this Renku (each a `vX.Y.Z` tag
+  or `null`). A missing or invalid
   `SKILLS_RELEASE.json` beside the skills fails with
   `CORE_SKILLS_RELEASE_INVALID`.
 - If `--project` is omitted and no current authoring project is open, fails

@@ -62,15 +62,20 @@ describe('the files that ship with Renku Cloud', () => {
 
   it('K2: bundles the committed studio-skills files with the commit they came from, which Core reads as the bundled release', async () => {
     const files = await readGeneratedProductFiles();
-    const release = JSON.parse(files.skills['SKILLS_RELEASE.json']!) as { repository: string; commit: string; tag: string | null; files: number };
+    const release = JSON.parse(files.skills['SKILLS_RELEASE.json']!) as { repository: string; commit: string; tag: string | null; latestRelease: string | null; requiredRelease: string | null; files: number };
     const skillFiles = Object.keys(files.skills).filter((filePath) => filePath.startsWith('skills/'));
     expect(release).toMatchObject({ repository: 'studio-skills', commit: expect.stringMatching(/^[0-9a-f]{40}$/) });
     expect(skillFiles).toHaveLength(release.files);
     expect(Object.keys(files.skills)).toEqual([...skillFiles, 'SKILLS_RELEASE.json'].sort());
-    const repository = path.resolve(fileURLToPath(new URL('../../../../', import.meta.url).href), '..', 'studio-skills');
-    const committed = execFileSync('git', ['-C', process.env.RENKU_SKILLS_REPOSITORY || repository, 'show', `${release.commit}:skills/media-producer/references/default-models.json`], { encoding: 'utf8' });
+    const repository = process.env.RENKU_SKILLS_REPOSITORY || path.resolve(fileURLToPath(new URL('../../../../', import.meta.url).href), '..', 'studio-skills');
+    const committed = execFileSync('git', ['-C', repository, 'show', `${release.commit}:skills/media-producer/references/default-models.json`], { encoding: 'utf8' });
     expect(files.skills['skills/media-producer/references/default-models.json']).toBe(committed);
+    const latestRelease = execFileSync('git', ['-C', repository, 'tag', '--merged', release.commit, '--list', 'v*', '--sort=-version:refname'], { encoding: 'utf8' })
+      .split('\n').find((tag) => /^v\d+\.\d+\.\d+$/.test(tag)) ?? null;
+    const required = JSON.parse(execFileSync('git', ['-C', repository, 'show', `${release.commit}:cloud-plugin-required-release.json`], { encoding: 'utf8' })) as { requiredRelease: string | null };
+    expect(release).toMatchObject({ latestRelease, requiredRelease: required.requiredRelease });
 
-    await expect(runWithCoreHost(await bundledCoreHost(), readBundledSkillsRelease)).resolves.toEqual({ commit: release.commit, tag: release.tag });
+    await expect(runWithCoreHost(await bundledCoreHost(), readBundledSkillsRelease))
+      .resolves.toEqual({ commit: release.commit, tag: release.tag, latestRelease, requiredRelease: required.requiredRelease });
   });
 });

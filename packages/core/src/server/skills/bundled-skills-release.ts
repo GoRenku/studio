@@ -1,14 +1,24 @@
 import { StructuredError, createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { currentCoreHost } from '../core-host/core-host.js';
-import type { ProductFileSource } from '../product-files/product-file-source.js';
 
 /** The record written beside the Skills a Renku ships, naming the studio-skills commit they came from. */
 export const BUNDLED_SKILLS_RELEASE_FILE_NAME = 'SKILLS_RELEASE.json';
 
-/** Which studio-skills commit this Renku bundles, and its release tag when that commit is a release. */
+/** A studio-skills release tag. */
+const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
+
+/**
+ * Which studio-skills commit this Renku bundles, its release tag when that
+ * commit is a release, and the two plugin releases Renku Cloud compares an
+ * installed Renku Cloud plugin against.
+ */
 export interface BundledSkillsRelease {
   commit: string;
   tag: string | null;
+  /** The newest vX.Y.Z release tag merged into the bundled commit; null when there is none. */
+  latestRelease: string | null;
+  /** The oldest release that still works with this Renku, as studio-skills marks it at release; null when none is marked. */
+  requiredRelease: string | null;
 }
 
 /**
@@ -23,7 +33,15 @@ export async function readBundledSkillsRelease(): Promise<BundledSkillsRelease |
     return null;
   }
   const file = productFiles.location('skills', BUNDLED_SKILLS_RELEASE_FILE_NAME);
-  const record = await readRecord(productFiles, file);
+  return parseBundledSkillsRelease(await productFiles.readText('skills', BUNDLED_SKILLS_RELEASE_FILE_NAME), file);
+}
+
+/**
+ * The release record from the text of `file`, null when the file is missing.
+ * Fails with `CORE_SKILLS_RELEASE_INVALID`, listing every invalid field.
+ */
+export function parseBundledSkillsRelease(text: string | null, file: string): BundledSkillsRelease {
+  const record = parseRecord(text, file);
   const issues: DiagnosticIssue[] = [];
   if (typeof record.commit !== 'string' || record.commit.length === 0) {
     issues.push(issue(file, ['commit'], 'commit must be the bundled skills commit.'));
@@ -31,14 +49,30 @@ export async function readBundledSkillsRelease(): Promise<BundledSkillsRelease |
   if (record.tag !== null && (typeof record.tag !== 'string' || record.tag.length === 0)) {
     issues.push(issue(file, ['tag'], 'tag must be the release tag of that commit, or null.'));
   }
+  if (!isReleaseTagOrNull(record.latestRelease)) {
+    issues.push(issue(file, ['latestRelease'], 'latestRelease must be the newest vX.Y.Z release tag merged into that commit, or null.'));
+  }
+  if (!isReleaseTagOrNull(record.requiredRelease)) {
+    issues.push(issue(file, ['requiredRelease'], 'requiredRelease must be a vX.Y.Z release tag, or null.'));
+  } else if (record.requiredRelease !== null && record.latestRelease === null) {
+    issues.push(issue(file, ['requiredRelease'], 'requiredRelease needs a latestRelease: a required release is itself a release.'));
+  }
   if (issues.length > 0) {
     throw invalidRelease(file, issues);
   }
-  return { commit: record.commit as string, tag: record.tag as string | null };
+  return {
+    commit: record.commit as string,
+    tag: record.tag as string | null,
+    latestRelease: record.latestRelease as string | null,
+    requiredRelease: record.requiredRelease as string | null,
+  };
 }
 
-async function readRecord(productFiles: ProductFileSource, file: string): Promise<Record<string, unknown>> {
-  const text = await productFiles.readText('skills', BUNDLED_SKILLS_RELEASE_FILE_NAME);
+function isReleaseTagOrNull(value: unknown): boolean {
+  return value === null || (typeof value === 'string' && RELEASE_TAG.test(value));
+}
+
+function parseRecord(text: string | null, file: string): Record<string, unknown> {
   if (text === null) {
     throw invalidRelease(file, [issue(file, [], `The bundled skills have no ${BUNDLED_SKILLS_RELEASE_FILE_NAME}.`)]);
   }

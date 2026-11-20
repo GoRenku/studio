@@ -461,6 +461,18 @@ pnpm release
 Patch is the default; `pnpm release:minor` and `pnpm release:major` are also
 available. Prepare changes only the four manifest version fields, runs the
 focused release tests, commits `release: vX.Y.Z`, and creates an annotated tag.
+
+`--required` (`pnpm release:minor -- --required`) also writes the new tag into
+studio-skills' `cloud-plugin-required-release.json`, in the same commit: the
+oldest Renku Cloud plugin release that still works with Renku Cloud. Use it
+for the release that adapts the skills to a Renku Cloud change older skills
+can't follow, then deploy Renku Cloud (`docs/operations/cloud-deploy.md`,
+After A Skills Release). The bump type is the one argument that is not an
+option; an unknown option fails with `SKILLS_RELEASE025`. A required-release
+file that is missing or holds neither null nor a tag fails with
+`SKILLS_RELEASE026` (a malformed tag with `SKILLS_RELEASE003`), and one newer
+than the manifests with `SKILLS_RELEASE027`. The dry run says whether the
+release would be required.
 Publish pushes `main` and the tag, creates or reuses the tag's generated-notes
 GitHub Release, verifies that release exists, fast-forwards remote `beta` to
 the released commit without checking the branch out locally, and then

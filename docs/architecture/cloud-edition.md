@@ -448,7 +448,14 @@ Blob links carry the SHA-256 as `ETag` and `Cache-Control: private, max-age=3600
 `generated/product-files.js`: every file of Core's `catalog/visual-language`
 folder, and the files committed under `skills/` in the studio-skills
 repository at its HEAD commit, with `SKILLS_RELEASE.json` recording that
-commit and its release tag. The studio-skills repository is
+commit, its release tag, the newest release merged into it (`latestRelease`)
+and the required release studio-skills commits in
+`cloud-plugin-required-release.json` (`requiredRelease`; a tag that is not a
+release merged into HEAD fails the bundle with
+`CLOUD_PRODUCT_FILES_REQUIRED_RELEASE_INVALID`). `/mcp` compares the
+`Renku-Plugin-Version` header of each session with those two releases and
+starts its instructions with an update notice (ADR 0144). The studio-skills
+repository is
 `RENKU_SKILLS_REPOSITORY`, or `../studio-skills` beside this repository; the
 generator fails without it. The bundle is about 1.9 MB, 490 KB gzipped (the
 catalog and 301 Skill files).

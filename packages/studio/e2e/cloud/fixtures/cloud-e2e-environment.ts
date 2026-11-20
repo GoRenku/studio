@@ -26,9 +26,14 @@ export function cloudE2eStateFolder(): string {
  * this repository. Every case is skipped without it.
  */
 export function readMissingCloudE2eRequirement(): string | null {
-  const skillsRepository = process.env.RENKU_SKILLS_REPOSITORY ?? path.resolve(repositoryRoot, '..', 'studio-skills');
+  const skillsRepository = cloudE2eSkillsRepository();
   if (fs.existsSync(path.join(skillsRepository, 'skills'))) return null;
   return `Renku Cloud end-to-end cases run the Worker, which bundles the Skills of the studio-skills repository, and none was found at ${skillsRepository}. Set RENKU_SKILLS_REPOSITORY to its folder to run them; every case is skipped without it.`;
+}
+
+/** The studio-skills repository whose committed Skills the Worker bundles. */
+export function cloudE2eSkillsRepository(): string {
+  return process.env.RENKU_SKILLS_REPOSITORY ?? path.resolve(repositoryRoot, '..', 'studio-skills');
 }
 
 /** The operator token of this run, which the configuration made and gave the Worker. */

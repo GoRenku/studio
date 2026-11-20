@@ -237,8 +237,12 @@ export interface TestCloud {
   agentToken(): Promise<string>;
   /** The front door's answer to a request, by path or full URL. */
   fetch(input: string, init?: RequestInit): Promise<Response>;
-  /** An AI app connected to /mcp with an agent token, as `clientName` with the client capabilities given. */
-  connect(clientName?: string, capabilities?: Record<string, unknown>): Promise<TestAgent>;
+  /**
+   * An AI app connected to /mcp with an agent token, as `clientName` with the
+   * client capabilities given; with `pluginVersion`, every request carries it
+   * as a Renku Cloud plugin's connection file sends it.
+   */
+  connect(clientName?: string, capabilities?: Record<string, unknown>, options?: { pluginVersion?: string }): Promise<TestAgent>;
   /** A signed-in browser tab: the session cookie, and for Studio's changes its API token, sent from this origin. */
   browser(): Promise<TestBrowser>;
 }
@@ -323,11 +327,12 @@ export async function openTestCloud(options: { previews?: PreviewBindings } = {}
         },
       };
     },
-    async connect(clientName = 'claude-code', capabilities = {}) {
+    async connect(clientName = 'claude-code', capabilities = {}, options = {}) {
       const { token } = await createOperatorAgentToken(env, account, `${TEST_ORIGIN}/mcp`);
       const client = new Client({ name: clientName, version: '1.0.0' }, { capabilities });
+      const pluginHeader: Record<string, string> = options.pluginVersion === undefined ? {} : { 'Renku-Plugin-Version': options.pluginVersion };
       const transport = new StreamableHTTPClientTransport(new URL(`${TEST_ORIGIN}/mcp`), {
-        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+        requestInit: { headers: { Authorization: `Bearer ${token}`, ...pluginHeader } },
         fetch: frontDoorFetch,
       });
       await client.connect(transport);

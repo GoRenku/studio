@@ -4,15 +4,18 @@ import type { AccountProject } from '../account-object/account-projects.js';
 import { projectObjectOf } from '../objects/object-stubs.js';
 import type { ProjectObject } from '../project-object/project-object.js';
 import { unwrapRpc } from '../rpc/rpc-result.js';
+import type { PluginUpdateNotice } from './plugin-release.js';
 import { toolError } from './tool-results.js';
 
-/** What the agent tools of one MCP request work with: the Worker's bindings, the signed-in account and its AI app. */
+/** What the agent tools of one MCP request work with: the Worker's bindings, the signed-in account, its AI app and plugin notice. */
 export interface AgentToolContext {
   env: Env;
   accountId: string;
   account: DurableObjectStub<AccountObject>;
   /** The AI app of the MCP session, from the client name it gave when it opened. */
   aiApp(): RenkuAiApp;
+  /** What the agent is told about the person's Renku Cloud plugin; null when nothing. */
+  pluginUpdateNotice: PluginUpdateNotice | null;
 }
 
 /** The current Project's object, which renku_upload, renku_download and renku_view work in. */

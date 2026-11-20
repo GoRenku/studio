@@ -2,8 +2,11 @@
 // folder: product-files.js holds, as text by area-relative path,
 // - visualLanguageCatalog: every file of Core's catalog/visual-language folder;
 // - skills: the files committed under skills/ in the studio-skills repository at its HEAD commit,
-//   and SKILLS_RELEASE.json beside them, recording that commit and its release tag (null when
-//   HEAD is not tagged).
+//   and SKILLS_RELEASE.json beside them, recording that commit, its release tag (null when
+//   HEAD is not tagged), the newest release tag merged into it (latestRelease, null when there
+//   is none) and the release studio-skills marks as required (requiredRelease, from its
+//   committed cloud-plugin-required-release.json). Renku Cloud tells an AI app whose Renku Cloud
+//   plugin is older than either.
 // The Worker reads both through src/product-files/bundled-product-files.ts.
 // The studio-skills repository is RENKU_SKILLS_REPOSITORY, or ../studio-skills beside this
 // repository; without it the generator fails.
@@ -15,6 +18,8 @@ import { fileURLToPath } from 'node:url';
 
 const CORE_PACKAGE_NAME = '@gorenku/studio-core';
 const SKILLS_RELEASE_FILE_NAME = 'SKILLS_RELEASE.json';
+const REQUIRED_RELEASE_FILE_NAME = 'cloud-plugin-required-release.json';
+const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '..', '..');
 const outputFolder = path.join(packageRoot, 'generated');
@@ -33,7 +38,7 @@ fs.writeFileSync(
 );
 const release = JSON.parse(productFiles.skills[SKILLS_RELEASE_FILE_NAME]);
 console.log(
-  `Product files: ${Object.keys(productFiles.visualLanguageCatalog).length} catalog files, ${release.files} Skill files from studio-skills ${release.commit.slice(0, 12)}${release.tag ? ` (${release.tag})` : ''}, ${Buffer.byteLength(moduleText)} bytes.`,
+  `Product files: ${Object.keys(productFiles.visualLanguageCatalog).length} catalog files, ${release.files} Skill files from studio-skills ${release.commit.slice(0, 12)}${release.tag ? ` (${release.tag})` : ''}, latest release ${release.latestRelease ?? 'none: no release tag is merged into this commit, so Renku Cloud tells no plugin to update'}, required release ${release.requiredRelease ?? 'none'}, ${Buffer.byteLength(moduleText)} bytes.`,
 );
 
 function fail(code, message) {
@@ -115,7 +120,15 @@ function readCommittedSkillFiles(repository) {
   entries.forEach((entry, index) => {
     files[entry.filePath] = text(contents[index], `studio-skills ${entry.filePath}`);
   });
-  const release = { repository: 'studio-skills', commit, tag: readReleaseTag(repository), files: entries.length };
+  const latestRelease = readLatestReleaseTag(repository);
+  const release = {
+    repository: 'studio-skills',
+    commit,
+    tag: readReleaseTag(repository),
+    latestRelease,
+    requiredRelease: readRequiredRelease(repository, latestRelease),
+    files: entries.length,
+  };
   files[SKILLS_RELEASE_FILE_NAME] = `${JSON.stringify(release, null, 2)}\n`;
   return sortedByPath(files);
 }
@@ -123,6 +136,45 @@ function readCommittedSkillFiles(repository) {
 /** The release tag on HEAD, the highest version when several point at it; null when HEAD is not tagged. */
 function readReleaseTag(repository) {
   return git(repository, ['tag', '--points-at', 'HEAD', '--sort=-version:refname']).toString('utf8').split('\n').find(Boolean) ?? null;
+}
+
+/** The newest vX.Y.Z release tag merged into HEAD; null when there is none. */
+function readLatestReleaseTag(repository) {
+  return mergedReleaseTags(repository)[0] ?? null;
+}
+
+function mergedReleaseTags(repository) {
+  return git(repository, ['tag', '--merged', 'HEAD', '--list', 'v*', '--sort=-version:refname'])
+    .toString('utf8')
+    .split('\n')
+    .filter((tag) => RELEASE_TAG.test(tag));
+}
+
+/**
+ * The required release committed at HEAD: null, or a release tag merged into HEAD, so it is
+ * never newer than latestRelease. Anything else fails the bundle, and with it the deploy.
+ */
+function readRequiredRelease(repository, latestRelease) {
+  let record;
+  try {
+    record = JSON.parse(execFileSync('git', ['-C', repository, 'show', `HEAD:${REQUIRED_RELEASE_FILE_NAME}`], { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8'));
+  } catch {
+    fail('CLOUD_PRODUCT_FILES_REQUIRED_RELEASE_INVALID', `studio-skills HEAD has no readable ${REQUIRED_RELEASE_FILE_NAME}; it holds { "requiredRelease": null } or the required release tag.`);
+  }
+  const requiredRelease = record?.requiredRelease;
+  if (requiredRelease === null) {
+    return null;
+  }
+  if (typeof requiredRelease !== 'string' || !RELEASE_TAG.test(requiredRelease)) {
+    fail('CLOUD_PRODUCT_FILES_REQUIRED_RELEASE_INVALID', `studio-skills ${REQUIRED_RELEASE_FILE_NAME} must name a vX.Y.Z release tag or null; it holds ${JSON.stringify(requiredRelease)}.`);
+  }
+  if (!mergedReleaseTags(repository).includes(requiredRelease)) {
+    fail(
+      'CLOUD_PRODUCT_FILES_REQUIRED_RELEASE_INVALID',
+      `studio-skills requires ${requiredRelease}, which is not a release merged into HEAD (latest release: ${latestRelease ?? 'none'}). Cut that release first, then deploy.`,
+    );
+  }
+  return requiredRelease;
 }
 
 /** The contents of the blobs, in order, read in one `git cat-file --batch`. */
