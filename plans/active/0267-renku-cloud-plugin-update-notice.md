@@ -1,7 +1,7 @@
 # 0267 Renku Cloud Plugin Update Notice
 
-Status: built, released (studio-skills v0.5.0) and deployed 2026-11-20; one
-check left, see [As Built](#as-built)
+Status: complete (2026-11-20): released as studio-skills v0.5.0 and
+deployed; one open finding, see [As Built](#as-built)
 Date: 2026-11-19
 Review page: https://claude.ai/artifact/81RjeHo8WZ1kPf8YYUZE2W (the picks
 are written into [Decisions](#decisions))
@@ -183,10 +183,21 @@ Where the build differs from the sections below (2026-11-20):
     `notice: "none"`.
   - The header test against the fake server, with the built plugin, passed
     in Claude Code and in the ChatGPT app's `codex` 0.171.0-alpha.13.
-- **Left:** checking the account copy itself once it reaches 0.5.0. That
-  needs Check for updates on claude.ai (or the account's own re-sync) and the
-  desktop app's next full sync, up to about 80 minutes. Not done: Check for
-  updates on claude.ai was not in the approved actions.
+- **The account copy (approved separately, 2026-11-20).** claude.ai's
+  marketplace was still at v0.4.1 (`ff24d00`) with Sync automatically on;
+  Check for updates moved it to v0.5.0 (`e92d565`). The desktop app's account
+  copy reached 0.5.0 24 minutes later. `claude -p --plugin-dir` on that copy:
+  `pluginVersion: "0.5.0"`, `notice: "none"`, `renku_command` answered, no
+  new sign-in.
+- **Open finding: claude.ai flags every release.** The sync recorded
+  `exec_surface_changed`: "Executable files or settings in this version (such
+  as scripts, hooks, MCP servers, …) differ from the version org members were
+  using before this sync. This version was not held for approval." The
+  `headersHelper` command holds the version, so it changes with each
+  release. For this account it is a notice only; an organization that holds
+  such changes for approval would hold every release. Keeping the command
+  the same across releases (for example, printing a version file in the
+  plugin's folder) is a design choice for you, not done here.
 - **Another test that already fails, outside this plan:** the cloud browser
   suite's `final-draft-round-trip.cloud.spec.ts` (I5) fails twice in a row at
   the second review: "Update screenplay" stays disabled after the person's
@@ -1015,7 +1026,7 @@ tests and the browser-suite spec cover them against the real Worker code.
 - [x] Slice 5: before the update, the unreported sentence and its tail line.
 - [x] Slice 5: the 0.5.0 plugin with this Mac's sign-in: no notice, Renku
       answers, no new sign-in, and the tail line shows 0.5.0.
-- [ ] Slice 5: the desktop app's account copy, once at 0.5.0, checked the
+- [x] Slice 5: the desktop app's account copy, once at 0.5.0, checked the
       same way.
 
 ### Agent-Facing Text
@@ -1064,4 +1075,4 @@ tests and the browser-suite spec cover them against the real Worker code.
       this plan's files.
 - [x] `index.ts` files unchanged or still thin.
 - [x] No checklist item satisfied by accepting unreviewable structure.
-- [ ] Only then mark this plan complete.
+- [x] Only then mark this plan complete.
