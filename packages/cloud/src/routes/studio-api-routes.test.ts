@@ -40,9 +40,9 @@ describe('which object answers a Studio API request', () => {
       ['GET', '/studio-api/sample-film'],
       ['GET', '/studio-api/provider-availability'],
       ['GET', '/studio-api/default-models'],
-      ['GET', '/studio-api/studio/events'],
-      ['POST', '/studio-api/studio/events/browser-sessions/active'],
       ['GET', '/studio-api/studio/events/generation-previews/waiting'],
+      ['POST', '/studio-api/studio/events/generation-previews/shown'],
+      ['POST', '/studio-api/studio/events/focus-failures'],
       ['GET', '/studio-api/star-note'],
       ['GET', '/studio-api'],
     ]) {

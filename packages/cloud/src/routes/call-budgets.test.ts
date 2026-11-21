@@ -125,14 +125,19 @@ describe('calls per request in Renku Cloud (plan 0261\'s budgets)', () => {
       `${project}/production-path`,
       `${project}/continuity/cast`,
       `${project}/supporting-files`,
-      '/studio-api/studio/events',
     ];
     for (const path of walk) {
       const calls = await callsOf(cloud, () => browser.fetch(path));
       expect({ path, status: calls.status, objects: calls.workerToObjects.length, r2: calls.r2 }).toEqual({ path, status: 200, objects: 1, r2: [] });
     }
+    // A tab opens one Studio connection, which the AccountObject answers; its events and presence then travel on it, not as requests.
+    const beforeConnection = cloud.calls.length;
+    const { response, socket } = await browser.openStudioConnection({ browserSessionId: 'studio_browser_walk' });
+    expect({ status: response.status, ...sortCalls(cloud.calls.slice(beforeConnection)) }).toMatchObject({ status: 101, workerToObjects: ['AccountObject'], r2: [] });
+    socket!.send(JSON.stringify({ type: 'studio.connection.open', engaged: true, presence: { focus: { screen: 'projectLibrary' }, engagement: 'focused' } }));
+    await cloud.accountObjects.settleWebSockets();
+    expect(JSON.parse(String(socket!.received.at(-1)))).toMatchObject({ type: 'studio.connection.events' });
     // Studio's current focus is read from the AccountObject first, then answered by the Project the focus shows.
-    await browser.fetch('/studio-api/studio/events/browser-sessions/active', { method: 'POST', body: JSON.stringify({ browserSessionId: 'studio_browser_walk', activityKind: 'focused', focus: { screen: 'projectLibrary' } }), headers: { 'Content-Type': 'application/json' } });
     expect((await callsOf(cloud, () => browser.fetch('/studio-api/studio/events/current'))).workerToObjects).toEqual(['AccountObject', 'AccountObject']);
     // A change sends the Project's new library summary to the AccountObject, from the ProjectObject.
     const changed = await callsOf(cloud, () => browser.fetch(`${project}/information`, { method: 'PATCH', body: JSON.stringify({ logline: 'A pier at dawn.' }), headers: { 'Content-Type': 'application/json' } }));
