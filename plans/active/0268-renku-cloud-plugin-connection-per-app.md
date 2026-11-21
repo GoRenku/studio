@@ -1,6 +1,7 @@
 # 0268 Renku Cloud Plugin Connection Per App
 
-Status: built locally (2026-11-21); not released; the claude.ai check is open
+Status: released and deployed (2026-11-21); the claude.ai notice is checked at
+the next release
 Date: 2026-11-21
 
 ## Review Attention
@@ -82,18 +83,25 @@ does not flag every release, while both apps still send the plugin version.
    with the built plugin in both apps' own CLIs: 0.5.0 → 0.5.1 sent with the
    old token, one sign-in each; the helper also ran from `--plugin-dir` with
    the session started in another folder.
-3. **The claude.ai check (open, needs your choice).** Find out whether a
-   release that changes only the manifests, the version file and
-   `codex.mcp.json` gets the notice.
-4. **Release and deploy.** `pnpm release` (v0.5.1), `pnpm deploy:cloud` so
-   the bundle's latest release is v0.5.1, Check for updates on claude.ai, and
-   the production check from the account copy, as in plan 0267.
+3. **Release and deploy (done, 2026-11-21).** studio-skills `ebab046`, then
+   `pnpm release` → v0.5.1 (`c58147c`), published to
+   `GoRenku/renku-cloud-plugin` (`c596c39`) with `claude.mcp.json`,
+   `codex.mcp.json` and `renku-plugin-version.json` and without
+   `cloud.mcp.json`. `pnpm deploy:cloud` → version `4c2a95a8`, bundle
+   v0.5.1, nothing required.
+4. **The claude.ai check (chosen: at the next release).** v0.5.1 itself
+   changes Claude's connection file, so its sync on claude.ai is expected to
+   carry the notice once more. Check for updates on claude.ai was skipped
+   (the built-in browser was signed out). The next release after v0.5.1
+   changes only the manifests, the version file and `codex.mcp.json`; Check
+   for updates then shows whether the notice is gone.
 
 ## Completion Checklist
 
 - [x] `claude.mcp.json` is the same for every version (tested).
 - [x] Both apps send the version with the old sign-in (header test).
 - [x] studio-skills tests pass; docs and ADR 0144 updated.
-- [ ] claude.ai: a release changing only the version file gets no notice.
-- [ ] v0.5.1 released and deployed; the account copy sends 0.5.1.
-- [ ] `git diff --stat` reviewed in studio-skills; no formatting churn.
+- [ ] claude.ai: the release after v0.5.1 gets no notice.
+- [x] v0.5.1 released and deployed.
+- [ ] The account copy sends 0.5.1 (after the next Check for updates).
+- [x] `git diff --stat` reviewed in studio-skills; no formatting churn.
