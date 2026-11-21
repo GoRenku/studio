@@ -43,8 +43,8 @@ export function useFdxUpdate(projectName: string, projectId: string) {
     let dialogOpen = false;
     let invalidated = false;
     let working = false;
-    let polling = false;
-    let checkAgain = false;
+    let checking: Promise<void> | null = null;
+    let queuedCheck: Promise<void> | null = null;
     let reviewSequence = 0;
     let settlingRechecks = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -84,10 +84,7 @@ export function useFdxUpdate(projectName: string, projectId: string) {
       if (document.visibilityState === 'visible' && document.hasFocus()
         && currentStatus?.state === 'pending' && currentStatus.sourceSha256 !== dismissed) show();
     };
-    const check = async () => {
-      if (controller.signal.aborted || document.visibilityState !== 'visible') return;
-      if (polling) { checkAgain = true; return; }
-      clearTimeout(timer); polling = true;
+    const readStatus = async () => {
       try {
         const response = await readFdxUpdateStatus(projectName, controller.signal);
         if (controller.signal.aborted) return;
@@ -114,18 +111,23 @@ export function useFdxUpdate(projectName: string, projectId: string) {
           setError(message(failure));
         }
       } finally {
-        polling = false;
-        if (!controller.signal.aborted && document.visibilityState === 'visible') {
-          if (checkAgain) {
-            checkAgain = false;
-            void check();
-          } else if (currentStatus?.state === 'settling' && settlingRechecks < SETTLING_RECHECKS) {
-            settlingRechecks += 1;
-            timer = setTimeout(() => void check(), SETTLING_RECHECK_MS);
-          }
+        if (!controller.signal.aborted && document.visibilityState === 'visible' && !queuedCheck
+          && currentStatus?.state === 'settling' && settlingRechecks < SETTLING_RECHECKS) {
+          settlingRechecks += 1;
+          timer = setTimeout(() => void check(), SETTLING_RECHECK_MS);
         }
         if (currentStatus?.state !== 'settling') settlingRechecks = 0;
       }
+    };
+    // A check asked for while one runs is queued behind it, so its caller, such as upload,
+    // waits for a status read after its own change instead of the one already under way.
+    const check = (): Promise<void> => {
+      if (controller.signal.aborted || document.visibilityState !== 'visible') return Promise.resolve();
+      if (checking) return queuedCheck ??= checking.then(() => { queuedCheck = null; return check(); });
+      clearTimeout(timer);
+      const run = readStatus().finally(() => { checking = null; });
+      checking = run;
+      return run;
     };
     const refresh = (resourceKeys: string[]) => {
       if (resourceKeys.includes(STUDIO_FDX_EXPORT_RESOURCE_KEY) || (dialogOpen && currentReview)) void check();

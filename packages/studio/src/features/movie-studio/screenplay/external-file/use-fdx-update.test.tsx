@@ -136,6 +136,29 @@ describe('Project FDX update controller', () => {
     await expect(result.current.upload([file, file])).rejects.toThrow('Choose one FDX file.');
   });
 
+  it('I5: reviews an upload whose own announcement starts a check before the upload answers', async () => {
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(current);
+    const { result } = renderHook(() => useFdxUpdate('movie', 'id'));
+    await waitFor(() => expect(result.current.status?.state).toBe('current'));
+    act(() => result.current.show());
+    let answer!: (value: ReturnType<typeof pending>) => void;
+    vi.mocked(readFdxUpdateStatus).mockResolvedValue(pending());
+    vi.mocked(readFdxUpdateStatus).mockImplementationOnce(() => new Promise((done) => { answer = done; }));
+    vi.mocked(uploadFdxExport).mockImplementation(async () => {
+      announce(['screenplay:fdx-export']);
+      return { project: { id: 'id', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx', sourceSha256: 'a'.repeat(64), state: 'pending', resourceKeys: ['screenplay:fdx-export'] };
+    });
+    let uploading!: Promise<void>;
+
+    act(() => { uploading = result.current.upload([new File(['<FinalDraft/>'], 'script.fdx')]); });
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(2);
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+    await act(async () => { answer(pending()); await uploading; });
+
+    await waitFor(() => expect(result.current.review).toEqual(review));
+    expect(readFdxUpdateStatus).toHaveBeenCalledTimes(3);
+  });
+
   it('asks only on open, return, online and announced export changes', async () => {
     vi.useFakeTimers();
     vi.mocked(readFdxUpdateStatus).mockResolvedValue(current);
