@@ -4,8 +4,9 @@ Date: 2026-11-20
 
 Status: accepted
 
-Implemented by plan 0267. Applies [ADR 0140](0140-run-renku-cloud-on-durable-objects.md)
-to the Renku Cloud plugin's updates.
+Implemented by plan 0267; the connection files split per app by plan 0268.
+Applies [ADR 0140](0140-run-renku-cloud-on-durable-objects.md) to the Renku
+Cloud plugin's updates.
 
 ## Context
 
@@ -29,11 +30,16 @@ across a release without a new sign-in:
 
 ## Decision
 
-- **The plugin sends its version.** studio-skills' build writes the version
-  into the built `cloud.mcp.json` twice: `http_headers` and a `headersHelper`
-  command that prints the same JSON. Every request to `/mcp` from 0.5.0 on
-  carries `Renku-Plugin-Version: X.Y.Z`. The source `cloud.mcp.json` and the
-  address do not change.
+- **The plugin sends its version.** studio-skills' build writes one
+  connection file per app from the source `cloud.mcp.json`: Codex's
+  `codex.mcp.json` carries the version in `http_headers`, and Claude Code's
+  `claude.mcp.json` has `headersHelper: cat renku-plugin-version.json`, which
+  prints a version file the build writes in the plugin's folder. Every
+  request to `/mcp` carries `Renku-Plugin-Version: X.Y.Z`. The address does
+  not change, and `claude.mcp.json` is the same in every release: claude.ai
+  records an "executable files or settings changed" notice (and an
+  organization may hold the release for approval) whenever a release changes
+  a plugin's MCP settings.
 - **Two notices, first in the instructions.** `packages/cloud` compares the
   header with the latest release and the required release, and the MCP
   server's instructions start with the notice:
