@@ -19,7 +19,9 @@ function fixture({ missingGit = false, gitSetupFails = false, pluginExit = 0, cl
   writeFileSync(path.join(product, 'distribution', 'install.sh'),
     'printf "%s\\n" "$0" "$RENKU_UPDATE_SCOPE" "$RENKU_INSTALLED_PRODUCT" >> "$TEST_ROOT/bundled-setup"\n' + readFileSync(installer, 'utf8'));
   cpSync(new URL('../../distribution/install-codex-plugin.mjs', import.meta.url), path.join(product, 'distribution', 'install-codex-plugin.mjs'));
-  cpSync(new URL('../../distribution/codex-cli.mjs', import.meta.url), path.join(product, 'distribution', 'codex-cli.mjs'));
+  for (const file of ['codex-cli.mjs', 'codex-app-server.mjs', 'codex-plugin-connections.mjs', 'renku-cloud-connection.mjs']) {
+    cpSync(new URL(`../../distribution/${file}`, import.meta.url), path.join(product, 'distribution', file));
+  }
   cpSync(new URL('../../distribution/claude', import.meta.url), path.join(product, 'distribution', 'claude'), { recursive: true });
   mkdirSync(path.join(product, 'runtime', 'node', 'bin'), { recursive: true });
   writeFileSync(path.join(product, 'RELEASE.json'), JSON.stringify({ version: '0.0.1', target: releaseTarget }));

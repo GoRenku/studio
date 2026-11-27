@@ -5,7 +5,7 @@ import path from 'node:path';
 export function prepareClaudeMarketplaceCheckout(directory, {
   execute = spawnSync,
   env = process.env,
-  repository = 'https://github.com/GoRenku/studio-skills.git',
+  repository = 'https://github.com/GoRenku/renku-plugin.git',
 } = {}) {
   if (!directory || !path.isAbsolute(directory)) throw new Error('Claude marketplace directory must be an absolute path inside the Renku installation.');
   const git = (args) => {

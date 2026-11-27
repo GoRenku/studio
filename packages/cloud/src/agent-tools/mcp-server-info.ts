@@ -17,13 +17,15 @@ const RENKU_CLOUD_MCP_GUIDANCE = [
 ].join(' ');
 
 /**
- * How the person updates the Renku Cloud plugin in each AI app. The website's
+ * How the person updates the Renku plugin in each AI app. On a computer with
+ * Renku, Renku's own update refreshes the plugin in both apps. The website's
  * Renku plugins page, section #update, gives the same steps; change both
  * together.
  */
+const RENKU_INSTALLED_UPDATE = 'with Renku installed on this computer, run `renku update skills`';
 export const PLUGIN_UPDATE_STEPS: Record<RenkuAiApp, string> = {
-  codex: 'quit the ChatGPT app completely (closing its window isn\'t enough), reopen it, then start a new chat',
-  other: 'on claude.ai open Customize → Plugins → Add → Manage marketplaces, then ⋯ on renku-cloud-plugin → Check for updates; the desktop app can take up to about an hour and a half to download it, then start a new session',
+  codex: `${RENKU_INSTALLED_UPDATE}; otherwise quit the ChatGPT app completely (closing its window isn't enough), reopen it, then start a new chat`,
+  other: `${RENKU_INSTALLED_UPDATE}; otherwise on claude.ai open Plugins → Add → Manage marketplaces, then ⋯ on renku-plugin → Check for updates; the desktop app can take up to about an hour and a half to download it, then start a new session`,
 };
 
 const PLUGIN_UPDATE_PAGE = 'https://gorenku.com/renku-plugins/#update';
@@ -34,12 +36,12 @@ export function pluginUpdateNoticeText(notice: PluginUpdateNotice, aiApp: RenkuA
   const page = `Steps: ${PLUGIN_UPDATE_PAGE}`;
   switch (notice.kind) {
     case 'available':
-      return `This person's Renku Cloud plugin is ${notice.installed} and ${notice.latest} is out. Mention it once in your next reply, and how to update: ${steps}. ${page}`;
+      return `This person's Renku plugin is ${notice.installed} and ${notice.latest} is out. Mention it once in your next reply, and how to update: ${steps}. ${page}`;
     case 'required':
-      return `Renku Cloud no longer works correctly with this person's Renku Cloud plugin ${notice.installed}; it needs ${notice.required} or later (latest ${notice.latest}). Before any Renku work, tell them plainly that Renku may fail or give wrong results until they update, how to update (${steps}), and ask whether to go on. ${page}`;
+      return `Renku Cloud no longer works correctly with this person's Renku plugin ${notice.installed}; it needs ${notice.required} or later (latest ${notice.latest}). Before any Renku work, tell them plainly that Renku may fail or give wrong results until they update, how to update (${steps}), and ask whether to go on. ${page}`;
     case 'unreported': {
       const required = notice.required === null ? '' : ` Renku Cloud works correctly only with ${notice.required} or later.`;
-      return `Renku Cloud did not get this person's Renku Cloud plugin version; older plugins don't send it. The latest is ${notice.latest}.${required} If their Renku skills come from the renku-cloud plugin, tell them once how to update: ${steps}. ${page}`;
+      return `Renku Cloud did not get this person's Renku plugin version; older plugins don't send it. The latest is ${notice.latest}.${required} If their Renku skills come from a Renku plugin, tell them once how to update: ${steps}. ${page}`;
     }
   }
 }

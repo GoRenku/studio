@@ -20,7 +20,7 @@ function bundleWith(record: Record<string, unknown>): BundledProductFileSource {
   return new BundledProductFileSource({ visualLanguageCatalog: {}, skills: { 'SKILLS_RELEASE.json': JSON.stringify({ commit: 'abc123', tag: null, ...record }) } });
 }
 
-describe('the installed Renku Cloud plugin', () => {
+describe('the installed Renku plugin', () => {
   it('reads a strict X.Y.Z version from the request header, and none without it', () => {
     expect(installedPluginVersion(requestWith('0.5.0'))).toBe('0.5.0');
     expect(installedPluginVersion(requestWith('12.0.31'))).toBe('12.0.31');

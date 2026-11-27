@@ -5,129 +5,146 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import '../styles/learn.css';
 ---
 
-<BaseLayout title="Renku plugins for Codex and Claude" description="Which Renku plugin to add to the Claude app or the ChatGPT app, for Renku on your computer or Renku Cloud, and how to add, connect, update and remove it.">
+<BaseLayout title="The Renku plugin for Codex and Claude" description="One Renku plugin for the Claude app and the ChatGPT app, for Renku on your computer, Renku Cloud, or both, and how to add, connect, update and remove it.">
   <SiteHeader />
   <main class="learn-page" id="top">
     <header class="container learn-hero">
       <div>
         <p class="eyebrow">Agent setup</p>
-        <h1>Renku plugins</h1>
-        <p class="lede">Your agent works with Renku through a plugin in Claude or Codex. The plugin holds Renku’s skills and tells your agent where Renku runs: on your computer, or in Renku Cloud.</p>
+        <h1>The Renku plugin</h1>
+        <p class="lede">Your agent works with Renku through one plugin in Claude or Codex. It holds Renku’s skills and works with Renku on your computer, with Renku Cloud, or with both. You never remove it to switch.</p>
         <a class="text-link" href="/download/">Back to installation</a>
       </div>
     </header>
     <div class="container reading-layout">
-      <aside class="reading-nav"><p class="eyebrow">Plugin setup</p><a href="#which">Which plugin you need</a><a href="#computer">Renku on your computer</a><a href="#cloud-claude">Renku Cloud in the Claude app</a><a href="#cloud-chatgpt">Renku Cloud in the ChatGPT app</a><a href="#terminal">From a terminal</a><a href="#check">Check that it works</a><a href="#switch">Switch plugins</a><a href="#update">Update or remove</a><a href="#troubleshooting">Troubleshooting</a></aside>
+      <aside class="reading-nav"><p class="eyebrow">Plugin setup</p><a href="#one">One plugin</a><a href="#computer">Renku on your computer</a><a href="#add-cloud">Add Renku Cloud to your computer</a><a href="#cloud-claude">Renku Cloud in the Claude app</a><a href="#cloud-chatgpt">Renku Cloud in the ChatGPT app</a><a href="#terminal">From a terminal</a><a href="#both">Working with both</a><a href="#check">Check that it works</a><a href="#update">Update or remove</a><a href="#move">Moving from Renku Cloud plugin</a><a href="#troubleshooting">Troubleshooting</a></aside>
       <div class="reading-content">
-        <section class="lesson-section" id="which">
-          <h2>Which plugin you need</h2>
+        <section class="lesson-section" id="one">
+          <h2>One plugin</h2>
+          <p>There is one Renku plugin, <code>renku</code>, for everyone. It works with:</p>
           <ul>
-            <li><strong>Renku on your computer:</strong> the <code>renku</code> plugin. Renku’s installer adds it to Claude and Codex for you.</li>
-            <li><strong>Renku Cloud</strong> at <code>app.gorenku.com</code>, invite only: the <strong>Renku Cloud</strong> plugin. You add it in the Claude app or the ChatGPT app, then sign in. Nothing is installed on your computer.</li>
+            <li><strong>Renku on your computer.</strong> Renku’s installer adds the plugin to Claude and Codex for you.</li>
+            <li><strong>Renku Cloud</strong> at <code>app.gorenku.com</code>, invite only. Nothing is installed on your computer: you add the plugin in the Claude app or the ChatGPT app, then sign in.</li>
+            <li><strong>Both.</strong> Your agent shows you the films in each place and works wherever the film you pick lives.</li>
           </ul>
-          <p>Use one of the two, not both. They carry the same skills, so with both your agent sees every skill twice.</p>
-          <p>Both apps add plugins from a <strong>marketplace</strong>: a list of plugins kept in a GitHub repository. Renku Cloud’s is <code>GoRenku/renku-cloud-plugin</code>. You add it once, then add the plugin from it.</p>
+          <p>Both apps add plugins from a <strong>marketplace</strong>: a list of plugins kept in a GitHub repository. Renku’s is <code>GoRenku/renku-plugin</code>. You add it once, then add the plugin from it.</p>
         </section>
         <section class="lesson-section" id="computer">
           <h2>Renku on your computer</h2>
-          <p><a href="/download/">Install Renku</a>. Setup adds the <code>renku</code> plugin to Claude and Codex when it finds them. You don’t add anything yourself.</p>
+          <p><a href="/download/">Install Renku</a>. Setup adds the Renku plugin to Claude and Codex when it finds them. You don’t add anything yourself, and your agent doesn’t bring up Renku Cloud until you ask for it.</p>
           <ul>
             <li><strong>ChatGPT app:</strong> restart it after setup, then follow <a href="/codex-permissions/">Codex permissions</a> to trust your Project Library.</li>
-            <li><strong>Claude app:</strong> open its Code tab once before running setup. After setup, start a new local session in the Code tab and type <code>/renku:movie-director</code>.</li>
+            <li><strong>Claude app:</strong> open its Code tab once before running setup. After setup, start a new local session in the Code tab and type <code>/renku:movie-director</code>. Claude Code mentions once that <code>renku-cloud</code> needs authentication; you can ignore it unless you use Renku Cloud.</li>
           </ul>
           <p>To refresh the plugin in both apps, run this in Terminal:</p>
           <pre class="tutorial-command"><code>renku update skills</code></pre>
         </section>
+        <section class="lesson-section" id="add-cloud">
+          <h2>Add Renku Cloud to your computer</h2>
+          <p>If Renku is installed on your computer and you have a Renku Cloud invitation, run this in Terminal, or ask your agent to use Renku Cloud and it runs it for you:</p>
+          <pre class="tutorial-command"><code>renku cloud sign-in</code></pre>
+          <p>Your browser opens Renku Cloud’s sign-in page, once for Renku itself, then for Codex and for Claude Code. Sign in with your invited email; your browser remembers you after the first. Then start a new chat. Your films on your computer stay where they are.</p>
+          <p>To stop using Renku Cloud on this computer, run <code>renku cloud sign-out</code>. Your films in Renku Cloud stay in your account.</p>
+        </section>
         <section class="lesson-section" id="cloud-claude">
           <h2>Renku Cloud in the Claude app</h2>
-          <p>You need an invitation to Renku Cloud. Sign in with the email address it was sent to.</p>
-          <p>Do these steps on <a href="https://claude.ai/customize/plugins">claude.ai</a> in your web browser, not in the Claude desktop app. The desktop app installs the plugin on that one computer, and that copy never updates. A plugin added on claude.ai is saved to your Claude account, and the desktop app picks it up from there.</p>
-          <h3>1. Add Renku Cloud’s marketplace</h3>
-          <p>On claude.ai, open <strong>Customize</strong>, then <strong>Plugins</strong>. Select <strong>Add</strong>, then <strong>Add marketplace</strong>, and enter:</p>
-          <pre class="tutorial-command"><code>GoRenku/renku-cloud-plugin</code></pre>
-          <p>This adds the marketplace, listed as <code>renku-cloud-plugin</code>, but not the plugin yet.</p>
+          <p>Without Renku on your computer, add the plugin in the Claude app. You need an invitation to Renku Cloud: sign in with the email address it was sent to.</p>
+          <p>Do these steps on <a href="https://claude.ai/customize/plugins">claude.ai</a> in your web browser. A plugin added there is saved to your Claude account, and the desktop app picks it up from there.</p>
+          <h3>1. Add Renku’s marketplace</h3>
+          <p>Open <strong>Plugins</strong>. Select <strong>Add</strong>, then <strong>Add marketplace</strong>, and enter:</p>
+          <pre class="tutorial-command"><code>GoRenku/renku-plugin</code></pre>
+          <p>This adds the marketplace, listed as <code>renku-plugin</code>, but not the plugin yet.</p>
           <h3>2. Add the plugin</h3>
-          <p>Search for <code>renku</code> in Plugins, open <strong>Renku cloud</strong>, and select <strong>Add</strong>.</p>
+          <p>Search for <code>renku</code> in Plugins, open <strong>Renku</strong>, and select <strong>Add</strong>.</p>
           <h3>3. Connect to Renku Cloud</h3>
-          <p>On Renku cloud’s page, select <strong>Connect</strong> next to the <code>renku</code> connector. Your browser opens Renku Cloud’s sign-in page: sign in with your invited email. The first sign-in creates your Renku Cloud account.</p>
+          <p>On Renku’s <strong>Connectors</strong> tab, select <strong>Connect</strong> next to <code>renku-cloud</code>. Your browser opens Renku Cloud’s sign-in page: sign in with your invited email. The first sign-in creates your Renku Cloud account.</p>
           <h3>4. Start a session in the Code tab</h3>
           <p>The Claude desktop app picks up plugins on your account within about 20 minutes. Then start a new local session in its Code tab. Claude Code in a terminal, signed in to the same account, gets the plugin too. Then <a href="#check">check that it works</a>.</p>
         </section>
         <section class="lesson-section" id="cloud-chatgpt">
           <h2>Renku Cloud in the ChatGPT app</h2>
-          <p>You need an invitation to Renku Cloud. Sign in with the email address it was sent to. These steps are for Codex in the ChatGPT desktop app. ChatGPT on the web can’t add a marketplace, so use the desktop app.</p>
-          <h3>1. Add Renku Cloud’s marketplace</h3>
+          <p>Without Renku on your computer, add the plugin in the ChatGPT desktop app; ChatGPT on the web can’t add a marketplace. You need an invitation to Renku Cloud: sign in with the email address it was sent to.</p>
+          <h3>1. Add Renku’s marketplace</h3>
           <p>Open <strong>Settings</strong>, then <strong>Manage plugins, skills, and MCPs</strong>. Select <strong>Add</strong>, then <strong>Add a marketplace</strong>. In <strong>Source</strong>, enter the line below and leave the Git ref empty:</p>
-          <pre class="tutorial-command"><code>GoRenku/renku-cloud-plugin</code></pre>
+          <pre class="tutorial-command"><code>GoRenku/renku-plugin</code></pre>
           <h3>2. Install the plugin</h3>
-          <p>Find <strong>Renku Cloud</strong> in the plugin list and install it.</p>
+          <p>Find <strong>Renku</strong> in the plugin list and install it.</p>
           <h3>3. Connect to Renku Cloud</h3>
-          <p>When the app asks you to connect Renku Cloud, select <strong>Connect</strong>. Your browser opens Renku Cloud’s sign-in page: sign in with your invited email. The first sign-in creates your Renku Cloud account.</p>
+          <p>When the app asks you to sign in to <code>renku-cloud</code>, do so with your invited email. The first sign-in creates your Renku Cloud account.</p>
           <h3>4. Start a new chat</h3>
           <p>Start a new Codex chat. Then <a href="#check">check that it works</a>.</p>
         </section>
         <section class="lesson-section" id="terminal">
           <h2>From a terminal</h2>
-          <p>If you use Claude Code or Codex in a terminal, these commands do the same as the steps above.</p>
+          <p>If you use Claude Code or Codex in a terminal without Renku on your computer, these commands do the same as the steps above. The last line of each is for Renku Cloud and opens its sign-in page in your browser. Then start a new session.</p>
           <h3>Claude Code</h3>
-          <pre class="tutorial-command"><code>claude plugin marketplace add GoRenku/renku-cloud-plugin
-claude plugin install renku-cloud@renku-cloud
-claude mcp login plugin:renku-cloud:renku</code></pre>
+          <pre class="tutorial-command"><code>claude plugin marketplace add GoRenku/renku-plugin
+claude plugin install renku@renku
+claude mcp login plugin:renku:renku-cloud</code></pre>
           <h3>Codex</h3>
-          <pre class="tutorial-command"><code>codex plugin marketplace add GoRenku/renku-cloud-plugin
-codex plugin add renku-cloud@renku-cloud
-codex mcp login renku</code></pre>
-          <p>The last line of each opens Renku Cloud’s sign-in page in your browser. Then start a new session.</p>
+          <pre class="tutorial-command"><code>codex plugin marketplace add GoRenku/renku-plugin
+codex plugin add renku@renku
+codex mcp login renku-cloud</code></pre>
+        </section>
+        <section class="lesson-section" id="both">
+          <h2>Working with both</h2>
+          <p>With Renku on your computer and Renku Cloud signed in, every session can reach both. Name the film you want to work on, or let the agent ask: it names the current film in each place, labelled <strong>Renku Cloud</strong> and <strong>This computer</strong>, and works where the one you pick lives. In the ChatGPT app, review panels open for that film’s place.</p>
         </section>
         <section class="lesson-section" id="check">
           <h2>Check that it works</h2>
-          <p>In the new chat, ask your agent:</p>
-          <pre class="tutorial-command"><code>Use Renku Cloud to list my projects.</code></pre>
-          <p>The agent lists your projects in Renku Cloud. A new account starts with none; open the sample film from Renku Cloud’s Project Library at <code>app.gorenku.com</code> to get one.</p>
-          <p>To start a film, use the <code>movie-director</code> skill: type <code>/renku-cloud:movie-director</code> in the Claude app’s Code tab, or <code>$movie-director</code> in Codex.</p>
-        </section>
-        <section class="lesson-section" id="switch">
-          <h2>Switch between the plugins</h2>
-          <p>Remove the plugin you have before adding the other one.</p>
-          <ul>
-            <li><strong>From Renku on your computer to Renku Cloud:</strong> remove the <code>renku</code> plugin. In the ChatGPT app, open <strong>Settings</strong>, then <strong>Manage plugins, skills, and MCPs</strong>, and uninstall Renku. In the Claude app’s Code tab, select <strong>+</strong>, then <strong>Plugins</strong>, then <strong>Manage plugins</strong>, and uninstall <code>renku</code>. Then follow the Renku Cloud steps. While Renku is still installed on your computer, <code>renku update</code> adds <code>renku</code> back, so remove it again after updating.</li>
-            <li><strong>From Renku Cloud to Renku on your computer:</strong> remove Renku Cloud as <a href="#update">Update or remove</a> describes, then <a href="/download/">install Renku</a>, or run <code>renku update skills</code> if it’s already installed.</li>
-          </ul>
+          <p>In a new chat, ask your agent:</p>
+          <pre class="tutorial-command"><code>Which Renku film am I working on?</code></pre>
+          <p>The agent answers from Renku on your computer, from Renku Cloud, or from both. A new Renku Cloud account starts with no films; open the sample film from Renku Cloud’s Project Library at <code>app.gorenku.com</code> to get one.</p>
+          <p>To start a film, use the <code>movie-director</code> skill: type <code>/renku:movie-director</code> in Claude Code, or <code>$movie-director</code> in Codex.</p>
         </section>
         <section class="lesson-section" id="update">
-          <h2>Update or remove Renku Cloud</h2>
-          <p>Your Renku Cloud account and projects stay when you update or remove the plugin. Each app keeps its own copy of Renku Cloud’s marketplace and shows a new version only after it refreshes that copy.</p>
-          <p>From version 0.5.0, your agent tells you when a newer Renku Cloud plugin is out, and says so plainly when Renku Cloud needs a newer one to work correctly.</p>
+          <h2>Update or remove the plugin</h2>
+          <p>Your films stay when you update or remove the plugin. Your agent tells you when a newer Renku plugin is out, and says so plainly when Renku Cloud needs a newer one to work correctly.</p>
+          <h3>With Renku on your computer</h3>
+          <pre class="tutorial-command"><code>renku update skills</code></pre>
           <h3>Claude app</h3>
           <ul>
-            <li><strong>Update:</strong> after each new Renku release, on claude.ai open <strong>Customize</strong> → <strong>Plugins</strong>, select <strong>Add</strong>, then <strong>Manage marketplaces</strong>, open <strong>⋯</strong> on <code>renku-cloud-plugin</code> and select <strong>Check for updates</strong>. Don’t count on Claude to fetch a new version by itself. The desktop app can take up to about an hour and a half to download it; then start a new session.</li>
-            <li><strong>Remove:</strong> on claude.ai, open Renku Cloud in <strong>Customize</strong> → <strong>Plugins</strong>, open its menu and select <strong>Remove</strong>.</li>
+            <li><strong>Update:</strong> after each new Renku release, on claude.ai open <strong>Plugins</strong>, select <strong>Add</strong>, then <strong>Manage marketplaces</strong>, open <strong>⋯</strong> on <code>renku-plugin</code> and select <strong>Check for updates</strong>. The desktop app can take up to about an hour and a half to download it; then start a new session.</li>
+            <li><strong>Remove:</strong> on claude.ai, open Renku in <strong>Plugins</strong>, open its menu and select <strong>Remove</strong>. Removing the plugin doesn’t disconnect Renku Cloud; disconnect it on the Connectors tab first if you want to.</li>
           </ul>
           <h3>ChatGPT app</h3>
           <ul>
             <li><strong>Update:</strong> the app has no update button. Codex looks for a new version only when it starts, and the ChatGPT app keeps it running while the app is open, often for days. After each new Renku release, quit the ChatGPT app completely (closing its window isn’t enough) and open it again, then start a new chat.</li>
             <li><strong>If the new version still isn’t there:</strong> run the app’s own <code>codex</code> in a terminal, then start a new chat. On a Mac, in Terminal:
-              <pre class="tutorial-command"><code>/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex plugin marketplace upgrade renku-cloud</code></pre>
+              <pre class="tutorial-command"><code>/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex plugin marketplace upgrade renku</code></pre>
               On Windows, in PowerShell:
-              <pre class="tutorial-command"><code>&amp; (Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe') plugin marketplace upgrade renku-cloud</code></pre>
+              <pre class="tutorial-command"><code>&amp; (Join-Path (Get-AppxPackage OpenAI.Codex).InstallLocation 'app\resources\codex.exe') plugin marketplace upgrade renku</code></pre>
             </li>
-            <li><strong>Remove:</strong> in <strong>Settings</strong> → <strong>Manage plugins, skills, and MCPs</strong>, uninstall Renku Cloud. The app can’t remove the marketplace; to remove it too, run <code>codex plugin marketplace remove renku-cloud</code> in a terminal.</li>
+            <li><strong>Remove:</strong> in <strong>Settings</strong> → <strong>Manage plugins, skills, and MCPs</strong>, uninstall Renku. The app can’t remove the marketplace; to remove it too, run <code>codex plugin marketplace remove renku</code> in a terminal.</li>
           </ul>
+          <h3>Removing Renku from your computer</h3>
+          <p>Renku’s setup turned on the plugin’s local connection in Codex. After you remove Renku, delete these two lines from <code>~/.codex/config.toml</code>, so Codex stops starting a <code>renku</code> command that is gone:</p>
+          <pre class="tutorial-command"><code>[plugins."renku@renku".mcp_servers.renku]
+enabled = true</code></pre>
           <h3>Terminal</h3>
-          <pre class="tutorial-command"><code>claude plugin marketplace update renku-cloud
-claude plugin update renku-cloud@renku-cloud
-codex plugin marketplace upgrade renku-cloud</code></pre>
-          <p>To have Claude Code update the plugin by itself, turn on auto-update for <code>renku-cloud</code> in <code>/plugin</code> → <strong>Marketplaces</strong>.</p>
-          <p>To remove from a terminal: <code>claude plugin marketplace remove renku-cloud</code>, or <code>codex plugin remove renku-cloud@renku-cloud</code> then <code>codex plugin marketplace remove renku-cloud</code>.</p>
+          <pre class="tutorial-command"><code>claude plugin marketplace update renku
+claude plugin update renku@renku
+codex plugin marketplace upgrade renku</code></pre>
+          <p>To remove from a terminal: <code>claude plugin uninstall renku@renku</code>, or <code>codex plugin remove renku@renku</code>.</p>
+        </section>
+        <section class="lesson-section" id="move">
+          <h2>Moving from the Renku Cloud plugin</h2>
+          <p>Before version 0.6.0, Renku Cloud had its own plugin, Renku Cloud. If your agent tells you that you need a newer plugin, move to the Renku plugin once:</p>
+          <ol>
+            <li>Add Renku as <a href="#cloud-claude">Renku Cloud in the Claude app</a> or <a href="#cloud-chatgpt">Renku Cloud in the ChatGPT app</a> describes. GitHub forwards the old marketplace address, so a marketplace you already added shows Renku after <strong>Check for updates</strong> (Claude) or an app restart (ChatGPT).</li>
+            <li>Remove Renku Cloud, the old plugin.</li>
+            <li>Sign in to <code>renku-cloud</code> again: the connection has a new name, so the old sign-in doesn’t carry over.</li>
+          </ol>
+          <p>Your Renku Cloud account and films are unchanged.</p>
         </section>
         <section class="lesson-section" id="troubleshooting">
           <h2>Troubleshooting</h2>
           <ul>
-            <li><strong>Renku Cloud shows as not connected, or the agent can’t reach it:</strong> connect it again: the Connectors tab in the Claude app, or <strong>Connect</strong> in the ChatGPT app.</li>
+            <li><strong>Renku Cloud shows as not connected, or the agent can’t reach it:</strong> with Renku on your computer, run <code>renku cloud sign-in</code>. Otherwise connect it again: the Connectors tab in the Claude app, or Authenticate on <code>renku-cloud</code> in the ChatGPT app’s Settings → MCP servers.</li>
             <li><strong>Sign-in works but Renku Cloud refuses you:</strong> your account isn’t a member of Renku Cloud yet. Sign in with the address your invitation was sent to, after accepting the invitation.</li>
-            <li><strong>Every Renku skill appears twice:</strong> both plugins are installed. <a href="#switch">Remove one</a>.</li>
-            <li><strong>Renku Cloud is marked Installed locally in the desktop app and never updates:</strong> it was added in the desktop app, which installed it on that computer only. Open its <strong>⋯</strong> menu and uninstall it, then add Renku Cloud on claude.ai as <a href="#cloud-claude">Renku Cloud in the Claude app</a> describes.</li>
-            <li><strong>The marketplace is there but Renku Cloud isn’t in Your plugins:</strong> adding the marketplace doesn’t add the plugin. Search for <code>renku</code> in Plugins, open <strong>Renku cloud</strong> and select <strong>Add</strong>.</li>
+            <li><strong>Every Renku skill appears twice:</strong> the old Renku Cloud plugin is still installed next to Renku. <a href="#move">Remove it</a>.</li>
+            <li><strong>Renku is marked Installed locally in the Claude desktop app and never updates:</strong> it was added in the desktop app’s Code tab, which installed it on that computer only. Open its <strong>⋯</strong> menu and uninstall it, then add Renku on claude.ai as <a href="#cloud-claude">Renku Cloud in the Claude app</a> describes.</li>
+            <li><strong>The marketplace is there but Renku isn’t in Your plugins:</strong> adding the marketplace doesn’t add the plugin. Search for <code>renku</code> in Plugins, open <strong>Renku</strong> and select <strong>Add</strong>.</li>
             <li><strong>Codex asks before each file goes up or down:</strong> your agent moves files to and from Renku Cloud with <code>curl</code>, which needs network access. Allow it when Codex asks.</li>
           </ul>
         </section>

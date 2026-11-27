@@ -87,7 +87,7 @@ describe('/mcp', () => {
   });
 });
 
-describe('/mcp and the person\'s Renku Cloud plugin', () => {
+describe('/mcp and the person\'s Renku plugin', () => {
   async function bundledReleases(): Promise<PluginReleases> {
     const releases = await pluginReleases(BUNDLED_PRODUCT_FILES);
     expect(releases, 'the bundled studio-skills commit has a release tag merged into it').not.toBeNull();

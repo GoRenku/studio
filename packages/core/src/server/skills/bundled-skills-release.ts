@@ -10,7 +10,7 @@ const RELEASE_TAG = /^v\d+\.\d+\.\d+$/;
 /**
  * Which studio-skills commit this Renku bundles, its release tag when that
  * commit is a release, and the two plugin releases Renku Cloud compares an
- * installed Renku Cloud plugin against.
+ * installed Renku plugin against.
  */
 export interface BundledSkillsRelease {
   commit: string;

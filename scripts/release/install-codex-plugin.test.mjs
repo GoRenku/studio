@@ -6,8 +6,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { installCodexPlugin, refreshCodexPermissions } from '../../distribution/install-codex-plugin.mjs';
 
-function fixture({ existing, enabled = true, failure, unavailable = false, verified = true } = {}) {
+function fixture({ existing, enabled = true, failure, unavailable = false, verified = true, connections } = {}) {
   const calls = [];
+  const switched = [];
   const records = [];
   const messages = [];
   const plugin = { pluginId: 'renku@renku', installed: true, enabled };
@@ -24,7 +25,8 @@ function fixture({ existing, enabled = true, failure, unavailable = false, verif
     if (args[1] === 'list') return { marketplaces: existing ? [{ name: 'renku', marketplaceSource: existing }] : [] };
     return {};
   };
-  return { calls, records, messages, options: { run, record: async (value) => records.push(value), report: (message) => messages.push(message) } };
+  const setUpConnections = connections ?? (async () => { switched.push(calls.length); return []; });
+  return { calls, records, messages, switched, options: { run, setUpConnections, record: async (value) => records.push(value), report: (message) => messages.push(message) } };
 }
 
 test('installs through the public commands and records only verified success', async () => {
@@ -32,13 +34,21 @@ test('installs through the public commands and records only verified success', a
   assert.equal(await installCodexPlugin(setup.options), true);
   assert.deepEqual(setup.records, [false, true]);
   assert.deepEqual(setup.calls.slice(2), [
-    ['marketplace', 'add', 'GoRenku/studio-skills', '--json'],
+    ['marketplace', 'add', 'GoRenku/renku-plugin', '--json'],
     ['marketplace', 'upgrade', 'renku', '--json'], ['add', 'renku@renku', '--json'], ['list', '--json'],
   ]);
+  assert.deepEqual(setup.switched, [setup.calls.length], 'the connections are switched after the verified install');
+});
+
+test('a failed connection switch records false and says so', async () => {
+  const setup = fixture({ connections: async () => { throw new Error('INSTALL012 Codex config/value/write: Write denied'); } });
+  assert.equal(await installCodexPlugin(setup.options), false);
+  assert.deepEqual(setup.records, [false]);
+  assert.match(setup.messages[0], /INSTALL014 Renku's Codex connections were not switched: INSTALL012/);
 });
 
 test('updates the existing official marketplace', async () => {
-  const setup = fixture({ existing: { sourceType: 'git', source: 'https://github.com/GoRenku/studio-skills.git' } });
+  const setup = fixture({ existing: { sourceType: 'git', source: 'https://github.com/GoRenku/renku-plugin.git' } });
   assert.equal(await installCodexPlugin(setup.options), true);
 });
 
@@ -86,7 +96,9 @@ export async function recordCodexPluginInstallation(installed) {
     : '#!/bin/sh\nfor arg in "$@"; do if [ "$arg" = --help ]; then echo "--json --ref"; exit 0; fi; done\necho "Network unavailable" >&2\nexit 1\n', { mode: 0o755 });
   const script = path.join(distribution, 'install-codex-plugin.mjs');
   copyFileSync(new URL('../../distribution/install-codex-plugin.mjs', import.meta.url), script);
-  copyFileSync(new URL('../../distribution/codex-cli.mjs', import.meta.url), path.join(distribution, 'codex-cli.mjs'));
+  for (const file of ['codex-cli.mjs', 'codex-app-server.mjs', 'codex-plugin-connections.mjs']) {
+    copyFileSync(new URL(`../../distribution/${file}`, import.meta.url), path.join(distribution, file));
+  }
   const state = path.join(root, 'recorded.json');
   const codexHome = path.join(root, 'codex-profile');
   mkdirSync(codexHome);

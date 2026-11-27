@@ -7,7 +7,7 @@ import {
 } from '@gorenku/studio-core/server';
 
 /**
- * The request header that carries the installed Renku Cloud plugin's version.
+ * The request header that carries the installed Renku plugin's version.
  * The plugin's connection file sets it: `http_headers` for Codex,
  * `headersHelper` for Claude Code.
  */
@@ -21,7 +21,7 @@ export interface PluginReleases {
   required: string | null;
 }
 
-/** What the agent is told about the person's Renku Cloud plugin; null when nothing. */
+/** What the agent is told about the person's Renku plugin; null when nothing. */
 export type PluginUpdateNotice =
   | { kind: 'available'; installed: string; latest: string }
   | { kind: 'required'; installed: string; required: string; latest: string }

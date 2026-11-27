@@ -9,7 +9,7 @@ const SKILL_NAME = /^[a-z0-9][a-z0-9-]*$/;
 export function registerGuideTool(server: McpServer, skills: ProductFileSource): void {
   server.registerTool('renku_guide', {
     title: 'Read Renku skills',
-    description: 'The Renku skills, for AI apps without the Renku Cloud plugin. Without a name: every skill with one line about it. With a skill name: its SKILL.md, including its cloud note. With "<skill>/<path>": one of the skill\'s reference files that SKILL.md points to.',
+    description: 'The Renku skills, for AI apps without the Renku plugin. Without a name: every skill with one line about it. With a skill name: its SKILL.md, including its cloud note. With "<skill>/<path>": one of the skill\'s reference files that SKILL.md points to.',
     inputSchema: { name: z.string().min(1).max(300).optional() },
     annotations: { readOnlyHint: true, openWorldHint: false },
   }, (input) => guardedTool(async () => toolResult(input.name ? { name: input.name, text: await readGuide(skills, input.name) } : { skills: await listSkills(skills) })));

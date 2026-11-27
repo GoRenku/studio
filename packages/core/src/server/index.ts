@@ -581,6 +581,7 @@ export {
   type BundledSkillsRelease,
 } from './skills/bundled-skills-release.js';
 export { updateRenku } from './installation/renku-update.js';
+export { connectAiAppsToRenkuCloud, disconnectAiAppsFromRenkuCloud } from './installation/ai-app-cloud-connection.js';
 export { checkRenkuUpdate } from './installation/renku-release-check.js';
 export type { RenkuUpdateStatus } from '../client/renku-update.js';
 export { startRenkuUpdateFromStudio } from './installation/renku-update-handoff.js';

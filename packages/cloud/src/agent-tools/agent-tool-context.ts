@@ -14,7 +14,7 @@ export interface AgentToolContext {
   account: DurableObjectStub<AccountObject>;
   /** The AI app of the MCP session, from the client name it gave when it opened. */
   aiApp(): RenkuAiApp;
-  /** What the agent is told about the person's Renku Cloud plugin; null when nothing. */
+  /** What the agent is told about the person's Renku plugin; null when nothing. */
   pluginUpdateNotice: PluginUpdateNotice | null;
 }
 

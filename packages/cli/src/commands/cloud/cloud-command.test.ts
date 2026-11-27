@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { downloadProjectFromRenkuCloud, uploadProjectToRenkuCloud } from '@gorenku/studio-core/server/cloud-account';
+import { connectAiAppsToRenkuCloud, disconnectAiAppsFromRenkuCloud } from '@gorenku/studio-core/server';
+import { deleteCloudSession, downloadProjectFromRenkuCloud, signInToRenkuCloud, uploadProjectToRenkuCloud } from '@gorenku/studio-core/server/cloud-account';
 import { runCloudCommand } from './cloud-command.js';
 
 vi.mock('@gorenku/studio-core/server/cloud-account', () => ({
+  DEFAULT_CLOUD_ORIGIN: 'https://app.gorenku.com',
   uploadProjectToRenkuCloud: vi.fn(),
   downloadProjectFromRenkuCloud: vi.fn(),
   signInToRenkuCloud: vi.fn(),
@@ -10,6 +12,8 @@ vi.mock('@gorenku/studio-core/server/cloud-account', () => ({
 }));
 
 vi.mock('@gorenku/studio-core/server', () => ({
+  connectAiAppsToRenkuCloud: vi.fn(),
+  disconnectAiAppsFromRenkuCloud: vi.fn(),
   createStudioCoordinationService: vi.fn(() => ({ appendStudioEvent: vi.fn(async () => undefined) })),
   createStudioOperationId: vi.fn(() => 'operation_test'),
   resolveRenkuStorageRoot: vi.fn(async () => '/library'),
@@ -58,5 +62,41 @@ describe('renku cloud upload and download', () => {
       code: 'CLI_CLOUD_COMMAND_UNKNOWN',
       suggestion: expect.stringContaining('renku cloud download --project <name>'),
     });
+  });
+});
+
+describe('renku cloud sign-in and sign-out', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('signs Renku in, then connects Renku Cloud in the AI apps', async () => {
+    vi.mocked(signInToRenkuCloud).mockResolvedValue({ origin: 'https://app.gorenku.com' } as Awaited<ReturnType<typeof signInToRenkuCloud>>);
+    const io = createIo();
+    await expect(runCloudCommand({ input: ['sign-in'], json: true, io })).resolves.toBe(0);
+    expect(connectAiAppsToRenkuCloud).toHaveBeenCalledOnce();
+    expect(JSON.parse(io.stdout.log.mock.calls.at(-1)?.[0])).toEqual({ signedIn: true, origin: 'https://app.gorenku.com', aiAppsConnected: true });
+  });
+
+  it('leaves the AI apps alone when signed in to another Renku Cloud address', async () => {
+    vi.mocked(signInToRenkuCloud).mockResolvedValue({ origin: 'http://127.0.0.1:8787' } as Awaited<ReturnType<typeof signInToRenkuCloud>>);
+    const io = createIo();
+    await runCloudCommand({ input: ['sign-in'], cloudOrigin: 'http://127.0.0.1:8787', json: false, io });
+    expect(connectAiAppsToRenkuCloud).not.toHaveBeenCalled();
+    expect(io.stdout.log).toHaveBeenLastCalledWith('Codex and Claude Code connect only to https://app.gorenku.com; they were left as they are.');
+  });
+
+  it('does not connect the AI apps when the Renku sign-in fails', async () => {
+    vi.mocked(signInToRenkuCloud).mockRejectedValue(new Error('sign-in refused'));
+    await expect(runCloudCommand({ input: ['sign-in'], json: false, io: createIo() })).rejects.toThrow('sign-in refused');
+    expect(connectAiAppsToRenkuCloud).not.toHaveBeenCalled();
+  });
+
+  it('signs Renku out, then disconnects the AI apps', async () => {
+    vi.mocked(deleteCloudSession).mockResolvedValue(true);
+    const io = createIo();
+    await expect(runCloudCommand({ input: ['sign-out'], json: false, io })).resolves.toBe(0);
+    expect(disconnectAiAppsFromRenkuCloud).toHaveBeenCalledOnce();
+    expect(io.stdout.log).toHaveBeenCalledWith('Signed out of Renku Cloud on this computer.');
   });
 });

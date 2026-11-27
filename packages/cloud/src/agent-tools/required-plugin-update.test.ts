@@ -16,7 +16,7 @@ async function connectWith(session: PluginSession, clientName: string): Promise<
   return client;
 }
 
-describe('a Renku Cloud plugin older than the required release', () => {
+describe('a Renku plugin older than the required release', () => {
   const notice = { kind: 'required' as const, installed: '0.5.3', required: '0.6.0', latest: '0.7.0' };
 
   it('opens the session with the strong notice, and every command result carries it while the commands still run', async () => {

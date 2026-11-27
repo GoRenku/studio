@@ -124,6 +124,9 @@ export function createCodexCli({ platform = process.platform, env = process.env,
   const executable = selectExecutable(runtime);
   return {
     plugin: (args) => JSON.parse(output(invoke(runtime, executable, ['plugin', ...args]), `codex plugin ${args.join(' ')} failed`)),
+    mcp: (args) => JSON.parse(output(invoke(runtime, executable, ['mcp', ...args]), `codex mcp ${args.join(' ')} failed`)),
+    /** The program and arguments that run `codex <args>`, for a command the person watches, such as a sign-in. */
+    command: (args) => cliCommand(runtime, executable, args),
     startAppServer(cwd) {
       const command = cliCommand(runtime, executable, ['app-server', '--stdio']);
       return spawn(command.executable, command.args, { env, cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });

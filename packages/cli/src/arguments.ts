@@ -79,8 +79,9 @@ Commands
   studio current       Show current Studio focus and context
   studio start         Start the local Renku Studio web application
   studio stop          Stop the local Renku Studio server
-  cloud sign-in        Sign this computer in to Renku Cloud in the browser; optional --cloud-origin <url>
-  cloud sign-out       Forget the Renku Cloud sign-in on this computer
+  cloud sign-in        Sign this computer and its AI apps (Codex, Claude Code) in to Renku Cloud in the browser;
+                       optional --cloud-origin <url> signs in Renku's own commands only
+  cloud sign-out       Sign this computer and its AI apps out of Renku Cloud
   cloud upload         Send --project to Renku Cloud as a new project; running it again goes on where it stopped
   cloud download       Bring --project from Renku Cloud into this computer's Project Library
   update               Update Renku and its Claude/Codex plugins

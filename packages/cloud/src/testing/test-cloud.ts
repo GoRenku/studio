@@ -240,7 +240,7 @@ export interface TestCloud {
   /**
    * An AI app connected to /mcp with an agent token, as `clientName` with the
    * client capabilities given; with `pluginVersion`, every request carries it
-   * as a Renku Cloud plugin's connection file sends it.
+   * as a Renku plugin's connection file sends it.
    */
   connect(clientName?: string, capabilities?: Record<string, unknown>, options?: { pluginVersion?: string }): Promise<TestAgent>;
   /** A signed-in browser tab: the session cookie, and for Studio's changes its API token, sent from this origin. */
