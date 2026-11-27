@@ -794,7 +794,7 @@ The fixtures are made by the tests themselves, not taken from real films:
 | J4 | Model menus in Settings | Cloud | The bundled Default Model List is linked when the account is first used, and Studio's default-models route lists it. |
 | J5 | History and going back to an earlier save | Cloud, Real accounts | A rewind goes back to an earlier time, releases the files added since and can be undone; a time out of range changes nothing; an unfinished restore finishes when the history page opens; an upload on its way is dropped. V11 and V12 on real storage. |
 | J6 | Working offline | None | Offline work is the local edition, covered by its own suites. |
-| K1 | Skill text reaches the agent | Package | The Renku Cloud plugin is the Renku plugin, every committed skill file with it, with the cloud MCP address. |
+| K1 | Skill text reaches the agent | Package | One Renku plugin, every committed skill file with it, with the Renku Cloud connection `renku-cloud` (plan 0269). |
 | K2 | Skills and Renku in step | Package, Cloud | The Worker bundles the committed studio-skills files with the commit they came from, and `info` shows that commit and its release tag. |
 | K3 | 366 instructions in 22 skills written for one computer | Package, Agent evals | Every skill has a cloud section; the evals follow them. |
 | K4 | Skill files given to commands: --route-index, the default model list | Package | `skill:<skill>/<path>` finds the bundled file; `--route-index` and the default model list read it. |

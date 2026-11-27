@@ -28,13 +28,12 @@ second deploy (V7) says so, and the person decides whether to run it.
    `https://app.gorenku.com` shows the Project Library for your signed-in
    account. Note the deployed commit (`git rev-parse HEAD` in the studio
    checkout).
-2. **The Renku Cloud plugin.** Add `GoRenku/renku-cloud-plugin` in the app you
-   check with, as V16 (Claude app) and V17 (ChatGPT app) describe. Before the
-   first Renku Skills release has published it, build it in studio-skills
-   with `pnpm build:cloud-plugin` and add `dist/renku-cloud-marketplace/`
-   instead (`pnpm codex:cloud` does this for Codex). Only one Renku plugin can
-   be installed at a time, so remove the local `renku` plugin first. The
-   plugin's MCP server is `https://app.gorenku.com/mcp`.
+2. **The Renku plugin, signed in to Renku Cloud.** Add `GoRenku/renku-plugin`
+   in the app you check with, as V16 (Claude app) and V17 (ChatGPT app)
+   describe, or run `renku cloud sign-in` on a computer with Renku. To check an
+   unreleased build, run `pnpm codex:dev` in studio-skills for Codex, or add
+   its `dist/renku-marketplace/` after `pnpm build:plugin`. The plugin's
+   Renku Cloud connection is `renku-cloud`, at `https://app.gorenku.com/mcp`.
 3. **Provider accounts** (V2–V5). fal, ElevenLabs and Replicate accounts with
    a little credit. Connect each provider's own MCP server in the AI app you
    use for its check, signed in with that account, following the provider's
@@ -63,7 +62,7 @@ Panels open in the Codex desktop app today. This check proves they also work
 when the panel server runs in the Project's ProjectObject behind
 `https://app.gorenku.com/mcp`.
 
-Steps, in the Codex desktop app with the Renku Cloud plugin:
+Steps, in the Codex desktop app with the Renku plugin signed in to Renku Cloud:
 
 1. Start a new chat on the test project and ask: "Use media-producer to make
    one cast profile image for <Cast Member> with fal, using <project image> as
@@ -109,7 +108,7 @@ Proves fal's live tool list can run Renku's flow, that fal fetches Renku's
 reference links, and that results carry the request id and, for drafts,
 `draft_id`.
 
-Steps, in Codex or Claude Code with the Renku Cloud plugin and fal's MCP
+Steps, in Codex or Claude Code with the Renku plugin signed in to Renku Cloud and fal's MCP
 server connected:
 
 1. Ask the agent to list fal's MCP tools. Write down the tools for submitting
@@ -167,7 +166,7 @@ Cases: F15, F6
 Proves ElevenLabs' MCP server gives exact control of the model, the voice,
 the seed and the number of takes, for voice samples and dialogue audio.
 
-Steps, in Codex or Claude Code with the Renku Cloud plugin and ElevenLabs' MCP
+Steps, in Codex or Claude Code with the Renku plugin signed in to Renku Cloud and ElevenLabs' MCP
 server connected:
 
 1. Ask the agent to list ElevenLabs' MCP tools and show the parameters of its
@@ -212,7 +211,7 @@ Cases: F6
 
 Proves Replicate's remote tool list can run Renku's flow.
 
-Steps, in Codex or Claude Code with the Renku Cloud plugin and Replicate's
+Steps, in Codex or Claude Code with the Renku plugin signed in to Renku Cloud and Replicate's
 MCP server connected (its sign-in asks for the person's Replicate token,
 which Replicate keeps):
 
@@ -253,7 +252,7 @@ Cases: F8
 Proves that provider jobs recorded in one session are found and finished by
 a new session, after the account's objects have left memory.
 
-Steps, in the Codex desktop app with the Renku Cloud plugin and fal's MCP
+Steps, in the Codex desktop app with the Renku plugin signed in to Renku Cloud and fal's MCP
 server connected:
 
 1. Save casting defaults for the test project: one fal image model with two
@@ -297,7 +296,7 @@ only in Wrangler's local runtime (where the Worker's first request took about
 1.5–1.9 s, warm Studio reads 2–13 ms and an agent command 15–40 ms).
 
 Steps, in a browser with its developer tools' network panel open, and in
-Claude Code or Codex with the Renku Cloud plugin:
+Claude Code or Codex with the Renku plugin signed in to Renku Cloud:
 
 1. Right after the deploy, before anything else uses the account, load
    `https://app.gorenku.com`. Write down the time to the first byte of the
@@ -335,7 +334,7 @@ Proves a batch keeps running in the AccountObject after its first call
 answers, that the agent can keep waiting with the run id, and that a run lost
 in a restart says so.
 
-Steps, in Claude Code or Codex with the Renku Cloud plugin:
+Steps, in Claude Code or Codex with the Renku plugin signed in to Renku Cloud:
 
 1. Ask the agent to record a staging for one Shot Plan of the test project
    with `shot-plan staging record`, and not to open the recorder link until
@@ -437,7 +436,7 @@ Cases: C2
 Proves the Worker fetches a large public file into R2 within the AI app's
 tool timeout.
 
-Steps, in Claude Code and in Codex with the Renku Cloud plugin:
+Steps, in Claude Code and in Codex with the Renku plugin signed in to Renku Cloud:
 
 1. Pick a public https file of 1 GB or more whose SHA-256 you know, for
    example a release asset you published yourself.
@@ -625,28 +624,29 @@ smaller archive per request.
 
 ## V16: Adding Renku Cloud In The Claude App
 
-Proves that a person adds the Renku Cloud plugin, connects it and uses it from
-the Claude desktop app alone, with no terminal. Run it after the first Renku
-Skills release has published `GoRenku/renku-cloud-plugin`, with an invited
-account that has no Renku plugin yet.
+Proves that a person adds the Renku plugin, connects Renku Cloud and uses it
+from the Claude desktop app alone, with no terminal. Run it after a Renku
+Skills release has published `GoRenku/renku-plugin`, with an invited account
+that has no Renku plugin yet.
 
 Steps:
 
-1. In the Claude desktop app: Customize → Plugins → Add → Add marketplace,
-   enter `GoRenku/renku-cloud-plugin`. Write down whether Renku Cloud appears.
-2. Select Renku Cloud → Add. Open it, go to its Connectors tab and write down
-   the connector's state. Select Add, then Connect, and sign in with the
-   invited email in the browser.
-3. Start a new local session in the Code tab. Type `/renku-cloud:` and write
-   down whether the Renku Cloud skills are listed.
-4. Ask: "Use Renku Cloud to list my projects."
+1. On claude.ai: Plugins → Add → Add marketplace, enter
+   `GoRenku/renku-plugin`. Write down whether Renku appears. Once Renku is in
+   Anthropic's directory, find it in Discover instead.
+2. Select Renku → Add. Open it, go to its Connectors tab and write down the
+   state of `renku-cloud`. Select Connect, and sign in with the invited email
+   in the browser.
+3. Start a new local session in the Code tab. Type `/renku:` and write down
+   whether the Renku skills are listed, once each.
+4. Ask: "Which Renku film am I working on?"
 
 Expected:
 
-- Step 1 needs no terminal, and Renku Cloud is listed.
+- Step 1 needs no terminal, and Renku is listed.
 - Step 2 ends with the connector Connected.
-- Step 3 lists the skills; step 4 calls `renku_command` and lists the
-  account's projects.
+- Step 3 lists the skills; step 4 calls `renku_command` and names the
+  account's current project, or says there is none.
 
 If it fails: record the step, the app's message and the Claude desktop app's
 version (Claude → About Claude). Say whether the marketplace, the connector or
@@ -659,19 +659,21 @@ Proves the same for Codex in the ChatGPT app. Same preconditions as V16.
 Steps:
 
 1. In the ChatGPT app: Settings → Manage plugins, skills, and MCPs → Add →
-   Add a marketplace. Source: `GoRenku/renku-cloud-plugin`; leave the Git ref
+   Add a marketplace. Source: `GoRenku/renku-plugin`; leave the Git ref
    empty. Write down whether the marketplace is added.
-2. Install Renku Cloud. Select Connect when the app asks, and sign in with the
+2. Install Renku. Sign in to `renku-cloud` when the app asks, with the
    invited email in the browser.
-3. Start a new Codex chat and ask: "Use Renku Cloud to list my projects."
+3. Start a new Codex chat and ask: "Which Renku film am I working on?" Write
+   down whether any warning about a `renku` connection appears.
 4. Back in Settings → Manage plugins, skills, and MCPs, select Upgrade
-   marketplace for `renku-cloud`.
+   marketplace for `renku`.
 
 Expected:
 
-- Steps 1 and 2 need no terminal and end with Renku Cloud installed and
+- Steps 1 and 2 need no terminal and end with Renku installed and Renku Cloud
   connected.
-- Step 3 calls `renku_command` and lists the account's projects.
+- Step 3 calls `renku_command` and names the account's current project, with
+  no warning: the local `renku` connection ships switched off.
 - Step 4 finishes without an error.
 
 If it fails: record the step, the app's message and the ChatGPT app's version.

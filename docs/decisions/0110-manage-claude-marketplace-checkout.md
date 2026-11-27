@@ -4,6 +4,8 @@ Date: 2026-10-07
 
 Status: accepted
 
+Checkout source updated by [ADR 0145](0145-one-renku-plugin.md): `https://github.com/GoRenku/renku-plugin.git`.
+
 Renku clones `https://github.com/GoRenku/studio-skills.git` into
 `<install-root>/plugins/claude/renku` and registers that directory through Claude's
 documented local-marketplace command. Use this flow on both macOS and Windows.

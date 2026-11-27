@@ -236,7 +236,7 @@ server starts. The staging recording cases use Google Chrome (WebCodecs).
 One worker, no retries.
 
 **Q3 agent evals** run Claude Code (`claude -p`) and the Codex CLI
-(`codex exec`) headless with the Renku Cloud plugin. The cases are Markdown
+(`codex exec`) headless with the Renku plugin. The cases are Markdown
 files in `scripts/cloud-evals/cases/`, and pass or fail comes from the
 project afterwards and the recorded calls, never from the transcript. For
 each run the runner starts this repository's launcher,

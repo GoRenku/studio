@@ -173,7 +173,7 @@ pnpm deploy:cloud
 ### After A Skills Release
 
 Deploy after each studio-skills release. The Worker learns the latest and the
-required Renku Cloud plugin release only from the skills it bundles, and tells
+required Renku plugin release only from the skills it bundles, and tells
 an AI app whose plugin is older (ADR 0144). The bundle summary the build
 prints names both.
 

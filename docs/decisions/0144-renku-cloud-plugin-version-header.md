@@ -4,6 +4,8 @@ Date: 2026-11-20
 
 Status: accepted
 
+Updated by [ADR 0145](0145-one-renku-plugin.md): the version header now comes from the one Renku plugin.
+
 Implemented by plan 0267; the connection files split per app by plan 0268.
 Applies [ADR 0140](0140-run-renku-cloud-on-durable-objects.md) to the Renku
 Cloud plugin's updates.

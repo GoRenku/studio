@@ -4,6 +4,8 @@ Date: 2026-08-10
 
 Status: accepted
 
+Marketplace source updated by [ADR 0145](0145-one-renku-plugin.md): the Renku plugin is published to the generated `GoRenku/renku-plugin`.
+
 > [ADR 0123](0123-publish-studio-releases-as-latest-with-commit-notes.md)
 > narrows the release type and notes: Studio GitHub Releases are published as
 > full releases marked Latest, with notes built from commit subjects. The

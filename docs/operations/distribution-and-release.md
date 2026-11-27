@@ -10,8 +10,8 @@ Renku is installed as two independently released products:
 
 - `GoRenku/studio` publishes the `renku` CLI, browser Studio, local server,
   private Node runtime, migrations, and native archives.
-- `GoRenku/studio-skills` publishes the existing Renku plugin and skills
-  through its own repository marketplace.
+- `GoRenku/studio-skills` publishes the Renku plugin and skills to the
+  generated marketplace repository `GoRenku/renku-plugin` (plan 0269).
 
 The repositories do not share versions, tags, release commits, or publication
 commands. Studio artifacts never contain plugin, marketplace, or skills paths.
@@ -131,21 +131,26 @@ The focused bundled `distribution/install-codex-plugin.mjs` also installs the
 Codex plugin using the user's existing CLI profile and the public commands:
 
 ```text
-codex plugin marketplace add GoRenku/studio-skills --ref beta --json
+codex plugin marketplace add GoRenku/renku-plugin --json
 codex plugin marketplace upgrade renku --json
 codex plugin add renku@renku --json
 codex plugin list --json
 ```
 
-It checks installed/enabled state before Core records `codex-plugin.json` beside
-the platform config. CLI absence or unsupported plugin commands records false
+It checks installed/enabled state, then sets the plugin's two connection
+switches through Codex's own `config/value/write` request to `codex
+app-server` (`distribution/codex-plugin-connections.mjs`): the local panel
+connection `renku` on, and `renku-cloud` off unless Codex already holds a
+Renku Cloud sign-in. It writes only switches that aren't set yet. A failed
+switch is reported with `INSTALL014` and records false. Only then does Core
+record `codex-plugin.json` beside the platform config. CLI absence or unsupported plugin commands records false
 and skips this step. Conflicting sources, disabled plugins, network errors and
 failed verification are reported with `INSTALL011`; Claude setup still
 runs. Core state failures use `CONFIG017`. Codex CLI is never installed by Renku.
 Both `renku update` and `renku update skills` repeat the plugin step.
 
 Before shipping the runtime, publish the sister plugin with matching strict
-SemVer manifest versions, its `codex.mcp.json` declaration and the beta branch.
+SemVer manifest versions to `GoRenku/renku-plugin`.
 Run native Mac/Windows Desktop acceptance with and without Codex CLI, reopen
 Desktop, exercise the Route Chooser and review panel and update an installed plugin.
 
@@ -164,7 +169,7 @@ Desktop cache layouts remain observed application details, not a stable API:
 - Mac: `~/Library/Application Support/Claude/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude`.
 - Windows: `%APPDATA%\Claude\claude-code\<version>\<hash>\claude.exe`.
 
-`checkout.mjs` clones `https://github.com/GoRenku/studio-skills.git` into
+`checkout.mjs` clones `https://github.com/GoRenku/renku-plugin.git` into
 `<install-root>/plugins/claude/renku`. On subsequent setup/update runs it checks
 the origin and clean working tree, fetches the remote default branch, and
 fast-forwards without overwriting local work. The checkout survives runtime
@@ -272,7 +277,7 @@ versions that do not satisfy that age fail resolution, missing registry publish
 times fail resolution, and lockfiles are rechecked rather than trusted
 blindly. The product assembler applies this policy while creating the bundled
 dependency tree on all three release targets. End-user setup invokes the bundled
-plugin setup modules without npm resolution. The `GoRenku/studio-skills`
+plugin setup modules without npm resolution. The `GoRenku/renku-plugin`
 repository supplies plugin content, fetched independently from runtime releases.
 This closes the unguarded npm-download path; the dependency policy is not a
 guarantee that every accepted package or skill is free of malicious content.
@@ -459,12 +464,12 @@ pnpm release
 ```
 
 Patch is the default; `pnpm release:minor` and `pnpm release:major` are also
-available. Prepare changes only the four manifest version fields, runs the
+available. Prepare changes only the two manifest version fields, runs the
 focused release tests, commits `release: vX.Y.Z`, and creates an annotated tag.
 
 `--required` (`pnpm release:minor -- --required`) also writes the new tag into
 studio-skills' `cloud-plugin-required-release.json`, in the same commit: the
-oldest Renku Cloud plugin release that still works with Renku Cloud. Use it
+oldest Renku plugin release that still works with Renku Cloud. Use it
 for the release that adapts the skills to a Renku Cloud change older skills
 can't follow, then deploy Renku Cloud (`docs/operations/cloud-deploy.md`,
 After A Skills Release). The bump type is the one argument that is not an
@@ -474,9 +479,8 @@ file that is missing or holds neither null nor a tag fails with
 than the manifests with `SKILLS_RELEASE027`. The dry run says whether the
 release would be required.
 Publish pushes `main` and the tag, creates or reuses the tag's generated-notes
-GitHub Release, verifies that release exists, fast-forwards remote `beta` to
-the released commit without checking the branch out locally, and then
-publishes the Renku Cloud plugin to its generated repository.
+GitHub Release, verifies that release exists, and then publishes the Renku
+plugin to its generated repository.
 
 Resume publication with:
 
@@ -487,15 +491,17 @@ pnpm release:publish -- --tag vX.Y.Z
 The release tooling does not change the marketplace catalogs, plugin manifest
 shape, hooks, skills, references, prompts, examples, or evals.
 
-### The Renku Cloud Plugin Repository
+### The Renku Plugin Repository
 
-`GoRenku/renku-cloud-plugin` is generated: it holds the `renku-cloud` plugin
-exactly as studio-skills' `pnpm build:cloud-plugin` builds it, a generated
-`README.md` and the `LICENSE`. People add it in the Claude app (Customize →
-Plugins → Add → Add marketplace) or the ChatGPT app (Settings → Manage plugins,
-skills, and MCPs → Add → Add a marketplace). Nobody edits it.
+`GoRenku/renku-plugin` is generated: it holds the `renku` plugin exactly as
+studio-skills' `pnpm build:plugin` builds it, a generated `README.md` and the
+`LICENSE`. Renku's setup adds it, and people add it in the Claude app (Plugins
+→ Add → Add marketplace) or the ChatGPT app (Settings → Manage plugins,
+skills, and MCPs → Add → Add a marketplace). Nobody edits it. It was
+`GoRenku/renku-cloud-plugin` before plan 0269 renamed it; GitHub forwards the
+old address.
 
-- **Publishing.** After `beta`, publish clones the repository, replaces every
+- **Publishing.** After the GitHub Release, publish clones the repository, replaces every
   file except `.git` with the build, the README and the LICENSE, commits
   `Renku Skills vX.Y.Z` (body: the studio-skills commit), tags it `vX.Y.Z` and
   pushes `main` and the tag atomically, never forced. If the repository
@@ -507,16 +513,16 @@ skills, and MCPs → Add → Add a marketplace). Nobody edits it.
 - **Only the release can push.** Two rulesets, "Updated only by the Renku
   Skills release (branches)" and "(tags)", restrict creating, updating and
   deleting every branch and tag and block force pushes. Their only bypass is
-  deploy keys, and the repository's only deploy key is "renku-cloud-plugin
-  release" (write). GoRenku allows deploy keys
+  deploy keys, and the repository's only deploy key is its release key
+  (write). GoRenku allows deploy keys
   (`deploy_keys_enabled_for_repositories`, turned on with
   `gh api -X PATCH orgs/GoRenku -F deploy_keys_enabled_for_repositories=true`).
 - **The key.** studio-skills' git-ignored `.env` names its private key file:
-  `RENKU_CLOUD_PLUGIN_DEPLOY_KEY=~/.ssh/renku-cloud-plugin-release`
+  `RENKU_PLUGIN_DEPLOY_KEY=<path to the key file>`
   (`.env.example` has the line). The release commands run
   `node --env-file-if-exists=.env`. `pnpm release` and publish check that the
   key exists (`SKILLS_RELEASE020`) and reaches the repository, and that GitHub
-  answers an SSH sign-in with the key as "Hi GoRenku/renku-cloud-plugin!"
+  answers an SSH sign-in with the key as "Hi GoRenku/renku-plugin!"
   (`SKILLS_RELEASE021`), before anything is prepared or pushed;
   `pnpm release -- --dry-run` checks the same. Git pushes with SSH using only
   that key (`-F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -i <key>`):
