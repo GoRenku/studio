@@ -1,6 +1,15 @@
 # 0269 One Renku Plugin
 
-Status: in progress (slices 1–8 built 2026-11-27; slice 9, the outward steps, and the in-app Final Verification wait for the maintainer)
+Status: released to Renku Cloud users (2026-11-27); the local release waits.
+Studio-skills v0.6.0 (`8c46664`, branch `one-renku-plugin`) is published to
+`GoRenku/renku-plugin` (renamed from `renku-cloud-plugin`). Renku Cloud is
+deployed with it as the latest and required release (Worker version
+`47bdd3e3`), and the website shows the Renku Cloud steps for it (`9e5f9732`).
+Local installs are unchanged on purpose: studio-skills `main` stays at v0.5.1,
+and there is no Studio runtime release, so local users see no new release or
+install notice. The local release merges `one-renku-plugin` into
+studio-skills `main`, releases the Studio runtime with the new setup, and
+restores the website page from `1e18b74c`.
 Date: 2026-11-27
 
 ## Review Attention
