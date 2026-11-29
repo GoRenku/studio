@@ -6,10 +6,11 @@ import {
   claimStudioRuntimeDescriptor,
   createDeterministicIdGenerator,
   createProjectDataService,
-  createStudioCoordinationService,
   resolveStudioEventStorePath,
   resolveStudioRuntimeDescriptorPath,
 } from '@gorenku/studio-core/server';
+import { recordStudioTab } from '@gorenku/studio-core/testing/studio-browser-sessions';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runRenkuCli } from '../../src/cli.js';
 import { renderMediaGenerationContext } from '../../src/commands/generation/context-output/index.js';
@@ -87,6 +88,7 @@ describe('renku CLI', () => {
       status: 'created',
       configPath: path.join(homeDir, '.config', 'renku', 'config.yaml'),
       storageRoot,
+      codexPermissions: null,
     });
     expect(stderr).toEqual([]);
   });
@@ -190,6 +192,47 @@ describe('renku CLI', () => {
         status: 'set',
       },
     });
+    expect(stderr).toEqual([]);
+  });
+
+  it('K2: info show names the bundled skills commit and release tag', async () => {
+    await initializeStorageRoot();
+    const createExitCode = await createProject();
+    if (isMissingSqliteBindings(createExitCode, stderr)) {
+      return;
+    }
+    expect(createExitCode).toBe(0);
+    const skillsRoot = path.join(homeDir, 'bundled-skills');
+    await fs.mkdir(skillsRoot, { recursive: true });
+    await fs.writeFile(path.join(skillsRoot, 'SKILLS_RELEASE.json'), JSON.stringify({
+      repository: 'studio-skills', commit: 'abc123', tag: 'v1.4.0', latestRelease: 'v1.4.0', requiredRelease: null, files: 12,
+    }));
+
+    const configuredSkillsRoot = process.env.RENKU_SKILLS_ROOT;
+    try {
+      delete process.env.RENKU_SKILLS_ROOT;
+      stdout = [];
+      stderr = [];
+      expect(await runRenkuCli(['info', 'show', '--project', 'constantinople', '--json'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);
+      expect(JSON.parse(stdout.join('\n'))).not.toHaveProperty('bundledSkills');
+
+      process.env.RENKU_SKILLS_ROOT = skillsRoot;
+      stdout = [];
+      expect(await runRenkuCli(['info', 'show', '--project', 'constantinople', '--json'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);
+      expect(JSON.parse(stdout.join('\n'))).toMatchObject({
+        project: { projectName: 'constantinople' },
+        bundledSkills: { commit: 'abc123', tag: 'v1.4.0', latestRelease: 'v1.4.0', requiredRelease: null },
+      });
+      stdout = [];
+      expect(await runRenkuCli(['info', 'show', '--project', 'constantinople'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);
+      expect(stdout).toContain('Bundled skills: abc123 (v1.4.0)');
+    } finally {
+      if (configuredSkillsRoot === undefined) {
+        delete process.env.RENKU_SKILLS_ROOT;
+      } else {
+        process.env.RENKU_SKILLS_ROOT = configuredSkillsRoot;
+      }
+    }
     expect(stderr).toEqual([]);
   });
 
@@ -549,7 +592,7 @@ describe('renku CLI', () => {
     stderr = [];
     expect(await runRenkuCli(['cast', 'arc', 'list', '--json'], { homeDir, io: captureIo(stdout, stderr) })).toBe(0);
     expect(JSON.parse(stdout.join('\n')).arcs).toEqual([
-      expect.objectContaining({ castMemberId: facts.castMemberId, kind: 'characterArc', arcType: 'flat', freshness: 'current' }),
+      expect.objectContaining({ castMemberId: facts.castMemberId, arcType: 'flat', freshness: 'current' }),
     ]);
 
     stdout = [];
@@ -629,10 +672,9 @@ describe('renku CLI', () => {
       validationExitCode: 0,
       stderr: [],
     });
-    expect(JSON.parse(stdout.join('\n'))).toMatchObject({
-      valid: true,
-      analysis: { structureModel: 'threeAct' },
-    });
+    const validation = JSON.parse(stdout.join('\n'));
+    expect(validation).toMatchObject({ valid: true, warnings: [] });
+    expect(validation).not.toHaveProperty('analysis');
 
     stdout = [];
     stderr = [];
@@ -1098,7 +1140,7 @@ describe('renku CLI', () => {
           castMemberId,
           name: 'normal-voice',
           voiceIdentity: {
-            provider: 'elevenlabs',
+            provider: 'acme',
             voiceId: 'voice_urban_normal',
           },
           purpose: 'calm strategic baseline',
@@ -1106,8 +1148,8 @@ describe('renku CLI', () => {
             sourceProjectRelativePath: samplePath,
             title: 'Urban normal voice sample',
             generationProvenance: {
-              provider: 'elevenlabs',
-              model: 'eleven_v3',
+              provider: 'acme',
+              model: 'voice-basic',
               mediaKind: 'audio',
               prompt: 'Urban normal voice sample',
               request: { voice: 'voice_urban_normal' },
@@ -1150,7 +1192,7 @@ describe('renku CLI', () => {
         name: 'normal-voice',
         isDefault: true,
         voiceIdentity: {
-          provider: 'elevenlabs',
+          provider: 'acme',
           voiceId: 'voice_urban_normal',
         },
         sample: {
@@ -1226,7 +1268,8 @@ describe('renku CLI', () => {
     }
     await openProjectAndCreateScreenplay();
 
-    const castMemberId = (await createProjectDataService().listCastMembers({ homeDir }))[0]!.id;
+    const projectData = createProjectDataService();
+    const castMemberId = (await projectData.listCastMembers({ homeDir }))[0]!.id;
     const sourcePath = 'generated/media/urban-sheet.png';
     await fs.mkdir(path.dirname(path.join(storageRoot, 'constantinople', sourcePath)), {
       recursive: true,
@@ -1235,6 +1278,7 @@ describe('renku CLI', () => {
       path.join(storageRoot, 'constantinople', sourcePath),
       'sheet bytes'
     );
+    const sheetRoundId = await createCharacterSheetRound(projectData, castMemberId, sourcePath);
 
     stdout = [];
     stderr = [];
@@ -1247,7 +1291,9 @@ describe('renku CLI', () => {
         '--purpose',
         'cast.character-sheet',
         '--target',
-        `cast:${castMemberId}`,
+        `casting-round:${sheetRoundId}`,
+        '--casting-model',
+        'acme-sheet',
         '--source',
         sourcePath,
         '--json',
@@ -1930,7 +1976,6 @@ describe('renku CLI', () => {
       homeDir,
       projectName: 'constantinople',
     });
-    const coordination = createStudioCoordinationService({ homeDir });
     const now = new Date();
     await claimStudioRuntimeDescriptor({
       homeDir,
@@ -1939,14 +1984,8 @@ describe('renku CLI', () => {
       serverUrl: 'http://127.0.0.1:5173',
       now,
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_test',
-      source: { kind: 'studio', browserSessionId: 'studio_browser_test' },
-      createdAt: now.toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
       projectRef: {
         name: project.projectName,
         id: project.id,
@@ -1961,8 +2000,6 @@ describe('renku CLI', () => {
           beatId: 'beat_test0002',
         },
       },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_test' },
-      createdAt: now.toISOString(),
     });
 
     stdout = [];
@@ -2021,7 +2058,7 @@ describe('renku CLI', () => {
         },
       },
       eventStore: {
-        path: '~/.config/renku/studio-events.jsonl',
+        path: '~/.local/state/renku/studio-event-log.jsonl',
         lineCount: 0,
         invalidEventCount: 0,
         warningCount: 0,
@@ -2051,7 +2088,7 @@ describe('renku CLI', () => {
           id: 'studio_event_unsupported',
           version: '0.1.0',
           createdAt: new Date().toISOString(),
-          type: 'studio.focusChanged',
+          type: 'studio.focusRequested',
           projectRef: {
             name: 'constantinople',
             id: 'project_test0001',
@@ -2382,6 +2419,53 @@ describe('renku CLI', () => {
       { homeDir, io: captureIo(stdout, stderr) }
     );
     expect(screenplayExitCode).toBe(0);
+  }
+
+  /** A character sheet belongs to a costume's casting round, and a costume's Look must be cast first. */
+  async function createCharacterSheetRound(
+    projectData: ReturnType<typeof createProjectDataService>,
+    castMemberId: string,
+    candidatePath: string
+  ): Promise<string> {
+    const project = { homeDir, projectName: 'constantinople' };
+    const createRound = async (subject: { kind: 'castLook' | 'castCostume'; id: string }) =>
+      (await projectData.createCastingRound({
+        ...project,
+        document: {
+          kind: 'castingRoundCreate',
+          subject,
+          routes: [{ provider: 'acme', model: { key: 'acme-sheet', name: 'Acme Sheet' }, count: 1 }],
+          maxConcurrentGenerations: 1,
+          referenceAssetFileIds: [],
+          estimatedCost: { amount: 0, currency: 'USD' },
+        },
+      })).round.id;
+    const look = (await projectData.writeCastLooksPlan({
+      ...project,
+      document: { kind: 'castLooksPlan', castMemberId, looks: [{ name: 'Main', sceneIds: [] }] },
+    })).looks[0]!;
+    const candidate = await projectData.attachGenerationMedia({
+      ...project,
+      purpose: 'cast.casting-candidate',
+      target: { kind: 'castingRound', id: await createRound({ kind: 'castLook', id: look.id }) },
+      sourceProjectRelativePath: candidatePath,
+      castingModelKey: 'acme-sheet',
+      providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
+    });
+    await projectData.selectAssetFile({
+      ...project,
+      target: { kind: 'castLook', id: look.id },
+      assetFileId: candidate.assetFile.id,
+    });
+    const costume = (await projectData.writeCastWardrobePlan({
+      ...project,
+      document: {
+        kind: 'castWardrobePlan',
+        castMemberId,
+        costumes: [{ name: 'Workshop', lookId: look.id, wardrobe: ['Leather apron'], continuityNotes: [], sceneIds: [] }],
+      },
+    })).costumes[0]!;
+    return await createRound({ kind: 'castCostume', id: costume.id });
   }
 });
 

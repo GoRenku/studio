@@ -9,7 +9,9 @@ import { createProjectDataService, initRenkuConfig } from '@gorenku/studio-core/
 import { openCurrentProject } from '@gorenku/studio-core/server/project-selection';
 import type { AssetFile } from '@gorenku/studio-core/client';
 import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { createCodexServer } from '../server.js';
+import { testPanelPages, testPanelRuntime } from '../testing/panel-runtime.js';
 import type {
   ImageEditConsumeResult,
   ImageEditDraft,
@@ -87,7 +89,7 @@ beforeAll(async () => {
 
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
-  server = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir });
+  server = createCodexServer({ version: 'test', panelPages: testPanelPages(html), costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
   client = new Client({ name: 'codex-mcp-client', version: '1.0.0' }, { capabilities: { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } } as never });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
@@ -109,7 +111,7 @@ async function writeImage(): Promise<string> {
 
 async function attach(purpose: string, target: Record<string, unknown>, select = false, extra: Record<string, unknown> = {}): Promise<AssetFile> {
   const report = await service.attachGenerationMedia({
-    homeDir, projectName: 'movie', purpose, target, sourceProjectRelativePath: await writeImage(), select, title: `Ana image ${fileCount + 1}`, ...extra,
+    homeDir, projectName: 'movie', providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose, target, sourceProjectRelativePath: await writeImage(), select, title: `Ana image ${fileCount + 1}`, ...extra,
     generationProvenance: { provider: 'acme-images', model: 'image', mediaKind: 'image', prompt: 'Ana', request: {} },
   } as never);
   return report.assetFile as AssetFile;
@@ -117,7 +119,7 @@ async function attach(purpose: string, target: Record<string, unknown>, select =
 
 async function importEdit(base: AssetFile, references = [base]): Promise<AssetFile> {
   const report = await service.attachGenerationMedia({
-    homeDir, projectName: 'movie', purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: base.id },
+    homeDir, projectName: 'movie', providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: base.id },
     sourceProjectRelativePath: await writeImage(),
     generationProvenance: { provider: route.provider, model: route.model, mediaKind: 'image', prompt: 'Edit', request: { prompt: 'Edit', image_urls: references.map((reference) => ({ $file: reference.projectRelativePath, mimeType: 'image/png', reviewLabel: 'Reference' })) } },
   } as never);

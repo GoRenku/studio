@@ -1,10 +1,12 @@
 import { isStructuredError } from '@gorenku/studio-diagnostics';
 import { generationRouteBilling, hostPlanUsageEstimate, type GenerationCostEstimate } from '@gorenku/studio-core/client';
 import type { GenerationCostEstimator } from '@gorenku/studio-codex';
-import { isEngineError, type CostEstimate, type MediaEngine, type ProviderContext } from '@gorenku/studio-engines';
-import { createEngineContext } from './engine-context.js';
+import { isEngineError, type CostEstimate, type MediaEngine, type ProviderCatalogContext } from '@gorenku/studio-engines';
+import { createCatalogContext, type ProviderContextInput } from './engine-context.js';
 import { engineErrorSuggestion } from './engine-errors.js';
 import { createRenkuMediaEngine } from './provider-registry.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 /**
  * The one estimator every review, preview and picker uses. Host plan routes
@@ -14,7 +16,9 @@ import { createRenkuMediaEngine } from './provider-registry.js';
  */
 export function createGenerationCostEstimator(options: {
   mediaEngine?: MediaEngine;
-  createProviderContext?: (input: { provider: string; homeDir?: string; signal: AbortSignal }) => Promise<ProviderContext>;
+  createCatalogContext?: (input: ProviderContextInput) => Promise<ProviderCatalogContext>;
+  /** The runtime's providers; unset, Renku's providers from Engines. */
+  providerCatalog?: ProviderCatalog;
 } = {}): GenerationCostEstimator {
   return {
     async estimate(input) {
@@ -23,8 +27,9 @@ export function createGenerationCostEstimator(options: {
       }
       const controller = new AbortController();
       try {
-        const context = await (options.createProviderContext ?? createEngineContext)({
+        const context = await (options.createCatalogContext ?? createCatalogContext)({
           provider: input.provider,
+          providerCatalog: resolveProviderCatalog(options.providerCatalog),
           homeDir: input.homeDir,
           signal: controller.signal,
         });

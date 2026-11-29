@@ -1,6 +1,7 @@
-import type { ProviderContext } from '../../media/contracts.js';
+import type { ProviderCatalogContext } from '../../media/contracts.js';
 import { BILLING_UNITS, type BillingUnitKey } from '../../pricing/billing-units.js';
 import type { RoutePrice } from '../../pricing/contracts.js';
+import { requireCatalogKey } from '../../shared/catalog-key.js';
 import { isJsonObject } from '../../shared/json-object.js';
 import { PROVIDER_CATALOG_MAX_AGE_MS, retrieveProviderMetadata } from '../../shared/metadata-retrieval.js';
 
@@ -29,14 +30,16 @@ const FAL_UNITS: Record<string, BillingUnitKey> = {
 /**
  * The pricing API gives one unit price per endpoint. Resolution and audio
  * adjustments are not in the API, so the estimate notes that it is a base price.
+ * Fal.ai serves its prices only to key holders.
  */
-export async function readFalPrice(model: string, context: ProviderContext): Promise<RoutePrice | null> {
+export async function readFalPrice(model: string, context: ProviderCatalogContext): Promise<RoutePrice | null> {
+  const apiKey = requireCatalogKey({ provider: 'fal-ai', label: 'Fal.ai', model, record: 'price', context });
   const url = new URL(PRICING_URL);
   url.searchParams.set('endpoint_id', model);
   const metadata = await retrieveProviderMetadata({
     key: { provider: 'fal-ai', model, url: url.toString() },
     context,
-    headers: { Authorization: `Key ${context.credential}` },
+    headers: { Authorization: `Key ${apiKey}` },
     defaultMaxAgeMs: PROVIDER_CATALOG_MAX_AGE_MS,
   });
   const body = metadata.body;
@@ -49,7 +52,7 @@ export async function readFalPrice(model: string, context: ProviderContext): Pro
   const source = { kind: 'providerApi' as const, url: `https://fal.ai/models/${model}`, observedAt: metadata.fetchedAt };
   const key = FAL_UNITS[entry.unit.trim().toLowerCase()];
   if (!key) {
-    return readFalTypicalCallPrice(model, entry.unit, context);
+    return readFalTypicalCallPrice(model, entry.unit, apiKey, context);
   }
   const unit = BILLING_UNITS[key];
   return {
@@ -65,11 +68,11 @@ export async function readFalPrice(model: string, context: ProviderContext): Pro
  * estimate service gives the typical charge of one call from past usage. It
  * ignores the request's settings, and the note says so.
  */
-async function readFalTypicalCallPrice(model: string, unit: string, context: ProviderContext): Promise<RoutePrice> {
+async function readFalTypicalCallPrice(model: string, unit: string, apiKey: string, context: ProviderCatalogContext): Promise<RoutePrice> {
   const metadata = await retrieveProviderMetadata({
     key: { provider: 'fal-ai', model, url: ESTIMATE_URL, contractVersion: 'historical-call-price-1' },
     context,
-    headers: { Authorization: `Key ${context.credential}` },
+    headers: { Authorization: `Key ${apiKey}` },
     body: { estimate_type: 'historical_api_price', endpoints: { [model]: { call_quantity: 1 } } },
     defaultMaxAgeMs: PROVIDER_CATALOG_MAX_AGE_MS,
   });

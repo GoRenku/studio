@@ -12,7 +12,8 @@ import {
 } from '@gorenku/studio-core/server';
 import type { RenkuCliIo } from '../../cli.js';
 import { openStudioBrowser } from './browser-launch.js';
-import { resolveStudioProductLayout } from './studio-product-layout.js';
+import { createProviderComposition } from '../../runtime-composition/provider-composition.js';
+import { resolveStudioProductLayout } from '../../runtime-composition/studio-product-layout.js';
 
 interface StudioStartCommandOptions {
   input: string[];
@@ -48,6 +49,8 @@ export async function runStudioStartCommand(
   try {
     server = await startMovieStudioServer({
       distPath: layout.webAssetFiles,
+      edition: 'local',
+      ...createProviderComposition({ homeDir: options.homeDir }),
       host: STUDIO_DEV_SERVER_HOST,
       port: STUDIO_DEV_SERVER_PORT,
       log: (message) => options.io.stdout.log(message),

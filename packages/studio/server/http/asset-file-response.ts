@@ -5,6 +5,7 @@ import type {
   ResolvedProjectAssetFile,
 } from '@gorenku/studio-core/server';
 import type { ProjectsRouteProjectData } from '../routes/projects.js';
+import { storedObjectResponse } from './stored-object-response.js';
 
 export async function readProjectAssetFileByIdResponse(
   projectData: ProjectsRouteProjectData,
@@ -18,23 +19,33 @@ export async function readProjectAssetFileByIdResponse(
   return projectAssetFileResponse(resolved, request);
 }
 
+const ASSET_FILE_CACHE_CONTROL = 'private, max-age=31536000, immutable';
+
 export async function projectAssetFileResponse(
   resolved: ResolvedProjectAssetFile,
   request?: Request,
 ): Promise<Response> {
-  const contentLength = (await fs.promises.stat(resolved.absolutePath)).size;
+  const contentType = contentTypeForAssetFile(resolved.assetFile);
+  if (resolved.delivery.kind === 'storedObject') {
+    return storedObjectResponse(resolved.delivery, { contentType, headers: { 'Cache-Control': ASSET_FILE_CACHE_CONTROL } });
+  }
+  return await localAssetFileResponse(resolved.delivery.absolutePath, contentType, request);
+}
+
+async function localAssetFileResponse(absolutePath: string, contentType: string, request?: Request): Promise<Response> {
+  const contentLength = (await fs.promises.stat(absolutePath)).size;
   // Without a matching validator, If-Range requires the complete representation.
   const range = request?.method === 'GET' && !request.headers.has('If-Range') ? request.headers.get('Range') : null;
   const bounds = assetFileByteRange(range, contentLength);
   if (bounds === 'unsatisfiable') {
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${contentLength}`, 'Accept-Ranges': 'bytes' } });
   }
-  const stream = fs.createReadStream(resolved.absolutePath, bounds ?? undefined);
+  const stream = fs.createReadStream(absolutePath, bounds ?? undefined);
   return new Response(Readable.toWeb(stream) as ReadableStream<Uint8Array>, {
     status: bounds ? 206 : 200,
     headers: {
-      'Content-Type': contentTypeForAssetFile(resolved.assetFile),
-      'Cache-Control': 'private, max-age=31536000, immutable',
+      'Content-Type': contentType,
+      'Cache-Control': ASSET_FILE_CACHE_CONTROL,
       'Accept-Ranges': 'bytes',
       'Content-Length': String(bounds ? bounds.end - bounds.start + 1 : contentLength),
       ...(bounds ? { 'Content-Range': `bytes ${bounds.start}-${bounds.end}/${contentLength}` } : {}),

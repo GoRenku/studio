@@ -12,6 +12,7 @@ export class MovieStudioPage {
   }
 
   async expectProjectInformationVisible(project: StudioE2eProject): Promise<void> {
+    await this.openProjectInformationTab();
     await expect(
       this.page.getByText(project.projectName, { exact: true })
     ).toBeVisible();
@@ -25,6 +26,7 @@ export class MovieStudioPage {
     projectLanguage: string;
   }): Promise<void> {
     const projectName = decodeURIComponent(new URL(this.page.url()).pathname.split('/')[2] ?? '');
+    await this.openProjectInformationTab();
     await this.page.getByLabel('Title').fill(input.title);
     await this.page.getByLabel('Logline').fill(input.logline);
     await this.page.getByLabel('Synopsis').fill(input.synopsis);
@@ -62,6 +64,7 @@ export class MovieStudioPage {
     synopsis: string;
     projectLanguage: string;
   }): Promise<void> {
+    await this.openProjectInformationTab();
     await expect(this.page.getByLabel('Title')).toHaveValue(input.title);
     await expect(this.page.getByLabel('Logline')).toHaveValue(input.logline);
     await expect(this.page.getByLabel('Synopsis')).toHaveValue(input.synopsis);
@@ -71,35 +74,38 @@ export class MovieStudioPage {
     await expect(this.page.getByText('Add language')).toHaveCount(0);
   }
 
+  /** Project Details opens on its Overview tab; the information fields are on Project Info. */
+  async openProjectInformationTab(): Promise<void> {
+    await this.page.getByRole('tab', { name: 'Project Info' }).click();
+  }
+
   async gotoProject(project: StudioE2eProject): Promise<void> {
     await this.page.goto(`/projects/${encodeURIComponent(project.projectName)}`);
   }
 
-  async gotoAct(project: StudioE2eMovieProject): Promise<void> {
+  async gotoScreenplay(project: StudioE2eProject): Promise<void> {
     await this.page.goto(
-      `/projects/${encodeURIComponent(project.projectName)}/acts/${encodeURIComponent(project.actId)}`
+      `/projects/${encodeURIComponent(project.projectName)}/screenplay`
     );
   }
 
-  async gotoSequence(project: StudioE2eMovieProject): Promise<void> {
-    await this.page.goto(
-      `/projects/${encodeURIComponent(project.projectName)}/sequences/${encodeURIComponent(project.sequenceId)}`
-    );
-  }
-
-  async expectActVisible(): Promise<void> {
-    await expect(
-      this.page.getByRole('button', { name: 'The Bombardment', exact: true })
-    ).toBeVisible();
-    await expect(this.page.getByText('1 scenes · 2 beats')).toBeVisible();
-  }
-
-  async expectSequenceVisible(): Promise<void> {
-    await expect(this.page.getByText('Ceremony Becomes Physics').first())
+  /** Act and Sequence rows only disclose Scenes in the sidebar; they have no routes. */
+  async openSceneThroughScreenplaySections(): Promise<void> {
+    const sidebar = this.page.getByRole('complementary');
+    const sequenceRow = sidebar.getByRole('button', {
+      name: 'The Bombardment 1 scene',
+    });
+    const sceneRow = sidebar.getByRole('button', {
+      name: '1 - Ceremony Becomes Physics Scene',
+    });
+    await expect(sidebar.getByRole('button', { name: 'Act I 1 scene' }))
       .toBeVisible();
-    await expect(
-      this.page.getByRole('button', { name: /01 - Ceremony Becomes Physics/ })
-    ).toBeVisible();
+    await expect(sequenceRow).toHaveCount(0);
+    await sidebar.getByRole('button', { name: 'Expand Act I' }).click();
+    await expect(sequenceRow).toBeVisible();
+    await expect(sceneRow).toHaveCount(0);
+    await sidebar.getByRole('button', { name: 'Expand The Bombardment' }).click();
+    await sceneRow.click();
   }
 
   async gotoCastMember(project: StudioE2eMovieProject): Promise<void> {
@@ -140,23 +146,21 @@ export class MovieStudioPage {
     });
   }
 
-  async waitForResourcePoll(resourceKey: string): Promise<void> {
-    await this.page.waitForResponse(
-      async (response) => {
-        if (
-          response.request().method() !== 'GET' ||
-          !response.url().includes('/studio-api/studio/events?after=')
-        ) {
-          return false;
-        }
-        const body = (await response.json()) as {
-          events?: Array<{ resourceKeys?: string[] }>;
+  /** Waits until Studio receives a change of this resource over its connection, as the agent's command reports it. */
+  async waitForResourceChange(resourceKey: string): Promise<void> {
+    await this.page.evaluate(
+      (key) => new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Studio received no change of ${key}.`)), 15_000);
+        const listener = (event: Event) => {
+          if ((event as CustomEvent<{ resourceKeys: string[] }>).detail.resourceKeys.includes(key)) {
+            clearTimeout(timer);
+            window.removeEventListener('renku:studio-resource-changed', listener);
+            resolve();
+          }
         };
-        return body.events?.some((event) =>
-          event.resourceKeys?.includes(resourceKey)
-        ) ?? false;
-      },
-      { timeout: 15_000 }
+        window.addEventListener('renku:studio-resource-changed', listener);
+      }),
+      resourceKey
     );
   }
 }

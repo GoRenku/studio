@@ -3,7 +3,6 @@ import { ProjectDataError } from '../../project-data-error.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { requireShotPlanStorageContext } from './shot-plan.js';
 import type {
@@ -14,28 +13,13 @@ import type {
 
 type ShotPlanVideoReferenceDestinationKind = 'shotPlan.videoReference';
 
-export async function resolveShotPlanVideoReferenceDestinationFile(
-  input: DestinationFileInput<ShotPlanVideoReferenceDestinationKind>
-): Promise<ProjectRelativePath> {
-  validateReferenceMedia(input);
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanVideoReferenceDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: input.destination.role,
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveShotPlanVideoReferenceDestinationFileSync(
+export function resolveShotPlanVideoReferenceDestinationFile(
   input: DestinationFileInput<ShotPlanVideoReferenceDestinationKind>
 ): ProjectRelativePath {
   validateReferenceMedia(input);
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveShotPlanVideoReferenceDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveShotPlanVideoReferenceDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: input.destination.role,
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -44,25 +28,19 @@ export function resolveShotPlanVideoReferenceDestinationFileSync(
   });
 }
 
-export async function resolveShotPlanVideoReferenceDestinationRoot(
-  input: DestinationRootInput<ShotPlanVideoReferenceDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveShotPlanVideoReferenceDestinationRootSync(input);
-}
-
-export function resolveShotPlanVideoReferenceDestinationRootSync(
+export function resolveShotPlanVideoReferenceDestinationRoot(
   input: DestinationRootInput<ShotPlanVideoReferenceDestinationKind>
 ): ProjectRelativePath {
   return requireShotPlanStorageContext(input.session, input.destination.shotPlanId).root;
 }
 
-export async function resolveShotPlanVideoReferenceDestinationOutputNames(
+export function resolveShotPlanVideoReferenceDestinationOutputNames(
   input: DestinationOutputNamesInput<ShotPlanVideoReferenceDestinationKind>
-): Promise<string[]> {
+): string[] {
   validateReferenceMedia(input);
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveShotPlanVideoReferenceDestinationRoot(input),
+    files: input.files,
+    parent: resolveShotPlanVideoReferenceDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: input.destination.role,
     sourceProjectRelativePath: input.sourceProjectRelativePath,

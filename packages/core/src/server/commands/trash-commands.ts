@@ -11,6 +11,7 @@ import {
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type {
   EmptyTrashInput,
   ListTrashInput,
@@ -46,10 +47,11 @@ export async function restoreTrashItem(
 export async function previewGarbageCollection(
   input: PreviewGarbageCollectionInput
 ): Promise<GarbageCollectionPreview> {
-  return withTrashSession(input, ({ session, projectFolder, project }) =>
+  return withTrashSession(input, ({ session, projectFolder, files, project }) =>
     previewGarbageCollectionInSession({
       session,
       projectFolder,
+      files,
       project,
       olderThanIso: input.olderThanIso,
     })
@@ -59,10 +61,11 @@ export async function previewGarbageCollection(
 export async function emptyTrash(
   input: EmptyTrashInput
 ): Promise<GarbageCollectionReport> {
-  return withTrashSession(input, ({ session, projectFolder, project }) =>
+  return withTrashSession(input, ({ session, projectFolder, files, project }) =>
     emptyTrashInSession({
       session,
       projectFolder,
+      files,
       project,
       olderThanIso: input.olderThanIso,
       confirmationToken: input.confirmationToken,
@@ -77,6 +80,7 @@ async function withTrashSession<T>(
     projectFolder: string;
     project: Pick<ProjectRecord, 'id' | 'projectName'>;
     session: DatabaseSession;
+    files: ProjectFileStore;
   }) => T | Promise<T>
 ): Promise<T> {
   const handle = await openProjectSession(input);

@@ -1,8 +1,11 @@
-import type { GenerationLane } from '@gorenku/studio-core/client';
+import type { GenerationType } from '@gorenku/studio-core/client';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { GenerationReview, GenerationReviewAction, GenerationReviewRequest, GenerationReviewResponse } from './client.js';
 import { initialReviewDraft, validateReviewDraftIdentities, validateReviewDrafts } from './generation-review-contracts.js';
 import { reviewError } from './diagnostics.js';
+import { PanelStateFiles } from './panel-sessions/panel-state-files.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from './panel-sessions/panel-state-storage.js';
 
 export interface GenerationReviewSource {
   requestId: string;
@@ -20,15 +23,20 @@ interface ReviewSession {
   pendingResponseId?: string;
 }
 
+/** Generation reviews kept as files that expire after a day without use. */
 export class GenerationReviewState {
-  private readonly sessions = new Map<string, ReviewSession>();
+  private readonly sessions: PanelRecords<ReviewSession>;
 
-  create(reviewId: string, project: string, projectId: string, lane: GenerationLane, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {
+  constructor(panelState: PanelStateStorage) {
+    this.sessions = panelState.records('generation-review', PANEL_RECORD_LIFETIME);
+  }
+
+  create(reviewId: string, project: string, projectId: string, generationType: GenerationType, requests: GenerationReviewRequest[], sources: GenerationReviewSource[]): GenerationReview {
     const review: GenerationReview = {
-      reviewId, revision: 1, lane, phase: 'ready', requests,
+      reviewId, revision: 1, generationType, phase: 'ready', requests,
       drafts: requests.map(initialReviewDraft), diagnostics: [],
     };
-    this.sessions.set(review.reviewId, { project, projectId, review, sources, responses: new Map() });
+    this.sessions.write(review.reviewId, { project, projectId, review, sources, responses: new Map() });
     return structuredClone(review);
   }
 
@@ -36,9 +44,9 @@ export class GenerationReviewState {
     return structuredClone(this.session(reviewId).review);
   }
 
-  binding(reviewId: string): { project: string; projectId: string; lane: GenerationLane; sources: GenerationReviewSource[] } {
+  binding(reviewId: string): { project: string; projectId: string; generationType: GenerationType; sources: GenerationReviewSource[] } {
     const session = this.session(reviewId);
-    return { project: session.project, projectId: session.projectId, lane: session.review.lane, sources: structuredClone(session.sources) };
+    return { project: session.project, projectId: session.projectId, generationType: session.review.generationType, sources: structuredClone(session.sources) };
   }
 
   assertRevision(reviewId: string, expectedRevision: number): void {
@@ -64,6 +72,7 @@ export class GenerationReviewState {
     session.review.diagnostics = [];
     delete session.review.pendingRoute;
     delete session.pendingResponseId;
+    this.save(reviewId, session);
     return structuredClone(session.review);
   }
 
@@ -75,6 +84,7 @@ export class GenerationReviewState {
     session.review.phase = 'preparationFailed';
     session.review.diagnostics = structuredClone(diagnostics);
     session.review.revision += 1;
+    this.save(reviewId, session);
     return structuredClone(session.review);
   }
 
@@ -85,14 +95,14 @@ export class GenerationReviewState {
     return structuredClone(previous.action);
   }
 
-  respond(response: GenerationReviewResponse): GenerationReviewAction {
+  respond(response: GenerationReviewResponse, providerCatalog: ProviderCatalog): GenerationReviewAction {
     const previous = this.repeatedResponse(response);
     if (previous) return previous;
     this.assertRevision(response.reviewId, response.expectedRevision);
     const session = this.session(response.reviewId);
     this.assertResponse(session, response);
     if (response.action === 'cancel') validateReviewDraftIdentities(session.review.requests, response.drafts);
-    else validateReviewDrafts(session.review.requests, response.drafts);
+    else validateReviewDrafts(session.review.requests, response.drafts, providerCatalog);
     session.review.drafts = structuredClone(response.drafts);
     session.review.revision += 1;
     session.review.phase = responsePhases[response.action];
@@ -108,12 +118,13 @@ export class GenerationReviewState {
     };
     session.responses.set(response.responseId, { action, fingerprint: fingerprint(response), consumed: false });
     if (response.action === 'reconfigure') session.pendingResponseId = response.responseId;
+    this.save(response.reviewId, session);
     return structuredClone(action);
   }
 
   response(reviewId: string, responseId: string): { action: GenerationReviewAction; consumed: boolean } {
     const response = this.session(reviewId).responses.get(responseId);
-    if (!response) throw reviewError('CODEX_REVIEW_EXPIRED', 'The review action does not exist in this connection.');
+    if (!response) throw reviewError('CODEX_REVIEW_EXPIRED', 'The review action does not exist or has expired.');
     return { action: structuredClone(response.action), consumed: response.consumed };
   }
 
@@ -125,15 +136,16 @@ export class GenerationReviewState {
     this.assertRevision(reviewId, expectedRevision);
     if (response.action.revision !== expectedRevision) throw reviewError('CODEX_REVIEW_STALE', 'This action was superseded by another panel response.');
     response.consumed = true;
+    this.save(reviewId, session);
     return structuredClone(response.action);
   }
 
-  expire(): void {
-    this.sessions.clear();
+  private save(reviewId: string, session: ReviewSession): void {
+    this.sessions.write(reviewId, session);
   }
 
   private session(reviewId: string): ReviewSession {
-    const session = this.sessions.get(reviewId);
+    const session = this.sessions.read(reviewId);
     if (!session) throw reviewError('CODEX_REVIEW_EXPIRED', 'This review has expired. Open a fresh review before generation.');
     return session;
   }

@@ -32,9 +32,10 @@ export interface LocationWorldGenerationReport {
   location: Location;
   assetFile: AssetFile;
   selectedAssetFileId: string;
+  /** The provider id and model that made the World, as the provider reported them. */
   provider: {
-    name: 'world-labs';
-    model: 'marble-1.1';
+    name: string;
+    model: string;
     operationId: string;
     worldId: string;
   };

@@ -4,7 +4,6 @@ import { joinProjectRelativePath } from '../../files/project-relative-paths.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { requiredSemanticFileStem } from '../naming/safe-segments.js';
 import type {
@@ -17,26 +16,12 @@ type LookbookDestinationKind =
   | 'visualLanguage.lookbookImage'
   | 'visualLanguage.lookbookSheet';
 
-export async function resolveLookbookDestinationFile(
-  input: DestinationFileInput<LookbookDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveLookbookDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: lookbookGeneratedFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveLookbookDestinationFileSync(
+export function resolveLookbookDestinationFile(
   input: DestinationFileInput<LookbookDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveLookbookDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveLookbookDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: lookbookGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -45,25 +30,19 @@ export function resolveLookbookDestinationFileSync(
   });
 }
 
-export async function resolveLookbookDestinationRoot(
-  input: DestinationRootInput<LookbookDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveLookbookDestinationRootSync(input);
-}
-
-export function resolveLookbookDestinationRootSync(
+export function resolveLookbookDestinationRoot(
   input: DestinationRootInput<LookbookDestinationKind>
 ): ProjectRelativePath {
   const lookbook = requireLookbookRecordById(input.session, input.destination.lookbookId);
   return joinProjectRelativePath('visual-language', 'lookbooks', lookbook.kind);
 }
 
-export async function resolveLookbookDestinationOutputNames(
+export function resolveLookbookDestinationOutputNames(
   input: DestinationOutputNamesInput<LookbookDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveLookbookDestinationRoot(input),
+    files: input.files,
+    parent: resolveLookbookDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: lookbookGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

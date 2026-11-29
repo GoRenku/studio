@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/fictional-provider.d.ts",
+      "import": "./dist/testing/fictional-provider.js"
     }
   },
   "license": "AGPL-3.0-only",
@@ -37,10 +41,9 @@
     "elevenlabs"
   ],
   "dependencies": {
+    "@cfworker/json-schema": "4.1.1",
     "@elevenlabs/elevenlabs-js": "^2.71.0",
     "@fal-ai/client": "^1.7.2",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1",
     "replicate": "^1.2.0"
   },
   "devDependencies": {

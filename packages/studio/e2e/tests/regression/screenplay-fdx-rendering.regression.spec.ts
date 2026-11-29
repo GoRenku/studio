@@ -34,9 +34,10 @@ test('renders Brick and Steel Dual Dialogue as independent side-by-side turns', 
   expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
   expect(boxes[0]!.x + boxes[0]!.width).toBeLessThanOrEqual(boxes[1]!.x);
 
+  // Turns are numbered across the Scene; five patio turns come before the Dual Dialogue.
   await expect(dualDialogue.locator('[data-dialogue-turn-number]')).toHaveCount(2);
-  await expect(dualDialogue.locator('[data-dialogue-turn-number]').nth(0)).toHaveText('1');
-  await expect(dualDialogue.locator('[data-dialogue-turn-number]').nth(1)).toHaveText('2');
+  await expect(dualDialogue.locator('[data-dialogue-turn-number]').nth(0)).toHaveText('6');
+  await expect(dualDialogue.locator('[data-dialogue-turn-number]').nth(1)).toHaveText('7');
 });
 
 test('renders ordered Parenthetical and speech parts in a single complex turn', async ({

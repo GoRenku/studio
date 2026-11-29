@@ -10,9 +10,9 @@ export interface CastingRoundProviderOption extends CastingProviderEstimate {
   providerLabel: string;
 }
 
-/** One model of the Skill's Default Model List image lane, with the providers that can run it. */
+/** One model of the Skill's Default Model List image generation type, with the providers that can run it. */
 export interface CastingRoundModelOption extends CastingModelEstimate {
-  /** The image lane's provider first when it offers the model, then the Skill's recommendation, then list order. */
+  /** The image generation type's provider first when it offers the model, then the Skill's recommendation, then list order. */
   providers: CastingRoundProviderOption[];
 }
 
@@ -63,13 +63,13 @@ export interface CastingRound {
   brief: string[];
   references: CastingRoundReference[];
   options: CastingRoundModelOption[];
-  /** Ticked models and counts when the panel opens: the agent's suggestion, the subject's saved defaults, or the image lane default. */
+  /** Ticked models and counts when the panel opens: the agent's suggestion, the subject's saved defaults, or the image generation type default. */
   preselected: CastingRoute[];
   /** The total stepper's starting value: images per round. */
   initialTotal: number;
   /** The highest count one model can take in a round. */
   maxCountPerModel: number;
-  /** The image lane's concurrency. */
+  /** The image generation type's concurrency. */
   maxConcurrentGenerations: number;
   /** The detail level the panel opens on: the Project's candidate or character sheet detail. */
   initialDetail: ImageDetailLevel;
@@ -80,7 +80,7 @@ export interface CastingRoundOpenInput {
   project: string;
   subject: CastingRoundSubjectInput;
   brief: string[];
-  /** Absolute path of the Skill's default-models.json. */
+  /** The Skill's default-models.json: an absolute path, or a `skill:<skill>/<path>` reference. */
   defaultModelList: string;
   /** Identity reference Asset File ids; a costumes subject defaults to the Look's cast candidate. */
   references?: string[];

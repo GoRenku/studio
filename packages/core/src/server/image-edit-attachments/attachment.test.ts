@@ -6,7 +6,9 @@ import type { AssetFileOwner, ProjectRelativePath } from '../../client/index.js'
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
-import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { createCostumeSheetRound, createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 describe('image.edit source-derived attachment continuation', () => {
   let homeDir: string;
@@ -37,7 +39,6 @@ describe('image.edit source-derived attachment continuation', () => {
   it.each([
     ['project_cover', { kind: 'project' }, 'covers/cover-g', 'surface:project:covers'],
     ['cast_profile', { kind: 'castMember', id: 'cast_test0002' }, 'cast/mehmed-ii/profile-g', 'surface:castMember:cast_test0002'],
-    ['character_sheet', { kind: 'castMember', id: 'cast_test0002' }, 'cast/mehmed-ii/continuity-sheet-g', 'surface:castMember:cast_test0002'],
     ['location_hero', { kind: 'location', id: 'location_test0001' }, 'locations/council-chamber/hero-g', 'surface:location:location_test0001'],
     ['location_sheet', { kind: 'location', id: 'location_test0001' }, 'locations/council-chamber/continuity-sheet-g', 'surface:location:location_test0001'],
     ['prop_hero', { kind: 'prop', id: 'prop_test0001' }, 'props/bronze-seal/hero-g', 'surface:prop:prop_test0001'],
@@ -69,6 +70,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.id },
         sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
 
       expect(report.assetFile.id).not.toBe(source.id);
@@ -105,6 +107,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(report.resourceKeys).toEqual(expect.arrayContaining(selection.resourceKeys));
@@ -127,6 +130,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     await projectData.discardAssetFile({ projectName: 'constantinople', homeDir, owner, assetFileId: report.assetFile.id });
@@ -157,6 +161,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: provenance('tmp/another.png' as ProjectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })).rejects.toMatchObject({ code: 'CORE_IMAGE_EDIT_SOURCE_REFERENCE_MISSING' });
     await expect(fs.readdir(path.join(projectFolder, 'locations/council-chamber')))
       .rejects.toMatchObject({ code: 'ENOENT' });
@@ -186,6 +191,7 @@ describe('image.edit source-derived attachment continuation', () => {
       const edited = await projectData.attachGenerationMedia({
         ...input, purpose: 'image.edit', target, sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.assetFile.id).not.toBe(source.id);
       expect(edited.assetFile).toMatchObject({ owner: source.owner, type: source.type, title: null });
@@ -203,7 +209,7 @@ describe('image.edit source-derived attachment continuation', () => {
       const preview = await projectData.previewGarbageCollection(input);
       await projectData.emptyTrash({ ...input, confirmationToken: preview.confirmationToken });
       const retained = await projectData.resolveProjectAssetFileById({ ...input, assetFileId: edited.assetFile.id });
-      expect(await fs.readFile(retained.absolutePath, 'utf8')).toBe('edited image');
+      expect(await fs.readFile(localFilePath(retained.delivery), 'utf8')).toBe('edited image');
     },
   );
 
@@ -224,6 +230,7 @@ describe('image.edit source-derived attachment continuation', () => {
     const edited = await projectData.attachGenerationMedia({
       ...input, purpose: 'image.edit', target: { kind: 'assetFile', assetFileId: source.id },
       sourceProjectRelativePath: outputPath, generationProvenance: provenance(sourcePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(edited.assetFile).toMatchObject({
       owner, type: source.type, localeId: source.localeId, title: source.title,
@@ -236,6 +243,8 @@ describe('image.edit source-derived attachment continuation', () => {
 
   it.each([
     ['character_sheet', { kind: 'project' }, 'CORE_IMAGE_EDIT_OWNER_INVALID'],
+    ['character_sheet', { kind: 'castMember', id: 'cast_test0002' }, 'CASTING_IMAGE_ROUND_REQUIRED'],
+    ['casting_candidate', { kind: 'castMember', id: 'cast_test0002' }, 'CASTING_IMAGE_ROUND_REQUIRED'],
     ['lookbook_image', { kind: 'project' }, 'CORE_IMAGE_EDIT_OWNER_INVALID'],
     ['shot_image', { kind: 'project' }, 'CORE_IMAGE_EDIT_OWNER_INVALID'],
     ['scene_storyboard_image', { kind: 'project' }, 'CORE_IMAGE_EDIT_SURFACE_UNAVAILABLE'],
@@ -267,6 +276,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.id },
         sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       })).rejects.toMatchObject({ code });
 
       const after = await projectData.listAssetFiles({
@@ -275,6 +285,41 @@ describe('image.edit source-derived attachment continuation', () => {
       expect(after.map((assetFile) => assetFile.id)).toEqual(before.map((assetFile) => assetFile.id));
     },
   );
+
+  it.each(['casting_candidate', 'character_sheet'] as const)('adds an edited %s to its source round, unselected', async (type) => {
+    const sourcePath = `tmp/source-${type}.png` as ProjectRelativePath;
+    const outputPath = `tmp/output-${type}.png` as ProjectRelativePath;
+    await writeImage(sourcePath);
+    await writeImage(outputPath);
+    const rounds = await createCostumeSheetRound({
+      projectData, homeDir, projectName: 'constantinople', castMemberId: 'cast_test0002', sourceProjectRelativePath: sourcePath,
+    });
+    const roundId = type === 'casting_candidate' ? rounds.castingRoundId : rounds.sheetRoundId;
+    const source = await projectData.attachGenerationMedia({
+      projectName: 'constantinople', homeDir,
+      purpose: type === 'casting_candidate' ? 'cast.casting-candidate' : 'cast.character-sheet',
+      target: { kind: 'castingRound', id: roundId },
+      sourceProjectRelativePath: sourcePath, castingModelKey: rounds.modelKey, select: true,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+
+    const edited = await projectData.attachGenerationMedia({
+      projectName: 'constantinople', homeDir, purpose: 'image.edit',
+      target: { kind: 'assetFile', assetFileId: source.assetFile.id },
+      sourceProjectRelativePath: outputPath, generationProvenance: provenance(source.assetFile.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+
+    expect(edited.assetFile).toMatchObject({ type, owner: { kind: 'castMember', id: 'cast_test0002' } });
+    const casting = await projectData.readCastCastingResource({ projectName: 'constantinople', homeDir, castMemberId: 'cast_test0002' });
+    const round = [...casting.looks, ...casting.costumes].flatMap((subject) => subject.rounds).find((entry) => entry.id === roundId);
+    expect(round?.candidates.find((candidate) => candidate.assetFileId === edited.assetFile.id))
+      .toMatchObject({ status: 'candidate', modelKey: null, model: null });
+    const chosen = type === 'casting_candidate'
+      ? casting.looks[0]!.castCandidateAssetFileId
+      : casting.costumes[0]!.characterSheetAssetFileId;
+    expect(chosen).toBe(source.assetFile.id);
+  });
 
   it('keeps image.create and all four edited Plan image roles beside the exact Shot Plan', async () => {
     const screenplay = await projectData.readScreenplayStructure({
@@ -299,6 +344,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: createdPath,
       generationProvenance: generatedProvenance(),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(created.assetFile).toMatchObject({
       owner: { kind: 'project' },
@@ -326,6 +372,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'shotPlan', id: plan.shotPlan.id },
         sourceProjectRelativePath: sourcePath,
         generationProvenance: generatedProvenance(),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       const edited = await projectData.attachGenerationMedia({
         projectName: 'constantinople',
@@ -334,6 +381,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.assetFile.id },
         sourceProjectRelativePath: editedPath,
         generationProvenance: provenance(source.assetFile!.projectRelativePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.assetFile).toMatchObject({
         owner: { kind: 'project' },
@@ -405,6 +453,7 @@ describe('image.edit source-derived attachment continuation', () => {
         sourceProjectRelativePath: sourcePath,
         title: 'Continuity',
         assetFileMetadata: { referenceName: 'continuity' },
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       const edited = await projectData.attachGenerationMedia({
         projectName: 'constantinople',
@@ -413,6 +462,7 @@ describe('image.edit source-derived attachment continuation', () => {
         target: { kind: 'assetFile', assetFileId: source.assetFile.id },
         sourceProjectRelativePath: editedPath,
         generationProvenance: provenance(source.assetFile!.projectRelativePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(edited.ownerRecord).toMatchObject({
         kind: type === 'lookbook_image' ? 'lookbookImage' : 'lookbookSheet',
@@ -464,6 +514,7 @@ describe('image.edit source-derived attachment continuation', () => {
         select: true,
         beats: [{ beatId: 'beat_test0001', source: beatSourcePath }],
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const beatSource = imported.imported[0]!;
     const beatEdited = await projectData.attachGenerationMedia({
@@ -473,6 +524,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: beatSource.id },
       sourceProjectRelativePath: beatEditedPath,
       generationProvenance: provenance(beatSource!.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const storyboardStatus = await projectData.readSceneStoryboardStatus({
       projectName: 'constantinople',
@@ -545,6 +597,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'shot', id: shot.id },
       sourceProjectRelativePath: shotSourcePath,
       select: true,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const shotEdited = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -553,6 +606,7 @@ describe('image.edit source-derived attachment continuation', () => {
       target: { kind: 'assetFile', assetFileId: shotSource.assetFile.id },
       sourceProjectRelativePath: shotEditedPath,
       generationProvenance: provenance(shotSource.assetFile!.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const currentPlan = await projectData.readShotPlan({
       projectName: 'constantinople', homeDir, shotPlanId: plan.shotPlan.id,
@@ -572,8 +626,8 @@ describe('image.edit source-derived attachment continuation', () => {
 
 function provenance(sourcePath: ProjectRelativePath) {
   return {
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'acme/image-edit',
     mediaKind: 'image' as const,
     prompt: 'Preserve the source and change one detail.',
     request: {
@@ -589,8 +643,8 @@ function provenance(sourcePath: ProjectRelativePath) {
 
 function generatedProvenance() {
   return {
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2',
+    provider: 'acme',
+    model: 'acme/image-basic',
     mediaKind: 'image' as const,
     prompt: 'Generate one image.',
     request: { prompt: 'Generate one image.' },

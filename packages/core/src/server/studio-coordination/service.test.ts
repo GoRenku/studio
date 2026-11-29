@@ -8,12 +8,11 @@ import {
 import { createDeterministicIdGenerator } from '../entity-ids.js';
 import { createSampleMovieProject } from '../testing/project-data-fixtures.js';
 import { createStudioCoordinationService } from './service.js';
-import {
-  readStudioEventStoreSummary,
-  resolveStudioEventStorePath,
-} from './event-store.js';
+import { resolveStudioEventStorePath } from '../account-state/local-studio-event-log.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { projectStudioCurrent } from './current-projection.js';
 import { claimStudioRuntimeDescriptor } from './runtime-descriptor.js';
+import { recordStudioTab } from '../testing/studio-browser-sessions.js';
 
 describe('StudioCoordinationService', () => {
   let homeDir: string;
@@ -25,12 +24,14 @@ describe('StudioCoordinationService', () => {
   it('appends events and reads them with byte-offset cursors', async () => {
     const coordination = createStudioCoordinationService({ homeDir });
     const first = await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
+      type: 'studio.projectResourcesChanged',
+      projectRef: {
+        name: 'constantinople',
+        id: 'project_test0001',
+        storageRoot: path.join(homeDir, 'projects'),
       },
+      resourceKeys: ['castMembers'],
+      source: { kind: 'cli', command: 'renku cast apply' },
       createdAt: new Date(Date.now() - 60_000).toISOString(),
     });
 
@@ -39,18 +40,60 @@ describe('StudioCoordinationService', () => {
     expect(firstRead.nextCursor).not.toBe('0');
 
     const second = await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_two',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_two',
+      type: 'studio.projectResourcesChanged',
+      projectRef: {
+        name: 'constantinople',
+        id: 'project_test0001',
+        storageRoot: path.join(homeDir, 'projects'),
       },
+      resourceKeys: ['locations'],
+      source: { kind: 'cli', command: 'renku location apply' },
     });
 
     const secondRead = await coordination.readStudioEvents({
       after: firstRead.nextCursor,
     });
     expect(secondRead.events.map((event) => event.id)).toEqual([second.id]);
+    expect(secondRead.resetCursor).toBe(false);
+  });
+
+  it('G5: tells a reader whose cursor is past the end of a restored event store to continue from its end', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+    await coordination.appendStudioEvent({
+      type: 'studio.projectResourcesChanged',
+      projectRef: { name: 'constantinople', id: 'project_test0001', storageRoot: path.join(homeDir, 'projects') },
+      resourceKeys: ['castMembers'],
+      source: { kind: 'cli', command: 'renku cast apply' },
+    });
+    const end =String((await fs.stat(resolveStudioEventStorePath({ homeDir }))).size);
+    const staleCursor = String(Number(end) + 500);
+
+    await expect(coordination.readStudioEvents({ after: staleCursor })).resolves.toEqual({
+      events: [],
+      nextCursor: end,
+      warnings: [],
+      resetCursor: true,
+    });
+    await expect(coordination.readStudioEvents({ after: end })).resolves.toMatchObject({
+      events: [],
+      nextCursor: end,
+      resetCursor: false,
+    });
+  });
+
+  it('G5: resets a cursor to the start when the event store is gone', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+
+    await expect(coordination.readStudioEvents({ after: '120' })).resolves.toEqual({
+      events: [],
+      nextCursor: '0',
+      warnings: [],
+      resetCursor: true,
+    });
+    await expect(coordination.readStudioEvents({ after: '0' })).resolves.toMatchObject({
+      nextCursor: '0',
+      resetCursor: false,
+    });
   });
 
   it('rejects generation Preview events without at least one ordinary Preview', async () => {
@@ -106,12 +149,14 @@ describe('StudioCoordinationService', () => {
     const coordination = createStudioCoordinationService({ homeDir: isolatedHomeDir });
 
     await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
+      type: 'studio.projectResourcesChanged',
+      projectRef: {
+        name: 'constantinople',
+        id: 'project_test0001',
+        storageRoot: path.join(isolatedHomeDir, 'projects'),
       },
+      resourceKeys: ['castMembers'],
+      source: { kind: 'cli', command: 'renku cast apply' },
     });
 
     await expect(
@@ -132,12 +177,14 @@ describe('StudioCoordinationService', () => {
     let appendError: unknown;
     try {
       await coordination.appendStudioEvent({
-        type: 'studio.browserSessionActive',
-        browserSessionId: 'studio_browser_one',
-        source: {
-          kind: 'studio',
-          browserSessionId: 'studio_browser_one',
+        type: 'studio.projectResourcesChanged',
+        projectRef: {
+          name: 'constantinople',
+          id: 'project_test0001',
+          storageRoot: path.join(blockedHomeDir, 'projects'),
         },
+        resourceKeys: ['castMembers'],
+        source: { kind: 'cli', command: 'renku cast apply' },
       });
     } catch (error) {
       appendError = error;
@@ -162,7 +209,7 @@ describe('StudioCoordinationService', () => {
           id: 'studio_event_old_focus',
           version: '0.1.0',
           createdAt: new Date().toISOString(),
-          type: 'studio.focusChanged',
+          type: 'studio.focusRequested',
           projectRef: {
             name: 'constantinople',
             id: 'project_test0001',
@@ -172,21 +219,20 @@ describe('StudioCoordinationService', () => {
             screen: 'movieStudio',
             selection: { type: 'storyboard' },
           },
-          source: {
-            kind: 'studio',
-            browserSessionId: 'studio_browser_one',
-          },
+          source: { kind: 'cli', command: 'renku project select' },
         }),
         JSON.stringify({
           id: 'studio_event_valid',
           version: '0.1.0',
           createdAt: new Date().toISOString(),
-          type: 'studio.browserSessionActive',
-          browserSessionId: 'studio_browser_one',
-          source: {
-            kind: 'studio',
-            browserSessionId: 'studio_browser_one',
+          type: 'studio.projectResourcesChanged',
+          projectRef: {
+            name: 'constantinople',
+            id: 'project_test0001',
+            storageRoot: path.join(homeDir, 'projects'),
           },
+          resourceKeys: ['castMembers'],
+          source: { kind: 'cli', command: 'renku cast apply' },
         }),
         '',
       ].join('\n'),
@@ -208,7 +254,7 @@ describe('StudioCoordinationService', () => {
       }),
     ]);
 
-    await expect(readStudioEventStoreSummary({ homeDir })).resolves.toMatchObject({
+    await expect(currentCoreHost().account({ homeDir }).studioEvents.summary()).resolves.toMatchObject({
       lineCount: 3,
       invalidEventCount: 2,
       warningCount: 1,
@@ -217,8 +263,15 @@ describe('StudioCoordinationService', () => {
 
   it('does not expose historical focus as current when Studio is stopped', async () => {
     const coordination = createStudioCoordinationService({ homeDir });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+    const stoppedAt = new Date(Date.now() - 180_000);
+    await claimStudioRuntimeDescriptor({
+      homeDir,
+      host: '127.0.0.1',
+      port: 5173,
+      serverUrl: 'http://127.0.0.1:5173',
+      now: stoppedAt,
+    });
+    await recordStudioTab({ homeDir }, {
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -228,11 +281,8 @@ describe('StudioCoordinationService', () => {
         screen: 'movieStudio',
         selection: { type: 'projectInformation' },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-      createdAt: new Date(Date.now() - 180_000).toISOString(),
+      engagedAt: stoppedAt.toISOString(),
+      lastActivityAt: stoppedAt.toISOString(),
     });
 
     const current = await coordination.readStudioCurrent();
@@ -251,16 +301,7 @@ describe('StudioCoordinationService', () => {
       port: 5173,
       serverUrl: 'http://127.0.0.1:5173',
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+    await recordStudioTab({ homeDir }, {
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -270,19 +311,10 @@ describe('StudioCoordinationService', () => {
         screen: 'movieStudio',
         selection: { type: 'storyArc' },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+    await recordStudioTab({ homeDir }, {
       focus: {
         screen: 'projectLibrary',
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
       },
     });
 
@@ -294,7 +326,22 @@ describe('StudioCoordinationService', () => {
     expect(current.context).toBeNull();
   });
 
-  it('uses recent browser session activity when the operational runtime descriptor is stale', async () => {
+  it('names the Project readStudioCurrent opens without opening it, and none once the tab leaves Movie Studio', async () => {
+    const coordination = createStudioCoordinationService({ homeDir });
+    // No such Project exists, so opening it would fail.
+    const projectRef = { name: 'absent-film', id: 'project_absent', storageRoot: path.join(homeDir, 'projects') };
+    await recordStudioTab({ homeDir }, {
+      projectRef,
+      focus: { screen: 'movieStudio', selection: { type: 'storyArc' } },
+    });
+
+    await expect(coordination.readStudioFocusedProject()).resolves.toEqual(projectRef);
+
+    await recordStudioTab({ homeDir }, { focus: { screen: 'projectLibrary' } });
+    await expect(coordination.readStudioFocusedProject()).resolves.toBeNull();
+  });
+
+  it('keeps a tab current through a short connection loss when the operational runtime descriptor is stale', async () => {
     const storageRoot = path.join(homeDir, 'projects');
     await writeConfig(homeDir, storageRoot);
     await createProjectDataService().createMovieProject({
@@ -305,24 +352,15 @@ describe('StudioCoordinationService', () => {
     });
     const coordination = createStudioCoordinationService({ homeDir });
     const now = new Date();
+    // The server's last heartbeat is past the 90 s staleness limit but within the 2 min grace period.
     await claimStudioRuntimeDescriptor({
       homeDir,
       host: '127.0.0.1',
       port: 5173,
       serverUrl: 'http://127.0.0.1:5173',
-      now: new Date(now.getTime() - 120_000),
+      now: new Date(now.getTime() - 100_000),
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-      createdAt: now.toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+    await recordStudioTab({ homeDir }, {
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -332,11 +370,6 @@ describe('StudioCoordinationService', () => {
         screen: 'movieStudio',
         selection: { type: 'projectInformation' },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-      createdAt: now.toISOString(),
     });
 
     const current = await coordination.readStudioCurrent();
@@ -353,7 +386,7 @@ describe('StudioCoordinationService', () => {
     });
   });
 
-  it('uses browser activity focus reports as current Studio selection', async () => {
+  it('uses the focused tab as current Studio selection', async () => {
     const storageRoot = path.join(homeDir, 'projects');
     await writeConfig(homeDir, storageRoot);
     const projectData = createProjectDataService();
@@ -365,10 +398,8 @@ describe('StudioCoordinationService', () => {
     const scene = screenplay.screenplay.scenes[0]!;
     const coordination = createStudioCoordinationService({ homeDir });
 
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_scene',
-      activityKind: 'focused',
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -381,10 +412,6 @@ describe('StudioCoordinationService', () => {
           id: scene.id as string,
           sceneTab: 'shotPlans',
         },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_scene',
       },
     });
 
@@ -432,13 +459,10 @@ describe('StudioCoordinationService', () => {
       shotPlanId: plan.shotPlan.id,
     };
     for (const shotPlanTab of ['audio', 'previs', 'assetFiles', 'previs'] as const) {
-      await coordination.appendStudioEvent({
-        type: 'studio.browserSessionActive',
+      await recordStudioTab({ homeDir }, {
         browserSessionId: source.browserSessionId,
-        activityKind: 'focused',
         projectRef,
         focus: { screen: 'movieStudio', selection: { ...selection, shotPlanTab } },
-        source,
       });
       const current = await coordination.readStudioCurrent();
       expect(current.selection).toEqual({ ...selection, shotPlanTab });
@@ -460,11 +484,13 @@ describe('StudioCoordinationService', () => {
       eventId: request.id,
       focus,
     });
+    await recordStudioTab({ homeDir }, { browserSessionId: source.browserSessionId, projectRef, focus });
     await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+      type: 'studio.focusRequestApplied',
+      requestEventId: request.id,
+      browserSessionId: source.browserSessionId,
       projectRef,
       focus,
-      appliedRequestId: request.id,
       source,
     });
     const current = await coordination.readStudioCurrent();
@@ -500,10 +526,8 @@ describe('StudioCoordinationService', () => {
     const propId = propReport.generatedIds?.[0]?.id as string;
     const coordination = createStudioCoordinationService({ homeDir });
 
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_prop',
-      activityKind: 'focused',
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -515,10 +539,6 @@ describe('StudioCoordinationService', () => {
           type: 'prop',
           id: propId,
         },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_prop',
       },
     });
 
@@ -535,7 +555,7 @@ describe('StudioCoordinationService', () => {
     });
   });
 
-  it.each(['visible', 'heartbeat'] as const)('keeps engagement when the selected tab reports %s and another tab remains visible', async (activityKind) => {
+  it.each(['visible', 'hidden'] as const)('keeps the most recently engaged tab current when it becomes %s and other tabs remain visible', async (engagement) => {
     const storageRoot = path.join(homeDir, 'projects');
     await writeConfig(homeDir, storageRoot);
     const projectData = createProjectDataService();
@@ -547,96 +567,26 @@ describe('StudioCoordinationService', () => {
     const scene = screenplay.screenplay.scenes[0]!;
     const coordination = createStudioCoordinationService({ homeDir });
     const now = Date.now();
+    const projectRef = {
+      name: 'constantinople',
+      id: 'project_test0001',
+      storageRoot,
+    };
 
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
-      focus: {
-        screen: 'movieStudio',
-        selection: { type: 'projectInformation' },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_old',
-      },
-      createdAt: new Date(now - 5_000).toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
-      focus: {
-        screen: 'movieStudio',
-        selection: {
-          type: 'scene',
-          id: scene.id as string,
-          sceneTab: 'shotPlans',
-        },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_scene',
-      },
-      createdAt: new Date(now - 3_000).toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_scene',
-      activityKind: 'focused',
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
-      focus: {
-        screen: 'movieStudio',
-        selection: {
-          type: 'scene',
-          id: scene.id as string,
-          sceneTab: 'shotPlans',
-        },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_scene',
-      },
-      createdAt: new Date(now - 3_000).toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_old',
-      activityKind: 'visible',
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
+      projectRef,
       focus: {
         screen: 'movieStudio',
         selection: { type: 'projectInformation' },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_old',
-      },
-      createdAt: new Date(now - 2_000).toISOString(),
+      engagement: 'visible',
+      engagedAt: new Date(now - 5_000).toISOString(),
+      lastActivityAt: new Date(now - 1_000).toISOString(),
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
+    await recordStudioTab({ homeDir }, {
       browserSessionId: 'studio_browser_scene',
-      activityKind,
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
+      projectRef,
       focus: {
         screen: 'movieStudio',
         selection: {
@@ -645,37 +595,17 @@ describe('StudioCoordinationService', () => {
           sceneTab: 'shotPlans',
         },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_scene',
-      },
-      createdAt: new Date(now - 1_500).toISOString(),
+      engagement,
+      engagedAt: new Date(now - 3_000).toISOString(),
+      lastActivityAt: new Date(now - 1_500).toISOString(),
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_old',
-      activityKind: 'visible',
-      projectRef: {
-        name: 'constantinople',
-        id: 'project_test0001',
-        storageRoot,
-      },
-      focus: {
-        screen: 'movieStudio',
-        selection: { type: 'projectInformation' },
-      },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_old',
-      },
-      createdAt: new Date(now - 1_000).toISOString(),
-    });
-
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive', browserSessionId: 'studio_browser_library',
-      activityKind: 'visible', focus: { screen: 'projectLibrary' },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_library' },
-      createdAt: new Date(now - 500).toISOString(),
+    // Visible with the latest activity, but never engaged.
+    await recordStudioTab({ homeDir }, {
+      browserSessionId: 'studio_browser_library',
+      focus: { screen: 'projectLibrary' },
+      engagement: 'visible',
+      engagedAt: null,
+      lastActivityAt: new Date(now - 500).toISOString(),
     });
 
     const current = await coordination.readStudioCurrent();
@@ -694,11 +624,13 @@ describe('StudioCoordinationService', () => {
       },
     });
     const report = await coordination.readStudioEvents();
-    expect((await projectStudioCurrent({ homeDir, events: report.events, warnings: [],
+    const lostSessions = (await currentCoreHost().account({ homeDir }).studioBrowserSessions.list())
+      .map((session) => ({ ...session, connection: 'lost' as const, closedAt: new Date(now).toISOString() }));
+    expect((await projectStudioCurrent({ homeDir, events: report.events, sessions: lostSessions, warnings: [],
       now: new Date(now + 121_000) })).selection).toBeNull();
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged', focus: { screen: 'projectLibrary' },
-      source: { kind: 'studio', browserSessionId: 'studio_browser_library' },
+    await recordStudioTab({ homeDir }, {
+      browserSessionId: 'studio_browser_library',
+      focus: { screen: 'projectLibrary' },
     });
     expect((await coordination.readStudioCurrent()).selection).toBeNull();
   });
@@ -721,17 +653,7 @@ describe('StudioCoordinationService', () => {
       serverUrl: 'http://127.0.0.1:5173',
       now,
     });
-    await coordination.appendStudioEvent({
-      type: 'studio.browserSessionActive',
-      browserSessionId: 'studio_browser_one',
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-      createdAt: now.toISOString(),
-    });
-    await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+    await recordStudioTab({ homeDir }, {
       projectRef: {
         name: 'constantinople',
         id: 'project_test0001',
@@ -741,11 +663,8 @@ describe('StudioCoordinationService', () => {
         screen: 'movieStudio',
         selection: { type: 'scene', id: 'missing_scene' },
       },
-      source: {
-        kind: 'studio',
-        browserSessionId: 'studio_browser_one',
-      },
-      createdAt: now.toISOString(),
+      engagedAt: now.toISOString(),
+      lastActivityAt: now.toISOString(),
     });
 
     const current = await coordination.readStudioCurrent();
@@ -791,11 +710,12 @@ describe('StudioCoordinationService', () => {
       source: { kind: 'cli', command: 'renku info set' },
     });
     await coordination.appendStudioEvent({
-      type: 'studio.focusChanged',
+      type: 'studio.focusRequestApplied',
+      requestEventId: newestRequest.id,
+      browserSessionId: 'studio_browser_one',
       focus: {
         screen: 'projectLibrary',
       },
-      appliedRequestId: newestRequest.id,
       source: {
         kind: 'studio',
         browserSessionId: 'studio_browser_one',

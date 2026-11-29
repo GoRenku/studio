@@ -132,8 +132,9 @@ export function updateCastMemberVoiceOverRecord(
     .update(castMembers)
     .set({ isVoiceOver: input.isVoiceOver })
     .where(eq(castMembers.id, input.castMemberId))
-    .run();
-  return result.changes > 0;
+    .returning({ id: castMembers.id })
+    .all();
+  return result.length > 0;
 }
 
 export function listCastAssetFileRoleRecords(

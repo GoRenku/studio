@@ -1,15 +1,14 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { describe, expect, it, vi } from 'vitest';
 import { createStudioRuntimeToken } from '../studio-runtime-token.js';
-import { createSetupRoute, type SetupRouteService } from './setup.js';
+import { createSetupInitializationRoute, createSetupRoute, type SetupRouteService } from './setup.js';
 
 describe('Studio setup route', () => {
   it('protects setup reads and initialization with the runtime token', async () => {
     const token = createStudioRuntimeToken();
-    const app = createSetupRoute({ token, service: setupService() });
 
-    expect((await app.request('/')).status).toBe(403);
-    expect((await app.request('/', { method: 'POST' })).status).toBe(403);
+    expect((await createSetupRoute({ token, service: setupService() }).request('/')).status).toBe(403);
+    expect((await createSetupInitializationRoute({ token, service: setupService() }).request('/', { method: 'POST' })).status).toBe(403);
   });
 
   it('returns setup state with no-store caching', async () => {
@@ -33,7 +32,7 @@ describe('Studio setup route', () => {
   it('initializes through one body-free Core intent', async () => {
     const service = setupService();
     const initialize = vi.spyOn(service, 'initialize');
-    const app = createSetupRoute({ service });
+    const app = createSetupInitializationRoute({ service });
 
     const response = await app.request('/', {
       method: 'POST',

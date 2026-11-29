@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test';
+import { createLocalCoreHost, installProcessCoreHost } from '@gorenku/studio-core/server';
 import { ProjectLibraryPage } from '../pages/project-library-page';
 import {
   createStudioE2eGenerationPromptProject,
@@ -20,6 +21,10 @@ import {
   readStudioE2eRuntime,
   type StudioE2eRuntime,
 } from './studio-e2e-runtime';
+
+// The fixtures create and clean Projects in this test process, which needs Core composed as
+// the local edition, as the CLI and the Studio server compose it at their start.
+installProcessCoreHost(createLocalCoreHost());
 
 interface StudioE2eFixtures {
   emptyProjectCreation: StudioE2eProject;

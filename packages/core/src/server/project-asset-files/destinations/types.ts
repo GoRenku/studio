@@ -1,5 +1,6 @@
 import type { ProjectRelativePath } from '../../../client/index.js';
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type {
   ProjectAssetFileDestination,
   ProjectAssetFileNamingMode,
@@ -15,7 +16,7 @@ export type DestinationForKind<K extends DestinationKind> = Extract<
 
 export interface DestinationFileInput<K extends DestinationKind> {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   destination: DestinationForKind<K>;
   namingMode: ProjectAssetFileNamingMode;
   sourceProjectRelativePath: ProjectRelativePath;
@@ -27,7 +28,7 @@ export interface DestinationFileInput<K extends DestinationKind> {
 
 export interface DestinationRootInput<K extends DestinationKind> {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   destination: DestinationForKind<K>;
   namingMode: ProjectAssetFileNamingMode;
   sourceProjectRelativePath?: ProjectRelativePath;
@@ -36,7 +37,7 @@ export interface DestinationRootInput<K extends DestinationKind> {
 
 export interface DestinationOutputNamesInput<K extends DestinationKind> {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   destination: DestinationForKind<K>;
   namingMode: ProjectAssetFileNamingMode;
   sourceProjectRelativePath: ProjectRelativePath;
@@ -48,11 +49,9 @@ export interface DestinationOutputNamesInput<K extends DestinationKind> {
 }
 
 export interface DestinationResolver<K extends DestinationKind> {
-  resolveFile(input: DestinationFileInput<K>): Promise<ProjectRelativePath>;
-  resolveFileSync(input: DestinationFileInput<K>): ProjectRelativePath;
-  resolveRoot(input: DestinationRootInput<K>): Promise<ProjectRelativePath>;
-  resolveRootSync(input: DestinationRootInput<K>): ProjectRelativePath;
-  resolveOutputNames(input: DestinationOutputNamesInput<K>): Promise<string[]>;
+  resolveFile(input: DestinationFileInput<K>): ProjectRelativePath;
+  resolveRoot(input: DestinationRootInput<K>): ProjectRelativePath;
+  resolveOutputNames(input: DestinationOutputNamesInput<K>): string[];
 }
 
 export type DestinationResolverRegistry = {

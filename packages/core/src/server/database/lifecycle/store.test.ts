@@ -66,9 +66,25 @@ describe('openProjectStore', () => {
     );
   });
 
-  it('rejects an unversioned Drizzle database', async () => {
+  it('records the current generation in a fresh project database', async () => {
     const projectFolder = await createProjectFolder();
-    createProjectDatabaseWithSchemaGeneration(projectFolder, 0);
+    createCurrentProjectDatabase(projectFolder);
+
+    const sqlite = new Database(projectDatabasePath(projectFolder), { readonly: true });
+    try {
+      expect(sqlite.prepare('select * from project_store_schema').all()).toEqual([
+        { singleton_id: 1, generation: currentProjectStoreSchemaGeneration() },
+      ]);
+    } finally {
+      sqlite.close();
+    }
+    const session = openProjectStore({ projectFolder, create: false });
+    session.close();
+  });
+
+  it('rejects a Drizzle database without a schema generation', async () => {
+    const projectFolder = await createProjectFolder();
+    createProjectDatabaseWithSchemaGeneration(projectFolder, null);
 
     expect(() =>
       openProjectStore({
@@ -78,6 +94,26 @@ describe('openProjectStore', () => {
     ).toThrow(
       expect.objectContaining({
         code: 'PROJECT_DATA044',
+      })
+    );
+  });
+
+  it('rejects a schema generation table without its row', async () => {
+    const projectFolder = await createProjectFolder();
+    createProjectDatabaseWithSchemaGeneration(projectFolder, 1);
+    const setup = new Database(projectDatabasePath(projectFolder));
+    setup.exec('delete from project_store_schema');
+    setup.close();
+
+    expect(() =>
+      openProjectStore({
+        projectFolder,
+        create: false,
+      })
+    ).toThrow(
+      expect.objectContaining({
+        code: 'PROJECT_DATA044',
+        message: expect.stringContaining('no valid project store schema generation row'),
       })
     );
   });
@@ -152,7 +188,7 @@ function createCurrentProjectDatabase(projectFolder: string): void {
 
 function createProjectDatabaseWithSchemaGeneration(
   projectFolder: string,
-  schemaGeneration: number
+  schemaGeneration: number | null
 ): void {
   const setup = new Database(projectDatabasePath(projectFolder));
   setup.exec(`
@@ -164,6 +200,16 @@ function createProjectDatabaseWithSchemaGeneration(
     insert into __drizzle_migrations (hash, created_at)
       values ('test', 1);
   `);
-  setup.pragma(`user_version = ${schemaGeneration}`);
+  if (schemaGeneration !== null) {
+    setup.exec(`
+      create table project_store_schema (
+        singleton_id integer primary key not null,
+        generation integer not null
+      );
+    `);
+    setup
+      .prepare('insert into project_store_schema (singleton_id, generation) values (1, ?)')
+      .run(schemaGeneration);
+  }
   setup.close();
 }

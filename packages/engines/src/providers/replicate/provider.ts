@@ -5,7 +5,7 @@ import type { Prediction } from 'replicate';
 import type {
   JsonValue,
   MediaProvider,
-  ProviderContext,
+  ProviderCatalogContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
@@ -14,44 +14,62 @@ import {
   replaceLocalMediaFilesWithValidationUrls,
   substituteLocalMediaFiles,
 } from '../../media/local-files.js';
+import { readRouteInputSchema } from '../../media/recorded-input-schemas.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { downloadProviderOutputs } from '../../shared/downloads.js';
 import { EngineError } from '../../shared/errors.js';
 import { pollProviderJob } from '../../shared/polling.js';
 import { withProviderRetries } from '../../shared/retry.js';
 import { createRequestTimeoutFetch } from '../../shared/request-timeout.js';
-import { loadReplicateInputSchema, parseReplicateModel } from './metadata.js';
+import { loadReplicateInputSchema } from './metadata.js';
+import { buildReplicateNativeRequest } from './native-request.js';
 import { normalizeReplicateOutput } from './outputs.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
 
 const performanceChannel = channel('renku.performance');
 
+export const REPLICATE_PROVIDER: ProviderDescriptor = {
+  id: 'replicate',
+  label: 'Replicate',
+  environmentVariable: 'REPLICATE_API_TOKEN',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: ['replicate.delivery'],
+};
+
 export function createReplicateMediaProvider(): MediaProvider {
   return {
-    id: 'replicate',
+    id: REPLICATE_PROVIDER.id,
+    label: REPLICATE_PROVIDER.label,
+    cloudGeneration: 'provider-mcp',
     async readInputSchema(model, context) {
-      requireCredential(model, context);
       return loadReplicateInputSchema(model, context);
     },
     async validate(request, context) {
-      requireCredential(request.model, context);
       validateJsonSchema({
         provider: 'replicate',
         model: request.model,
-        schema: await loadReplicateInputSchema(request.model, context),
+        schema: await readReplicateRouteSchema(request.model, context),
         value: replaceLocalMediaFilesWithValidationUrls(request.input),
       });
     },
+    promptField() {
+      return 'prompt';
+    },
+    buildNativeRequest(request) {
+      return buildReplicateNativeRequest(request);
+    },
     async execute(request, context) {
+      requireCredential(request.model, context);
       await this.validate(request, context);
       const client = await createClient(context, request.model);
       const input = await uploadLocalFiles(client, request, context);
       validateJsonSchema({
         provider: 'replicate',
         model: request.model,
-        schema: await loadReplicateInputSchema(request.model, context),
+        schema: await readReplicateRouteSchema(request.model, context),
         value: input,
       });
-      const parsed = parseReplicateModel(request.model);
+      const native = buildReplicateNativeRequest({ model: request.model, input });
       let prediction: Prediction;
       try {
         prediction = await withProviderRetries({
@@ -61,8 +79,7 @@ export function createReplicateMediaProvider(): MediaProvider {
           maxAttempts: 3,
           classify: classifyRetry,
           operation: () => client.predictions.create({
-            ...(parsed.version ? { version: parsed.version } : { model: `${parsed.owner}/${parsed.name}` }),
-            input: asObject(input, request.model),
+            ...native,
             signal: context.signal,
           }),
         });
@@ -76,6 +93,10 @@ export function createReplicateMediaProvider(): MediaProvider {
       return recoverPrediction(await createClient(context, request.model), request, request.requestId, context);
     },
   };
+}
+
+function readReplicateRouteSchema(model: string, context: ProviderCatalogContext): Promise<JsonValue> {
+  return readRouteInputSchema({ provider: 'replicate', model, context, readCatalogSchema: () => loadReplicateInputSchema(model, context) });
 }
 
 async function recoverPrediction(
@@ -129,7 +150,7 @@ async function recoverPrediction(
   };
 }
 
-async function createClient(context: ProviderContext, model: string): Promise<Replicate> {
+async function createClient(context: ProviderExecutionContext, model: string): Promise<Replicate> {
   try {
     const { default: Replicate } = await import('replicate');
     return new Replicate({
@@ -226,21 +247,12 @@ function readRetryAfter(error: unknown): number | undefined {
   return Number.isFinite(seconds) ? seconds * 1_000 : undefined;
 }
 
-function requireCredential(model: string, context: ProviderContext): void {
+function requireCredential(model: string, context: ProviderExecutionContext): void {
   if (!context.credential) {
     throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'Replicate credential is required.', {
       provider: 'replicate', model,
     });
   }
-}
-
-function asObject(value: JsonValue, model: string): Record<string, JsonValue> {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new EngineError('ENGINE_REQUEST_INVALID', 'Replicate input must be an object.', {
-      provider: 'replicate', model,
-    });
-  }
-  return value;
 }
 
 function toJsonValue(value: unknown): JsonValue | undefined {

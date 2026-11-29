@@ -21,15 +21,15 @@ describe('MediaGenerationRequestView', () => {
     const inspection = {
       ...preview(),
       documentPath: undefined,
-      provider: 'pika',
-      model: 'bytedance/seedream-5.0-pro/image-to-image',
+      provider: 'initech',
+      model: 'initech/image-edit',
       editable: false,
     };
     const { rerender } = render(<MediaGenerationRequestView preview={inspection} prompt='Stone arch' tab='prompt' onPromptChange={() => undefined} onTabChange={() => undefined} />);
     expect(screen.getByLabelText('Media generation prompt').getAttribute('aria-readonly')).toBe('true');
     rerender(<MediaGenerationRequestView preview={inspection} prompt='Stone arch' tab='configuration' onPromptChange={() => undefined} onTabChange={() => undefined} />);
-    expect((screen.getByRole('textbox', { name: 'Provider' }) as HTMLInputElement).value).toBe('pika');
-    expect((screen.getByRole('textbox', { name: 'Model' }) as HTMLInputElement).value).toBe('bytedance/seedream-5.0-pro/image-to-image');
+    expect((screen.getByRole('textbox', { name: 'Provider' }) as HTMLInputElement).value).toBe('initech');
+    expect((screen.getByRole('textbox', { name: 'Model' }) as HTMLInputElement).value).toBe('initech/image-edit');
   });
 
   it('renders nested objects, arrays, primitives, null, and empty values without provider schemas', () => {
@@ -40,7 +40,7 @@ describe('MediaGenerationRequestView', () => {
     expect((screen.getByRole('spinbutton', { name: '3' }) as HTMLInputElement).value).toBe('3');
     expect((screen.getByRole('textbox', { name: 'Empty Array' }) as HTMLInputElement).value).toBe('No values');
     expect((screen.getByRole('textbox', { name: 'Empty Object' }) as HTMLInputElement).value).toBe('No values');
-    expect((screen.getByRole('textbox', { name: 'Provider' }) as HTMLInputElement).value).toBe('fal-ai');
+    expect((screen.getByRole('textbox', { name: 'Provider' }) as HTMLInputElement).value).toBe('acme');
     expect((screen.getByRole('textbox', { name: 'Model' }) as HTMLInputElement).value).toBe('atlas/image-v1');
     expect(screen.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();
@@ -151,7 +151,7 @@ function preview(): MediaGenerationPreviewResource {
   return {
     kind: 'mediaGenerationPreview',
     documentPath: 'tmp/operations/media-generation/request.json' as never,
-    provider: 'fal-ai',
+    provider: 'acme',
     model: 'atlas/image-v1',
     mediaKind: 'image',
     prompt: 'Stone arch',

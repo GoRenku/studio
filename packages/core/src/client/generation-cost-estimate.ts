@@ -1,4 +1,4 @@
-import { HOST_GENERATION_PROVIDER } from './generation-lanes.js';
+import { HOST_GENERATION_PROVIDER } from './generation-types.js';
 
 /**
  * The display envelope of a generation cost estimate. Engines computes every

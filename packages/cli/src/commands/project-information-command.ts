@@ -10,6 +10,7 @@ import {
   createProjectDataService,
   createStudioCoordinationService,
   createStudioOperationId,
+  readBundledSkillsRelease,
   resolveRenkuStorageRoot,
   type Project,
   type ProjectShell,
@@ -95,8 +96,9 @@ async function showProjectInformation(
   const shell = await readTargetProject(options);
   const project = shell.project;
   const information = toProjectInformationOutput(shell);
+  const bundledSkills = await readBundledSkillsRelease();
   if (options.json) {
-    options.io.stdout.log(JSON.stringify({ project: information }, null, 2));
+    options.io.stdout.log(JSON.stringify({ project: information, ...(bundledSkills ? { bundledSkills } : {}) }, null, 2));
   } else {
     options.io.stdout.log(`Project Information: ${project.projectName}`);
     options.io.stdout.log(`Title: ${project.title}`);
@@ -110,6 +112,9 @@ async function showProjectInformation(
     options.io.stdout.log(
       `Languages: ${shell.languages.map((language) => language.localeTag).join(', ')}`
     );
+    if (bundledSkills) {
+      options.io.stdout.log(`Bundled skills: ${bundledSkills.commit} (${bundledSkills.tag ?? 'not a release'})`);
+    }
   }
   return 0;
 }
@@ -228,29 +233,11 @@ async function readTargetProject(
 async function resolveTargetProjectName(
   options: RunProjectInformationCommandOptions
 ): Promise<string> {
-  if (options.flags.project) {
-    return options.flags.project;
-  }
-  const current = await createStudioCoordinationService({
+  const project = await createProjectDataService().resolveStudioProjectRef({
     homeDir: options.homeDir,
-  }).readStudioCurrent();
-  if (current.project) {
-    return current.project.name;
-  }
-  throw new StructuredError({
-    code: 'CLI022',
-    message: 'No current project is selected.',
-    issues: [
-      createDiagnosticError(
-        'CLI022',
-        'No current project is selected.',
-        { path: ['--project'], context: 'renku CLI arguments' },
-        'Run `renku project select <project-name>` or pass `--project <project-name>`.'
-      ),
-    ],
-    suggestion:
-      'Run `renku project select <project-name>` or pass `--project <project-name>`.',
+    projectName: options.flags.project,
   });
+  return project.name;
 }
 
 function readSetPatch(flags: ProjectInformationFlags): ProjectInformationPatch {

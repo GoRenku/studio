@@ -3,6 +3,7 @@ import { readProjectRecord } from '../database/access/project.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 export interface CastVoiceProjectInput extends RenkuConfigPathOptions {
@@ -17,6 +18,7 @@ export interface CastVoiceProjectHandle {
   };
   projectFolder: string;
   session: DatabaseSession;
+  files: ProjectFileStore;
 }
 
 export async function withCastVoiceProjectSession<T>(
@@ -44,16 +46,18 @@ export async function withCastVoiceProjectSession<T>(
         },
         projectFolder: handle.projectFolder,
         session: handle.session,
+        files: handle.files,
       });
     } finally {
       handle.session.close();
     }
   }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
+  return withCurrentProjectSession(input, ({ currentProject, session, files }) =>
     fn({
       currentProject,
       projectFolder: currentProject.projectFolder,
       session,
+      files,
     })
   );
 }

@@ -1,4 +1,4 @@
-import type { MediaProvider, ProviderContext, ProviderMetadataCacheKey } from '../media/contracts.js';
+import type { MediaProvider, ProviderCatalogContext, ProviderMetadataCacheKey } from '../media/contracts.js';
 import type { RoutePrice } from './contracts.js';
 import { parseRoutePrice } from './price-schema.js';
 
@@ -16,7 +16,7 @@ function recordedPriceKey(provider: string, model: string): ProviderMetadataCach
 export async function readRoutePrice(input: {
   provider: MediaProvider;
   model: string;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
 }): Promise<RoutePrice | null> {
   const entry = await input.context.metadataCache.read(recordedPriceKey(input.provider.id, input.model));
   if (entry) {
@@ -30,7 +30,7 @@ export async function recordRoutePrice(input: {
   provider: string;
   model: string;
   price: unknown;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
 }): Promise<RoutePrice> {
   const parsed = parseRoutePrice(input.price, input);
   const price: RoutePrice = { ...parsed, source: { ...parsed.source, kind: 'recorded' } };

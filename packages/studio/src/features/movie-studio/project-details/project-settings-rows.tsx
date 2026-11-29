@@ -1,18 +1,19 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/ui/select';
 import { Switch } from '@/ui/switch';
 
-export function SettingsSwitchRow({ id, label, description, checked, onCheckedChange, last = false }: {
+export function SettingsSwitchRow({ id, label, description, checked, onCheckedChange, disabled = false, last = false }: {
   id: string;
   label: string;
   description: string;
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  disabled?: boolean;
   last?: boolean;
 }) {
   return (
     <div className={`flex items-center justify-between gap-6 py-3 ${last ? '' : 'border-b border-border/35'}`}>
       <div className='min-w-0'><p id={`${id}-label`} className='text-sm font-medium text-foreground'>{label}</p><p id={`${id}-description`} className='mt-1 text-xs leading-4 text-muted-foreground'>{description}</p></div>
-      <Switch aria-labelledby={`${id}-label`} aria-describedby={`${id}-description`} checked={checked} onCheckedChange={onCheckedChange} />
+      <Switch aria-labelledby={`${id}-label`} aria-describedby={`${id}-description`} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { JsonValue, MediaProvider, ProviderContext } from '../media/contracts.js';
+import type { JsonValue, MediaProvider, ProviderCatalogContext } from '../media/contracts.js';
 import type { CostEstimate, PriceComponent, RoutePrice } from './contracts.js';
 import { evaluateRoutePrice } from './price-evaluation.js';
 import { readRoutePrice } from './price-cache.js';
@@ -26,9 +26,9 @@ export async function estimateRouteCost(input: {
   request?: JsonValue;
   /** With no request: native fields set over the route's defaults, such as an output size. */
   fields?: Record<string, JsonValue>;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
 }): Promise<CostEstimate> {
-  const context: ProviderContext = {
+  const context: ProviderCatalogContext = {
     ...input.context,
     requestTimeoutMs: Math.min(input.context.requestTimeoutMs, ESTIMATE_REFRESH_TIMEOUT_MS),
     cachedMetadataReuse: { maxAgeMs: ESTIMATE_METADATA_MAX_AGE_MS, failedRefreshes: new Set() },

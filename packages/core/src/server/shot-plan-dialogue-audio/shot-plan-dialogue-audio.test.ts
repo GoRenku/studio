@@ -7,6 +7,7 @@ import {
   createSampleMovieProject,
   writeConfig,
 } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('Shot Plan Dialogue Audio', () => {
   let homeDir: string;
@@ -304,6 +305,30 @@ describe('Shot Plan Dialogue Audio', () => {
       { number: 2, speakerName: 'HALIL', castMemberId: null, plainText: 'Not this spring.' },
     ]);
   });
+
+  it('keeps a recorded take that has no generation record', async () => {
+    const projectData = createProjectDataService();
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const plan = await createDialogueShotPlan(projectData, homeDir, 'Recorded line');
+    await writeMediaFiles(created.projectPath, ['line-1-recorded.wav']);
+    const attached = await projectData.attachGenerationMedia({
+      projectName: 'constantinople',
+      homeDir,
+      purpose: 'shot-plan.dialogue-audio',
+      target: { kind: 'shotPlan', id: plan.shotPlan.id },
+      sourceProjectRelativePath: 'tmp/media/line-1-recorded.wav',
+      turnRange: { start: 1, end: 1 },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+    expect(attached.assetFile).toMatchObject({ origin: 'external', generationProvenance: null });
+    const resource = await projectData.readShotPlanDialogueAudio({ projectName: 'constantinople', homeDir, shotPlanId: plan.shotPlan.id });
+    expect(resource.takes).toEqual([
+      expect.objectContaining({ turnRange: { start: 1, end: 1 }, selected: true, assetFile: expect.objectContaining({ generationProvenance: null }) }),
+    ]);
+  });
 });
 
 const provenance = {
@@ -367,6 +392,7 @@ async function attachTake(
     sourceProjectRelativePath: input.source,
     turnRange: input.turnRange,
     generationProvenance: input.generationProvenance ?? provenance,
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
   });
   const resource = await projectData.readShotPlanDialogueAudio({
     projectName: 'constantinople',

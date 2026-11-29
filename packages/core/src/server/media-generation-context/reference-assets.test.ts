@@ -5,6 +5,7 @@ import type { ShotPlan } from '../../client/shot-plans.js';
 import { GenerationAssetFiles, projectGenerationAssetFile, projectGenerationVoice } from './reference-assets.js';
 import { projectGenerationShotPlan } from './shot-context.js';
 import { createReferenceSuggestion } from './reference-suggestions.js';
+import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
 
 describe('generation Asset projections', () => {
   const assetFile: AssetFile = {
@@ -52,7 +53,7 @@ describe('generation Asset projections', () => {
     const result = createReferenceSuggestion({
       id: 'continuity', role: 'continuity', assetFiles: files.map(({ role: _role, ...file }) => ({ ...assetFile, ...file })),
       selectedAssetFileIds: files.map((file) => file.id), workflowSelectedAssetFileIds: files.map((file) => file.id),
-      projectFolder: '/nonexistent-renku-context-test', warnings, collection: new GenerationAssetFiles(),
+      files: new LocalProjectFileStore({ projectFolder: '/nonexistent-renku-context-test', inTransaction: () => false }), warnings, collection: new GenerationAssetFiles(),
     });
     expect(result.candidates.map((candidate) => candidate.assetFileId)).toEqual(['preview', 'source']);
     expect(warnings).toHaveLength(2);
@@ -105,7 +106,7 @@ describe('generation Asset projections', () => {
     const sources = files.map((file) => ({ ...assetFile, ...file }));
     const collection = new GenerationAssetFiles();
     const common = { assetFiles: sources, collection, fileIds: ['image'],
-      projectFolder: '/nonexistent-renku-context-test', warnings: [] };
+      files: new LocalProjectFileStore({ projectFolder: '/nonexistent-renku-context-test', inTransaction: () => false }), warnings: [] };
     const appearance = createReferenceSuggestion({ ...common, id: 'appearance', role: 'appearance', selectedAssetFileIds: ['image'] });
     const sourceImage = createReferenceSuggestion({ ...common, id: 'source-image', role: 'source-image' });
     expect(collection.values()).toEqual(sources.map(projectGenerationAssetFile));

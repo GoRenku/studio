@@ -4,6 +4,7 @@ import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('Shot image copying', () => {
   let homeDir: string;
@@ -40,8 +41,8 @@ describe('Shot image copying', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'shot.png'), 'image');
     const provenance = {
-      provider: 'codex',
-      model: 'gpt-image-2',
+      provider: 'acme',
+      model: 'acme/image-basic',
       mediaKind: 'image' as const,
       prompt: 'An exact Shot image.',
       request: {
@@ -58,6 +59,7 @@ describe('Shot image copying', () => {
       title: 'Selected candidate',
       generationProvenance: provenance,
       select: true,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     const copied = await projectData.copyShotPlan({

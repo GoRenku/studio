@@ -1,4 +1,5 @@
 import {
+  studioScreenplayFdxExportResourceKey,
   studioScreenplayResourceKey,
   studioProjectAssetFilesResourceKey,
   studioScreenplayStructureResourceKey,
@@ -44,5 +45,5 @@ export function createFdxImportReport(input: {
 }
 
 export function screenplayFdxResourceKeys(): string[] {
-  return [studioScreenplayResourceKey(), studioScreenplayStructureResourceKey()];
+  return [studioScreenplayResourceKey(), studioScreenplayStructureResourceKey(), studioScreenplayFdxExportResourceKey()];
 }

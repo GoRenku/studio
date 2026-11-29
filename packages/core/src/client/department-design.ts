@@ -1,5 +1,6 @@
+import type { CastMemberCastingReadiness } from './casting/model.js';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import type { AssetFile } from './asset-files.js';
+import type { AssetFile, ListedAssetFile } from './asset-files.js';
 import type { CastMember } from './cast-members.js';
 import type { Location } from './locations.js';
 import type { Prop } from './props.js';
@@ -364,10 +365,11 @@ export interface CastDesignContextReport extends DepartmentCommandReport {
     blocks: ScreenplayBlock[];
   }>;
   activeLookbook: DepartmentLookbookContext | null;
-  assetFiles: AssetFile[];
+  assetFiles: ListedAssetFile[];
   assetFileTypeCounts: Array<{ type: string; count: number }>;
   generationReadiness: {
-    characterSheet: boolean;
+    /** Casting progress of an on-screen Cast Member; null for a voice-over Cast Member. */
+    casting: CastMemberCastingReadiness | null;
     profile: boolean;
     notes: string[];
   };

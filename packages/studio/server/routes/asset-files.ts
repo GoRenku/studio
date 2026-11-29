@@ -25,6 +25,7 @@ export function createAssetFilesRoute({
         const page = await projectData.listAssetFilePage({
           projectName,
           ...request,
+          includeGenerationProvenance: true,
         });
         return c.json({
           page: {
@@ -99,6 +100,7 @@ export function createAssetFilesRoute({
           projectName,
           owner: { kind: 'castMember', id: castMemberId },
           ...readPageRequest(c.req.query()),
+          includeGenerationProvenance: true,
         });
         const responsePage = {
           ...page,
@@ -213,6 +215,7 @@ export function createAssetFilesRoute({
           projectName,
           owner: { kind: 'location', id: locationId },
           ...readPageRequest(c.req.query()),
+          includeGenerationProvenance: true,
         });
         const responsePage = {
           ...page,
@@ -276,6 +279,7 @@ export function createAssetFilesRoute({
           projectName,
           owner: { kind: 'prop', id: propId },
           ...readPageRequest(c.req.query()),
+          includeGenerationProvenance: true,
         });
         const responsePage = {
           ...page,

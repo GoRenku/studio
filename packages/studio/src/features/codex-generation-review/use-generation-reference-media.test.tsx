@@ -159,6 +159,34 @@ describe('scoped generation reference media', () => {
     expect(createObjectURL).not.toHaveBeenCalled();
   });
 
+  it('G1: shows cloud reference links as they are and never reuses one within five minutes of its expiry', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    vi.setSystemTime(Date.parse('2026-11-12T12:00:00.000Z'));
+    let issued = 0;
+    readServerResource.mockImplementation(async ({ uri }: { uri: string }) => ({ contents: [{
+      uri, mimeType: 'text/uri-list', text: `https://links.renku.test/cloud/links/media/token-${++issued}`,
+      _meta: { 'renku/mediaMimeType': 'image/png', 'renku/mediaExpiresAt': new Date(Date.now() + 60 * 60 * 1000).toISOString() },
+    }] }));
+    try {
+      const declared = reference();
+      const container = { current: document.createElement('div') };
+      const { result, unmount } = renderHook(() => useGenerationReferenceMedia(bridge, declared, container));
+      act(() => reveal());
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(result.current.source.browserUrl).toBe('https://links.renku.test/cloud/links/media/token-1');
+      await act(async () => { await expect(result.current.source.loadPreview()).resolves.toBe('https://links.renku.test/cloud/links/media/token-2'); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(55 * 60 * 1000); });
+      expect(result.current.source.browserUrl).toBe('https://links.renku.test/cloud/links/media/token-3');
+      await act(async () => { await expect(result.current.source.loadPreview()).resolves.toBe('https://links.renku.test/cloud/links/media/token-4'); });
+      expect(readServerResource.mock.calls.map(([input]) => input.uri)).toEqual([declared.thumbnailUri, declared.resourceUri, declared.thumbnailUri, declared.resourceUri]);
+      unmount();
+      expect(createObjectURL).not.toHaveBeenCalled();
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('bounds concurrent visible thumbnail reads to three without fetching full images', async () => {
     const complete: Array<() => void> = [];
     readServerResource.mockImplementation(({ uri }: { uri: string }) => new Promise((resolve) => { complete.push(() => resolve(resource(uri))); }));

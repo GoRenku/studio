@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const studioSourceRoot = path.dirname(fileURLToPath(import.meta.url));
+const studioServerRoot = path.join(studioSourceRoot, '..', 'server');
 const uiSourceRoot = path.join(studioSourceRoot, 'ui');
 const mediaCardSourceRoot = path.join(uiSourceRoot, 'media-card');
 const mediaGenerationRequestSourceRoot = path.join(
@@ -26,17 +27,15 @@ interface ArchitectureFinding {
   reason: string;
 }
 
-const featureForbiddenImports: ForbiddenSourcePattern[] = [
+const enginesForbiddenImports: ForbiddenSourcePattern[] = [
   {
     label: 'Engines import',
     pattern: /^@gorenku\/studio-engines(?:\/|$)/,
-    reason: 'browser feature code must consume Core projections, not provider execution',
+    reason: 'Studio receives its providers from the runtime that starts it and never loads Engines',
   },
-  {
-    label: 'provider SDK import',
-    pattern: /^(?:@fal-ai\/client|replicate|@elevenlabs\/elevenlabs-js)$/,
-    reason: 'browser feature code must not execute provider protocols',
-  },
+];
+
+const featureForbiddenImports: ForbiddenSourcePattern[] = [
   {
     label: 'server-only core import',
     pattern: /^@gorenku\/studio-core\/server(?:\/|$)/,
@@ -117,6 +116,18 @@ const mediaCardForbiddenImports: ForbiddenSourcePattern[] = [
 ];
 
 describe('Studio frontend architecture', () => {
+  it('keeps Engines out of Studio browser and server code, tests included', async () => {
+    const files = [
+      ...(await listTypeScriptFiles(studioSourceRoot)),
+      ...(await listTypeScriptFiles(studioServerRoot)),
+    ];
+
+    expect(
+      await findForbiddenImports(files, enginesForbiddenImports),
+      'Provider and model knowledge lives in Engines; Studio is handed a provider catalog by whoever starts it.'
+    ).toEqual([]);
+  });
+
   it('keeps Studio resource-change subscriptions in the shared refresh hook', async () => {
     const files = await listTypeScriptFiles(studioSourceRoot);
     const listenerFiles: string[] = [];
@@ -142,6 +153,18 @@ describe('Studio frontend architecture', () => {
 
     expect(listenerFiles).toEqual(['hooks/use-studio-resource-refresh.ts']);
     expect(localDetailTypeFiles).toEqual([]);
+  });
+
+  it('opens the Studio connection in one service, and no other WebSocket', async () => {
+    const files = (await listTypeScriptFiles(studioSourceRoot)).filter((file) => !isTestFile(file));
+    const openers: string[] = [];
+    for (const file of files) {
+      if ((await fs.readFile(file, 'utf8')).includes('new WebSocket(')) {
+        openers.push(relativeSourcePath(file));
+      }
+    }
+
+    expect(openers, 'Studio talks to its server over one connection, kept by the connection service.').toEqual(['services/studio-connection.ts']);
   });
 
   it('keeps server, filesystem, and database imports out of browser feature code', async () => {

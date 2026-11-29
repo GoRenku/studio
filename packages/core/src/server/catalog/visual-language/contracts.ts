@@ -3,9 +3,13 @@ import type {
   VisualLanguageCatalogDifficulty,
   VisualLanguageCatalogIllustration,
 } from '../../../client/index.js';
+import type { ProductFileSource } from '../../product-files/product-file-source.js';
 
 export interface CatalogReadContext {
-  catalogRoot: string;
+  /** Where the catalog ships from. */
+  files: ProductFileSource;
+  /** Every file of the catalog, by catalog-relative path. */
+  catalogFiles: ReadonlySet<string>;
   issues: DiagnosticIssue[];
 }
 

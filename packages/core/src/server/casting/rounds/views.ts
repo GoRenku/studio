@@ -16,8 +16,8 @@ export function listCastingRoundViews(session: DatabaseSession, subject: Casting
       .flatMap((candidate) => {
         const record = readAssetFileRecordIncludingDiscarded(session, candidate.assetFileId);
         const route = round.routes.find((entry) => entry.model.key === candidate.modelKey);
-        return record && route && isAssetFileAvailableInSession(session, record)
-          ? [{ ...candidate, assetFile: toAssetFile(record), model: route.model }]
+        return record && isAssetFileAvailableInSession(session, record)
+          ? [{ ...candidate, assetFile: toAssetFile(record), model: route?.model ?? null, isEdit: record.imageEditSourceAssetFileId !== null }]
           : [];
       })
       .sort((a, b) => a.assetFile.createdAt.localeCompare(b.assetFile.createdAt)),

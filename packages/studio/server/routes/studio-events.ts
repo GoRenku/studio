@@ -5,7 +5,6 @@ import {
   parseStudioSelection,
   validateStudioFocusRequestForProject,
   type MediaGenerationPreviewResource,
-  type StudioBrowserSessionActivityKind,
   type ProjectDataService,
   type StudioCoordinationService,
   type StudioFocusRequest,
@@ -18,7 +17,7 @@ import {
 } from '@gorenku/studio-diagnostics';
 import { Hono } from 'hono';
 import { projectErrorResponse } from '../errors.js';
-import { toStudioCurrentResponse, toStudioEventReadResponse } from '../http/studio-event-responses.js';
+import { toStudioCurrentResponse } from '../http/studio-event-responses.js';
 import {
   createStudioApiTokenMiddleware,
   createStudioNotificationTokenMiddleware,
@@ -49,21 +48,8 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
   const coordination = options.coordination ?? createStudioCoordinationService();
   const projectData = options.projectData ?? createProjectDataService();
   const requireToken = createStudioApiTokenMiddleware(options.token);
-  const requireNotificationToken = createStudioNotificationTokenMiddleware(
-    options.cliNotificationToken
-  );
 
-  return new Hono()
-    .get('/', async (c) => {
-      try {
-        const result = await coordination.readStudioEvents({
-          after: c.req.query('after'),
-        });
-        return c.json(toStudioEventReadResponse(result));
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
+  const route = new Hono()
     .get('/current', async (c) => {
       try {
         return c.json(toStudioCurrentResponse(await coordination.readStudioCurrent()));
@@ -71,55 +57,32 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
         return projectErrorResponse(c, error);
       }
     })
-    .post('/project-resources-changed', requireNotificationToken, async (c) => {
+    .get('/generation-previews/waiting', async (c) => {
       try {
-        const body = await c.req.json();
-        const request = readProjectResourcesChangedRequest(body);
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.projectResourcesChanged',
-          projectRef: request.projectRef,
-          resourceKeys: request.resourceKeys,
-          source: request.source,
-          operationId: request.operationId ?? createStudioOperationId(),
-        });
-        return c.json({ event });
+        const projectId = c.req.query('projectId');
+        if (!projectId) {
+          throw createStructuredError({
+            code: 'STUDIO_SERVER036',
+            message: 'Waiting generation previews need a projectId.',
+            suggestion: 'Pass the id of the project open in this tab.',
+          });
+        }
+        return c.json(await coordination.readWaitingGenerationPreviews(projectId));
       } catch (error) {
         return projectErrorResponse(c, error);
       }
     })
-    .post('/generation-previews', requireNotificationToken, async (c) => {
-      try {
-        const body = await c.req.json();
-        const request = readGenerationPreviewRequest(body);
-        const previews = request.previews;
-        const event = await coordination.appendStudioEvent({
-          type: 'studio.generationPreviewsRequested',
-          projectRef: request.projectRef,
-          previews,
-          source: request.source,
-          operationId: request.operationId ?? createStudioOperationId(),
-        });
-        return c.json({
-          eventId: event.id,
-          event,
-        });
-      } catch (error) {
-        return projectErrorResponse(c, error);
-      }
-    })
-    .post('/focus-changes', requireToken, async (c) => {
+    .post('/generation-previews/shown', requireToken, async (c) => {
       try {
         const body = (await c.req.json()) as {
           browserSessionId?: string;
           projectRef?: unknown;
-          focus?: unknown;
-          appliedRequestId?: string;
+          requestEventIds?: unknown;
         };
         const event = await coordination.appendStudioEvent({
-          type: 'studio.focusChanged',
-          projectRef: body.projectRef as never,
-          focus: body.focus as never,
-          appliedRequestId: body.appliedRequestId,
+          type: 'studio.generationPreviewsShown',
+          projectRef: body.projectRef as StudioProjectRef,
+          requestEventIds: body.requestEventIds as string[],
           source: {
             kind: 'studio',
             serverInstanceId: options.serverInstanceId,
@@ -196,30 +159,54 @@ export function createStudioEventsRoute(options: CreateStudioEventsRouteOptions)
       } catch (error) {
         return projectErrorResponse(c, error);
       }
-    })
-    .post('/browser-sessions/active', requireToken, async (c) => {
+    });
+  return options.cliNotificationToken
+    ? withCliNotificationRoutes(route, coordination, options.cliNotificationToken)
+    : route;
+}
+
+/**
+ * What the renku program on this computer tells Studio, with the
+ * notification token it reads from Studio's runtime descriptor. A server
+ * without such a token, such as the cloud edition's, has no renku process to
+ * hear from and does not serve these.
+ */
+function withCliNotificationRoutes(
+  route: Hono,
+  coordination: StudioCoordinationService,
+  cliNotificationToken: string
+): Hono {
+  const requireNotificationToken = createStudioNotificationTokenMiddleware(
+    cliNotificationToken
+  );
+  return route
+    .post('/project-resources-changed', requireNotificationToken, async (c) => {
       try {
-        const body = (await c.req.json()) as {
-          browserSessionId?: string;
-          activityKind?: string;
-          projectRef?: unknown;
-          focus?: unknown;
-        };
+        const body = await c.req.json();
+        const request = readProjectResourcesChangedRequest(body);
         const event = await coordination.appendStudioEvent({
-          type: 'studio.browserSessionActive',
-          browserSessionId: body.browserSessionId ?? '',
-          activityKind: body.activityKind as
-            | StudioBrowserSessionActivityKind
-            | undefined,
-          projectRef: body.projectRef as StudioProjectRef | undefined,
-          focus: body.focus as StudioFocusRequest | undefined,
-          source: {
-            kind: 'studio',
-            serverInstanceId: options.serverInstanceId,
-            browserSessionId: body.browserSessionId,
-          },
+          type: 'studio.projectResourcesChanged',
+          projectRef: request.projectRef,
+          resourceKeys: request.resourceKeys,
+          source: request.source,
+          operationId: request.operationId ?? createStudioOperationId(),
         });
         return c.json({ event });
+      } catch (error) {
+        return projectErrorResponse(c, error);
+      }
+    })
+    .post('/generation-previews', requireNotificationToken, async (c) => {
+      try {
+        const body = await c.req.json();
+        const request = readGenerationPreviewRequest(body);
+        const { event, delivery } = await coordination.requestGenerationPreviews({
+          projectRef: request.projectRef,
+          previews: request.previews,
+          source: request.source,
+          operationId: request.operationId ?? createStudioOperationId(),
+        });
+        return c.json({ eventId: event.id, delivery });
       } catch (error) {
         return projectErrorResponse(c, error);
       }

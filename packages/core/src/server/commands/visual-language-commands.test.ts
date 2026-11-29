@@ -11,6 +11,7 @@ import {
   createSampleMovieProject,
   writeConfig,
 } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import type { ProductionLookbookDocument } from '../visual-language-json/validator.js';
 
 describe('visual language commands', () => {
@@ -442,6 +443,7 @@ describe('visual language commands', () => {
         purpose: 'lookbook.video-sheet',
         target: { kind: 'lookbook', id: storyboard.lookbook.id },
         sourceProjectRelativePath: 'tmp/lookbook-sheet.png',
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       })
     ).rejects.toMatchObject({ code: 'CORE_LOOKBOOK_TARGET_KIND_INVALID' });
     await expect(
@@ -451,6 +453,7 @@ describe('visual language commands', () => {
         purpose: 'lookbook.storyboard-sheet',
         target: { kind: 'lookbook', id: first.lookbook.id },
         sourceProjectRelativePath: 'tmp/lookbook-sheet.png',
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       })
     ).rejects.toMatchObject({ code: 'CORE_LOOKBOOK_TARGET_KIND_INVALID' });
   });

@@ -1,81 +1,109 @@
 import path from 'node:path';
+import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type { JsonValue } from '../../client/json.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 const SECRET_FIELD = /^(?:authorization|cookie|set-cookie|api[-_]?key|token|access[-_]?token|secret|credential|password)$/i;
 const SIGNED_QUERY_FIELD = /^(?:x-amz-signature|x-amz-credential|signature|sig|token|access_token|key-pair-id|policy)$/i;
-const TEMPORARY_MEDIA_HOST = /(?:fal\.media|replicate\.delivery|delivery\.replicate|cdn\.wavespeed\.ai|storage\.googleapis\.com|amazonaws\.com)$/i;
+/** Cloud storage hosts whose links are short-lived whichever provider wrote them; providers add their own hosts. */
+const CLOUD_STORAGE_HOSTS = ['storage.googleapis.com', 'amazonaws.com'] as const;
 
+/** One value that may not be stored, at its path inside the checked value. */
+interface UnsafeValue {
+  path: Array<string | number>;
+  message: string;
+}
+
+/**
+ * A saved request may hold no secret, local path, credential-bearing link or
+ * short-lived file link: neither a cloud storage link nor a link on a host
+ * that a provider in the catalog declares temporary.
+ */
 export function assertSafeMediaGenerationRequest(
   value: JsonValue,
   kind: 'review' | 'provenance',
+  providerCatalog: ProviderCatalog,
 ): void {
-  visit(value, [], kind, false);
+  const temporaryHosts = [...CLOUD_STORAGE_HOSTS, ...providerCatalog.flatMap((descriptor) => descriptor.temporaryMediaHosts)];
+  throwUnsafeValues(kind, 'request', unsafeValues(value, [], temporaryHosts));
 }
 
+/** A receipt may keep unsigned provider output links; every value it may not keep is named at once. */
 export function assertSafeMediaGenerationReceipt(value: JsonValue): void {
-  visit(value, [], 'provenance', true);
+  throwUnsafeValues('provenance', 'receipt', unsafeValues(value, [], []));
 }
 
-function visit(
+function unsafeValues(
   value: JsonValue,
   pathSegments: Array<string | number>,
-  kind: 'review' | 'provenance',
-  allowProviderMediaUrls: boolean,
-): void {
+  temporaryHosts: readonly string[],
+): UnsafeValue[] {
   if (typeof value === 'string') {
-    assertSafeString(value, pathSegments, kind, allowProviderMediaUrls);
-    return;
+    return unsafeString(value, pathSegments, temporaryHosts);
   }
   if (Array.isArray(value)) {
-    value.forEach((entry, index) => visit(
-      entry,
-      [...pathSegments, index],
-      kind,
-      allowProviderMediaUrls,
-    ));
-    return;
+    return value.flatMap((entry, index) => unsafeValues(entry, [...pathSegments, index], temporaryHosts));
   }
   if (value !== null && typeof value === 'object') {
-    for (const [key, entry] of Object.entries(value)) {
-      if (SECRET_FIELD.test(key)) {
-        throw unsafe(kind, `Secret-bearing field is not allowed at ${formatPath([...pathSegments, key])}.`);
-      }
-      visit(entry, [...pathSegments, key], kind, allowProviderMediaUrls);
-    }
+    return Object.entries(value).flatMap(([key, entry]) => {
+      const entryPath = [...pathSegments, key];
+      return SECRET_FIELD.test(key)
+        ? [{ path: entryPath, message: `Secret-bearing field is not allowed at ${formatPath(entryPath)}.` }]
+        : unsafeValues(entry, entryPath, temporaryHosts);
+    });
   }
+  return [];
 }
 
-function assertSafeString(
+function unsafeString(
   value: string,
   pathSegments: Array<string | number>,
-  kind: 'review' | 'provenance',
-  allowProviderMediaUrls: boolean,
-): void {
+  temporaryHosts: readonly string[],
+): UnsafeValue[] {
   if (path.isAbsolute(value) || path.win32.isAbsolute(value)) {
-    throw unsafe(kind, `Absolute local path is not allowed at ${formatPath(pathSegments)}.`);
+    return [{ path: pathSegments, message: `Absolute local path is not allowed at ${formatPath(pathSegments)}.` }];
   }
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return;
+    return [];
   }
   if (url.username || url.password
     || [...url.searchParams.keys()].some((key) => SIGNED_QUERY_FIELD.test(key))) {
-    throw unsafe(kind, `Credential-bearing URL is not allowed at ${formatPath(pathSegments)}.`);
+    return [{ path: pathSegments, message: `Credential-bearing URL is not allowed at ${formatPath(pathSegments)}.` }];
   }
-  if (!allowProviderMediaUrls && TEMPORARY_MEDIA_HOST.test(url.hostname)) {
-    throw unsafe(kind, `Provider transport URL is not allowed at ${formatPath(pathSegments)}.`);
+  if (temporaryHosts.some((host) => url.hostname === host || url.hostname.endsWith(`.${host}`))) {
+    return [{ path: pathSegments, message: `Provider transport URL is not allowed at ${formatPath(pathSegments)}.` }];
   }
+  return [];
 }
 
-function unsafe(kind: 'review' | 'provenance', message: string): ProjectDataError {
-  return new ProjectDataError(
-    kind === 'review'
-      ? 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE'
-      : 'CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE',
-    message,
+function throwUnsafeValues(kind: 'review' | 'provenance', field: 'request' | 'receipt', values: UnsafeValue[]): void {
+  if (values.length === 0) {
+    return;
+  }
+  const code = kind === 'review'
+    ? 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE'
+    : 'CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE';
+  const suggestion = field === 'receipt'
+    ? 'Remove these values from the receipt: keep the provider ids and leave out secrets and signed links.'
+    : 'Remove secrets, signed links, provider transport links and absolute paths from the request.';
+  throw new ProjectDataError(
+    code,
+    values.length === 1
+      ? values[0]!.message
+      : `${values.length} values are not allowed in the ${field}: ${values.map((value) => formatPath(value.path)).join(', ')}.`,
+    {
+      issues: values.map((value) => createDiagnosticError(
+        code,
+        value.message,
+        { path: [field, ...value.path.map(String)] },
+        suggestion,
+      )),
+      suggestion,
+    },
   );
 }
 

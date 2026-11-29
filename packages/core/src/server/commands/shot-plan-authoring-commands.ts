@@ -143,11 +143,11 @@ export async function removeShotFromPlan(
 export async function copyShotPlan(
   input: CopyShotPlanInput
 ): Promise<ShotPlanReport> {
-  return withProject(input, ({ session, projectFolder }) => {
+  return withProject(input, ({ session, projectFolder, files }) => {
     const shotPlanId = copyShotPlanAuthoring({
       command: input,
       session,
-      projectFolder,
+      files,
       now: new Date().toISOString(),
     });
     return projectShotPlanReport({ session, projectFolder, shotPlanId });

@@ -250,7 +250,7 @@ function projectSettings() {
         maxConcurrentGenerations: 5,
       },
       imageEdit: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -258,7 +258,7 @@ function projectSettings() {
         maxConcurrentGenerations: 1,
       },
       video: {
-        provider: 'fal-ai',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,
@@ -266,7 +266,7 @@ function projectSettings() {
         maxConcurrentGenerations: 1,
       },
       audio: {
-        provider: 'elevenlabs',
+        provider: 'acme',
         model: null,
         chooseRouteBeforeGenerating: true,
         askBeforeGenerating: true,

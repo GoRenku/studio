@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { FileText, FolderOpen } from 'lucide-react';
+import { Download, FileText, FolderOpen } from 'lucide-react';
 import type { ProjectSupportingFile } from '@gorenku/studio-core/client';
 import { Button } from '@/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/ui/dialog';
-import { openSupportingFileFolder, readSupportingFileInformation, type SupportingFileInformationResponse } from '@/services/supporting-files';
+import { downloadSupportingFile, openSupportingFileFolder, readSupportingFileInformation, type SupportingFileInformationResponse } from '@/services/supporting-files';
+import { readStudioEdition } from '@/services/studio-edition';
 
 export function SupportingFileInfoDialog({ projectName, file, onClose }: {
   projectName: string;
@@ -57,10 +58,18 @@ export function SupportingFileInfoDialog({ projectName, file, onClose }: {
               <dd className='font-normal tabular-nums text-foreground/85'>{formatFileDate(assetFile.updatedAt)}</dd>
             </div>
           </dl>
-          <Button variant='outline' className='shrink-0 gap-2 border-primary/40 text-[13px] font-medium text-primary hover:bg-primary/10 hover:text-primary' disabled={!information || opening} onClick={() => void openFolder()}>
-            <FolderOpen className='h-4 w-4' />
-            {opening ? 'Opening…' : 'Open In Folder'}
-          </Button>
+          {readStudioEdition() === 'cloud' ? (
+            // Renku Cloud's project folders are not on the person's computer, so the file downloads instead.
+            <Button variant='outline' className='shrink-0 gap-2 border-primary/40 text-[13px] font-medium text-primary hover:bg-primary/10 hover:text-primary' disabled={!information} onClick={() => downloadSupportingFile(projectName, file.assetFile.id)}>
+              <Download className='h-4 w-4' />
+              Download
+            </Button>
+          ) : (
+            <Button variant='outline' className='shrink-0 gap-2 border-primary/40 text-[13px] font-medium text-primary hover:bg-primary/10 hover:text-primary' disabled={!information || opening} onClick={() => void openFolder()}>
+              <FolderOpen className='h-4 w-4' />
+              {opening ? 'Opening…' : 'Open In Folder'}
+            </Button>
+          )}
         </div>
         {error ? <p role='alert' className='mt-4 text-sm text-destructive'>{error}</p> : null}
       </DialogContent>

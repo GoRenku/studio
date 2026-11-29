@@ -1,10 +1,10 @@
-import type { ProviderContext } from '../media/contracts.js';
+import type { ProviderCatalogContext } from '../media/contracts.js';
 import { EngineError } from './errors.js';
 
 export function createRequestTimeoutFetch(input: {
   provider: string;
   model: string;
-  context: Pick<ProviderContext, 'fetch' | 'signal' | 'requestTimeoutMs'>;
+  context: Pick<ProviderCatalogContext, 'fetch' | 'signal' | 'requestTimeoutMs'>;
   requestId?: string;
 }): typeof fetch {
   return async (resource, init) => {

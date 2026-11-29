@@ -59,7 +59,7 @@ describe('first-run onboarding', () => {
       screen.getByRole('button', { name: 'Use this Project Library' })
     );
 
-    expect(await screen.findByLabelText('fal.ai')).toBeTruthy();
+    expect(await screen.findByLabelText('Acme')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     await continuePastUsageStatistics(onConfigured);
     expect(updateProviderCredentialsMock).not.toHaveBeenCalled();
@@ -77,7 +77,7 @@ describe('first-run onboarding', () => {
     updateProviderCredentialsMock.mockResolvedValue({
       providers: providerResource().providers.map((provider) => ({
         ...provider,
-        configured: provider.provider === 'fal-ai',
+        configured: provider.provider === 'acme',
       })),
     });
     const onConfigured = vi.fn();
@@ -86,14 +86,14 @@ describe('first-run onboarding', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Use this Project Library' })
     );
-    const input = await screen.findByLabelText('fal.ai');
+    const input = await screen.findByLabelText('Acme');
     fireEvent.change(input, { target: { value: 'onboarding-test-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
     await waitFor(() =>
       expect(updateProviderCredentialsMock).toHaveBeenCalledWith({
         changes: [
-          { provider: 'fal-ai', value: 'onboarding-test-secret' },
+          { provider: 'acme', value: 'onboarding-test-secret' },
         ],
       })
     );
@@ -139,7 +139,7 @@ describe('first-run onboarding', () => {
     fireEvent.click(
       screen.getByRole('button', { name: 'Use this Project Library' })
     );
-    const input = await screen.findByLabelText('fal.ai');
+    const input = await screen.findByLabelText('Acme');
     fireEvent.change(input, { target: { value: 'retained-test-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
 
@@ -268,9 +268,9 @@ function renderOnboarding(onConfigured: (storageRoot: string) => void) {
 function providerResource() {
   return {
     providers: [
-      { provider: 'fal-ai', label: 'fal.ai', configured: false },
-      { provider: 'elevenlabs', label: 'ElevenLabs', configured: false },
-      { provider: 'world-labs', label: 'World Labs', configured: false },
+      { provider: 'acme', label: 'Acme', configured: false },
+      { provider: 'initech', label: 'Initech', configured: false },
+      { provider: 'globex', label: 'Globex', configured: false },
     ],
   };
 }

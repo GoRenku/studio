@@ -7,10 +7,12 @@ import {
   requiredSemanticFileStem,
   sceneNumberPathSegment,
 } from './naming/safe-segments.js';
-import {
-  allocateProjectAssetFileNames,
-  allocateProjectAssetFileNamesSync,
-} from './path-allocation.js';
+import { allocateProjectAssetFileNames } from './path-allocation.js';
+import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
+
+function projectFiles(projectFolder: string): LocalProjectFileStore {
+  return new LocalProjectFileStore({ projectFolder, inTransaction: () => false });
+}
 
 describe('project asset file name allocation', () => {
   it('normalizes and bounds semantic names without interpreting their meaning', () => {
@@ -36,8 +38,8 @@ describe('project asset file name allocation', () => {
     await fs.writeFile(path.join(projectFolder, 'cast', 'saruca', 'profile-g000.jpg'), 'old');
     const tokens = ['000', 'a9z'];
 
-    const names = await allocateProjectAssetFileNames({
-      projectFolder,
+    const names = allocateProjectAssetFileNames({
+      files: projectFiles(projectFolder),
       parent: normalizeProjectRelativePath('cast/saruca'),
       namingMode: { kind: 'generated' },
       generatedBaseName: 'profile',
@@ -54,17 +56,17 @@ describe('project asset file name allocation', () => {
     await fs.mkdir(path.join(projectFolder, 'cast', 'saruca'), { recursive: true });
     await fs.writeFile(path.join(projectFolder, 'cast', 'saruca', 'profile-g000.png'), 'old');
 
-    await expect(allocateProjectAssetFileNames({
-      projectFolder,
+    expect(() => allocateProjectAssetFileNames({
+      files: projectFiles(projectFolder),
       parent: normalizeProjectRelativePath('cast/saruca'),
       namingMode: { kind: 'generated' },
       generatedBaseName: 'profile',
       sourceProjectRelativePath: 'tmp/profile.png',
       count: 1,
       tokenSource: () => '000',
-    })).rejects.toMatchObject({
+    })).toThrowError(expect.objectContaining({
       code: 'PROJECT_ASSET_FILE_GENERATION_TOKEN_ALLOCATION_FAILED',
-    });
+    }));
   });
 
   it('keeps a safe external basename and adds plain numeric suffixes', async () => {
@@ -72,8 +74,8 @@ describe('project asset file name allocation', () => {
     await fs.mkdir(path.join(projectFolder, 'screenplay'), { recursive: true });
     await fs.writeFile(path.join(projectFolder, 'screenplay', 'urban-basilica.fdx'), 'old');
 
-    expect(allocateProjectAssetFileNamesSync({
-      projectFolder,
+    expect(allocateProjectAssetFileNames({
+      files: projectFiles(projectFolder),
       parent: normalizeProjectRelativePath('screenplay'),
       namingMode: { kind: 'external' },
       generatedBaseName: 'unused',
@@ -86,8 +88,8 @@ describe('project asset file name allocation', () => {
     const projectFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-file-recorded-'));
     const screenplayFolder = normalizeProjectRelativePath('screenplay');
 
-    expect(allocateProjectAssetFileNamesSync({
-      projectFolder,
+    expect(allocateProjectAssetFileNames({
+      files: projectFiles(projectFolder),
       parent: screenplayFolder,
       namingMode: { kind: 'external' },
       generatedBaseName: 'unused',
@@ -102,8 +104,8 @@ describe('project asset file name allocation', () => {
   it('encodes path-significant extension characters into one safe segment', async () => {
     const projectFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-file-extension-'));
 
-    expect(allocateProjectAssetFileNamesSync({
-      projectFolder,
+    expect(allocateProjectAssetFileNames({
+      files: projectFiles(projectFolder),
       parent: normalizeProjectRelativePath('screenplay'),
       namingMode: { kind: 'external' },
       generatedBaseName: 'unused',

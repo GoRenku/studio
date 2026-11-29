@@ -74,7 +74,7 @@ describe('migrate database command', () => {
 
     const sqlite = new Database(report.databasePath);
     try {
-      expect(sqlite.pragma('user_version', { simple: true })).toBe(
+      expect(readSchemaGeneration(sqlite)).toBe(
         currentProjectStoreSchemaGeneration()
       );
       expect(readTableNames(sqlite)).toEqual(
@@ -153,7 +153,7 @@ describe('migrate database command', () => {
     });
     try {
       expect(backup.pragma('quick_check', { simple: true })).toBe('ok');
-      expect(backup.pragma('user_version', { simple: true })).toBe(
+      expect(readSchemaGeneration(backup)).toBe(
         currentProjectStoreSchemaGeneration()
       );
       expect(readTableNames(backup)).toContain('project');
@@ -168,8 +168,9 @@ describe('migrate database command', () => {
     await fs.mkdir(path.dirname(databasePath), { recursive: true });
     const setup = new Database(databasePath);
     try {
-      setup.exec('create table project (id text primary key);');
-      setup.pragma('user_version = 1');
+      setup.exec(`create table project (id text primary key);
+        create table project_store_schema (singleton_id integer primary key, generation integer not null);
+        insert into project_store_schema values (1, 1);`);
     } finally {
       setup.close();
     }
@@ -202,8 +203,9 @@ describe('migrate database command', () => {
     await fs.mkdir(path.dirname(databasePath), { recursive: true });
     const setup = new Database(databasePath);
     try {
-      setup.exec('create table project (id text primary key);');
-      setup.pragma('user_version = 1');
+      setup.exec(`create table project (id text primary key);
+        create table project_store_schema (singleton_id integer primary key, generation integer not null);
+        insert into project_store_schema values (1, 1);`);
     } finally {
       setup.close();
     }
@@ -234,7 +236,7 @@ describe('migrate database command', () => {
     });
     try {
       expect(backup.pragma('quick_check', { simple: true })).toBe('ok');
-      expect(backup.pragma('user_version', { simple: true })).toBe(1);
+      expect(readSchemaGeneration(backup)).toBe(1);
     } finally {
       backup.close();
     }
@@ -3714,6 +3716,13 @@ async function applyPermanentProjectLookbooksMigration(
   sqlite.transaction(() => {
     statements.forEach((statement) => sqlite.exec(statement));
   })();
+}
+
+function readSchemaGeneration(sqlite: Database.Database): unknown {
+  return sqlite
+    .prepare('select generation from project_store_schema')
+    .pluck()
+    .get();
 }
 
 function readTableNames(sqlite: Database.Database): string[] {

@@ -1,4 +1,5 @@
 import type { CastCastingResource, CastingRoundView } from '@gorenku/studio-core/client';
+import { panelMediaUri } from '../panel-sessions/media-registry.js';
 import type { CastingBoardRound } from './contracts.js';
 import type { CastingBoardSessionRecord } from './session-state.js';
 
@@ -15,7 +16,8 @@ export function projectBoardRound(record: CastingBoardSessionRecord, round: Cast
       assetFileId: candidate.assetFileId,
       status: candidate.status,
       model: candidate.model,
-      imageUri: record.media.uri(candidate.assetFile.projectRelativePath),
+      isEdit: candidate.isEdit,
+      imageUri: panelMediaUri(record.media, candidate.assetFile.projectRelativePath),
     })),
   };
 }
@@ -45,7 +47,7 @@ function pendingImages(round: CastingRoundView): CastingBoardRound['pending'] {
     pending.set(route.model.key, entry);
   }
   for (const candidate of round.candidates) {
-    const entry = pending.get(candidate.modelKey);
+    const entry = candidate.modelKey === null ? undefined : pending.get(candidate.modelKey);
     if (entry) entry.count -= 1;
   }
   return [...pending.values()].filter((entry) => entry.count > 0);

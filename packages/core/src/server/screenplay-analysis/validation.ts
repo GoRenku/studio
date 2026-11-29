@@ -1,4 +1,4 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject } from 'ajv/dist/2020.js';
 import {
   buildDiagnosticResult,
   createDiagnosticError,
@@ -6,9 +6,9 @@ import {
   type DiagnosticIssue,
   type DiagnosticResult,
 } from '@gorenku/studio-diagnostics';
+import { screenplayAnalysisValidator } from '#json-validators/screenplay-analysis.js';
 import {
   DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA,
-  screenplayAnalysisSchema,
   type ScreenplayAnalysis,
   type ScreenplayAnalysisCritique,
 } from '../../client/screenplay-analysis/index.js';
@@ -16,18 +16,6 @@ import type { Screenplay } from '../../client/screenplay/index.js';
 
 const CODE = 'PROJECT_DATA330';
 const BEAT_ROLES = ['hook', 'incitingIncident', 'firstPlotPoint', 'firstPinchPoint', 'midpoint', 'secondPinchPoint', 'secondPlotPoint', 'climax', 'resolution'] as const;
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({ allErrors: true, strict: true, strictRequired: false });
-  ajv.addSchema(screenplayAnalysisSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
 
 export function parseScreenplayAnalysis(input: { contents: string; filePath?: string }): ScreenplayAnalysis {
   let value: unknown;
@@ -96,11 +84,7 @@ export function serializeScreenplayAnalysis(input: {
 }
 
 function validateShape(value: unknown, filePath?: string): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(screenplayAnalysisSchema.$id);
-  if (!validator) {
-    return [issue('Screenplay Analysis schema is unavailable.', [], filePath)];
-  }
-  return validator(value) ? [] : mapAjvErrors(validator.errors ?? [], filePath);
+  return screenplayAnalysisValidator(value) ? [] : mapAjvErrors(screenplayAnalysisValidator.errors ?? [], filePath);
 }
 
 function validateSemantics(input: {

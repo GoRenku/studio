@@ -1,28 +1,10 @@
-import { resolveRenkuStorageRoot } from '../../config/index.js';
-import { resolveProjectFolder } from '../../files/project-paths.js';
-import { openProjectStore, type DatabaseSession } from './store.js';
+import { currentCoreHost } from '../../core-host/core-host.js';
+import type { RenkuConfigPathOptions } from '../../config/index.js';
+import type { OpenedProject } from '../host/project-database-host.js';
 
-export interface OpenProjectSessionInput {
-  projectName: string;
-  homeDir?: string;
-}
-
-export interface OpenProjectSessionResult {
-  projectFolder: string;
-  session: DatabaseSession;
-}
-
+/** Opens a named Project with a session shared for the life of the process. */
 export async function openProjectSession(
-  input: OpenProjectSessionInput
-): Promise<OpenProjectSessionResult> {
-  const storageRoot = await resolveRenkuStorageRoot({ homeDir: input.homeDir });
-  const projectFolder = resolveProjectFolder(storageRoot, input.projectName);
-  return {
-    projectFolder,
-    session: openProjectStore({
-      projectFolder,
-      create: false,
-      lifetime: 'project',
-    }),
-  };
+  input: RenkuConfigPathOptions & { projectName: string }
+): Promise<OpenedProject> {
+  return await currentCoreHost().projects.openProject({ ...input, lifetime: 'project' });
 }

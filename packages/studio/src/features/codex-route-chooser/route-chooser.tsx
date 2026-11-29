@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { RouteChoiceProviderOption } from '@gorenku/studio-core/client';
 import type { RouteChooser as RouteChooserSession } from '@gorenku/studio-codex/route-choice';
 import { CodexPanelNotice } from '@/features/codex-panels/codex-panel-notice';
+import { providerLabelWithNote } from '@/features/provider-availability/provider-availability-note';
 import { Alert, AlertDescription } from '@/ui/alert';
 import { Button } from '@/ui/button';
 import { Checkbox } from '@/ui/checkbox';
@@ -39,15 +40,15 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
   const { chooser, interaction } = input;
   const [providerId, setProviderId] = useState(chooser.preselected?.provider ?? '');
   const [modelKey, setModelKey] = useState(chooser.preselected?.model ?? '');
-  const [saveAsLaneDefault, setSaveAsLaneDefault] = useState(false);
+  const [saveAsProjectDefault, setSaveAsProjectDefault] = useState(false);
   const [dontAskAgain, setDontAskAgain] = useState(!chooser.chooseRouteBeforeGenerating);
   const provider = chooser.providers.find((option) => option.provider === providerId);
   const model = provider?.models.find((option) => option.key === modelKey);
   const disabled = !interaction.connected || interaction.busy;
-  const lane = chooser.laneLabel;
+  const generationType = chooser.generationTypeLabel;
   const notice = <CodexPanelNotice error={interaction.error} notificationPending={interaction.notificationPending} busy={interaction.busy} onRetryNotification={() => { void interaction.retryNotification(); }} />;
   const respond = (choice: { kind: 'chosen'; provider: string; model: string } | { kind: 'canceled' }) => {
-    void interaction.respond({ choice, saveAsLaneDefault, chooseRouteBeforeGenerating: !dontAskAgain });
+    void interaction.respond({ choice, saveAsProjectDefault, chooseRouteBeforeGenerating: !dontAskAgain });
   };
 
   if (chooser.answer?.kind === 'canceled') {
@@ -59,7 +60,7 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
         {notice}
         <div className='px-4 py-3'>
           <b className='block text-[12.5px]'>{chosenSubject(chooser)}</b>
-          <span className='text-[11.5px] text-[var(--dd-muted-fg)]'>Chosen for {lane}</span>
+          <span className='text-[11.5px] text-[var(--dd-muted-fg)]'>Chosen for {generationType}</span>
         </div>
       </section>
     );
@@ -68,7 +69,7 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
     <section aria-label='Choose provider and model' className='image-edit overflow-hidden rounded-xl border border-[var(--dd-border)]'>
       <header className='flex flex-wrap items-baseline gap-2.5 px-[18px] pb-2.5 pt-3.5'>
         <h1 className='m-0 text-sm font-semibold'>Choose provider and model</h1>
-        <span className='text-xs text-[var(--dd-muted-fg)]'>{lane}</span>
+        <span className='text-xs text-[var(--dd-muted-fg)]'>{generationType}</span>
       </header>
       {notice}
       <div className='grid gap-3 px-[18px] pb-4 pt-1 sm:grid-cols-2'>
@@ -79,7 +80,7 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
             <SelectContent position='popper'>
               {chooser.providers.map((option) => (
                 <SelectItem key={option.provider} value={option.provider} disabled={!option.available}>
-                  {option.available ? option.label : `${option.label} (API key missing)`}
+                  {providerLabelWithNote(option.label, option.reason)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -96,13 +97,13 @@ function ChooserCard(input: { chooser: RouteChooserSession; interaction: ReturnT
             </SelectContent>
           </Select>
         </div>
-        {chooser.preselected ? null : (
-          <p className='m-0 text-[12px] text-[var(--dd-muted-fg)] sm:col-span-2'>No provider with a saved API key offers a model for {lane}.</p>
+        {chooser.providers.some((option) => option.available && option.models.length > 0) ? null : (
+          <p className='m-0 text-[12px] text-[var(--dd-muted-fg)] sm:col-span-2'>No provider with a saved API key offers a model for {generationType}.</p>
         )}
       </div>
       <div className='flex flex-col gap-2 px-[18px] pb-3'>
-        <CheckboxRow id='route-save-default' label={`Save as Project default for ${lane}`} checked={saveAsLaneDefault} disabled={disabled} onCheckedChange={setSaveAsLaneDefault} />
-        <CheckboxRow id='route-dont-ask' label={`Don't ask which provider and model again for ${lane}`} checked={dontAskAgain} disabled={disabled} onCheckedChange={setDontAskAgain} />
+        <CheckboxRow id='route-save-default' label={`Save as Project default for ${generationType}`} checked={saveAsProjectDefault} disabled={disabled} onCheckedChange={setSaveAsProjectDefault} />
+        <CheckboxRow id='route-dont-ask' label={`Don't ask which provider and model again for ${generationType}`} checked={dontAskAgain} disabled={disabled} onCheckedChange={setDontAskAgain} />
       </div>
       <footer className='flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--dd-border)] px-[18px] py-3'>
         <Button type='button' variant='outline' size='sm' disabled={disabled} onClick={() => respond({ kind: 'canceled' })}>Cancel</Button>

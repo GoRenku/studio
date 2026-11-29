@@ -8,6 +8,7 @@ import { closeProjectStore, openProjectStore } from '../database/lifecycle/store
 import { insertAssetFileRecord } from '../database/access/asset-files.js';
 import { assetFiles } from '../schema/index.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { readMediaGenerationReferenceProjectFile } from '../media-generation-review/local-media.js';
 
 const temporaryRoots: string[] = [];
@@ -98,8 +99,8 @@ describe('face-masked reference copies', () => {
     await expect(read('cast/ottavio/sheet-g003.face-masked.png'))
       .rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_LOCAL_MEDIA_NOT_FOUND' });
     await fixture.write('cast/ottavio/sheet-g003.face-masked.png', 'masked pixels');
-    await expect(read('cast/ottavio/sheet-g003.face-masked.png')).resolves.toMatchObject({
-      absolutePath: path.join(fixture.projectFolder, 'cast/ottavio/sheet-g003.face-masked.png'),
+    await expect(read('cast/ottavio/sheet-g003.face-masked.png')).resolves.toEqual({
+      delivery: { kind: 'localFile', absolutePath: path.join(fixture.projectFolder, 'cast/ottavio/sheet-g003.face-masked.png') },
       mimeType: 'image/png',
     });
     await fixture.write('cast/ottavio/unregistered.face-masked.png', 'loose file');
@@ -125,6 +126,7 @@ describe('face-masked reference copies', () => {
     }));
     const preview = await fixture.service.readMediaGenerationPreview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(preview.references.map(({ faceMasked, available }) => ({ faceMasked, available }))).toEqual([
       { faceMasked: true, available: true },
@@ -160,14 +162,14 @@ describe('face-masked reference copies', () => {
     await fixture.service.importFaceMaskedReference({
       ...input, assetFileId: 'asset_sheet', sourceProjectRelativePath: 'tmp/media/painted.png',
     });
-    const before = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
-    const unchanged = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
+    const before = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
+    const unchanged = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(unchanged.references[0]!.browserUrl).toBe(before.references[0]!.browserUrl);
     await fixture.write('tmp/media/painted.png', 'other mask');
     await fixture.service.importFaceMaskedReference({
       ...input, assetFileId: 'asset_sheet', sourceProjectRelativePath: 'tmp/media/painted.png', replace: true,
     });
-    const after = await fixture.service.readMediaGenerationPreview({ ...input, documentPath });
+    const after = await fixture.service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(after.references[0]!.browserUrl).toContain('&v=');
     expect(after.references[0]!.browserUrl).not.toBe(before.references[0]!.browserUrl);
     expect(after.references[1]!.browserUrl).toBe(before.references[1]!.browserUrl);
@@ -193,7 +195,7 @@ describe('face-masked reference copies', () => {
     await fixture.service.emptyTrash({ ...input, confirmationToken: preview.confirmationToken });
     expect(await fixture.read('research/reference.face-masked.png')).toBe('independent asset');
     await expect(fixture.service.resolveProjectAssetFileById({ ...input, assetFileId: imported.assetFiles[1]!.id }))
-      .resolves.toMatchObject({ absolutePath: path.join(fixture.projectFolder, 'research/reference.face-masked.png') });
+      .resolves.toMatchObject({ delivery: { kind: 'localFile', absolutePath: path.join(fixture.projectFolder, 'research/reference.face-masked.png') } });
   });
 
   it('moves the copy with its source when Trash is emptied', async () => {

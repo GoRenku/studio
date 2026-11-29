@@ -9,6 +9,7 @@ import {
   resolveProjectAssetFile,
   resolveProjectAssetFileById,
   selectAssetFile,
+  selectAssetFiles,
   updateAssetFile,
 } from '../asset-files/index.js';
 import type { ProjectDataService } from '../project-data-service-contracts.js';
@@ -24,6 +25,7 @@ export function createAssetFileServiceWiring(): Pick<
   | 'updateAssetFile'
   | 'listAssetFiles'
   | 'selectAssetFile'
+  | 'selectAssetFiles'
   | 'clearAssetFileSelection'
   | 'discardAssetFile'
   | 'restoreAssetFile'
@@ -38,6 +40,7 @@ export function createAssetFileServiceWiring(): Pick<
     updateAssetFile,
     listAssetFiles,
     selectAssetFile,
+    selectAssetFiles,
     clearAssetFileSelection,
     discardAssetFile,
     restoreAssetFile,

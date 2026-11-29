@@ -4,6 +4,7 @@ import type {
   ScreenplayReferenceTarget,
 } from '../../../client/screenplay/index.js';
 import type { RenkuConfigPathOptions } from '../../config/index.js';
+import type { ProjectFileSource } from '../../project-files/project-file-source.js';
 
 export const FDX_IMPORTER_VERSION = 1;
 
@@ -47,10 +48,10 @@ export interface ScreenplayImportCandidates {
   }>;
 }
 
-export interface ImportFdxScreenplayInput extends RenkuConfigPathOptions {
+/** An FDX import: the Project, and the FDX file, from outside the Project or a Project file such as an upload. */
+export type ImportFdxScreenplayInput = RenkuConfigPathOptions & ProjectFileSource & {
   projectName: string;
-  sourcePath: string;
-}
+};
 
 export interface ImportFdxScreenplayReport {
   valid: true;

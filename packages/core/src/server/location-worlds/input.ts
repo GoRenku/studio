@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type {
@@ -8,15 +7,14 @@ import type {
 } from '../../client/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readLocationRecord } from '../database/access/locations.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { assertResolvedPathInsideProject } from '../project-asset-files/path-guards.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 const IMAGE_EXTENSIONS = new Set(['jpg', 'jpeg', 'png', 'webp']);
 
 interface ValidatedLocationWorldImage {
   projectRelativePath: ProjectRelativePath;
-  absolutePath: string;
   fileName: string;
   extension: 'jpg' | 'jpeg' | 'png' | 'webp';
   mimeType: string;
@@ -41,11 +39,25 @@ export interface ValidatedLocationWorldInput {
   source: ValidatedLocationWorldSource;
 }
 
-export async function validateLocationWorldInput(input: {
+/** A source image with its bytes, as the World provider takes it. */
+export interface LocationWorldSourceImage extends ValidatedLocationWorldImage {
+  bytes: Uint8Array;
+}
+
+/** A checked generation document with the bytes of its source images. */
+export interface PreparedLocationWorldGeneration {
+  document: LocationWorldGenerationDocument;
+  location: Location;
+  source:
+    | { kind: 'panorama'; image: LocationWorldSourceImage }
+    | { kind: 'multiImage'; images: LocationWorldSourceImage[] };
+}
+
+export function validateLocationWorldInput(input: {
   document: unknown;
   session: DatabaseSession;
-  projectFolder: string;
-}): Promise<ValidatedLocationWorldInput> {
+  files: ProjectFileStore;
+}): ValidatedLocationWorldInput {
   const issues: DiagnosticIssue[] = [];
   if (!isRecord(input.document)) {
     throw invalidInput([issue('Location World generation input must be an object.', [])]);
@@ -87,16 +99,10 @@ export async function validateLocationWorldInput(input: {
       const projectRelativePath = normalizeProjectRelativePath(
         rawImage.projectRelativePath
       );
-      const absolutePath = resolveProjectRelativePath(
-        input.projectFolder,
-        projectRelativePath
-      );
-      assertResolvedPathInsideProject(input.projectFolder, absolutePath);
-      const stats = await fs.stat(absolutePath);
-      if (!stats.isFile()) {
+      if (input.files.stat(projectRelativePath)?.kind !== 'file') {
         throw new Error('not a regular file');
       }
-      const extension = path.extname(absolutePath).slice(1).toLowerCase();
+      const extension = path.posix.extname(projectRelativePath).slice(1).toLowerCase();
       if (!IMAGE_EXTENSIONS.has(extension)) {
         issues.push(sourceIssue(
           'Source image must use JPG, JPEG, PNG, or WEBP.',
@@ -106,8 +112,7 @@ export async function validateLocationWorldInput(input: {
       }
       images.push({
         projectRelativePath,
-        absolutePath,
-        fileName: path.basename(absolutePath),
+        fileName: path.posix.basename(projectRelativePath),
         extension: extension as 'jpg' | 'jpeg' | 'png' | 'webp',
         mimeType: extension === 'png'
           ? 'image/png'

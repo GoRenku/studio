@@ -1,6 +1,10 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/studio-e2e-test';
-import { generationPromptDocument } from '../../fixtures/studio-e2e-generation-preview';
+import {
+  generationPromptDocument,
+  showStudioE2eGenerationPreviews,
+} from '../../fixtures/studio-e2e-generation-preview';
+import type { StudioE2eRuntime } from '../../fixtures/studio-e2e-runtime';
 
 test.setTimeout(120_000);
 
@@ -8,6 +12,7 @@ test('keeps rich prompt editing, completion, preview, and read-only geometry rel
   page,
   movieProject,
   generationPromptProject,
+  studioE2eRuntime,
 }) => {
   const referenceOneLabel = generationPromptProject.preview.references.find(
     (reference) => reference.promptMention === '@Reference1',
@@ -18,13 +23,13 @@ test('keeps rich prompt editing, completion, preview, and read-only geometry rel
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto(`/projects/${encodeURIComponent(movieProject.projectName)}`);
   await setTheme(page, 'light');
-  await openGenerationPreview(page, movieProject.projectName, generationPromptProject.preview);
+  await openGenerationPreview(page, studioE2eRuntime, movieProject.projectName, generationPromptProject.preview);
   let dialog = page.getByRole('dialog');
   await capturePromptStates(page, dialog, referenceOneLabel, 'light');
 
   await closeDialog(dialog);
   await setTheme(page, 'dark');
-  await openGenerationPreview(page, movieProject.projectName, generationPromptProject.preview);
+  await openGenerationPreview(page, studioE2eRuntime, movieProject.projectName, generationPromptProject.preview);
   dialog = page.getByRole('dialog');
   await capturePromptStates(page, dialog, referenceOneLabel, 'dark');
 
@@ -169,12 +174,16 @@ test('keeps rich prompt editing, completion, preview, and read-only geometry rel
   await expect.poll(() => page.evaluate(async () => navigator.clipboard.readText()))
     .toContain('# Imperial Council Chamber');
 
-  const savedValue = await editorDocumentText(readOnlyEditor);
   await page.keyboard.type('MUTATION');
   await page.evaluate(async () => navigator.clipboard.writeText('PASTE MUTATION'));
   await page.keyboard.press('ControlOrMeta+V');
   await page.keyboard.type('@Ref');
-  expect(await editorDocumentText(readOnlyEditor)).toBe(savedValue);
+  // The whole prompt is selected, so any accepted edit would replace it. The
+  // editor draws only some lines, so check the first and last lines survive.
+  const readOnlyText = await editorDocumentText(readOnlyEditor);
+  expect(readOnlyText).not.toContain('MUTATION');
+  expect(readOnlyText.startsWith('# Imperial Council Chamber')).toBe(true);
+  expect(readOnlyText.endsWith(generationPromptDocument.split('\n').at(-1) ?? '')).toBe(true);
   await expect(page.getByRole('listbox')).toBeHidden();
 
   await readOnlyEditor.press('ControlOrMeta+Home');
@@ -235,19 +244,17 @@ async function capturePromptStates(
 
 async function openGenerationPreview(
   page: Page,
+  runtime: StudioE2eRuntime,
   projectName: string,
   preview: import('@gorenku/studio-core/client').MediaGenerationPreviewResource,
 ): Promise<void> {
-  await page.evaluate(({ projectName, resource }) => {
-    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', {
-      detail: {
-        projectName,
-        previews: [resource],
-        eventId: `prompt-editor-e2e-${Date.now()}`,
-        createdAt: '2026-07-20T10:00:00.000Z',
-      },
-    }));
-  }, { projectName, resource: preview });
+  await showStudioE2eGenerationPreviews({
+    page,
+    runtime,
+    projectName,
+    previews: [preview],
+    requestEventId: `prompt-editor-e2e-${Date.now()}`,
+  });
   await expect(page.getByRole('dialog')).toBeVisible();
 }
 
@@ -293,30 +300,34 @@ async function expectAnchoredInside(
   editor: Locator,
   page: Page,
 ): Promise<void> {
-  const [floatingBox, editorBox, caretBox] = await Promise.all([
-    floating.boundingBox(),
-    editor.locator('..').boundingBox(),
-    page.evaluate(() => {
-      const selection = window.getSelection();
-      const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
-      const bounds = range?.getBoundingClientRect();
-      return bounds
-        ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
-        : null;
-    }),
-  ]);
-  if (!floatingBox || !editorBox) {
-    throw new Error('Expected editor and tooltip geometry.');
-  }
-  expect(floatingBox.x).toBeGreaterThanOrEqual(editorBox.x - 1);
-  expect(floatingBox.y).toBeGreaterThanOrEqual(editorBox.y - 1);
-  expect(floatingBox.x + floatingBox.width)
-    .toBeLessThanOrEqual(editorBox.x + editorBox.width + 1);
-  expect(floatingBox.y + floatingBox.height)
-    .toBeLessThanOrEqual(editorBox.y + editorBox.height + 1);
-  if (caretBox) {
-    expect(Math.abs(floatingBox.y - caretBox.y)).toBeLessThan(editorBox.height);
-  }
+  // The editor positions a new tooltip on its next layout pass, so check the
+  // geometry once it has settled rather than on the first frame.
+  await expect(async () => {
+    const [floatingBox, editorBox, caretBox] = await Promise.all([
+      floating.boundingBox(),
+      editor.locator('..').boundingBox(),
+      page.evaluate(() => {
+        const selection = window.getSelection();
+        const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+        const bounds = range?.getBoundingClientRect();
+        return bounds
+          ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height }
+          : null;
+      }),
+    ]);
+    if (!floatingBox || !editorBox) {
+      throw new Error('Expected editor and tooltip geometry.');
+    }
+    expect(floatingBox.x).toBeGreaterThanOrEqual(editorBox.x - 1);
+    expect(floatingBox.y).toBeGreaterThanOrEqual(editorBox.y - 1);
+    expect(floatingBox.x + floatingBox.width)
+      .toBeLessThanOrEqual(editorBox.x + editorBox.width + 1);
+    expect(floatingBox.y + floatingBox.height)
+      .toBeLessThanOrEqual(editorBox.y + editorBox.height + 1);
+    if (caretBox) {
+      expect(Math.abs(floatingBox.y - caretBox.y)).toBeLessThan(editorBox.height);
+    }
+  }).toPass({ timeout: 5_000 });
 }
 
 async function textRangeRect(

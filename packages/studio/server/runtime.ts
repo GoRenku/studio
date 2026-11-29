@@ -11,19 +11,33 @@ import { createStudioServerApp } from './app.js';
 import {
   STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
   claimStudioRuntimeDescriptor,
+  createProjectDataService,
   createStudioCliNotificationToken,
+  currentCoreHost,
   heartbeatStudioRuntimeDescriptor,
   recordTelemetryEvent,
   releaseStudioRuntimeDescriptor,
+  removeStudioEventLogBeforeConnections,
+  type ProviderAvailabilityReader,
   type StudioRuntimeDescriptor,
 } from '@gorenku/studio-core/server';
+import { attachFdxExportCheck } from './fdx-export-check.js';
+import { LocalStudioBrowserSessionStore } from './local-browser-session-store.js';
+import { attachStudioConnections } from './studio-connections.js';
+import type { StudioEdition } from './studio-edition.js';
 import {
   createStudioBootstrapScript,
   createStudioRuntimeToken,
 } from './studio-runtime-token.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface MovieStudioServerOptions {
   distPath: string;
+  edition: StudioEdition;
+  /** The edition's provider availability, composed by whoever starts the server. */
+  providerAvailability: ProviderAvailabilityReader;
+  /** The runtime's providers, composed by whoever starts the server. */
+  providerCatalog: ProviderCatalog;
   host?: string;
   port?: number;
   log?: (message: string) => void;
@@ -50,6 +64,9 @@ export async function startMovieStudioServer(
   if (!existsSync(distDir)) {
     throw new Error(`Renku Studio assets not found at ${distDir}`);
   }
+  await removeStudioEventLogBeforeConnections();
+  // Tabs from before this start reconnect with resetCursor when the log was trimmed.
+  await currentCoreHost().account({}).studioEvents.compact();
 
   let runtimeDescriptor: StudioRuntimeDescriptor | null = null;
   let heartbeat: NodeJS.Timeout | null = null;
@@ -58,6 +75,9 @@ export async function startMovieStudioServer(
       token,
       cliNotificationToken,
       requestShutdown: options.requestShutdown,
+      edition: options.edition,
+      providerAvailability: options.providerAvailability,
+      providerCatalog: options.providerCatalog,
     }).fetch
   );
 
@@ -73,8 +93,11 @@ export async function startMovieStudioServer(
       return;
     }
 
-    await serveStaticAssetFile(req, res, distDir, token);
+    await serveStaticAssetFile(req, res, distDir, token, options.edition);
   });
+  const browserSessions = new LocalStudioBrowserSessionStore({});
+  const connections = attachStudioConnections({ server, token, store: browserSessions, log });
+  const fdxExportCheck = attachFdxExportCheck({ store: browserSessions, projectData: createProjectDataService(), log });
 
   return await new Promise<MovieStudioServerInstance>((resolve, reject) => {
     server.once('error', reject);
@@ -92,8 +115,9 @@ export async function startMovieStudioServer(
         serverUrl: url,
         cliNotificationToken,
       })
-        .then((descriptor) => {
+        .then(async (descriptor) => {
           runtimeDescriptor = descriptor;
+          await browserSessions.attachServer(descriptor.serverInstanceId);
           heartbeat = setInterval(() => {
             if (runtimeDescriptor) {
               void heartbeatStudioRuntimeDescriptor(runtimeDescriptor).then((next) => {
@@ -113,6 +137,8 @@ export async function startMovieStudioServer(
                   clearInterval(heartbeat);
                   heartbeat = null;
                 }
+                connections.close();
+                fdxExportCheck.close();
                 server.close((error) => {
                   if (error) {
                     stopReject(error);
@@ -141,7 +167,8 @@ async function serveStaticAssetFile(
   req: IncomingMessage,
   res: ServerResponse,
   distDir: string,
-  token: ReturnType<typeof createStudioRuntimeToken>
+  token: ReturnType<typeof createStudioRuntimeToken>,
+  edition: StudioEdition
 ): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://studio.local');
   const method = req.method ?? 'GET';
@@ -184,7 +211,7 @@ async function serveStaticAssetFile(
 
   if (path.extname(targetPath).toLowerCase() === '.html') {
     const html = await fs.readFile(targetPath, 'utf8');
-    res.end(injectStudioBootstrap(html, token));
+    res.end(injectStudioBootstrap(html, token, edition));
     return;
   }
 
@@ -193,9 +220,10 @@ async function serveStaticAssetFile(
 
 function injectStudioBootstrap(
   html: string,
-  token: ReturnType<typeof createStudioRuntimeToken>
+  token: ReturnType<typeof createStudioRuntimeToken>,
+  edition: StudioEdition
 ): string {
-  const script = createStudioBootstrapScript(token);
+  const script = createStudioBootstrapScript(token, edition);
   return html.includes('</head>')
     ? html.replace('</head>', `${script}</head>`)
     : `${script}${html}`;

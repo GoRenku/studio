@@ -1,12 +1,12 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { ProjectRelativePath } from '../../../../client/project/index.js';
 import { listInspirationFolderRecordsIncludingDiscarded } from '../../access/inspiration-folders.js';
 import { isInspirationFolderGarbageCollected } from '../../access/trash.js';
 import type { DatabaseSession } from '../store.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../../../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../../../files/project-relative-paths.js';
 import { ProjectDataError } from '../../../project-data-error.js';
+import type { ProjectFileStore } from '../../../project-files/project-file-store.js';
 
 const imageExtensions = new Set(['.apng', '.avif', '.gif', '.jpeg', '.jpg', '.png', '.webp']);
 
@@ -18,18 +18,10 @@ export interface ReferenceFileCandidate {
 
 export function discoverAssetFileBackfillCandidates(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
 }): ReferenceFileCandidate[] {
   const candidates: ReferenceFileCandidate[] = [];
   const issues: DiagnosticIssue[] = [];
-  let projectRoot: string;
-  try {
-    projectRoot = fs.realpathSync(input.projectFolder);
-  } catch {
-    throw new ProjectDataError('PROJECT_ASSET_FILE_BACKFILL_FAILED', 'The Project directory is unavailable.', {
-      issues: [createDiagnosticError('PROJECT_ASSET_FILE_BACKFILL_FAILED', 'Cannot read the Project directory.', { path: ['projectFolder'] })],
-    });
-  }
   const issue = (relativePath: string, message: string) => {
     issues.push(createDiagnosticError(
       'PROJECT_ASSET_FILE_BACKFILL_FAILED',
@@ -41,35 +33,23 @@ export function discoverAssetFileBackfillCandidates(input: {
   function scan(relativeDirectory: string, ownerKey: string, inspiration: boolean, optional = false): void {
     try {
       const directory = normalizeProjectRelativePath(relativeDirectory);
-      const absolute = resolveProjectRelativePath(projectRoot, directory);
-      assertNoSymbolicLinks(projectRoot, directory);
-      let entries: fs.Dirent[];
-      try {
-        entries = fs.readdirSync(absolute, { withFileTypes: true });
-      } catch (error) {
-        if (optional && isMissingPath(error)) {
-          return;
-        }
-        throw error;
+      if (optional && !input.files.exists(directory)) {
+        return;
       }
+      const entries = input.files.list(directory, { recursive: false })
+        .map((entry) => ({ ...entry, name: path.posix.basename(entry.path) }));
       for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
-        const relativePath = normalizeProjectRelativePath(path.posix.join(directory, entry.name));
-        if (entry.isSymbolicLink()) {
-          issue(relativePath, 'Reference backfill cannot follow symbolic links.');
-        } else if (entry.isDirectory()) {
+        const relativePath = entry.path;
+        if (entry.kind === 'folder') {
           if (!inspiration) {
             scan(relativePath, ownerKey, false);
           }
-        } else if (entry.isFile()) {
-          if (!inspiration || imageExtensions.has(path.extname(entry.name).toLowerCase())) {
-            candidates.push({
-              projectRelativePath: relativePath,
-              ownerKey,
-              type: inspiration ? 'inspiration_image' : 'research_reference',
-            });
-          }
-        } else {
-          issue(relativePath, 'Reference backfill requires regular files and directories.');
+        } else if (!inspiration || imageExtensions.has(path.extname(entry.name).toLowerCase())) {
+          candidates.push({
+            projectRelativePath: relativePath,
+            ownerKey,
+            type: inspiration ? 'inspiration_image' : 'research_reference',
+          });
         }
       }
     } catch (error) {
@@ -112,25 +92,4 @@ export function discoverAssetFileBackfillCandidates(input: {
     );
   }
   return candidates;
-}
-
-function assertNoSymbolicLinks(projectRoot: string, relativePath: ProjectRelativePath): void {
-  let absolute = projectRoot;
-  for (const segment of relativePath.split('/')) {
-    absolute = path.join(absolute, segment);
-    try {
-      if (fs.lstatSync(absolute).isSymbolicLink()) {
-        throw new ProjectDataError('PROJECT_ASSET_FILE_BACKFILL_FAILED', 'Reference directories cannot contain symbolic links.');
-      }
-    } catch (error) {
-      if (isMissingPath(error)) {
-        return;
-      }
-      throw error;
-    }
-  }
-}
-
-function isMissingPath(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT';
 }

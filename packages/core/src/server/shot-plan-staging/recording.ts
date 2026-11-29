@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { formatPrevisVideoLabel } from '../../client/previs-video-name.js';
@@ -8,21 +6,19 @@ import type {
   ResolvedStaging,
   ShotPlanStagingRecordingReport,
 } from '../../client/shot-plan-staging/types.js';
-import { readOwnedAssetFile } from '../asset-files/projection.js';
-import { readProjectReference } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import { joinProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { hashFileSync } from '../project-asset-files/file-operations.js';
+import { joinProjectRelativePath } from '../files/project-relative-paths.js';
 import { inspectPrevisSource } from '../project-asset-files/previs-sources.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 import { shotPlanPrevisRevisions } from '../schema/index.js';
 import { writtenPrevisCoverageVideos } from '../shot-plan-previs/coverage-videos.js';
 import { writePrevisRevision, type PrevisCoverageVideoSource, type WrittenPrevisRevision } from '../shot-plan-previs/revision-writer.js';
-import { studioSceneShotPlansResourceKey, studioShotPlanStagingResourceKey } from '../studio-coordination/resource-keys.js';
 import { readShotPlanStagingRecord } from './persistence.js';
 import { requireStagingPrevisPlan } from './plan-rules.js';
 import { deriveStagingPlayback } from './playback-derivation.js';
+import { stagingRecordingReport } from './recording-report.js';
 import { assertRecordedVideos } from './recording-videos.js';
 import { resolvedStagingHash, resolveShotPlanStaging } from './resolution.js';
 
@@ -32,7 +28,7 @@ import { resolvedStagingHash, resolveShotPlanStaging } from './resolution.js';
  * its description and the derived direction timeline.
  */
 export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): Promise<ShotPlanStagingRecordingReport> {
-  return withProject(input, ({ session, projectFolder }) => {
+  return withProject(input, async ({ session, files }) => {
     const plan = requireStagingPrevisPlan(session, input.shotPlanId);
     const record = readShotPlanStagingRecord(session, input.shotPlanId);
     if (!record) {
@@ -51,30 +47,19 @@ export async function recordShotPlanStaging(input: RecordShotPlanStagingInput): 
     const workDirectory = joinProjectRelativePath('tmp', 'staging-recordings', randomUUID());
     const sourceDirectory = joinProjectRelativePath(workDirectory, 'source');
     const renderPath = joinProjectRelativePath(workDirectory, 'render.mp4');
-    const absoluteWorkDirectory = resolveProjectRelativePath(projectFolder, workDirectory);
     try {
-      const absoluteSource = resolveProjectRelativePath(projectFolder, sourceDirectory);
-      fs.mkdirSync(absoluteSource, { recursive: true });
-      fs.writeFileSync(path.join(absoluteSource, 'staging.json'), `${JSON.stringify(resolved, null, 2)}\n`);
-      fs.writeFileSync(path.join(absoluteSource, 'description.md'), resolved.staging.description);
-      fs.writeFileSync(path.join(absoluteSource, 'playback.json'), `${JSON.stringify(playback, null, 2)}\n`);
-      fs.writeFileSync(resolveProjectRelativePath(projectFolder, renderPath), input.cutVideo);
-      const coverageVideos = writeCoverageVideos(projectFolder, workDirectory, input, resolved);
-      const source = inspectPrevisSource(projectFolder, sourceDirectory);
-      const renderHash = hashFileSync(resolveProjectRelativePath(projectFolder, renderPath));
+      await files.writeText(joinProjectRelativePath(sourceDirectory, 'staging.json'), `${JSON.stringify(resolved, null, 2)}\n`);
+      await files.writeText(joinProjectRelativePath(sourceDirectory, 'description.md'), resolved.staging.description);
+      await files.writeText(joinProjectRelativePath(sourceDirectory, 'playback.json'), `${JSON.stringify(playback, null, 2)}\n`);
+      await files.writeBytes(renderPath, input.cutVideo);
+      const coverageVideos = await writeCoverageVideos(files, workDirectory, input, resolved);
+      const source = inspectPrevisSource(files, sourceDirectory);
+      const renderHash = files.fingerprint(renderPath);
       const revision = existingRevision(session, input.shotPlanId, source.hash, renderHash)
-        ?? writePrevisRevision({ session, projectFolder, shotPlanId: input.shotPlanId, source, renderPath, renderHash, coverageVideos });
-      const render = readOwnedAssetFile(session, { owner: { kind: 'project' }, assetFileId: revision.assetFileId });
-      return {
-        project: readProjectReference(session),
-        shotPlanId: input.shotPlanId,
-        revision: { ...revision, renderPath: render?.projectRelativePath ?? '' },
-        segmentCount: playback.segments.length,
-        cueCount: playback.cues.length,
-        resourceKeys: [studioShotPlanStagingResourceKey(input.shotPlanId), studioSceneShotPlansResourceKey(plan.sceneId)],
-      };
+        ?? writePrevisRevision({ session, files, shotPlanId: input.shotPlanId, source, renderPath, renderHash, coverageVideos });
+      return stagingRecordingReport(session, { shotPlanId: input.shotPlanId, sceneId: plan.sceneId, revision, playback });
     } finally {
-      fs.rmSync(absoluteWorkDirectory, { recursive: true, force: true });
+      files.remove(workDirectory, { recursive: true });
     }
   });
 }
@@ -96,17 +81,16 @@ function existingRevision(
 }
 
 /** Writes each coverage video into the work directory and describes it for the revision writer. */
-function writeCoverageVideos(
-  projectFolder: string,
+async function writeCoverageVideos(
+  files: ProjectFileStore,
   workDirectory: string,
   input: Pick<RecordShotPlanStagingInput, 'coverageVideos'>,
   resolved: ResolvedStaging,
-): PrevisCoverageVideoSource[] {
+): Promise<PrevisCoverageVideoSource[]> {
   const labels = new Map(resolved.staging.cameras.map((camera) => [camera.key, camera.label]));
-  return input.coverageVideos.map((coverage, index) => {
+  return Promise.all(input.coverageVideos.map(async (coverage, index) => {
     const renderPath = joinProjectRelativePath(workDirectory, `coverage-${index + 1}.mp4`);
-    const absolute = resolveProjectRelativePath(projectFolder, renderPath);
-    fs.writeFileSync(absolute, coverage.video);
+    await files.writeBytes(renderPath, coverage.video);
     const cameraLabel = labels.get(coverage.camera)!;
     return {
       cameraKey: coverage.camera,
@@ -114,8 +98,8 @@ function writeCoverageVideos(
       startFrame: coverage.startFrame,
       endFrame: coverage.endFrame,
       renderPath,
-      renderHash: hashFileSync(absolute),
+      renderHash: files.fingerprint(renderPath),
       title: formatPrevisVideoLabel({ kind: 'coverage', cameraLabel, ...coverage, frameRate: resolved.staging.frameRate }),
     };
-  });
+  }));
 }

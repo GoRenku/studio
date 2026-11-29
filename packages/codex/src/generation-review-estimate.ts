@@ -1,5 +1,5 @@
 import type { GenerationCostEstimate, JsonValue } from '@gorenku/studio-core/client';
-import { readMediaGenerationReview } from '@gorenku/studio-core/server';
+import { readMediaGenerationReview, type ProviderCatalog } from '@gorenku/studio-core/server';
 import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import type { GenerationReviewEstimateInput } from './client.js';
 import { reviewError } from './diagnostics.js';
@@ -32,6 +32,7 @@ export async function estimateReviewDraft(
   state: GenerationReviewState,
   input: GenerationReviewEstimateInput,
   estimator: GenerationCostEstimator,
+  providerCatalog: ProviderCatalog,
   homeDir?: string,
 ): Promise<GenerationCostEstimate> {
   const review = state.read(input.reviewId);
@@ -39,11 +40,11 @@ export async function estimateReviewDraft(
   const index = review.requests.findIndex((request) => request.requestId === input.requestId);
   const request = review.requests[index];
   if (!request) throw reviewError('CODEX_REVIEW_INVALID', 'Estimate a request that belongs to this review.');
-  const issues = nativeRequestValuesIssues(request.controls, input.values, (path, message) => createDiagnosticError('CODEX_REVIEW_INVALID', message, { path: path.map(String) }), ['values']);
+  const issues = nativeRequestValuesIssues(request.controls, input.values, (path, message) => createDiagnosticError('CODEX_REVIEW_INVALID', message, { path: path.map(String) }), providerCatalog, ['values']);
   if (issues.length > 0) throw new StructuredError({ code: 'CODEX_REVIEW_INVALID', message: 'The estimated values are invalid.', issues });
   const source = binding.sources[index]!;
-  await assertReviewSources(binding, homeDir);
-  const read = await readMediaGenerationReview({ projectName: binding.project, homeDir, documentPath: source.reviewFile, expectedRequestSha256: source.requestSha256 });
+  await assertReviewSources(binding, providerCatalog, homeDir);
+  const read = await readMediaGenerationReview({ projectName: binding.project, homeDir, documentPath: source.reviewFile, expectedRequestSha256: source.requestSha256, providerCatalog });
   const omitted = nativeRequestControlList(request.controls)
     .filter((control) => !Object.hasOwn(input.values, control.key))
     .reduce((native, control) => removeJsonPointer(native, control.key), read.document.request);

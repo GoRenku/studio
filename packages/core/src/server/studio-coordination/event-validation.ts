@@ -81,16 +81,27 @@ export function collectStudioEventIssues(value: unknown) {
         }
       }
       break;
+    case 'studio.generationPreviewsShown':
+      validateProjectRef(record.projectRef, ['projectRef'], issues);
+      if (!Array.isArray(record.requestEventIds) || record.requestEventIds.length === 0) {
+        issues.push(issue('STUDIO_COORDINATION005', 'requestEventIds must be a non-empty array.', ['requestEventIds']));
+      } else {
+        for (const [index, requestEventId] of record.requestEventIds.entries()) {
+          if (typeof requestEventId !== 'string' || !requestEventId.trim()) {
+            issues.push(issue('STUDIO_COORDINATION005', 'requestEventIds entries must be non-empty strings.', ['requestEventIds', String(index)]));
+          }
+        }
+      }
+      break;
     case 'studio.focusRequested':
       validateOptionalProjectRef(record.projectRef, ['projectRef'], issues);
       validateFocus(record.focus, ['focus'], issues);
       break;
-    case 'studio.focusChanged':
+    case 'studio.focusRequestApplied':
+      requireString(record, 'requestEventId', issues);
+      requireString(record, 'browserSessionId', issues);
       validateOptionalProjectRef(record.projectRef, ['projectRef'], issues);
       validateFocus(record.focus, ['focus'], issues);
-      if (record.appliedRequestId !== undefined && typeof record.appliedRequestId !== 'string') {
-        issues.push(issue('STUDIO_COORDINATION005', 'appliedRequestId must be a string.', ['appliedRequestId']));
-      }
       break;
     case 'studio.focusRequestFailed':
       requireString(record, 'requestEventId', issues);
@@ -106,27 +117,6 @@ export function collectStudioEventIssues(value: unknown) {
         issues.push(issue('STUDIO_COORDINATION005', 'diagnostics must be an array.', ['diagnostics']));
       }
       break;
-    case 'studio.browserSessionActive':
-      requireString(record, 'browserSessionId', issues);
-      if (
-        record.activityKind !== undefined &&
-        record.activityKind !== 'focused' &&
-        record.activityKind !== 'visible' &&
-        record.activityKind !== 'heartbeat'
-      ) {
-        issues.push(
-          issue(
-            'STUDIO_COORDINATION005',
-            'Unsupported browser session activity kind.',
-            ['activityKind']
-          )
-        );
-      }
-      validateOptionalProjectRef(record.projectRef, ['projectRef'], issues);
-      if (record.focus !== undefined) {
-        validateFocus(record.focus, ['focus'], issues);
-      }
-      break;
     default:
       issues.push(issue('STUDIO_COORDINATION005', 'Unsupported Studio coordination event type.', ['type']));
   }
@@ -134,7 +124,8 @@ export function collectStudioEventIssues(value: unknown) {
   return issues;
 }
 
-function validateFocus(value: unknown, path: string[], issues: ReturnType<typeof collectStudioEventIssues>): void {
+/** Adds the issues of a Studio focus value: the Project Library, or Movie Studio with a selection. */
+export function validateFocus(value: unknown, path: string[], issues: DiagnosticIssue[]): void {
   const focus = readRecord(value);
   if (!focus) {
     issues.push(issue('STUDIO_COORDINATION005', 'focus must be an object.', path));
@@ -160,7 +151,8 @@ function validateSelection(value: unknown, path: string[], issues: ReturnType<ty
   }
 }
 
-function validateOptionalProjectRef(value: unknown, path: string[], issues: ReturnType<typeof collectStudioEventIssues>): void {
+/** Adds the issues of an optional Studio project reference. */
+export function validateOptionalProjectRef(value: unknown, path: string[], issues: DiagnosticIssue[]): void {
   if (value === undefined) {
     return;
   }

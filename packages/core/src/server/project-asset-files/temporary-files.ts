@@ -1,24 +1,53 @@
-import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import type { ProjectRelativePath } from '../../client/index.js';
 import { PROJECT_TMP_ROOT, STORYBOARDS_ROOT, kebabCasePathSegment } from '../files/asset-paths.js';
-import { joinProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
+import { joinProjectRelativePath } from '../files/project-relative-paths.js';
+import { copyProjectFileSource, projectFileSourceName, type ProjectFileSource } from '../project-files/project-file-source.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { requireSceneStorageContext } from './owner-lookups.js';
 import { allocateProjectRelativeFilePath } from './path-allocation.js';
-import { assertResolvedPathInsideProject } from './path-guards.js';
 import type { ProjectTemporaryFileDestination } from './types.js';
 
 export async function writeProjectTemporaryFile(input: {
-  projectFolder: string;
+  files: ProjectFileStore;
   destination: ProjectTemporaryFileDestination;
   fileNameHint: string;
   contents: Uint8Array;
 }): Promise<{
   projectRelativePath: ProjectRelativePath;
-  absolutePath: string;
 }> {
+  const projectRelativePath = await allocateProjectTemporaryFilePath(input);
+  await input.files.writeBytes(projectRelativePath, input.contents);
+  return { projectRelativePath };
+}
+
+/** Copies a file a command brings in, from outside the Project or from a Project file, to a fresh temporary Project path. */
+export async function importProjectTemporaryFile(input: {
+  files: ProjectFileStore;
+  destination: ProjectTemporaryFileDestination;
+  source: ProjectFileSource;
+}): Promise<{
+  projectRelativePath: ProjectRelativePath;
+}> {
+  const projectRelativePath = await allocateProjectTemporaryFilePath({
+    ...input,
+    fileNameHint: path.basename(projectFileSourceName(input.source)),
+  });
+  await copyProjectFileSource(input.files, input.source, projectRelativePath);
+  return { projectRelativePath };
+}
+
+/**
+ * A temporary path no other operation can be given: concurrent operations
+ * that bring in files with the same name must not share one.
+ */
+async function allocateProjectTemporaryFilePath(input: {
+  files: ProjectFileStore;
+  destination: ProjectTemporaryFileDestination;
+  fileNameHint: string;
+}): Promise<ProjectRelativePath> {
   const root = await resolveTemporaryFileRoot({
-    projectFolder: input.projectFolder,
     destination: input.destination,
   });
   const fileName = kebabCasePathSegment(
@@ -26,25 +55,16 @@ export async function writeProjectTemporaryFile(input: {
     'temporary-file'
   );
   const extension = path.extname(input.fileNameHint) || '.bin';
-  const projectRelativePath = await allocateProjectRelativeFilePath({
-    projectFolder: input.projectFolder,
+  return allocateProjectRelativeFilePath({
+    files: input.files,
     parent: root,
-    baseName: fileName,
+    baseName: `${fileName}-${crypto.randomUUID().slice(0, 13).replace('-', '')}`,
     extension,
   });
-  const absolutePath = resolveProjectRelativePath(
-    input.projectFolder,
-    projectRelativePath
-  );
-  assertResolvedPathInsideProject(input.projectFolder, absolutePath);
-  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await fs.writeFile(absolutePath, input.contents);
-  return { projectRelativePath, absolutePath };
 }
 
 export async function resolveTemporaryFileRoot(input: {
   session?: Parameters<typeof requireSceneStorageContext>[0];
-  projectFolder: string;
   destination: ProjectTemporaryFileDestination;
 }): Promise<ProjectRelativePath> {
   if (input.destination.kind === 'location.world') {
@@ -52,6 +72,9 @@ export async function resolveTemporaryFileRoot(input: {
   }
   if (input.destination.kind === 'operation') {
     return joinProjectRelativePath(PROJECT_TMP_ROOT, 'operations');
+  }
+  if (input.destination.kind === 'import') {
+    return joinProjectRelativePath(PROJECT_TMP_ROOT, 'imports');
   }
   if (input.destination.kind === 'qa') {
     return joinProjectRelativePath(PROJECT_TMP_ROOT, 'qa');

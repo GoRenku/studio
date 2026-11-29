@@ -56,7 +56,7 @@ Decision history:
 | Canonical term | Use for | Notes |
 | --- | --- | --- |
 | Project Settings | The complete versioned Project-local document containing screenplay-import and generation workflow preferences. | Core owns the schema, defaults, validation, persistence, and full replacement. Do not call individual fields preferences records or global agent-media configuration. |
-| Generation Workflow Policy | The effective execution guidance Core derives from Project Settings for one output media kind. | Exposed in Generation Context; it covers Preview display, preferred path, additional confirmation, and effective lane concurrency. It is not a provider policy or execution queue. |
+| Generation Workflow Policy | The effective execution guidance Core derives from Project Settings for one output media kind. | Exposed in Generation Context; it covers Preview display, preferred path, additional confirmation, and effective generation type concurrency. It is not a provider policy or execution queue. |
 
 ## Narrative Structure
 

@@ -4,7 +4,6 @@ import { joinProjectRelativePath } from '../../files/project-relative-paths.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import type {
   DestinationFileInput,
@@ -16,26 +15,12 @@ type ScreenplayDestinationKind =
   | 'screenplay.source'
   | 'screenplay.supportingMaterial';
 
-export async function resolveScreenplayDestinationFile<K extends ScreenplayDestinationKind>(
-  input: DestinationFileInput<K>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveScreenplayDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: 'screenplay',
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: outputFormatHint(input),
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveScreenplayDestinationFileSync<K extends ScreenplayDestinationKind>(
+export function resolveScreenplayDestinationFile<K extends ScreenplayDestinationKind>(
   input: DestinationFileInput<K>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveScreenplayDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveScreenplayDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: 'screenplay',
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -44,24 +29,18 @@ export function resolveScreenplayDestinationFileSync<K extends ScreenplayDestina
   });
 }
 
-export async function resolveScreenplayDestinationRoot<K extends ScreenplayDestinationKind>(
-  input: DestinationRootInput<K>
-): Promise<ProjectRelativePath> {
-  return resolveScreenplayDestinationRootSync(input);
-}
-
-export function resolveScreenplayDestinationRootSync<K extends ScreenplayDestinationKind>(
+export function resolveScreenplayDestinationRoot<K extends ScreenplayDestinationKind>(
   _input: DestinationRootInput<K>
 ): ProjectRelativePath {
   return joinProjectRelativePath('screenplay');
 }
 
-export async function resolveScreenplayDestinationOutputNames<K extends ScreenplayDestinationKind>(
+export function resolveScreenplayDestinationOutputNames<K extends ScreenplayDestinationKind>(
   input: DestinationOutputNamesInput<K>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveScreenplayDestinationRoot(input),
+    files: input.files,
+    parent: resolveScreenplayDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: 'screenplay',
     sourceProjectRelativePath: input.sourceProjectRelativePath,

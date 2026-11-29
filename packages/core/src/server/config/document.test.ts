@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   initRenkuConfig,
   readRenkuConfig,
+  recordRenkuConfig,
   resolveRenkuStorageRoot,
 } from './document.js';
 import { RenkuConfigError } from './errors.js';
@@ -32,6 +33,19 @@ describe('Renku config document', () => {
     expect(configYaml).toContain(`storageRoot: ${storageRoot}`);
     expect(configYaml).toContain('codexGenerationReviewDisplayMode: inline');
     expect(configYaml).not.toContain('storage_root');
+  });
+
+  it('records a config with a storage root and the defaults, preparing no folder, and keeps an existing one', async () => {
+    const storageRoot = path.join(homeDir, 'library-named-elsewhere');
+    await expect(recordRenkuConfig(storageRoot, { homeDir })).resolves.toEqual({
+      status: 'created',
+      config: { version: '0.1.0', storageRoot, codexGenerationReviewDisplayMode: 'inline' },
+    });
+    await expect(fs.stat(storageRoot)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(resolveRenkuStorageRoot({ homeDir })).resolves.toBe(storageRoot);
+
+    await expect(recordRenkuConfig(path.join(homeDir, 'other'), { homeDir })).resolves.toMatchObject({ status: 'existing', config: { storageRoot } });
+    await expect(recordRenkuConfig(' ', { homeDir })).rejects.toMatchObject({ code: 'CONFIG001' });
   });
 
   it('reads a configured storage root and honors an explicit override', async () => {

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { validateMediaGenerationProvenance } from '../asset-files/generation-provenance.js';
 import { parseMediaGenerationReviewDocument } from './document.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { assertSafeMediaGenerationRequest } from './safety.js';
 
 describe('media generation review and provenance documents', () => {
   const review = {
-    provider: 'codex',
-    model: 'gpt-image-2',
+    provider: 'acme',
+    model: 'acme/image-basic',
     mediaKind: 'image',
     prompt: 'A stone arch at dusk',
     request: { prompt: 'A stone arch at dusk', references: [{ $file: 'media/reference.png', mimeType: 'image/png', reviewLabel: 'Stone arch reference', promptMention: '@Image1' }] },
@@ -14,7 +15,7 @@ describe('media generation review and provenance documents', () => {
 
   it('accepts the exact small envelope without interpreting provider-native fields', () => {
     expect(parseMediaGenerationReviewDocument(review)).toEqual(review);
-    expect(validateMediaGenerationProvenance({ ...review, receipt: { providerJob: { arbitrary: true } } })).toEqual({ ...review, receipt: { providerJob: { arbitrary: true } } });
+    expect(validateMediaGenerationProvenance({ ...review, receipt: { providerJob: { arbitrary: true } } }, FICTIONAL_PROVIDER_CATALOG)).toEqual({ ...review, receipt: { providerJob: { arbitrary: true } } });
   });
 
   it.each([
@@ -63,17 +64,17 @@ describe('media generation review and provenance documents', () => {
     const provenance = {
       ...review,
       receipt: {
-        requestId: 'fal_job_1',
+        requestId: 'acme_job_1',
         output: {
           video: {
-            url: 'https://v3b.fal.media/files/output.mp4',
+            url: 'https://v3b.files.acme.test/files/output.mp4',
             content_type: 'video/mp4',
           },
         },
       },
     };
 
-    expect(validateMediaGenerationProvenance(provenance)).toEqual(provenance);
+    expect(validateMediaGenerationProvenance(provenance, FICTIONAL_PROVIDER_CATALOG)).toEqual(provenance);
   });
 
   it.each([
@@ -82,10 +83,23 @@ describe('media generation review and provenance documents', () => {
     [{ image: 'https://storage.googleapis.com/private/image.png' }, 'provenance'],
     [{ image: 'https://example.com/image.png?x-amz-signature=signed' }, 'provenance'],
     [{ image: 'https://user:password@example.com/image.png' }, 'provenance'],
+    [{ image: 'https://files.acme.test/output.png' }, 'review'],
+    [{ image: 'https://v3b.files.acme.test/output.png' }, 'provenance'],
   ] as const)('rejects secret, absolute, and transport values in requests', (request, kind) => {
-    expect(() => assertSafeMediaGenerationRequest(request, kind)).toThrowError(expect.objectContaining({
+    expect(() => assertSafeMediaGenerationRequest(request, kind, FICTIONAL_PROVIDER_CATALOG)).toThrowError(expect.objectContaining({
       code: kind === 'review' ? 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE' : 'CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE',
     }));
+  });
+
+  it('takes the temporary file hosts from the provider catalog it is given', () => {
+    const request = { image: 'https://files.acme.test/output.png' };
+    const catalogWithoutTemporaryHosts = FICTIONAL_PROVIDER_CATALOG.map((descriptor) => ({ ...descriptor, temporaryMediaHosts: [] }));
+
+    expect(() => assertSafeMediaGenerationRequest(request, 'review', FICTIONAL_PROVIDER_CATALOG))
+      .toThrowError(expect.objectContaining({ code: 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE' }));
+    expect(() => assertSafeMediaGenerationRequest(request, 'review', catalogWithoutTemporaryHosts)).not.toThrow();
+    expect(() => assertSafeMediaGenerationRequest({ image: 'https://notfiles.acme.test/output.png' }, 'review', FICTIONAL_PROVIDER_CATALOG))
+      .not.toThrow();
   });
 
   it.each([
@@ -95,7 +109,7 @@ describe('media generation review and provenance documents', () => {
     expect(() => validateMediaGenerationProvenance({
       ...review,
       receipt: { output: { image: { url } } },
-    })).toThrowError(expect.objectContaining({
+    }, FICTIONAL_PROVIDER_CATALOG)).toThrowError(expect.objectContaining({
       code: 'CORE_MEDIA_GENERATION_PROVENANCE_UNSAFE',
     }));
   });

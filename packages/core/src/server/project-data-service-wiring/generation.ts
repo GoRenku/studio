@@ -1,4 +1,5 @@
 import type { AssetFileMetadataInput } from '../../client/asset-files.js';
+import type { GenerationJobImport } from '../../client/generation-jobs.js';
 import type { MediaPurpose, MediaTarget } from '../../client/media-attachments.js';
 import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
 import type { SceneStoryboardImagesImportDocument } from '../../client/scene-beats/index.js';
@@ -6,7 +7,10 @@ import type { RenkuConfigPathOptions } from '../config/index.js';
 import { resolveProjectAssetFileById } from '../asset-files/resources.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
 import { attachGenerationMedia } from '../generation/attachments.js';
+import { importMediaList } from '../generation/media-import-list.js';
 import { attachSceneStoryboardImages } from '../generation/scene-storyboard-attachments.js';
+import { resolveSceneStoryboardSources } from '../generation/scene-storyboard-sources.js';
+import { resolveImportedMediaSource, withGenerationJobImports } from '../generation-jobs/imports.js';
 import { withProject } from '../project-operation.js';
 import { readAssetFileMediaGenerationRequest } from '../media-generation-review/inspection.js';
 import { readMediaGenerationPreview } from '../media-generation-review/preview.js';
@@ -20,10 +24,11 @@ import {
   requireShotPlanDialogueAudioTakeFile,
   selectShotPlanDialogueAudioTake,
 } from '../shot-plan-dialogue-audio/index.js';
-import { readMediaGenerationContext } from '../media-generation-context/index.js';
+import { readMediaGenerationContext, readMediaGenerationContexts } from '../media-generation-context/index.js';
 import { readImageEditLineage, readImageEditTargets } from '../image-edit-targets/index.js';
 import { resolveStudioProjectRef } from '../studio-coordination/project-reference.js';
 import { recordGenerationCompleted } from '../telemetry/service.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 type ProjectInput = RenkuConfigPathOptions & { projectName?: string };
 
@@ -34,6 +39,7 @@ export function createGenerationServiceWiring() {
     updateMediaGenerationPreviewPrompt,
     readAssetFileMediaGenerationRequest,
     readMediaGenerationContext,
+    readMediaGenerationContexts,
     async readShotPlanDialogueAudio(input: ProjectInput & { shotPlanId: string }) {
       return withProject(input, ({ session }) =>
         readShotPlanDialogueAudio({ session, shotPlanId: input.shotPlanId })
@@ -53,15 +59,16 @@ export function createGenerationServiceWiring() {
       shotPlanId: string;
       sourceProjectRelativePath: string;
       turnRange: import('../../client/shot-plan-dialogue-audio.js').DialogueTurnRange;
-      generationProvenance: MediaGenerationProvenance;
+      generationProvenance?: MediaGenerationProvenance;
       title?: string;
       assetFileMetadata?: AssetFileMetadataInput;
+      providerCatalog: ProviderCatalog;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
+      const report = await withProject(input, ({ session, files }) =>
         attachShotPlanDialogueAudio({
           ...input,
           session,
-          projectFolder,
+          files,
           idGenerator: createRandomIdGenerator(),
         })
       );
@@ -116,6 +123,7 @@ export function createGenerationServiceWiring() {
         ...coordinates,
       });
     },
+    /** Attaches one file; its provenance is a provenance document, or the recorded job that made it with the provider's receipt. */
     async attachGenerationMedia(input: ProjectInput & {
       purpose: MediaPurpose;
       target?: MediaTarget;
@@ -123,6 +131,7 @@ export function createGenerationServiceWiring() {
       title?: string;
       assetFileMetadata?: AssetFileMetadataInput;
       generationProvenance?: MediaGenerationProvenance;
+      generationJob?: GenerationJobImport;
       select?: boolean;
       turnRange?: import('../../client/shot-plan-dialogue-audio.js').DialogueTurnRange;
       previsRevisionId?: string;
@@ -130,31 +139,58 @@ export function createGenerationServiceWiring() {
       takeTitle?: string;
       sourceTakeId?: string;
       castingModelKey?: string;
+      providerCatalog: ProviderCatalog;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
-        attachGenerationMedia({
-          ...input,
+      const { generationProvenance, generationJob, ...attachment } = input;
+      const report = await withProject(input, async ({ session, projectFolder, files }) => {
+        const source = await resolveImportedMediaSource({
           session,
-          projectFolder,
-          idGenerator: createRandomIdGenerator(),
-        })
-      );
+          files,
+          source: {
+            ...(generationProvenance === undefined ? {} : { generationProvenance }),
+            ...(generationJob === undefined ? {} : { generationJob }),
+          },
+          providerCatalog: input.providerCatalog,
+        });
+        return withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) =>
+          attachGenerationMedia({
+            ...attachment,
+            ...(source.generationProvenance ? { generationProvenance: source.generationProvenance } : {}),
+            session: current,
+            projectFolder,
+            files,
+            idGenerator: createRandomIdGenerator(),
+          })
+        );
+      });
       recordGenerationCompleted([report.assetFile], input);
+      return report;
+    },
+    /** Attaches every file of a `mediaImportList`, all or none. */
+    async importMediaList(input: ProjectInput & { document: unknown; providerCatalog: ProviderCatalog }) {
+      const report = await importMediaList({ ...input, idGenerator: createRandomIdGenerator() });
+      recordGenerationCompleted(report.imports.map((item) => item.assetFile), input);
       return report;
     },
     async attachSceneStoryboardImages(input: ProjectInput & {
       sceneId: string;
       sceneBeatsRevisionId: string;
       document: SceneStoryboardImagesImportDocument;
+      providerCatalog: ProviderCatalog;
     }) {
-      const report = await withProject(input, ({ session, projectFolder }) =>
-        attachSceneStoryboardImages({
-          ...input,
-          session,
-          projectFolder,
-          idGenerator: createRandomIdGenerator(),
-        })
-      );
+      const report = await withProject(input, async ({ session, projectFolder, files }) => {
+        const sources = await resolveSceneStoryboardSources({ session, files, document: input.document, providerCatalog: input.providerCatalog });
+        return withGenerationJobImports(session, sources.jobIds, (current) =>
+          attachSceneStoryboardImages({
+            ...input,
+            document: sources.document,
+            session: current,
+            projectFolder,
+            files,
+            idGenerator: createRandomIdGenerator(),
+          })
+        );
+      });
       recordGenerationCompleted(report.imported, input);
       return report;
     },

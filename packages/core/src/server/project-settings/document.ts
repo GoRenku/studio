@@ -1,11 +1,10 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject } from 'ajv/dist/2020.js';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
-import { GENERATION_LANES } from '../../client/generation-lanes.js';
-import type { ProjectSettingsDocument } from '../../client/project-settings.js';
-import { castingRouteSchema, castingSettingsSchema } from '../../client/casting/schemas.js';
+import { projectSettingsValidator } from '#json-validators/project-settings.js';
+import { GENERATION_TYPES } from '../../client/generation-types.js';
+import type { GenerationTypeSettings, ProjectSettingsDocument } from '../../client/project-settings.js';
 import { ProjectDataError } from '../project-data-error.js';
-
-const PROJECT_SETTINGS_VERSION = 10;
+import { PROJECT_SETTINGS_VERSION } from './document-schema.js';
 
 export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsDocument = {
   version: PROJECT_SETTINGS_VERSION,
@@ -27,7 +26,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsDocument = {
       maxConcurrentGenerations: 5,
     },
     imageEdit: {
-      provider: 'fal-ai',
+      provider: null,
       model: null,
       chooseRouteBeforeGenerating: true,
       askBeforeGenerating: true,
@@ -35,7 +34,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsDocument = {
       maxConcurrentGenerations: 1,
     },
     video: {
-      provider: 'fal-ai',
+      provider: null,
       model: null,
       chooseRouteBeforeGenerating: true,
       askBeforeGenerating: true,
@@ -43,7 +42,7 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsDocument = {
       maxConcurrentGenerations: 1,
     },
     audio: {
-      provider: 'elevenlabs',
+      provider: null,
       model: null,
       chooseRouteBeforeGenerating: true,
       askBeforeGenerating: true,
@@ -58,106 +57,6 @@ export const DEFAULT_PROJECT_SETTINGS: ProjectSettingsDocument = {
     characterSheetDetail: 'highest',
   },
 };
-
-const laneModelSchema = {
-  anyOf: [
-    { type: 'null' },
-    {
-      type: 'object',
-      additionalProperties: false,
-      required: ['key', 'name'],
-      properties: {
-        key: { type: 'string', minLength: 1, maxLength: 128, pattern: '^[a-z0-9]+(?:[.-][a-z0-9]+)*$' },
-        name: { type: 'string', minLength: 1, maxLength: 128 },
-      },
-    },
-  ],
-} as const;
-
-const laneSchema = {
-  type: 'object',
-  additionalProperties: false,
-  required: [
-    'provider',
-    'model',
-    'chooseRouteBeforeGenerating',
-    'askBeforeGenerating',
-    'runGenerationsConcurrently',
-    'maxConcurrentGenerations',
-  ],
-  properties: {
-    provider: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
-    model: laneModelSchema,
-    chooseRouteBeforeGenerating: { type: 'boolean' },
-    askBeforeGenerating: { type: 'boolean' },
-    runGenerationsConcurrently: { type: 'boolean' },
-    maxConcurrentGenerations: { type: 'integer', minimum: 1, maximum: 5 },
-  },
-} as const;
-
-const projectSettingsSchema = {
-  $schema: 'https://json-schema.org/draft/2020-12/schema',
-  type: 'object',
-  additionalProperties: false,
-  required: ['version', 'screenplayImport', 'generation', 'casting'],
-  properties: {
-    version: { const: PROJECT_SETTINGS_VERSION },
-    screenplayImport: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'createContinuitySubjects',
-        'generateContinuityImages',
-        'runScreenplayAnalysis',
-        'generateSceneBeats',
-        'generateBeatStoryboardImages',
-      ],
-      properties: {
-        createContinuitySubjects: { type: 'boolean' },
-        generateContinuityImages: { type: 'boolean' },
-        runScreenplayAnalysis: { type: 'boolean' },
-        generateSceneBeats: { type: 'boolean' },
-        generateBeatStoryboardImages: { type: 'boolean' },
-      },
-    },
-    generation: {
-      type: 'object',
-      additionalProperties: false,
-      required: [
-        'enableProviderPromptExpansion',
-        ...GENERATION_LANES,
-      ],
-      properties: {
-        enableProviderPromptExpansion: { type: 'boolean' },
-        ...Object.fromEntries(GENERATION_LANES.map((lane) => [lane, laneSchema])),
-      },
-    },
-    casting: { $ref: castingSettingsSchema.$id },
-  },
-} as const;
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-  ajv.addSchema(castingRouteSchema);
-  ajv.addSchema(castingSettingsSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
-function getValidateProjectSettings() {
-  return getAjv().compile(projectSettingsSchema);
-}
 
 export function parseStoredProjectSettings(contents: string): ProjectSettingsDocument {
   let value: unknown;
@@ -180,12 +79,30 @@ export function validateProjectSettingsDocument(
   value: unknown,
   basePath: string[] = []
 ): ProjectSettingsDocument {
-  if (!getValidateProjectSettings()(value)) {
+  if (!projectSettingsValidator(value)) {
     throw invalidProjectSettings(
-      mapAjvErrors(getValidateProjectSettings().errors ?? [], basePath)
+      mapAjvErrors(projectSettingsValidator.errors ?? [], basePath)
     );
   }
-  return value as ProjectSettingsDocument;
+  const settings = value as ProjectSettingsDocument;
+  const unchosen = GENERATION_TYPES.filter((generationType) => !askedWhenUnchosen(settings.generation[generationType]));
+  if (unchosen.length > 0) {
+    throw invalidProjectSettings(unchosen.map((generationType) => createDiagnosticError(
+      'PROJECT_SETTINGS002',
+      UNCHOSEN_PROVIDER_MESSAGE,
+      { path: [...basePath, 'generation', generationType, 'chooseRouteBeforeGenerating'], context: 'Project Settings' },
+      UNCHOSEN_PROVIDER_SUGGESTION
+    )));
+  }
+  return settings;
+}
+
+export const UNCHOSEN_PROVIDER_MESSAGE = 'Choose Provider and Model Each Time must stay on while no provider is chosen.';
+export const UNCHOSEN_PROVIDER_SUGGESTION = 'Choose a provider for this generation type first, or keep Choose Provider and Model Each Time on.';
+
+/** A generation type with no provider must ask before each generation, so it never runs without one. */
+export function askedWhenUnchosen(settings: Pick<GenerationTypeSettings, 'provider' | 'chooseRouteBeforeGenerating'>): boolean {
+  return settings.provider !== null || settings.chooseRouteBeforeGenerating;
 }
 
 export function serializeProjectSettings(value: ProjectSettingsDocument): string {

@@ -33,7 +33,7 @@ describe('studio-provider-credentials-api', () => {
     vi.mocked(global.fetch).mockResolvedValue(successResponse());
     const update = {
       changes: [
-        { provider: 'fal-ai', value: 'test-secret' },
+        { provider: 'acme', value: 'test-secret' },
       ],
     };
 
@@ -76,7 +76,7 @@ describe('studio-provider-credentials-api', () => {
 
     await expect(
       updateProviderCredentials({
-        changes: [{ provider: 'fal-ai', value: ' ' }],
+        changes: [{ provider: 'acme', value: ' ' }],
       })
     ).rejects.toMatchObject({
       code: 'PROVIDER_CREDENTIALS001',
@@ -97,8 +97,8 @@ function resource() {
   return {
     providers: [
       {
-        provider: 'fal-ai',
-        label: 'fal.ai',
+        provider: 'acme',
+        label: 'Acme',
         configured: false,
       },
     ],

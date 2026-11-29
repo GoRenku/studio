@@ -4,7 +4,6 @@ import { requireLocation } from '../owner-lookups.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import {
   fixedFileStem,
@@ -18,26 +17,12 @@ import type {
 
 type LocationDestinationKind = 'location.sheet' | 'location.hero' | 'location.world';
 
-export async function resolveLocationDestinationFile(
-  input: DestinationFileInput<LocationDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveLocationDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: locationGeneratedFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveLocationDestinationFileSync(
+export function resolveLocationDestinationFile(
   input: DestinationFileInput<LocationDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveLocationDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveLocationDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: locationGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -46,25 +31,19 @@ export function resolveLocationDestinationFileSync(
   });
 }
 
-export async function resolveLocationDestinationRoot(
-  input: DestinationRootInput<LocationDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveLocationDestinationRootSync(input);
-}
-
-export function resolveLocationDestinationRootSync(
+export function resolveLocationDestinationRoot(
   input: DestinationRootInput<LocationDestinationKind>
 ): ProjectRelativePath {
   const location = requireLocation(input.session, input.destination.locationId);
   return joinProjectRelativePath('locations', location.handle);
 }
 
-export async function resolveLocationDestinationOutputNames(
+export function resolveLocationDestinationOutputNames(
   input: DestinationOutputNamesInput<LocationDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveLocationDestinationRoot(input),
+    files: input.files,
+    parent: resolveLocationDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: locationGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

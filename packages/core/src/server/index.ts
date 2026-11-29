@@ -1,3 +1,66 @@
+export { createLocalCoreHost } from './core-host/local-core-host.js';
+export { currentCoreHost, installProcessCoreHost, runWithCoreHost, type CoreHost } from './core-host/core-host.js';
+export {
+  validateProductFilePath,
+  type InstalledSkillFile,
+  type ProductFileArea,
+  type ProductFileSource,
+} from './product-files/product-file-source.js';
+export { installedSkillFileUnavailable } from './product-files/product-file-errors.js';
+export type {
+  CreateProjectDatabaseInput,
+  DeletedLibraryProject,
+  DeleteLibraryProjectInput,
+  MigrateProjectInput,
+  OpenedProject,
+  OpenProjectInput,
+  ProjectDatabaseHost,
+  ProjectMigrationResult,
+  ProjectSessionLifetime,
+} from './database/host/project-database-host.js';
+export type { DatabaseSession, ProjectDatabase } from './database/lifecycle/store.js';
+export {
+  projectStoreSchemaGenerationFromMigrations,
+  type ProjectStoreMigrationJournal,
+} from './database/lifecycle/project-store-schema-generation-reader.js';
+export type { ProjectFileDelivery, ProjectFileEntry, ProjectFileStat, ProjectFileStore } from './project-files/project-file-store.js';
+export type { ProjectFileSource } from './project-files/project-file-source.js';
+export {
+  externalProjectFileSourceUnavailable,
+  projectFileContentInTransaction,
+  projectFileExists,
+  projectFileNotAFile,
+  projectFileNotFound,
+  projectFilePathInvalid,
+  projectFolderNotEmpty,
+} from './project-files/project-file-errors.js';
+export { validateProjectFilePath } from './project-files/project-file-paths.js';
+export { contentTypeForProjectFile } from './project-files/project-file-content-types.js';
+export { PROJECT_TMP_ROOT } from './files/asset-paths.js';
+export { ProjectDataError } from './project-data-error.js';
+export { validateProjectName } from './commands/project-name-validation.js';
+export { readProjectLibrarySummary } from './resources/project-library-summary.js';
+export {
+  providerMetadataDocumentName,
+  STUDIO_EVENT_STORE_COMPACTION_SLACK,
+  STUDIO_EVENT_STORE_KEPT_EVENTS,
+  validateAccountDocumentName,
+} from './account-state/account-state-store.js';
+export type {
+  AccountDocumentName,
+  AccountStateStore,
+  PersonalModelGuideDocumentName,
+  StudioBrowserSessions,
+  StudioEventLog,
+  StudioEventLogCompaction,
+  StudioEventLogSummary,
+} from './account-state/account-state-store.js';
+export { removeStudioEventLogBeforeConnections, resolveStudioEventStorePath } from './account-state/local-studio-event-log.js';
+export {
+  resolveStudioBrowserSessionsPath,
+  writeLocalStudioBrowserSessions,
+  type LocalStudioBrowserSessionsFile,
+} from './account-state/local-studio-browser-sessions.js';
 export { readCodexPluginInstallation, recordCodexPluginInstallation } from './installation/codex-plugin.js';
 export {
   readCodexPermissionsFile,
@@ -14,6 +77,7 @@ export {
   RenkuConfigError,
   initRenkuConfig,
   readRenkuConfig,
+  recordRenkuConfig,
   resolveRenkuConfigDir,
   resolveRenkuConfigPath,
   resolveRenkuStateDir,
@@ -23,9 +87,7 @@ export {
   readRenkuSetup,
 } from './config/index.js';
 export type {
-  InitRenkuConfigOptions,
   InitRenkuConfigResult,
-  ReadRenkuConfigOptions,
   RenkuConfig,
   RenkuConfigPathOptions,
 } from './config/index.js';
@@ -62,13 +124,20 @@ export { DEFAULT_PROJECT_SETTINGS } from './project-settings/document.js';
 export { resolveGenerationWorkflowPolicy } from './project-settings/index.js';
 export {
   linkDefaultModelList,
+  linkDefaultModelListIfUnlinked,
   readDefaultModelList,
   readImageDetailFields,
 } from './default-models/index.js';
 export * from './route-choice/index.js';
 export * from './provider-credentials/index.js';
+export * from './provider-availability/index.js';
+export * from './provider-catalog/index.js';
+export type * from '../client/provider-availability.js';
+export { currentRenkuEdition, type CoreEdition, type RenkuEdition } from './edition.js';
+export { renkuAiAppOfMcpClient, type RenkuAiApp } from './ai-app.js';
 export { attachGenerationMedia, type AttachGenerationMediaInput, type GenerationMediaAttachmentReport } from './generation/attachments.js';
 export { attachSceneStoryboardImages } from './generation/scene-storyboard-attachments.js';
+export { parseMediaTargetText, type MediaPurposeTarget } from './generation/media-target-text.js';
 export * from './cast-voices/index.js';
 export * from './shot-plan-dialogue-audio/index.js';
 export * from './image-edit-targets/index.js';
@@ -80,17 +149,23 @@ export { readMediaGenerationPreview, projectMediaGenerationPreview } from './med
 export { readMediaGenerationReview } from './media-generation-review/review-file.js';
 export { updateMediaGenerationPreviewPrompt } from './media-generation-review/prompt.js';
 export { readAssetFileMediaGenerationRequest } from './media-generation-review/inspection.js';
-export { readMediaGenerationContext } from './media-generation-context/index.js';
+export {
+  parseMediaGenerationContextSectionNames,
+  readMediaGenerationContext,
+  readMediaGenerationContexts,
+} from './media-generation-context/index.js';
 export { validateMediaGenerationProvenance } from './asset-files/generation-provenance.js';
 export { assertSafeMediaGenerationRequest } from './media-generation-review/safety.js';
 export {
   normalizeReviewDocumentPath,
-  resolveReviewDocumentPath,
 } from './media-generation-review/review-path.js';
 export {
   readMediaGenerationReferenceProjectFile,
   replaceLocalMediaPaths,
 } from './media-generation-review/local-media.js';
+export { resolveReviewMediaReferences } from './media-generation-review/media-references.js';
+export type { ProviderInputLink, ProviderInputLinkIssuer } from './media-generation-review/provider-input-links.js';
+export type * from '../client/generation-jobs.js';
 export type * from '../client/media-generation-review.js';
 export type * from '../client/media-attachments.js';
 export type * from '../client/media-generation-context.js';
@@ -163,6 +238,7 @@ export type {
   ResolveProjectAssetFileByIdInput,
   ResolveProjectAssetFileInput,
   ResolvedProjectAssetFile,
+  ResolvedProjectSupportingFile,
   ScreenplayAnalysisProjectInput,
   SceneBeatsProjectInput,
   SetLookbookImagePlacementInput,
@@ -357,6 +433,7 @@ export type {
   ProjectRelativePath,
   ProjectShell,
   ProjectShellNavigation,
+  ProjectSummary,
   ClearAssetFileSelectionInput,
   SelectAssetFileInput,
   UpdateAssetFileInput,
@@ -389,19 +466,32 @@ export {
   createStudioCoordinationService,
   createStudioOperationId,
   createStudioServerInstanceId,
+  formatStudioEventCursor,
   heartbeatStudioRuntimeDescriptor,
   isStudioRuntimeDescriptorProcessAlive,
   isStudioRuntimeDescriptorStale,
   isStudioRuntimeDescriptorUsable,
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
-  readStudioEventStoreSummary,
+  readRenkuPublicOrigin,
   readStudioRuntimeDescriptor,
   releaseStudioRuntimeDescriptor,
-  resolveStudioEventStorePath,
   resolveStudioRuntimeDescriptorPath,
+  selectRetainedStudioEvents,
+  STUDIO_BROWSER_SESSION_GRACE_MS,
+  STUDIO_CONNECTION_SILENT_AFTER_MS,
+  findCurrentStudioBrowserSession,
+  findLiveMovieStudioFocus,
+  handleStudioConnectionClose,
+  handleStudioConnectionMessage,
+  hasLiveStudioBrowserSessionOnProject,
+  initialStudioConnectionState,
+  isLiveStudioBrowserSession,
+  parseStudioConnectionClientMessage,
+  studioConnectionEventsMessage,
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
+  studioCoordinationWarning,
   studioLocationNavigationResourceKey,
   studioLocationSurfaceResourceKey,
   studioProjectLibraryResourceKey,
@@ -414,13 +504,16 @@ export {
   studioSceneShotPlansResourceKey,
   studioScreenplayResourceKey,
   studioScreenplaySectionResourceKey,
+  studioScreenplayFdxExportResourceKey,
   studioScreenplayStructureResourceKey,
   studioStoryArcSurfaceResourceKey,
   studioVisualLanguageInspirationFolderResourceKey,
   studioVisualLanguageInspirationResourceKey,
   studioVisualLanguageLookbookResourceKey,
   studioVisualLanguageLookbooksResourceKey,
+  parseStudioEventCursor,
   parseStudioSelection,
+  validateStudioEvent,
   validateStudioFocusRequestForProject,
 } from './studio-coordination/index.js';
 export { sceneBeatsResourceKeys } from './scene-beats/storyboard-status.js';
@@ -428,6 +521,8 @@ export {
   clearAssetFileSelection,
   listAssetFilePage,
   listAssetFiles,
+  parseAssetFileOwnerText,
+  parseAssetFileSelectionTargetText,
   selectAssetFile,
   updateAssetFile,
 } from './asset-files/index.js';
@@ -436,23 +531,26 @@ export type {
   ClaimStudioRuntimeDescriptorInput,
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
-  StudioBrowserSessionActiveEvent,
-  StudioBrowserSessionActivityKind,
+  RequestStudioGenerationPreviewsInput,
   StudioCoordinationService,
   StudioCurrent,
   StudioCurrentContext,
   StudioCurrentProject,
   StudioEvent,
   StudioEventReadResult,
-  StudioEventStoreSummary,
   StudioEventSource,
   StudioFocus,
-  StudioFocusChangedEvent,
   StudioFocusRequest,
+  StudioFocusRequestAppliedEvent,
   StudioFocusRequestFailedEvent,
   StudioFocusRequestValidation,
   StudioFocusRequestedEvent,
+  StudioGenerationPreviewDelivery,
+  StudioGenerationPreviewsDeliveryResult,
   StudioGenerationPreviewsNotification,
+  StudioGenerationPreviewsRequestedEvent,
+  StudioGenerationPreviewsRequestResult,
+  StudioGenerationPreviewsShownEvent,
   StudioNotificationDeliveryResult,
   StudioPendingRequest,
   StudioProjectRef,
@@ -463,22 +561,64 @@ export type {
   StudioRefreshRequest,
   StudioRuntimeDescriptor,
   StudioSelectionParseResult,
+  StudioWaitingGenerationPreviews,
+  LiveMovieStudioFocus,
+  StudioBrowserPresence,
+  StudioBrowserSession,
+  StudioConnectionClientMessage,
+  StudioConnectionEventsMessage,
+  StudioConnectionHost,
+  StudioConnectionMessageInput,
+  StudioConnectionServerMessage,
+  StudioConnectionState,
 } from './studio-coordination/index.js';
 export type { ProjectSupportingFile, ProjectSupportingFilePage, ProjectSupportingFileInformation } from '../client/screenplay/supporting-files.js';
 
+export {
+  BUNDLED_SKILLS_RELEASE_FILE_NAME,
+  parseBundledSkillsRelease,
+  readBundledSkillsRelease,
+  type BundledSkillsRelease,
+} from './skills/bundled-skills-release.js';
 export { updateRenku } from './installation/renku-update.js';
+export { connectAiAppsToRenkuCloud, disconnectAiAppsFromRenkuCloud } from './installation/ai-app-cloud-connection.js';
 export { checkRenkuUpdate } from './installation/renku-release-check.js';
 export type { RenkuUpdateStatus } from '../client/renku-update.js';
 export { startRenkuUpdateFromStudio } from './installation/renku-update-handoff.js';
-export { installSampleFilm } from './sample-film/install-sample-film.js';
+export { installSampleFilm, installSampleFilmWithOptions, type SampleFilmInstallationOptions } from './sample-film/install-sample-film.js';
+export { SAMPLE_FILM_PROJECT_NAME, resolveSampleFilmRelease, type SampleFilmRelease } from './sample-film/sample-film-release.js';
+export {
+  compareProjectSchemas,
+  PROJECT_SCHEMA_TABLES,
+  PROJECT_TRANSFER_EXCLUDED_FOLDERS,
+  type ProjectDownloadEntry,
+  type ProjectSchemaComparison,
+  type ProjectDownloadManifest,
+  type ProjectRowsPage,
+  type ProjectRowValue,
+  type ProjectSchemaStamp,
+  type ProjectTableRows,
+  type ProjectTransferEntries,
+  type ProjectTransferEntry,
+  type ProjectTransferFinished,
+  type ProjectTransferStaged,
+  type ProjectTransferStart,
+  type ProjectTransferStarted,
+  type TransferBlob,
+  type TransferUpload,
+} from './cloud-account/project-transfer-protocol.js';
+export type { PlacedSampleFilm, SampleFilmPlacement, SampleFilmSource } from './sample-film/sample-film-source.js';
 export { readSampleFilm, startSampleFilmInstallation } from './sample-film/studio-installation.js';
 export type { SampleFilm, SampleFilmInstallation, SampleFilmInstallationReport } from '../client/sample-film.js';
 export * from './telemetry/index.js';
 export { offerStarNote } from './star-note/star-note.js';
 export type { StarNoteOffer } from '../client/star-note.js';
-export { readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate } from './screenplay/index.js';
-export { listMediaModels, readMediaModel, importPersonalMediaModel, removePersonalMediaModel } from './media-model-library/index.js';
+export { readFdxExportLocation, readFdxUpdateStatus, prepareFdxExportFolder, reviewFdxUpdate, applyFdxUpdate, readFdxExportFile, replaceFdxExportFile } from './screenplay/index.js';
+export type { FdxExportFile, ReplaceFdxExportFileInput } from './screenplay/index.js';
+export { listMediaModels, readMediaModel, importPersonalMediaModel, removePersonalMediaModel,
+  readPersonalModelGuide, writePersonalModelGuide } from './media-model-library/index.js';
 export type { MediaModelRoute, PersonalMediaModelLibrary, MediaModelDiscoveryRoute,
-  MediaModelLibraryQuery, MediaModelIdentity, PersonalMediaModelMutation } from './media-model-library/index.js';
+  MediaModelLibraryQuery, MediaModelIdentity, PersonalMediaModelMutation,
+  PersonalModelGuide, PersonalModelGuideWriteReport } from './media-model-library/index.js';
 
 export { importReferenceFiles } from './reference-files/index.js';

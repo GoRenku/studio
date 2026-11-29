@@ -1,5 +1,6 @@
+import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { fetchElevenLabsVoiceSampleAudio } from '@gorenku/studio-engines';
+import { createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const voiceId = process.env.ELEVENLABS_TEST_SHARED_VOICE_ID ?? 'YKrm0N1EAM9Bw27j8kuD';
@@ -12,16 +13,20 @@ describeIf('ElevenLabs voice sample smoke test', () => {
   it('downloads a playable existing sample without generation', async () => {
     const test = await createProviderTestContext('elevenlabs');
     cleanup = test.cleanup;
-    const result = await fetchElevenLabsVoiceSampleAudio({
-      voiceId,
-      credential: test.context.credential,
-    });
+    const elevenLabs = createMediaProviders().find((provider) => provider.id === 'elevenlabs')!;
+    const result = await elevenLabs.execute({
+      model: 'voice-sample-audio',
+      input: { voiceId },
+    }, test.context);
     expect(result).toMatchObject({
       provider: 'elevenlabs',
-      voiceId,
-      mimeType: 'audio/mpeg',
-      contentLength: expect.any(Number),
+      model: 'voice-sample-audio',
+      artifacts: [{ mimeType: 'audio/mpeg', byteLength: expect.any(Number) }],
+      receipt: expect.objectContaining({ voiceId }),
     });
-    expect(result.audioBytes.byteLength).toBeGreaterThan(0);
+    expect(result.artifacts).toHaveLength(1);
+    const artifact = result.artifacts[0]!;
+    expect(artifact.byteLength).toBeGreaterThan(0);
+    expect((await fs.stat(artifact.path)).size).toBe(artifact.byteLength);
   });
 });

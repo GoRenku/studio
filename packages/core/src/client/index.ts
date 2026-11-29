@@ -15,11 +15,15 @@ export type {
   AssetFileMetadataInput,
   AssetFileOwner,
   AssetFilePage,
+  AssetFileSelectionList,
+  AssetFileSelectionListReport,
   AssetFileSelectionReport,
   AssetFileSelectionTarget,
   AssetFileUpdateReport,
   ClearAssetFileSelectionInput,
+  ListedAssetFile,
   SelectAssetFileInput,
+  SelectAssetFilesInput,
   UpdateAssetFileInput,
 } from './asset-files.js';
 export type {
@@ -29,13 +33,15 @@ export type {
   ShowFaceMaskedReferenceInput,
 } from './face-masked-references.js';
 export type * from './media-generation-review.js';
+export type * from './generation-jobs.js';
 export type * from './json.js';
 export * from './media-attachments.js';
-export * from './generation-lanes.js';
+export * from './generation-types.js';
 export * from './default-models.js';
 export type * from './route-choice.js';
 export * from './generation-cost-estimate.js';
-export type * from './media-generation-context.js';
+export * from './studio-connection.js';
+export * from './media-generation-context.js';
 export type {
   CastMember,
 } from './cast-members.js';
@@ -84,6 +90,7 @@ export type {
 export type * from './trash.js';
 export * from './project-settings.js';
 export * from './provider-credentials.js';
+export type * from './provider-availability.js';
 export * from './production-numbers.js';
 export type * from './shot-plan-dialogue-audio.js';
 export type * from './scene-beats/index.js';

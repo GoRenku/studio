@@ -26,7 +26,7 @@ describe('MediaCardAudioTake', () => {
           speaker('four'),
           speaker('five'),
         ]}
-        provenance='Seed Audio 1.0 · Fal.ai'
+        provenance='Voice Basic · Acme'
         date='Generated May 8, 2025'
         selected
         selection={{
@@ -58,6 +58,25 @@ describe('MediaCardAudioTake', () => {
     expect(deleteAction?.className).toContain('group-hover:opacity-100');
   });
 
+  it('leaves the model line empty for audio made outside Renku', () => {
+    render(
+      <MediaCardAudioTake
+        turnLabel='Line 3'
+        audioUrl='/audio/recorded.wav'
+        durationSeconds={4}
+        speakers={[speaker('one')]}
+        provenance={null}
+        date='Added Nov 11, 2026'
+        selected
+        selection={{ kind: 'toggle', selected: true, selectedLabel: 'Remove selected audio', unselectedLabel: 'Select audio', onToggle: vi.fn() }}
+        deleteAction={{ label: 'Delete audio', confirmationTitle: 'Delete Dialogue Audio?', confirmationMessage: 'Move this audio to Trash.', onDelete: vi.fn() }}
+      />,
+    );
+    expect(screen.getByText('Added Nov 11, 2026')).toBeTruthy();
+    expect(screen.queryByText(/Generated/)).toBeNull();
+    expect(screen.queryByText(/·/)).toBeNull();
+  });
+
   it('reuses the voice-over profile placeholder when a speaker has no selected image', () => {
     render(
       <MediaCardAudioTake
@@ -70,7 +89,7 @@ describe('MediaCardAudioTake', () => {
           profileUrl: null,
           isVoiceOver: true,
         }]}
-        provenance='Eleven V3 · Elevenlabs'
+        provenance='Voice Plus · Acme'
         date='Generated Jul 1, 2026'
         selected={false}
         selection={{

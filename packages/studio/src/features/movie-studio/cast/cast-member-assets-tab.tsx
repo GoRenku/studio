@@ -11,7 +11,7 @@ import {
   continuityImageUrl,
   continuityPreviewImage,
 } from '../continuity/continuity-image-assets';
-import { castMemberMediaRequest } from '../agent-request-copy';
+import { castLooksRequest } from '../agent-request-copy';
 import { humanizeReferenceName } from './cast-reference-labels';
 import { CastVoiceSampleCard } from './cast-voice-sample-card';
 import { useGenerationRequestInspectorDialog } from '@/features/media-generation-request/use-media-generation-request-inspector';
@@ -51,7 +51,7 @@ export function CastMemberAssetFilesTab({
         {profileAssetFiles.length === 0 &&
         characterSheetAssetFiles.length === 0 &&
         resource.voices.length === 0 ? (
-          <AgentRequestHint request={castMemberMediaRequest(resource.castMember.name)} />
+          <AgentRequestHint request={castLooksRequest(resource.castMember.name)} />
         ) : null}
         <CastAssetFileSection
           title='Profile Images'

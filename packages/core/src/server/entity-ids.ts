@@ -45,7 +45,8 @@ export type EntityIdPrefix =
   | 'shot'
   | 'shot_plan_dialogue_audio_take'
   | 'trash_operation'
-  | 'trash_item';
+  | 'trash_item'
+  | 'genjob';
 
 export interface ProjectIdGenerator {
   next(prefix: EntityIdPrefix): string;

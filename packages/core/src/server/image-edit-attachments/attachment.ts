@@ -3,8 +3,10 @@ import type { MediaGenerationProvenance } from '../../client/media-generation-re
 import { normalizeAssetFileMetadata } from '../asset-files/metadata.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { readProjectRecord } from '../database/access/project.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
+import { attachmentOrigin } from '../generation/attachment-origin.js';
 import { persistGeneratedMediaAttachment } from '../generation/attachment-persistence.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { resolveImageEditContinuation } from './continuation-registry.js';
@@ -17,9 +19,10 @@ export function attachImageEditMedia(input: {
   sourceProjectRelativePath: string;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance: MediaGenerationProvenance | null;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
 }) {
   const source = readImageEditSource({
@@ -30,7 +33,7 @@ export function attachImageEditMedia(input: {
   const continuation = resolveImageEditContinuation({
     source,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
   const selection = imageEditResultSelection(input.session, {
     owner: continuation.owner,
@@ -50,7 +53,7 @@ export function attachImageEditMedia(input: {
     imageEditSourceAssetFileId: source.id,
     previsRevisionId: source.authoredFrom?.previsRevisionId,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     idGenerator: input.idGenerator,
     now: new Date().toISOString(),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -66,11 +69,14 @@ export function attachImageEditMedia(input: {
       mediaKind: 'image',
       title: input.title?.trim() || source.title,
       ...metadata,
-      origin: 'generated',
+      origin: attachmentOrigin(input.generationProvenance),
     },
-    generationProvenance: input.generationProvenance,
+    ...(input.generationProvenance ? { generationProvenance: input.generationProvenance } : {}),
     ...(continuation.authoredFromShotPlanId
       ? { authoredFromShotPlanId: continuation.authoredFromShotPlanId }
+      : {}),
+    ...(continuation.castingRoundId
+      ? { castingCandidate: { roundId: continuation.castingRoundId, modelKey: null } }
       : {}),
   });
   const assetFile = readOwnedAssetFile(input.session, {

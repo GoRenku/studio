@@ -15,6 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { resolveCurrentProjectStoreSchemaGeneration } from './project-store-schema-generation-reader.js';
+import { readProjectDatabaseSchemaGeneration } from './project-database-schema-generation.js';
 
 export const PROJECT_DATABASE_PRE_MIGRATION_BACKUP_PATH_ENV =
   'RENKU_PROJECT_DATABASE_PRE_MIGRATION_BACKUP_PATH';
@@ -271,10 +272,8 @@ function existingDatabaseSize(databasePath: string): number | null {
 
 function readSourceSchemaGeneration(databasePath: string): number | null {
   try {
-    return withBackupDatabase('PROJECT_DATA046', databasePath, (sqlite) => {
-      const value = sqlite.pragma('user_version', { simple: true });
-      return typeof value === 'number' && Number.isInteger(value) ? value : null;
-    });
+    return withBackupDatabase('PROJECT_DATA046', databasePath, (sqlite) =>
+      readProjectDatabaseSchemaGeneration(sqlite));
   } catch (error) {
     throw backupCreationError({ databasePath, cause: backupOperationError(
       'PROJECT_DATA046', 'read source generation', databasePath, error) });
@@ -348,9 +347,7 @@ function verifyBackupDatabase(input: {
       throw new Error(`SQLite quick_check returned ${String(quickCheck)}.`);
     }
     if (input.sourceSchemaGeneration !== null) {
-      const backupSchemaGeneration = sqlite.pragma('user_version', {
-        simple: true,
-      });
+      const backupSchemaGeneration = readProjectDatabaseSchemaGeneration(sqlite);
       if (backupSchemaGeneration !== input.sourceSchemaGeneration) {
         throw new Error(
           `Backup schema generation ${String(

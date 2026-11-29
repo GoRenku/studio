@@ -12,13 +12,12 @@ import type { ProjectRelativePath } from '../../client/project/index.js';
 import type { DialogueTurnRange } from '../../client/shot-plan-dialogue-audio.js';
 import { listAssetFilesInSession } from '../asset-files/projection.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import { resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { statProjectFileSync } from '../project-asset-files/file-operations.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export function suggestLookbookMedia(input: {
   lookbooks: MediaGenerationLookbookContext[];
   role: MediaGenerationReferenceRole;
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion[] {
@@ -30,7 +29,7 @@ export function suggestLookbookMedia(input: {
       ...lookbook.sheets.map((sheet) => input.collection.get(sheet.assetFileId)),
     ],
     selectedAssetFileIds: lookbook.selectedImageId ? [lookbook.selectedImageId] : [],
-    projectFolder: input.projectFolder,
+    files: input.files,
     warnings: input.warnings,
     collection: input.collection,
   }));
@@ -38,7 +37,7 @@ export function suggestLookbookMedia(input: {
 
 export function suggestSceneSubjectMedia(input: {
   sceneContext: MediaGenerationSceneContext;
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion[] {
@@ -51,7 +50,7 @@ export function suggestSceneSubjectMedia(input: {
         subject: { kind: 'castMember', id: context.castMember.id },
         assetFiles: context.assetFileIds.map((id) => input.collection.get(id)).filter((assetFile) => assetFile.type === 'character_sheet'),
         ...(costumeSheetId ? { selectedAssetFileIds: [costumeSheetId], workflowSelectedAssetFileIds: [costumeSheetId] } : {}),
-        projectFolder: input.projectFolder,
+        files: input.files,
         warnings: input.warnings,
         collection: input.collection,
       }), costumeSheetId);
@@ -61,7 +60,7 @@ export function suggestSceneSubjectMedia(input: {
       role: 'continuity',
       subject: { kind: 'location', id: context.location.id },
       assetFiles: context.assetFileIds.map((id) => input.collection.get(id)).filter((assetFile) => assetFile.type === 'location_sheet'),
-      projectFolder: input.projectFolder,
+      files: input.files,
       warnings: input.warnings,
       collection: input.collection,
     })),
@@ -70,7 +69,7 @@ export function suggestSceneSubjectMedia(input: {
       role: 'continuity',
       subject: { kind: 'prop', id: context.prop.id },
       assetFiles: context.assetFileIds.map((id) => input.collection.get(id)).filter((assetFile) => assetFile.type === 'prop_sheet'),
-      projectFolder: input.projectFolder,
+      files: input.files,
       warnings: input.warnings,
       collection: input.collection,
     })),
@@ -98,7 +97,7 @@ export function suggestBeatStoryboards(input: {
   session: DatabaseSession;
   sceneId: string;
   beatIds: string[];
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion[] {
@@ -112,7 +111,7 @@ export function suggestBeatStoryboards(input: {
       role: 'beat-storyboard',
       subject: { kind: 'sceneBeat', id: beatId },
       assetFiles,
-      projectFolder: input.projectFolder,
+      files: input.files,
       warnings: input.warnings,
       collection: input.collection,
     });
@@ -121,7 +120,7 @@ export function suggestBeatStoryboards(input: {
 
 export function suggestSelectedShotImages(input: {
   shots: Array<{ id: string; images: MediaGenerationAssetFile[]; selectedImageId: string | null }>;
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion[] {
@@ -131,7 +130,7 @@ export function suggestSelectedShotImages(input: {
     subject: { kind: 'shot', id: shot.id },
     assetFiles: shot.images.filter((assetFile) => assetFile.id === shot.selectedImageId),
     selectedAssetFileIds: shot.selectedImageId ? [shot.selectedImageId] : [],
-    projectFolder: input.projectFolder,
+    files: input.files,
     warnings: input.warnings,
     collection: input.collection,
   }));
@@ -141,7 +140,7 @@ export function suggestShotPlanMedia(input: {
   session: DatabaseSession;
   shotPlanId: string;
   roles: Array<{ assetFileType: string; role: MediaGenerationReferenceRole }>;
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion[] {
@@ -151,7 +150,7 @@ export function suggestShotPlanMedia(input: {
     id: role,
     role,
     assetFiles: assetFiles.filter((assetFile) => assetFile.type === assetFileType),
-    projectFolder: input.projectFolder,
+    files: input.files,
     warnings: input.warnings,
     collection: input.collection,
   }));
@@ -166,7 +165,7 @@ export function createReferenceSuggestion(input: {
   selectedAssetFileIds?: string[];
   workflowSelectedAssetFileIds?: string[];
   dialogueTurnRangesByAssetFileId?: Map<string, DialogueTurnRange>;
-  projectFolder: string;
+  files: ProjectFileStore;
   warnings: DiagnosticIssue[];
   collection: GenerationAssetFiles;
 }): MediaGenerationReferenceSuggestion {
@@ -186,7 +185,7 @@ export function createReferenceSuggestion(input: {
           input.warnings.push(unavailableFileWarning(file.id, 'has unsupported media metadata'));
           return [];
         }
-        const available = isAvailableProjectFile(input.projectFolder, file.projectRelativePath);
+        const available = isAvailableProjectFile(input.files, file.projectRelativePath);
         if (!available) {
           input.warnings.push(unavailableFileWarning(file.id, 'is not available in the Project folder'));
         }
@@ -222,15 +221,11 @@ function isMediaKind(value: string): value is 'image' | 'video' | 'audio' {
 }
 
 function isAvailableProjectFile(
-  projectFolder: string,
+  files: ProjectFileStore,
   projectRelativePath: ProjectRelativePath,
 ): boolean {
   try {
-    statProjectFileSync(resolveProjectRelativePath(projectFolder, projectRelativePath), {
-      code: 'CORE_MEDIA_GENERATION_CONTEXT_REFERENCE_FILE_UNAVAILABLE',
-      message: 'Suggested AssetFile is unavailable.',
-    });
-    return true;
+    return files.stat(projectRelativePath)?.kind === 'file';
   } catch {
     return false;
   }

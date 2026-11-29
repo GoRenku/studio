@@ -10,7 +10,7 @@ export const analyzeScreenplayAndWriteArcsRequest =
   'Analyze my screenplay and write arcs for the main characters.';
 export const castMainCharactersRequest = 'Cast the main characters from my screenplay.';
 export const addCastMemberRequest = 'Add [character name] to the cast.';
-export const castWithPortraitsRequest = 'Cast the characters and make a portrait for each one.';
+export const castEveryoneRequest = 'Cast every character and make their character sheets.';
 export const createLocationsRequest = 'Create the locations from my screenplay.';
 export const addLocationRequest = 'Add [location] as a location.';
 export const listPropsRequest = 'List the props that matter for continuity in my screenplay.';
@@ -22,7 +22,7 @@ export const designProductionLookbookRequest =
   'Design a production lookbook from my inspiration.';
 export const designStoryboardLookbookRequest = 'Design a storyboard lookbook.';
 export const makeCastAndSetVisualsRequest =
-  'Make portraits for the cast and sheets for every location and prop.';
+  'Cast every character, and make sheets for every location and prop.';
 export const designAllSceneBeatsRequest = 'Design beats for every scene.';
 export const designAllSceneBeatsWithStoryboardsRequest =
   'Design beats for every scene and draw a storyboard frame for each.';
@@ -83,10 +83,6 @@ export function inspirationAnalysisRequest(folderName: string): string {
 
 export function locationWorldRequest(locationName: string): string {
   return `Build a 3D world for ${locationName}.`;
-}
-
-export function castMemberMediaRequest(castMemberName: string): string {
-  return `Make a portrait and a character sheet for ${castMemberName}.`;
 }
 
 export function locationMediaRequest(locationName: string): string {

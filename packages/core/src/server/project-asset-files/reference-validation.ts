@@ -1,29 +1,26 @@
 import type { ProjectMediaKind } from './types.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { statProjectFile } from './file-operations.js';
-import { assertResolvedPathInsideProject } from './path-guards.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
+import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectReferenceFileValidation } from './types.js';
 
-export async function validateProjectReferenceFileInput(input: {
-  projectFolder: string;
+export function validateProjectReferenceFileInput(input: {
+  files: ProjectFileStore;
   projectRelativePath: string;
   mediaKind?: ProjectMediaKind;
-}): Promise<ProjectReferenceFileValidation> {
+}): ProjectReferenceFileValidation {
   const projectRelativePath = normalizeProjectRelativePath(
     input.projectRelativePath
   );
-  const absolutePath = resolveProjectRelativePath(
-    input.projectFolder,
-    projectRelativePath
-  );
-  assertResolvedPathInsideProject(input.projectFolder, absolutePath);
-  const stats = await statProjectFile(absolutePath, {
-    code: 'PROJECT_ASSET_FILE_SOURCE_NOT_FOUND',
-    message: `Project reference file was not found: ${projectRelativePath}.`,
-  });
+  const stats = input.files.stat(projectRelativePath);
+  if (stats?.kind !== 'file') {
+    throw new ProjectDataError(
+      'PROJECT_ASSET_FILE_SOURCE_NOT_FOUND',
+      `Project reference file was not found: ${projectRelativePath}.`
+    );
+  }
   return {
     projectRelativePath,
-    absolutePath,
     sizeBytes: stats.size,
   };
 }

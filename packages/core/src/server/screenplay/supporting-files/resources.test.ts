@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectDataService } from '../../project-data-service.js';
 import { createBlankMovieProject, writeConfig } from '../../testing/project-data-fixtures.js';
+import { localFilePath } from '../../testing/local-file-delivery.js';
 
 describe('Project supporting files', () => {
   const service = createProjectDataService();
@@ -29,7 +31,7 @@ describe('Project supporting files', () => {
     expect(report.status).toBe('imported');
     expect(report.material.title).toBe('research.md');
     const information = await service.resolveProjectSupportingFile({ projectName, homeDir, assetFileId: report.material.id });
-    expect(await fs.readFile(information.absolutePath, 'utf8')).toBe('Opaque source notes');
+    expect(await fs.readFile(localFilePath(information.delivery), 'utf8')).toBe('Opaque source notes');
     expect((await service.uploadScreenplaySupportingMaterial(input)).status).toBe('unchanged');
     for (const fileName of ['../notes.txt', 'C:\\notes.txt', '', '..']) {
       await expect(service.uploadScreenplaySupportingMaterial({ ...input, fileName }))
@@ -38,7 +40,14 @@ describe('Project supporting files', () => {
   });
 
   it('preserves a successful upload and reports a warning when temporary cleanup fails', async () => {
-    const rm = vi.spyOn(fs, 'rm').mockRejectedValueOnce(new Error('temporary folder is locked'));
+    const stagedUpload = path.join('tmp', 'imports', 'cleanup-warning');
+    const removeFile = fsSync.rmSync.bind(fsSync);
+    const rm = vi.spyOn(fsSync, 'rmSync').mockImplementation((target, options) => {
+      if (String(target).includes(stagedUpload)) {
+        throw new Error('temporary file is locked');
+      }
+      return removeFile(target, options);
+    });
     try {
       const report = await service.uploadScreenplaySupportingMaterial({
         projectName,
@@ -50,16 +59,11 @@ describe('Project supporting files', () => {
       expect(report.warnings).toMatchObject([{
         code: 'SCREENPLAY_SUPPORTING_MATERIAL_UPLOAD_CLEANUP_FAILED',
         severity: 'warning',
-        location: { filePath: expect.stringContaining('renku-supporting-upload-') },
+        location: { filePath: expect.stringMatching(/^tmp\/imports\/cleanup-warning-[0-9a-f]{12}\.md$/) },
       }]);
       const information = await service.resolveProjectSupportingFile({ projectName, homeDir, assetFileId: report.material.id });
-      expect(await fs.readFile(information.absolutePath, 'utf8')).toBe('Imported before cleanup');
-      expect(rm).toHaveBeenCalledWith(expect.any(String), {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 100,
-      });
+      expect(await fs.readFile(localFilePath(information.delivery), 'utf8')).toBe('Imported before cleanup');
+      expect(rm).toHaveBeenCalledWith(expect.stringContaining(stagedUpload), expect.anything());
     } finally {
       rm.mockRestore();
     }
@@ -105,7 +109,7 @@ describe('Project supporting files', () => {
     const assetFileId = imported.material.id;
     const input = { projectName, homeDir, assetFileId };
     const information = await service.resolveProjectSupportingFile(input);
-    expect(await fs.readFile(information.absolutePath, 'utf8')).toBe('Exact retained bytes');
+    expect(await fs.readFile(localFilePath(information.delivery), 'utf8')).toBe('Exact retained bytes');
     expect(information.supportingFile.deleteBlock).toBeNull();
     const discarded = await service.discardProjectSupportingFile(input);
     expect(discarded.resourceKeys).toContain('surface:project:assets');
@@ -121,11 +125,12 @@ describe('Project supporting files', () => {
     const imported = await importNotes('notes.txt');
     const input = { projectName, homeDir, assetFileId: imported.material.id };
     const information = await service.readProjectSupportingFileInformation(input);
-    await fs.rename(information.absolutePath, `${information.absolutePath}.removed`);
-    expect((await service.readProjectSupportingFileInformation(input)).absolutePath).toBe(information.absolutePath);
+    const retainedPath = localFilePath((await service.resolveProjectSupportingFile(input)).delivery);
+    await fs.rename(retainedPath, `${retainedPath}.removed`);
+    expect(await service.readProjectSupportingFileInformation(input)).toEqual(information);
     await expect(service.resolveProjectSupportingFile(input)).rejects.toMatchObject({ code: 'CORE_PROJECT_ASSET_FILE_NOT_FOUND' });
-    await fs.symlink(path.join(homeDir, 'notes.txt'), information.absolutePath);
-    await expect(service.resolveProjectSupportingFile(input)).rejects.toMatchObject({ code: 'CORE_PROJECT_ASSET_FILE_PATH_INVALID' });
+    await fs.symlink(path.join(homeDir, 'notes.txt'), retainedPath);
+    await expect(service.resolveProjectSupportingFile(input)).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('does not resolve an Asset through a different Project', async () => {

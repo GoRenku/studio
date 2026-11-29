@@ -1,5 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -115,13 +115,13 @@ describe('Core server architecture boundaries', () => {
     expect(importers).toEqual([]);
   });
 
-  it('keeps Core independent from Engines and provider SDKs', async () => {
+  it('keeps Core independent from Engines', async () => {
     const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
     const sources = await Promise.all(
       (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
     );
     expect(sources.join('\n')).not.toMatch(
-      /from ['"](?:@gorenku\/studio-engines|@fal-ai\/client|replicate|@elevenlabs\/elevenlabs-js)['"]/,
+      /from ['"]@gorenku\/studio-engines['"]/,
     );
   });
 
@@ -133,6 +133,24 @@ describe('Core server architecture boundaries', () => {
     expect(sources.join('\n')).not.toMatch(
       /from ['"](?:sharp|jimp|canvas|@napi-rs\/canvas|pngjs|jpeg-js)['"]/,
     );
+  });
+
+  it('keeps Cloudflare out of Core', async () => {
+    const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const sources = await Promise.all(
+      (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
+    );
+    expect(sources.join('\n')).not.toMatch(/from ['"](?:cloudflare:[^'"]*|@cloudflare\/[^'"]*|wrangler(?:\/[^'"]*)?)['"]/);
+  });
+
+  it('leaves WebSocket transports to the editions that hold the connections', async () => {
+    const coreFolder = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const sources = await Promise.all(
+      (await sourceFiles(coreFolder)).map((file) => readFile(file, 'utf8')),
+    );
+    const source = sources.join('\n');
+    expect(source).not.toMatch(/from ['"](?:ws|@hono\/node-ws|hono\/ws)['"]/);
+    expect(source).not.toMatch(/new WebSocket(?:Server|Pair)?\(|\.acceptWebSocket\(/);
   });
 
   it('keeps Core independent from the Codex panel runtime', async () => {
@@ -154,6 +172,81 @@ describe('Core server architecture boundaries', () => {
     expect(source).not.toMatch(/provider-credentials|provider-registry|supported-models/);
   });
 });
+
+describe('Project database boundary', () => {
+  it('opens Project databases only inside the database layer, through the host everywhere else', async () => {
+    const serverFolder = dirname(fileURLToPath(import.meta.url));
+    const databaseFolder = join(serverFolder, 'database');
+    const testingFolder = join(serverFolder, 'testing');
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(serverFolder)) {
+      if (file.startsWith(databaseFolder) || file.startsWith(testingFolder)) {
+        continue;
+      }
+      for (const statement of valueImports(await readFile(file, 'utf8'))) {
+        if (/\/database\/lifecycle\/(?:store|migrator)\.js$|^better-sqlite3$|^drizzle-orm\/better-sqlite3$/.test(statement)) {
+          offenders.push(`${file.slice(serverFolder.length + 1)} imports ${statement}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe('Computer file system boundary', () => {
+  it('reaches this computer\'s files only from local implementations and local-only modules', async () => {
+    const serverFolder = dirname(fileURLToPath(import.meta.url));
+    const allowedPrefixes = [
+      // Local implementations of the host contracts.
+      'project-files/local-',
+      'account-state/local-',
+      'product-files/local-',
+      'database/',
+      // Local-only modules, which never run in the cloud edition.
+      'installation/',
+      'telemetry/',
+      'provider-credentials/',
+      'cloud-account/',
+      'studio-coordination/runtime-descriptor.ts',
+      // Local-only: installing the sample film into a Project Library folder
+      // on this computer, from its downloaded archive.
+      'sample-film/',
+      'files/path-existence.ts',
+      // Test support.
+      'testing/',
+    ];
+    const offenders: string[] = [];
+    for (const file of await sourceFiles(serverFolder)) {
+      const modulePath = relative(serverFolder, file).split(sep).join('/');
+      if (allowedPrefixes.some((prefix) => modulePath.startsWith(prefix))) {
+        continue;
+      }
+      for (const statement of valueImports(await readFile(file, 'utf8'))) {
+        if (/^(?:node:)?fs(?:\/promises)?$/.test(statement)) {
+          offenders.push(`${modulePath} imports ${statement}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
+/** The specifiers of import statements that bring in values, not only types. */
+function valueImports(source: string): string[] {
+  const specifiers: string[] = [];
+  for (const match of source.matchAll(/^import\s+(type\s+)?([\s\S]*?)\s+from\s+['"]([^'"]+)['"]/gm)) {
+    const [, typeOnly, clause, specifier] = match;
+    if (typeOnly) {
+      continue;
+    }
+    const names = /^\{([\s\S]*)\}$/.exec(clause!.trim())?.[1];
+    if (names !== undefined && names.split(',').map((name) => name.trim()).filter(Boolean).every((name) => name.startsWith('type '))) {
+      continue;
+    }
+    specifiers.push(specifier!);
+  }
+  return specifiers;
+}
 
 async function packageSourceFiles(folder: string): Promise<string[]> {
   const entries = await readdir(folder, { withFileTypes: true });

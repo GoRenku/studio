@@ -6,14 +6,16 @@ import { normalizeReviewDocumentPath } from './review-path.js';
 import { readMediaGenerationReview } from './review-file.js';
 import { parseMediaGenerationReviewDocument } from './document.js';
 import { assertSafeMediaGenerationRequest } from './safety.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 import { projectLocalMediaReferences } from './local-media.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type { MediaGenerationReviewDocument } from '../../client/media-generation-review.js';
 import type { GenerationCostEstimate } from '../../client/generation-cost-estimate.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export async function readMediaGenerationPreview(
-  input: RenkuConfigPathOptions & { projectName?: string; documentPath: string },
+  input: RenkuConfigPathOptions & { projectName?: string; documentPath: string; providerCatalog: ProviderCatalog },
 ): Promise<MediaGenerationPreviewResource> {
   const review = await readMediaGenerationReview(input);
   return projectMediaGenerationPreview({
@@ -31,27 +33,32 @@ export async function projectMediaGenerationPreview(
     document: MediaGenerationReviewDocument;
     requestSha256: string;
     estimate?: GenerationCostEstimate | null;
+    providerCatalog: ProviderCatalog;
   },
 ): Promise<MediaGenerationPreviewResource> {
-  return withProject(input, ({ session, projectFolder }) => projectPreview({
+  return withProject(input, ({ session, projectFolder, files }) => projectPreview({
+    providerCatalog: input.providerCatalog,
     document: parseMediaGenerationReviewDocument(input.document),
     documentPath: normalizeReviewDocumentPath(input.documentPath),
     requestSha256: input.requestSha256,
     estimate: input.estimate ?? null,
     session,
     projectFolder,
+    files,
   }));
 }
 
-async function projectPreview({ document, documentPath, requestSha256, estimate, session, projectFolder }: {
+async function projectPreview({ document, documentPath, requestSha256, estimate, session, projectFolder, files, providerCatalog }: {
+  providerCatalog: ProviderCatalog;
   document: MediaGenerationReviewDocument;
   documentPath: ReturnType<typeof normalizeReviewDocumentPath>;
   requestSha256: string;
   estimate: GenerationCostEstimate | null;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
 }): Promise<MediaGenerationPreviewResource> {
-  assertSafeMediaGenerationRequest(document.request, 'review');
+  assertSafeMediaGenerationRequest(document.request, 'review', providerCatalog);
   const project = readProjectRecord(session);
   if (!project) {
     throw new ProjectDataError('PROJECT_DATA021', 'Project database has no Project row.');
@@ -60,6 +67,7 @@ async function projectPreview({ document, documentPath, requestSha256, estimate,
     request: document.request,
     session,
     projectFolder,
+    files,
     projectName: project.projectName,
   });
   return {

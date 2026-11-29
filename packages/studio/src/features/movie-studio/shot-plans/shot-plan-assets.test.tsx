@@ -25,7 +25,7 @@ describe('ShotPlanAssetFilesView', () => {
           role: 'reference',
           assetFiles: [{
             id: 'asset_1', title: 'Plan reference',
-            generationProvenance: { provider: 'fal-ai' },
+            generationProvenance: { provider: 'acme' },
             mediaKind: 'image', url: '/reference.png',
           }],
         }],

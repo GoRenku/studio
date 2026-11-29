@@ -8,6 +8,7 @@ function createMountedScreenplayRoute() {
     '/:projectName',
     createScreenplayRoute({
       projectData: fakeProjectDataService(),
+      edition: 'local',
       requireToken: async (_c, next) => {
         await next();
       },

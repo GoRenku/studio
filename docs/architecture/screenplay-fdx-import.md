@@ -177,6 +177,19 @@ hashing, not timestamps as identity; differing bytes require two stable reads
 750 ms apart. Missing, settling, and unavailable exports preserve accepted state.
 Symlinked handoff segments and aliases of retained source files are rejected.
 
+Studio does not poll the status. It checks on opening a Project, when the tab
+gains focus or becomes visible, on `online`, when its connection resumes from
+the end of the event log, and when `studio.projectResourcesChanged` carries
+`screenplay:fdx-export`; while the status is `settling` it asks again every
+second, at most 30 times in a row. FDX import, refresh, apply and
+`replaceFdxExportFile` reports carry that key, and Studio's upload route and
+`renku screenplay fdx update` announce them. The local Studio server stats the
+handoff file of each Project a live tab shows once a second (Core's
+`readFdxExportLocation` gives the path) and announces a change in size or
+modification time; Renku Cloud needs no such check. An open review re-verifies
+its fingerprint on any announced change to the Project. See
+[ADR 0142](../decisions/0142-announce-fdx-export-changes.md).
+
 Review reuses canonical mapping and whole-Scene equality, reporting disappearing
 IDs, introduced IDs, relative survivor order, opening changes, and metadata-only
 production counts. Its fingerprint binds candidate bytes, Project/import identity,

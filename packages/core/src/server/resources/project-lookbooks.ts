@@ -6,10 +6,7 @@ import type {
   ProjectLookbooksResource,
   VisualLanguageProjectReport,
 } from '../../client/index.js';
-import {
-  readProjectRecord,
-  type ProjectRecord,
-} from '../database/access/project.js';
+import type { ProjectRecord } from '../database/access/project.js';
 import {
   readLookbookRecordByKind,
   requireLookbookRecordByKind,
@@ -19,14 +16,12 @@ import {
 import { listLookbookSourceInspirationFolders } from '../database/access/lookbook-inspirations.js';
 import { listLookbookImages } from '../database/access/lookbook-images.js';
 import { listLookbookSheets } from '../database/access/lookbook-sheets.js';
-import { openProjectSession } from '../database/lifecycle/active-session.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import type {
   ReadProjectLookbooksInput,
   ReadLookbookByKindInput,
 } from '../project-data-service-contracts.js';
-import { ProjectDataError } from '../project-data-error.js';
+import { withProject } from '../project-operation.js';
 import {
   studioVisualLanguageLookbookResourceKey,
   studioVisualLanguageLookbooksResourceKey,
@@ -38,7 +33,7 @@ import { assetFileSelectionTargetKey } from '../asset-files/selection-targets.js
 export async function readProjectLookbooksResource(
   input: ReadProjectLookbooksInput
 ): Promise<ProjectLookbooksResource> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const production = readLookbookRecordByKind(session, 'production');
     const storyboard = readLookbookRecordByKind(session, 'storyboard');
     return {
@@ -72,7 +67,7 @@ async function readLookbookByKindResource(
   input: ReadLookbookByKindInput,
   kind: LookbookKind
 ): Promise<LookbookResource> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) =>
+  return withProject(input, ({ session, projectFolder, project }) =>
     readLookbookResourceFromSession(
       session,
       projectFolder,
@@ -139,45 +134,6 @@ export function buildImagesByPoint(
     }
   }
   return grouped;
-}
-
-async function withVisualLanguageSession<T>(
-  input: { projectName?: string; homeDir?: string },
-  fn: (handle: {
-    projectFolder: string;
-    project: Pick<ProjectRecord, 'id' | 'projectName'>;
-    session: DatabaseSession;
-  }) => T | Promise<T>
-): Promise<T> {
-  if (input.projectName) {
-    const handle = await openProjectSession({
-      projectName: input.projectName,
-      homeDir: input.homeDir,
-    });
-    try {
-      return await fn({ ...handle, project: requireProjectRecord(handle.session) });
-    } finally {
-      handle.session.close();
-    }
-  }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
-    fn({
-      projectFolder: currentProject.projectFolder,
-      project: { id: currentProject.projectId, projectName: currentProject.projectName },
-      session,
-    })
-  );
-}
-
-function requireProjectRecord(session: DatabaseSession): ProjectRecord {
-  const project = readProjectRecord(session);
-  if (!project) {
-    throw new ProjectDataError(
-      'PROJECT_DATA021',
-      `Project database has no project row: ${session.databasePath}.`
-    );
-  }
-  return project;
 }
 
 function toProjectReport(

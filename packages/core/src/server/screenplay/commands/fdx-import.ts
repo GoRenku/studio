@@ -7,8 +7,10 @@ import { ProjectDataError } from '../../project-data-error.js';
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
+  rollbackProjectAssetFileWriteSet,
 } from '../../project-asset-files/index.js';
+import { projectFileSourceName } from '../../project-files/project-file-source.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type {
   ImportFdxScreenplayInput,
   ImportFdxScreenplayReport,
@@ -18,18 +20,25 @@ import { mapFdxScreenplay } from '../fdx/mapping/screenplay.js';
 import { parseFdxDocument } from '../fdx/parser/document.js';
 import { readScreenplayImport } from '../fdx/persistence/import-record.js';
 import { refreshFdxScreenplay } from '../fdx/refresh.js';
-import { decodeFdxSource, readFdxSourceBytes, readFdxSource, type FdxSource } from '../fdx/source.js';
+import { decodeFdxSource, readFdxSourceBytes, stageFdxSource, type FdxSource } from '../fdx/source.js';
 import type { Screenplay } from '../../../client/screenplay/index.js';
+import type { ProjectRelativePath } from '../../../client/index.js';
 import { readCanonicalScreenplay } from '../projections/screenplay.js';
 
 export async function importFdxScreenplay(
   input: ImportFdxScreenplayInput,
 ): Promise<ImportFdxScreenplayReport> {
-  const source = await readFdxSource(input.sourcePath);
-  const mapped = mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
-  const { projectFolder, session } = await openProjectSession(input);
+  const sourceName = projectFileSourceName(input);
+  const { session, files } = await openProjectSession(input);
   try {
-    return commitFdxImport({ session, projectFolder, source, mapped });
+    const stagedSourcePath = await stageFdxSource(files, input);
+    try {
+      const source = decodeFdxSource(sourceName, await readFdxSourceBytes(files, stagedSourcePath));
+      const mapped = mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
+      return commitFdxImport({ session, files, source, stagedSourcePath, mapped });
+    } finally {
+      files.remove(stagedSourcePath, { recursive: false });
+    }
   } finally {
     session.close();
   }
@@ -41,13 +50,15 @@ export async function applyFdxUpdate(
   if (typeof input.reviewFingerprint !== 'string' || !/^[0-9a-f]{64}$/u.test(input.reviewFingerprint)) {
     throw new ProjectDataError('SCREENPLAY_FDX_UPDATE_REVIEW_STALE', 'Review the export before updating the screenplay.');
   }
-  const { session, projectFolder } = await openProjectSession(input);
+  const { session, files } = await openProjectSession(input);
   try {
     const accepted = requireImportSourceSha256(session, requireFdxImport(session));
-    const candidate = await readStableFdxExport(session, projectFolder, accepted);
+    const candidate = await readStableFdxExport(files, accepted);
     const source = decodeFdxSource(candidate.exportPath, candidate.bytes);
     const mapped = mapFdxScreenplay(parseFdxDocument(source.xml), source.sha256);
-    return commitFdxImport({ session, projectFolder, source, mapped, reviewFingerprint: input.reviewFingerprint });
+    return commitFdxImport({
+      session, files, source, stagedSourcePath: candidate.exportPath, mapped, reviewFingerprint: input.reviewFingerprint,
+    });
   } finally {
     session.close();
   }
@@ -55,20 +66,21 @@ export async function applyFdxUpdate(
 
 function commitFdxImport(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   source: FdxSource;
+  /** The Project file holding the source's bytes. */
+  stagedSourcePath: ProjectRelativePath;
   mapped: ReturnType<typeof mapFdxScreenplay>;
   reviewFingerprint?: string;
 }): ImportFdxScreenplayReport {
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder: input.projectFolder });
+  const writeSet = createProjectAssetFileWriteSet({ files: input.files });
   try {
     const report = input.session.db.transaction((tx) => {
       const session = { ...input.session, db: tx };
       if (input.reviewFingerprint !== undefined) {
         requireFdxImport(session);
-        const latest = readFdxSourceBytes(resolveFdxExportPath(session, input.projectFolder));
-        resolveFdxExportPath(session, input.projectFolder);
-        if (!latest.equals(input.source.bytes)) {
+        const exportPath = resolveFdxExportPath(input.files);
+        if (input.files.stat(exportPath)?.kind !== 'file' || input.files.fingerprint(exportPath) !== input.source.sha256) {
           throw new ProjectDataError('SCREENPLAY_FDX_UPDATE_REVIEW_STALE', 'The export changed again. Review the latest export.');
         }
       }
@@ -77,7 +89,7 @@ function commitFdxImport(input: {
     commitProjectAssetFileWriteSet(writeSet);
     return report;
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     if (isDestinationConflict(error)) {
       throw new ProjectDataError('SCREENPLAY_FDX_SOURCE_DESTINATION_CONFLICT',
         `Retained FDX destination already exists for SHA-256 ${input.source.sha256}.`);

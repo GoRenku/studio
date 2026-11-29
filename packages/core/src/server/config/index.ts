@@ -2,10 +2,9 @@ export {
   RENKU_CONFIG_VERSION,
   initRenkuConfig,
   readRenkuConfig,
+  recordRenkuConfig,
   resolveRenkuStorageRoot,
-  type InitRenkuConfigOptions,
   type InitRenkuConfigResult,
-  type ReadRenkuConfigOptions,
   type RenkuConfig,
 } from './document.js';
 export { RenkuConfigError } from './errors.js';

@@ -7,12 +7,14 @@ import {
 } from '@gorenku/studio-core/server';
 import type { ProviderRequest } from '@gorenku/studio-engines';
 import { StructuredError } from '@gorenku/studio-diagnostics';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function loadGenerationRequest(input: {
   file: string;
   projectName?: string;
   homeDir?: string;
   projectDataService: ProjectDataService;
+  providerCatalog: ProviderCatalog;
   expectedRequestSha256?: string;
 }): Promise<{
   document: MediaGenerationReviewDocument;
@@ -26,6 +28,7 @@ export async function loadGenerationRequest(input: {
     homeDir: input.homeDir,
     documentPath: input.file,
     expectedRequestSha256: input.expectedRequestSha256,
+    providerCatalog: input.providerCatalog,
   }).catch((error: unknown) => { throw generationRequestError(error, input.file); });
   if (document.provider === 'codex') {
     throw new StructuredError({
@@ -41,6 +44,7 @@ export async function loadGenerationRequest(input: {
       input: replaceLocalMediaPaths(document.request, (projectRelativePath) =>
         path.join(projectFolder, projectRelativePath)
       ),
+      prompt: document.prompt,
     },
     projectFolder,
     projectRef,

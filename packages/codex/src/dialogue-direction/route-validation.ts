@@ -1,3 +1,4 @@
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import { isJsonPointer } from '../native-request-controls/json-pointer.js';
 import { panelControlIssues } from '../panel-sessions/panel-controls.js';
@@ -14,11 +15,11 @@ const SCRIPT_LOCATION_KINDS: Record<DialogueDirectionScriptLayout, Record<Operat
 };
 
 /** Consistency of a Skill-supplied Route Description, collected. Never reads provider or model ids. */
-export function directionRouteIssues(route: DialogueDirectionRoute): DiagnosticIssue[] {
+export function directionRouteIssues(route: DialogueDirectionRoute, providerCatalog: ProviderCatalog): DiagnosticIssue[] {
   return [
     ...mentionIssues(route),
-    ...operationIssues(route, 'singleLine', route.operations.singleLine),
-    ...(route.operations.lineRange ? operationIssues(route, 'lineRange', route.operations.lineRange) : []),
+    ...operationIssues(route, 'singleLine', route.operations.singleLine, providerCatalog),
+    ...(route.operations.lineRange ? operationIssues(route, 'lineRange', route.operations.lineRange, providerCatalog) : []),
   ];
 }
 
@@ -32,10 +33,10 @@ function mentionIssues(route: DialogueDirectionRoute): DiagnosticIssue[] {
   ];
 }
 
-function operationIssues(route: DialogueDirectionRoute, name: OperationName, operation: DialogueDirectionOperation): DiagnosticIssue[] {
+function operationIssues(route: DialogueDirectionRoute, name: OperationName, operation: DialogueDirectionOperation, providerCatalog: ProviderCatalog): DiagnosticIssue[] {
   const path = ['route', 'operations', name];
   return [
-    ...panelControlIssues(operation.controls, directionIssue, [...path, 'controls']),
+    ...panelControlIssues(operation.controls, directionIssue, providerCatalog, [...path, 'controls']),
     ...(operation.scriptLocation ? scriptLocationIssues(operation.scriptLocation, SCRIPT_LOCATION_KINDS[route.scriptLayout][name], [...path, 'scriptLocation']) : []),
   ];
 }

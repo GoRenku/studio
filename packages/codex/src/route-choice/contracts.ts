@@ -1,9 +1,9 @@
 /**
  * Type-only contracts shared by the Codex Route Chooser runtime and the Studio Route Chooser app.
  * This file is the `@gorenku/studio-codex/route-choice` package export; keep it free of runtime code.
- * The lane's provider and model options are Core's RouteChoiceOptions.
+ * The generation type's provider and model options are Core's RouteChoiceOptions.
  */
-import type { GenerationLane, GenerationLaneModel, MediaPurpose, RouteChoiceOptions } from '@gorenku/studio-core/client';
+import type { GenerationType, GenerationTypeModel, MediaPurpose, RouteChoiceOptions } from '@gorenku/studio-core/client';
 
 export type RouteChoiceAnswer =
   | { kind: 'chosen'; provider: string; model: string }
@@ -18,7 +18,7 @@ export interface RouteChooser extends RouteChoiceOptions {
 export interface RouteChooseInput {
   project: string;
   purpose: MediaPurpose;
-  lane: GenerationLane;
+  generationType: GenerationType;
   defaultModelList: string;
   suggested?: { provider: string; model: string };
 }
@@ -26,7 +26,7 @@ export interface RouteChooseInput {
 export interface RouteRespondInput {
   choiceId: string;
   choice: RouteChoiceAnswer;
-  saveAsLaneDefault: boolean;
+  saveAsProjectDefault: boolean;
   chooseRouteBeforeGenerating: boolean;
 }
 
@@ -38,8 +38,8 @@ export type RouteConsumeResult =
   | {
     status: 'chosen';
     choiceId: string;
-    chosen: { provider: string; providerLabel: string; model: GenerationLaneModel };
-    laneSettingsChanged: boolean;
+    chosen: { provider: string; providerLabel: string; model: GenerationTypeModel };
+    generationTypeSettingsChanged: boolean;
   }
   | { status: 'canceled'; choiceId: string }
   | { status: 'alreadyConsumed'; choiceId: string };

@@ -11,15 +11,16 @@ import type {
   ScreenplayAnalysisActRole,
   ScreenplayAnalysisCritique,
 } from '../../src/client/screenplay-analysis/index.js';
+import type { ProjectRelativePath } from '../../src/client/index.js';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createProjectDataService } from '../../src/server/index.js';
 import { openProjectSession } from '../../src/server/database/lifecycle/active-session.js';
 import {
   createProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
+  rollbackProjectAssetFileWriteSet,
 } from '../../src/server/project-asset-files/index.js';
 import { persistFdxSourceAssetFile } from '../../src/server/screenplay/fdx/persistence/source-asset.js';
-import { readFdxSource } from '../../src/server/screenplay/fdx/source.js';
+import { decodeFdxSource } from '../../src/server/screenplay/fdx/source.js';
 import {
   createBlankMovieProject,
   writeConfig,
@@ -332,27 +333,30 @@ describe('source-authoritative FDX refresh', () => {
     await fs.writeFile(sourcePath, screenplayFdx([
       ['1', 'INT. ROOM - DAY', 'MARA', 'Read version.'],
     ]), 'utf8');
-    const source = await readFdxSource(sourcePath);
+    const source = decodeFdxSource(sourcePath, await fs.readFile(sourcePath));
     await fs.writeFile(sourcePath, screenplayFdx([
       ['1', 'INT. ROOM - DAY', 'MARA', 'Changed before copy.'],
     ]), 'utf8');
-    const { projectFolder, session } = await openProjectSession({
+    const { session, files } = await openProjectSession({
       projectName,
       homeDir,
     });
-    const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+    const writeSet = createProjectAssetFileWriteSet({ files });
+    const stagedSourcePath = 'tmp/imports/source-race.fdx' as ProjectRelativePath;
+    await files.importExternal(sourcePath, stagedSourcePath);
 
     try {
       expect(() => session.db.transaction((tx) => persistFdxSourceAssetFile({
         session: { ...session, db: tx },
-        projectFolder,
+        files,
         source,
+        stagedSourcePath,
         assetFileId: 'asset_file_source_race',
         now: '2026-08-15T00:00:00.000Z',
         writeSet,
       }))).toThrowError(expect.objectContaining({ code: 'SCREENPLAY_FDX_SOURCE_CHANGED' }));
     } finally {
-      rollbackProjectAssetFileWriteSetSync(writeSet);
+      rollbackProjectAssetFileWriteSet(writeSet);
       session.close();
     }
 

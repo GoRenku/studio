@@ -279,10 +279,10 @@ describe('department design commands', () => {
         isVoiceOver: true,
       },
       generationReadiness: {
-        characterSheet: false,
+        casting: null,
         profile: true,
         notes: expect.arrayContaining([
-          'Voice-over Cast Members do not require visual character sheets.',
+          'Voice-over Cast Members are not cast and have no character sheets.',
           'Use cast.profile for a symbolic navigation image only; it must not be treated as a physical character reference.',
           'Use Cast Voice records for durable voice identity and samples.',
         ]),

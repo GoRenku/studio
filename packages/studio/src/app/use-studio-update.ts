@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RenkuUpdateStatus } from '@gorenku/studio-core/client';
+import { readStudioEdition } from '@/services/studio-edition';
 import { readStudioUpdateStatus, startStudioUpdate } from '@/services/studio-update-api';
 
 const checkIntervalMs = 6 * 60 * 60 * 1000;
@@ -19,6 +20,8 @@ export function useStudioUpdate(): StudioUpdateController {
   const starting = useRef(false);
 
   useEffect(() => {
+    // Renku Cloud updates with each deploy; only Renku on the person's computer checks for updates.
+    if (readStudioEdition() === 'cloud') return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     const check = async () => {

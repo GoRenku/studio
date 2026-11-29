@@ -1,1 +1,2 @@
-export { readMediaGenerationContext } from './context.js';
+export { readMediaGenerationContext, readMediaGenerationContexts } from './context.js';
+export { parseMediaGenerationContextSectionNames } from './sections.js';

@@ -34,7 +34,7 @@ export const buildPropPurposeContext: MediaGenerationPurposeBuilder = (input) =>
       ...suggestLookbookMedia({
         lookbooks: visualLanguage,
         role: 'appearance',
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),
@@ -43,7 +43,7 @@ export const buildPropPurposeContext: MediaGenerationPurposeBuilder = (input) =>
         role: 'continuity',
         subject: { kind: 'prop', id: record.id },
         assetFiles: context.assetFileIds.map((id) => input.assetFiles.get(id)).filter((assetFile) => assetFile.type === 'prop_sheet'),
-        projectFolder: input.projectFolder,
+        files: input.files,
         collection: input.assetFiles,
         warnings: input.warnings,
       }),

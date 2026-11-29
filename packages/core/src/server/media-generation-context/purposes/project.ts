@@ -10,7 +10,7 @@ export const buildProjectPurposeContext: MediaGenerationPurposeBuilder = (input)
     targetContext: { kind: 'project' },
     visualLanguage,
     suggestedReferences: input.purpose === 'project.cover'
-      ? suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', projectFolder: input.projectFolder, collection: input.assetFiles, warnings: input.warnings })
+      ? suggestLookbookMedia({ lookbooks: visualLanguage, role: 'appearance', files: input.files, collection: input.assetFiles, warnings: input.warnings })
       : [],
     resourceKeys: [],
   };

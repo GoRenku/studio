@@ -15,6 +15,7 @@ import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.
 import { ProjectDataError } from '../project-data-error.js';
 import { trashItems, trashOperations } from '../schema/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { TrashProjectContext } from './trash-object-definition.js';
 import { getTrashObjectDefinition } from './trash-object-registry.js';
 import { trashPackageFilePath, stageTrashFiles } from './trash-file-staging.js';
@@ -199,6 +200,7 @@ function restoreTrashItemRow(input: TrashProjectContext & {
 
 export function previewGarbageCollection(input: TrashProjectContext & {
   session: DatabaseSession;
+  files: ProjectFileStore;
   olderThanIso?: string;
 }): GarbageCollectionPreview {
   const internalItems = listActiveTrashItemRows(input.session).filter((item) =>
@@ -227,6 +229,7 @@ export function previewGarbageCollection(input: TrashProjectContext & {
 
 export async function emptyTrash(input: TrashProjectContext & {
   session: DatabaseSession;
+  files: ProjectFileStore;
   confirmationToken: string;
   olderThanIso?: string;
   dryRun?: boolean;
@@ -245,7 +248,7 @@ export async function emptyTrash(input: TrashProjectContext & {
   const operationId = createUniqueIdAllocator(createRandomIdGenerator())(
     'trash_operation'
   );
-  const files = preview.files.map((file) => ({
+  const trashFiles = preview.files.map((file) => ({
     ...file,
     trashProjectRelativePath: trashPackageFilePath({
       operationId,
@@ -256,20 +259,20 @@ export async function emptyTrash(input: TrashProjectContext & {
   const resourceKeys = dryRun
     ? preview.resourceKeys
     : garbageCollectionResourceKeys(input.session, preview.items);
-  await stageTrashFiles({
-    projectFolder: input.projectFolder,
+  stageTrashFiles({
+    files: input.files,
     operationId,
-    files,
+    trashFiles,
     dryRun,
   });
   const manifestProjectRelativePath = dryRun
     ? trashManifestProjectRelativePath(operationId)
     : await writeTrashManifest({
-        projectFolder: input.projectFolder,
+        files: input.files,
         project: preview.project,
         operationId,
         items: preview.items,
-        files,
+        trashFiles,
         createdAt: new Date().toISOString(),
         dryRun,
       });
@@ -281,7 +284,7 @@ export async function emptyTrash(input: TrashProjectContext & {
           .set({
             garbageCollectedAt: now,
             trashProjectRelativePath:
-              files.find((file) => file.trashItemId === item.id)
+              trashFiles.find((file) => file.trashItemId === item.id)
                 ?.trashProjectRelativePath ?? null,
           })
           .where(eq(trashItems.id, item.id))
@@ -298,7 +301,7 @@ export async function emptyTrash(input: TrashProjectContext & {
     resourceKeys,
     dryRun,
     operationId,
-    files,
+    files: trashFiles,
     manifestProjectRelativePath,
   };
 }
@@ -323,21 +326,22 @@ function garbageCollectionResourceKeys(
 
 function collectGarbageCollectionFiles(input: TrashProjectContext & {
   session: DatabaseSession;
+  files: ProjectFileStore;
   items: TrashItemWithSnapshot[];
   operationId: string;
 }): GarbageCollectionPreview['files'] {
-  const files: GarbageCollectionPreview['files'] = [];
+  const trashFiles: GarbageCollectionPreview['files'] = [];
   for (const item of input.items) {
     const definition = getTrashObjectDefinition(item.itemKind);
     const snapshot = parseRestoreSnapshot(item);
     for (const file of definition.collectFiles({
       session: input.session,
+      files: input.files,
       project: input.project,
-      projectFolder: input.projectFolder,
       trashItem: item,
       snapshot,
     })) {
-      files.push({
+      trashFiles.push({
         trashItemId: item.id,
         originalProjectRelativePath: file.originalProjectRelativePath,
         trashProjectRelativePath: trashPackageFilePath({
@@ -347,7 +351,7 @@ function collectGarbageCollectionFiles(input: TrashProjectContext & {
       });
     }
   }
-  return files;
+  return trashFiles;
 }
 
 type TrashItemWithSnapshot = TrashItem & { restoreSnapshotJson: string };

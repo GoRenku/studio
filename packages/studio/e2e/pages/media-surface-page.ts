@@ -44,23 +44,21 @@ export class MediaSurfacePage {
     });
   }
 
-  async waitForResourcePoll(resourceKey: string): Promise<void> {
-    await this.page.waitForResponse(
-      async (response) => {
-        if (
-          response.request().method() !== 'GET' ||
-          !response.url().includes('/studio-api/studio/events?after=')
-        ) {
-          return false;
-        }
-        const body = (await response.json()) as {
-          events?: Array<{ resourceKeys?: string[] }>;
+  /** Waits until Studio receives a change of this resource over its connection, as the agent's command reports it. */
+  async waitForResourceChange(resourceKey: string): Promise<void> {
+    await this.page.evaluate(
+      (key) => new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(`Studio received no change of ${key}.`)), 15_000);
+        const listener = (event: Event) => {
+          if ((event as CustomEvent<{ resourceKeys: string[] }>).detail.resourceKeys.includes(key)) {
+            clearTimeout(timer);
+            window.removeEventListener('renku:studio-resource-changed', listener);
+            resolve();
+          }
         };
-        return body.events?.some((event) =>
-          event.resourceKeys?.includes(resourceKey)
-        ) ?? false;
-      },
-      { timeout: 15_000 }
+        window.addEventListener('renku:studio-resource-changed', listener);
+      }),
+      resourceKey
     );
   }
 

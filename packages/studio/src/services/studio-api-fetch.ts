@@ -53,6 +53,6 @@ async function fetchStudioBootstrap(): Promise<string> {
   if (typeof body?.studioApiToken !== 'string' || !body.studioApiToken) {
     throw new StudioApiError('Studio bootstrap returned no API token.', 'STUDIO_CLIENT002', response.status);
   }
-  window.__RENKU_STUDIO_BOOTSTRAP__ = { studioApiToken: body.studioApiToken };
+  window.__RENKU_STUDIO_BOOTSTRAP__ = { studioApiToken: body.studioApiToken, edition: body.edition };
   return body.studioApiToken;
 }

@@ -1,8 +1,15 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import {
   createDiagnosticError,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
+import {
+  shotBriefValidator,
+  shotDocumentValidator,
+  shotPlanCoverageValidator,
+  shotPlanCreateDocumentValidator,
+  shotPlanUpdateDocumentValidator,
+} from '#json-validators/shot-plans.js';
 import type {
   ShotBrief,
   ShotInput,
@@ -10,49 +17,7 @@ import type {
   ShotPlanCoverage,
   ShotPlanValidationReport,
 } from '../../client/shot-plans.js';
-import {
-  shotBriefSchema,
-  shotDocumentSchema,
-  shotPlanCreateDocumentSchema,
-  shotPlanCoverageSchema,
-  shotPlanUpdateDocumentSchema,
-} from '../../client/shot-plan-json-schemas.js';
 import { ProjectDataError } from '../project-data-error.js';
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-  cachedAjv = ajv;
-  return ajv;
-}
-
-
-function getValidateCoverage() {
-  return getAjv().getSchema(shotPlanCoverageSchema.$id) ?? getAjv().compile(shotPlanCoverageSchema);
-}
-function getValidateBrief() {
-  return getAjv().getSchema(shotBriefSchema.$id) ?? getAjv().compile(shotBriefSchema);
-}
-function getValidateCreateDocument() {
-  return getAjv().getSchema(shotPlanCreateDocumentSchema.$id) ?? getAjv().compile(shotPlanCreateDocumentSchema);
-}
-function getValidateUpdateDocument() {
-  return getAjv().getSchema(shotPlanUpdateDocumentSchema.$id) ?? getAjv().compile(shotPlanUpdateDocumentSchema);
-}
-function getValidateShotDocument() {
-  return getAjv().getSchema(shotDocumentSchema.$id) ?? getAjv().compile(shotDocumentSchema);
-}
 
 export function validateShotPlanDocument(
   document: unknown
@@ -66,11 +31,11 @@ export function validateShotPlanDocument(
       : null;
   const validator =
     kind === 'shotPlanCreate'
-      ? getValidateCreateDocument()
+      ? shotPlanCreateDocumentValidator
       : kind === 'shotPlanUpdate'
-        ? getValidateUpdateDocument()
+        ? shotPlanUpdateDocumentValidator
         : kind === 'shot'
-          ? getValidateShotDocument()
+          ? shotDocumentValidator
           : null;
   if (!validator) {
     throw new ProjectDataError(
@@ -113,8 +78,8 @@ export function validateShotPlanDetails(input: {
 } {
   const issues: DiagnosticIssue[] = [];
   const title = requireTrimmedText(input.title, ['title'], issues);
-  if (input.coverage !== null && !getValidateCoverage()(input.coverage)) {
-    issues.push(...ajvIssues(getValidateCoverage().errors ?? [], ['coverage']));
+  if (input.coverage !== null && !shotPlanCoverageValidator(input.coverage)) {
+    issues.push(...ajvIssues(shotPlanCoverageValidator.errors ?? [], ['coverage']));
   }
   throwIfIssues(issues);
   return {
@@ -134,8 +99,8 @@ export function validateShotInput(
       error('Shot description must be text.', [...path, 'description'])
     );
   }
-  if (!getValidateBrief()(shot.brief)) {
-    issues.push(...ajvIssues(getValidateBrief().errors ?? [], [...path, 'brief']));
+  if (!shotBriefValidator(shot.brief)) {
+    issues.push(...ajvIssues(shotBriefValidator.errors ?? [], [...path, 'brief']));
   }
   throwIfIssues(issues);
   return {
@@ -154,7 +119,7 @@ export function parseStoredShotPlanCoverage(
   }
   return parseStoredJson({
     value,
-    validate: getValidateCoverage(),
+    validate: shotPlanCoverageValidator,
     label: 'Shot Plan coverage',
     path: ['shotPlan', shotPlanId, 'coverage'],
   }) as ShotPlanCoverage;
@@ -163,7 +128,7 @@ export function parseStoredShotPlanCoverage(
 export function parseStoredShotBrief(value: string, shotId: string): ShotBrief {
   return parseStoredJson({
     value,
-    validate: getValidateBrief(),
+    validate: shotBriefValidator,
     label: 'Shot brief',
     path: ['shot', shotId, 'brief'],
   }) as ShotBrief;
@@ -175,22 +140,22 @@ export function serializeShotPlanCoverage(
   if (coverage === null) {
     return null;
   }
-  if (!getValidateCoverage()(coverage)) {
-    throwInvalidStoredShape('Shot Plan coverage', getValidateCoverage().errors ?? []);
+  if (!shotPlanCoverageValidator(coverage)) {
+    throwInvalidStoredShape('Shot Plan coverage', shotPlanCoverageValidator.errors ?? []);
   }
   return JSON.stringify(coverage);
 }
 
 export function serializeShotBrief(brief: ShotBrief): string {
-  if (!getValidateBrief()(brief)) {
-    throwInvalidStoredShape('Shot brief', getValidateBrief().errors ?? []);
+  if (!shotBriefValidator(brief)) {
+    throwInvalidStoredShape('Shot brief', shotBriefValidator.errors ?? []);
   }
   return JSON.stringify(brief);
 }
 
 function parseStoredJson(input: {
   value: string;
-  validate: ReturnType<typeof getValidateBrief>;
+  validate: ValidateFunction;
   label: string;
   path: string[];
 }): unknown {

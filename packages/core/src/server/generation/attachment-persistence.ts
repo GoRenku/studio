@@ -1,5 +1,6 @@
 import type { ShotPlanClipTake } from '../../client/shot-plan-clips.js';
 import { registerClipTakeInSession } from '../shot-plan-clips/commands.js';
+import { assertCastingImageHasRound } from '../casting/rounds/round-images.js';
 import { insertCastingCandidateRecord } from '../database/access/casting/rounds.js';
 import { selectAssetFileInSession, selectFirstContinuityImageInSession } from '../asset-files/selection.js';
 import type { AssetFileOwner, AssetFileSelectionTarget } from '../../client/asset-files.js';
@@ -12,11 +13,12 @@ import {
   nextLookbookSheetSortOrder,
 } from '../database/access/lookbook-sheets.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import {
   createProjectAssetFileWriteSet,
-  persistProjectAssetFileSync,
-  rollbackProjectAssetFileWriteSetSync,
+  persistProjectAssetFile,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import type { GeneratedMediaAttachmentDestination } from './attachment-destinations.js';
 import type {
@@ -27,7 +29,7 @@ import type { MediaGenerationProvenance } from '../../client/media-generation-re
 
 export interface PersistGeneratedMediaAttachmentInput {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
   now: string;
   sourceProjectRelativePath: string;
@@ -48,8 +50,11 @@ export interface PersistGeneratedMediaAttachmentInput {
   authoredFromShotPlanId?: string;
   previsRevisionId?: string;
   clipTake?: { clipId: string; title?: string; sourceTakeId?: string };
-  /** Registers the file as a candidate of this Casting Round in the same transaction. */
-  castingCandidate?: { roundId: string; modelKey: string };
+  /**
+   * Registers the file as a candidate of this Casting Round in the same transaction; a null model
+   * key marks an edited or added image that none of the round's routes generated.
+   */
+  castingCandidate?: { roundId: string; modelKey: string | null };
 }
 
 export interface PersistedGeneratedMediaAttachment {
@@ -63,7 +68,7 @@ export interface PersistedGeneratedMediaAttachment {
 
 export interface PersistGeneratedMediaAssetFileInSessionInput {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   assetFileId: string;
   now: string;
@@ -80,8 +85,8 @@ export interface PersistGeneratedMediaAssetFileInSessionInput {
 
 export function persistOwnedGeneratedMediaAssetFileInSession(
   input: PersistGeneratedMediaAssetFileInSessionInput
-): ReturnType<typeof persistProjectAssetFileSync> {
-  const assetFile = persistProjectAssetFileSync({
+): ReturnType<typeof persistProjectAssetFile> {
+  const assetFile = persistProjectAssetFile({
     owner: input.owner,
     assetFileMetadata: {
       previsRevisionId: input.previsRevisionId,
@@ -107,7 +112,7 @@ export function persistOwnedGeneratedMediaAssetFileInSession(
         : {}),
     },
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     writeSet: input.writeSet,
     assetFileId: input.assetFileId,
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -138,6 +143,10 @@ export function persistOwnedGeneratedMediaAssetFileInSession(
 export function persistGeneratedMediaAttachment(
   input: PersistGeneratedMediaAttachmentInput
 ): PersistedGeneratedMediaAttachment {
+  assertCastingImageHasRound({
+    assetFileType: input.assetFileMetadata.type,
+    castingRoundId: input.castingCandidate?.roundId,
+  });
   const assetFileId = input.idGenerator.next('asset_file');
   const lookbookDetailKind = input.destination.owner.kind === 'lookbook'
     ? input.assetFileMetadata.type === 'lookbook_image'
@@ -155,8 +164,11 @@ export function persistGeneratedMediaAttachment(
       }
     : undefined;
   const writeSet = createProjectAssetFileWriteSet({
-    projectFolder: input.projectFolder,
+    files: input.files,
   });
+  // A round image is selected only once it is registered in its round, which the selection checks.
+  const castingSelectionTarget = input.castingCandidate ? input.selectionTarget : undefined;
+  const ownerSelectionTarget = input.castingCandidate ? undefined : input.selectionTarget;
   let take: ShotPlanClipTake | undefined;
   try {
     input.session.db.transaction((tx) => {
@@ -165,14 +177,14 @@ export function persistGeneratedMediaAttachment(
         previsRevisionId: input.previsRevisionId,
         imageEditSourceAssetFileId: input.imageEditSourceAssetFileId,
         session,
-        projectFolder: input.projectFolder,
+        files: input.files,
         writeSet,
         assetFileId,
         now: input.now,
         sourceProjectRelativePath: input.sourceProjectRelativePath,
         destination: input.destination.file,
         owner: input.destination.owner,
-        ...(input.selectionTarget ? { selectionTarget: input.selectionTarget } : {}),
+        ...(ownerSelectionTarget ? { selectionTarget: ownerSelectionTarget } : {}),
         assetFileMetadata: input.assetFileMetadata,
         ...(input.generationProvenance
           ? { generationProvenance: input.generationProvenance }
@@ -186,6 +198,9 @@ export function persistGeneratedMediaAttachment(
       }
       if (input.castingCandidate) {
         insertCastingCandidateRecord(session, { assetFileId, ...input.castingCandidate });
+        if (castingSelectionTarget) {
+          selectAssetFileInSession(session, { target: castingSelectionTarget, assetFileId, now: input.now });
+        }
       }
       if (input.destination.owner.kind === 'lookbook' && ownerRecord?.kind === 'lookbookImage') {
         insertLookbookImageRecord(session, {
@@ -206,7 +221,7 @@ export function persistGeneratedMediaAttachment(
     });
     writeSet.markCommitted();
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     throw error;
   }
 

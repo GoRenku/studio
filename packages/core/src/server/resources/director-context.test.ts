@@ -10,6 +10,7 @@ import {
   createSampleMovieProject,
   writeConfig,
 } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('readDirectorContext', () => {
   let homeDir: string;
@@ -180,6 +181,7 @@ describe('readDirectorContext', () => {
         purpose: 'location.sheet',
         target: { kind: 'location', id: location.id as string },
         sourceProjectRelativePath: 'tmp/location-sheet.png',
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
     }
 

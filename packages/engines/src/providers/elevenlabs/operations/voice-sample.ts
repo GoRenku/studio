@@ -1,3 +1,4 @@
+import type { JsonValue } from '../../../media/contracts.js';
 import { writeAudio } from '../audio-output.js';
 import { fetchElevenLabsVoiceSampleAudio } from '../voice-samples.js';
 import { requireString } from './input-fields.js';
@@ -19,11 +20,13 @@ export const elevenLabsVoiceSampleOperation: ElevenLabsOperation = {
       requireString(input.apiBaseUrl, 'apiBaseUrl', target.model);
     }
   },
+  nativeRequest: voiceSampleRequest,
   async execute(input, target, context) {
+    const request = voiceSampleRequest(input);
     const sample = await fetchElevenLabsVoiceSampleAudio({
-      voiceId: input.voiceId as string,
+      voiceId: request.voiceId,
       credential: context.credential,
-      ...(typeof input.apiBaseUrl === 'string' ? { apiBaseUrl: input.apiBaseUrl } : {}),
+      ...(request.apiBaseUrl === undefined ? {} : { apiBaseUrl: request.apiBaseUrl }),
       ...(context.logger ? { logger: context.logger } : {}),
       signal: context.signal,
       fetch: context.fetch,
@@ -51,3 +54,10 @@ export const elevenLabsVoiceSampleOperation: ElevenLabsOperation = {
     };
   },
 };
+
+function voiceSampleRequest(input: Record<string, JsonValue>): { voiceId: string; apiBaseUrl?: string } {
+  return {
+    voiceId: input.voiceId as string,
+    ...(typeof input.apiBaseUrl === 'string' ? { apiBaseUrl: input.apiBaseUrl } : {}),
+  };
+}

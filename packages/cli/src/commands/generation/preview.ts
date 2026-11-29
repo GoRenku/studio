@@ -1,9 +1,10 @@
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { notifyStudioGenerationPreviews } from '@gorenku/studio-core/server';
 import type { GenerationCommandInput } from './command.js';
-import type { StudioGenerationPreviewsNotification } from '@gorenku/studio-core/server';
+import type { StudioGenerationPreviewDelivery, StudioGenerationPreviewsNotification } from '@gorenku/studio-core/server';
 import type { MediaGenerationPreviewResource } from '@gorenku/studio-core/client';
 import { estimateGenerationDocument } from './estimate.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function showGenerationPreview(input: GenerationCommandInput) {
   const files = flagValues(input.flags.file);
@@ -19,9 +20,10 @@ export async function showGenerationPreview(input: GenerationCommandInput) {
       projectName: projectRef.name,
       homeDir: input.runtime.homeDir,
       documentPath,
+      providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
     }),
   )));
-  await deliverGenerationPreviews(input.runtime.homeDir, {
+  const delivery = await deliverGenerationPreviews(input.runtime.homeDir, {
     projectRef,
     previews,
     source: { kind: 'cli', command: 'generation preview show' },
@@ -30,7 +32,7 @@ export async function showGenerationPreview(input: GenerationCommandInput) {
     valid: true,
     requestCount: previews.length,
     previews,
-    studio: { delivery: 'delivered' },
+    studio: { delivery },
   };
 }
 
@@ -43,19 +45,21 @@ async function withEstimate(
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     documentPath,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return { ...preview, estimate: await estimateGenerationDocument(input, read) };
 }
 
+/** Studio's answer: `delivered` to an open tab on the project, or `waiting` until a tab opens it. */
 export async function deliverGenerationPreviews(
   homeDir: string | undefined,
   notification: StudioGenerationPreviewsNotification,
-): Promise<void> {
+): Promise<StudioGenerationPreviewDelivery> {
   const delivery = await notifyStudioGenerationPreviews({
     homeDir,
     notification,
   });
-  if (delivery.status !== 'delivered') {
+  if (delivery.status !== 'delivered' && delivery.status !== 'waiting') {
     throw new StructuredError({
       code: 'CLI144',
       message: delivery.status === 'deliveryFailed'
@@ -64,6 +68,7 @@ export async function deliverGenerationPreviews(
       suggestion: 'Start Studio for the Project and retry.',
     });
   }
+  return delivery.status;
 }
 
 function flagValues(value: string | string[] | undefined): string[] {

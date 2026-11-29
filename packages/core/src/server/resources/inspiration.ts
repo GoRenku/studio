@@ -5,17 +5,16 @@ import type {
 } from '../../client/index.js';
 import type { InspirationFolderRecord } from '../database/access/inspiration-folders.js';
 import { listInspirationFolderRecords } from '../database/access/inspiration-folders.js';
-import { openProjectSession } from '../database/lifecycle/active-session.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { listAssetFilesInSession } from '../asset-files/projection.js';
 import type { ListInspirationFoldersInput } from '../project-data-service-contracts.js';
+import { withProject } from '../project-operation.js';
 
 export async function readInspirationResource(
   input: ListInspirationFoldersInput
 ): Promise<InspirationResource> {
-  return withVisualLanguageSession(input, ({ session }) => {
+  return withProject(input, ({ session }) => {
     const folders = listInspirationFolderRecords(session, input);
     return {
       folders: {
@@ -47,24 +46,4 @@ export function toInspirationFolder(
     name: row.name,
     projectRelativePath: normalizeProjectRelativePath(row.projectRelativePath),
   };
-}
-
-async function withVisualLanguageSession<T>(
-  input: { projectName?: string; homeDir?: string },
-  fn: (handle: { projectFolder: string; session: DatabaseSession }) => T | Promise<T>
-): Promise<T> {
-  if (input.projectName) {
-    const handle = await openProjectSession({
-      projectName: input.projectName,
-      homeDir: input.homeDir,
-    });
-    try {
-      return await fn(handle);
-    } finally {
-      handle.session.close();
-    }
-  }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
-    fn({ projectFolder: currentProject.projectFolder, session })
-  );
 }

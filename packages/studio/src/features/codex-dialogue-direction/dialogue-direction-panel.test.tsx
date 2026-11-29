@@ -29,7 +29,7 @@ vi.mock('@/services/codex-dialogue-direction', async (importOriginal) => ({
   discardDialogueDirectionTake: integration.discard,
   readDialogueDirectionSession: integration.read,
 }));
-vi.mock('@/services/codex-app', () => ({ readCodexAppMediaBlob: integration.readMedia }));
+vi.mock('@/services/codex-app', () => ({ readCodexAppMedia: async (...args: unknown[]) => ({ kind: 'bytes', blob: await integration.readMedia(...args) }) }));
 
 beforeEach(() => {
   vi.clearAllMocks();

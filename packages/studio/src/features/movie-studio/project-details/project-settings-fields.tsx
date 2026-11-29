@@ -1,22 +1,24 @@
 import { useRef } from 'react';
 import {
-  GENERATION_LANES,
-  GENERATION_LANE_SLUGS,
+  GENERATION_TYPES,
+  GENERATION_TYPE_MEDIA_KINDS,
+  GENERATION_TYPE_SLUGS,
   HOST_GENERATION_PROVIDER,
   IMAGE_DETAIL_LEVELS,
   type CastingSettings,
   type DefaultModelListResource,
   type ImageDetailLevel,
-  type GenerationLane,
+  type GenerationType,
   type ProjectGenerationSettings,
   type ProjectSettingsDocument,
-  type ProviderCredentialStatus,
+  type ProviderAvailability,
 } from '@gorenku/studio-core/client';
 import { KeyRound } from 'lucide-react';
 import { AppSettingsDialog } from '@/features/settings/app-settings-dialog';
+import { readStudioEdition } from '@/services/studio-edition';
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/ui/accordion';
 import { Button } from '@/ui/button';
-import { GenerationLaneSection, type ProviderOption } from './generation-lane-section';
+import { GenerationTypeSection, type ProviderOption } from './generation-type-section';
 import { SettingsSelectRow, SettingsSwitchRow } from './project-settings-rows';
 
 const DETAIL_OPTIONS = IMAGE_DETAIL_LEVELS.map((level) => ({ value: level, label: { lowest: 'Lowest', mid: 'Mid', highest: 'Highest' }[level] }));
@@ -24,7 +26,7 @@ const DETAIL_OPTIONS = IMAGE_DETAIL_LEVELS.map((level) => ({ value: level, label
 export function ProjectSettingsFields({ settings, onChange, providers, providersLoading, onRefreshProviders, defaultModels }: {
   settings: ProjectSettingsDocument;
   onChange: (settings: ProjectSettingsDocument) => void;
-  providers: ProviderCredentialStatus[] | null;
+  providers: ProviderAvailability[] | null;
   providersLoading: boolean;
   onRefreshProviders: () => void;
   defaultModels: DefaultModelListResource | null;
@@ -35,20 +37,25 @@ export function ProjectSettingsFields({ settings, onChange, providers, providers
   };
   const updateGeneration = (generation: ProjectGenerationSettings) => onChange({ ...settings, generation });
   const updateCasting = (casting: Partial<CastingSettings>) => onChange({ ...settings, casting: { ...settings.casting, ...casting } });
-  const mediaProviders = providers?.filter((provider) => provider.configured && provider.provider !== 'world-labs') ?? [];
-  const generalProviders = mediaProviders.filter((provider) => provider.provider !== 'elevenlabs').map((provider) => ({ value: provider.provider, label: provider.label }));
-  const audioProviders = mediaProviders.map((provider) => ({ value: provider.provider, label: provider.label }));
-  const hostProvider = { value: HOST_GENERATION_PROVIDER.provider, label: HOST_GENERATION_PROVIDER.label };
-  const laneProviderOptions: Record<GenerationLane, ProviderOption[]> = {
-    image: [hostProvider, ...generalProviders],
-    imageEdit: [hostProvider, ...generalProviders],
-    video: generalProviders,
-    audio: audioProviders,
+  // Locally a provider becomes a choice once its key is saved. Renku Cloud holds no keys: every
+  // provider is listed with why it can or cannot generate, and there are no keys to add.
+  const cloud = readStudioEdition() === 'cloud';
+  const listedProviders = providers?.filter((provider) => cloud || provider.available) ?? [];
+  // A generation type offers the providers that make its kind of media.
+  const providersFor = (generationType: GenerationType) => listedProviders
+    .filter((provider) => provider.mediaKinds.includes(GENERATION_TYPE_MEDIA_KINDS[generationType]))
+    .map(providerOption);
+  const hostProvider: ProviderOption = { value: HOST_GENERATION_PROVIDER.provider, label: HOST_GENERATION_PROVIDER.label, available: true, reason: 'built-in' };
+  const generationTypeProviderOptions: Record<GenerationType, ProviderOption[]> = {
+    image: [hostProvider, ...providersFor('image')],
+    imageEdit: [hostProvider, ...providersFor('imageEdit')],
+    video: providersFor('video'),
+    audio: providersFor('audio'),
   };
-  const noApiKeys = providers !== null && !providersLoading && !providers.some((provider) => provider.configured);
-  const providerStatus = { providers, providersLoading, onRefreshProviders };
+  const noApiKeys = !cloud && providers !== null && !providersLoading && !providers.some((provider) => provider.available);
+  const providerStatus = { providers, providersLoading, noApiKeys, onRefreshProviders };
   return (
-    <Accordion type='multiple' defaultValue={['screenplay-import', 'generation', ...GENERATION_LANES.map((lane) => `lane-${GENERATION_LANE_SLUGS[lane]}`), 'casting']}>
+    <Accordion type='multiple' defaultValue={['screenplay-import', 'generation', ...GENERATION_TYPES.map((generationType) => `generation-type-${GENERATION_TYPE_SLUGS[generationType]}`), 'casting']}>
       <AccordionItem value='screenplay-import'>
         <AccordionTrigger className='py-3'>Screenplay Import</AccordionTrigger>
         <AccordionContent>
@@ -75,8 +82,8 @@ export function ProjectSettingsFields({ settings, onChange, providers, providers
           <AppSettingsDialog trigger={<Button type='button' size='sm' className='shrink-0 px-4 font-semibold'>Add API keys</Button>} onClose={onRefreshProviders} returnFocusRef={imageHeadingRef} />
         </section>
       ) : null}
-      {GENERATION_LANES.map((lane, index) => (
-        <GenerationLaneSection key={lane} lane={lane} settings={settings.generation[lane]} providerOptions={laneProviderOptions[lane]} providerStatus={providerStatus} defaultModels={defaultModels} headingRef={index === 0 ? imageHeadingRef : undefined} onChange={(laneSettings) => updateGeneration({ ...settings.generation, [lane]: laneSettings })} />
+      {GENERATION_TYPES.map((generationType, index) => (
+        <GenerationTypeSection key={generationType} generationType={generationType} settings={settings.generation[generationType]} providerOptions={generationTypeProviderOptions[generationType]} providerStatus={providerStatus} defaultModels={defaultModels} headingRef={index === 0 ? imageHeadingRef : undefined} onChange={(generationTypeSettings) => updateGeneration({ ...settings.generation, [generationType]: generationTypeSettings })} />
       ))}
       <AccordionItem value='casting'>
         <AccordionTrigger className='py-3'>Casting</AccordionTrigger>
@@ -87,4 +94,8 @@ export function ProjectSettingsFields({ settings, onChange, providers, providers
       </AccordionItem>
     </Accordion>
   );
+}
+
+function providerOption(provider: ProviderAvailability): ProviderOption {
+  return { value: provider.provider, label: provider.label, available: provider.available, reason: provider.reason };
 }

@@ -11,6 +11,7 @@ import {
   writeJson,
   type CliCommandRuntime,
 } from './structured-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function runMediaCommand(options: {
   input: string[];
@@ -18,13 +19,18 @@ export async function runMediaCommand(options: {
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
+  if (options.flags.dryRun) {
+    throw mediaImportDryRunUnsupported();
+  }
   const runtime: CliCommandRuntime = {
     projectName: options.flags.project,
     homeDir: options.homeDir,
     json: options.json,
     io: options.io,
     projectDataService: createProjectDataService(),
+    providerCatalog: options.providerCatalog,
   };
   const result = await dispatchCliCommand({
     commandPath: options.input,
@@ -39,6 +45,15 @@ export async function runMediaCommand(options: {
     options.io.stdout.log(renderMediaImport(result as Parameters<typeof renderMediaImport>[0]));
   }
   return 0;
+}
+
+/** media import writes or refuses; it has no rehearsal, so --dry-run must never be ignored and write. */
+function mediaImportDryRunUnsupported(): StructuredError {
+  return new StructuredError({
+    code: 'CLI_MEDIA_IMPORT_DRY_RUN_UNSUPPORTED',
+    message: 'media import has no dry run: it checks everything first and writes nothing when any check fails.',
+    suggestion: 'Run media import without --dry-run. A list in --file is checked in full before anything is written.',
+  });
 }
 
 function unknownMediaCommand(commandPath: readonly string[]): StructuredError {

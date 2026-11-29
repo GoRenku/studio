@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { initRenkuConfig } from './document.js';
-import { resolveRenkuConfigPath } from './paths.js';
+import { resolveRecommendedRenkuStorageRoot, resolveRenkuConfigPath } from './paths.js';
 import { initializeRenkuSetup, readRenkuSetup } from './setup.js';
 
 describe('Renku first-run setup', () => {
@@ -64,16 +64,15 @@ describe('Renku first-run setup', () => {
   });
 
   it('reports a structured failure before persisting config when the recommendation cannot be created', async () => {
-    const blockedHome = path.join(homeDir, 'blocked-home');
-    const configPath = path.join(homeDir, 'config.yaml');
-    await fs.writeFile(blockedHome, 'not a directory', 'utf8');
+    const recommendedParent = path.dirname(resolveRecommendedRenkuStorageRoot({ homeDir }));
+    await fs.writeFile(recommendedParent, 'not a directory', 'utf8');
 
     await expect(
-      initializeRenkuSetup({ homeDir: blockedHome, configPath })
+      initializeRenkuSetup({ homeDir })
     ).rejects.toMatchObject({
       code: 'CONFIG015',
       issues: [{ code: 'CONFIG015' }],
     });
-    await expect(fs.stat(configPath)).rejects.toMatchObject({ code: 'ENOENT' });
+    await expect(fs.stat(resolveRenkuConfigPath({ homeDir }))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });

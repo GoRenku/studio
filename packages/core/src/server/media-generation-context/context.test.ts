@@ -10,6 +10,7 @@ import { resolveRenkuConfigPath } from '../config/paths.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createCostumeSheetRound, createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { mediaGenerationOutputGuidance } from './purpose-registry.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('media generation context', () => {
   let homeDir: string;
@@ -26,7 +27,7 @@ describe('media generation context', () => {
     const input = { homeDir, projectName: 'review-policy', purpose: 'project.cover', target: { kind: 'project', id: 'project' } } as const;
     const first = await projectData.readMediaGenerationContext(input);
     expect(first.workflowPolicy.codexGenerationReviewDisplayMode).toBe('inline');
-    expect(first.workflowPolicy.lane).toBe('image');
+    expect(first.workflowPolicy.generationType).toBe('image');
     expect(first.workflowPolicy.codexPluginInstalled).toBe(false);
     await recordCodexPluginInstallation(true, { homeDir });
     const configPath = resolveRenkuConfigPath({ homeDir });
@@ -37,7 +38,7 @@ describe('media generation context', () => {
     expect(second.workflowPolicy.askBeforeGenerating).toBe(first.workflowPolicy.askBeforeGenerating);
   });
 
-  it('projects current same-owner evidence without selecting or excluding creative alternatives', async () => {
+  it('suggests the cast pictures and picked sheets for a profile, and nothing of another owner', async () => {
     const created = await createSampleMovieProject({ projectData, homeDir });
     if (!created) {
       return;
@@ -47,15 +48,16 @@ describe('media generation context', () => {
     await fs.mkdir(path.join(created.projectPath, 'tmp'), { recursive: true });
     await fs.writeFile(path.join(created.projectPath, castPath), 'cast');
     await fs.writeFile(path.join(created.projectPath, locationPath), 'location');
-    const castAssetFile = await createTestAssetFileFixture({
-      projectName: 'constantinople',
-      homeDir,
-      owner: { kind: 'castMember', id: 'cast_test0002' },
-      type: 'character_sheet',
-      mediaKind: 'image',
-      title: 'Mehmed continuity',
-      projectRelativePath: castPath,
+    const rounds = await createCostumeSheetRound({
+      projectData, homeDir, projectName: 'constantinople', castMemberId: 'cast_test0002', sourceProjectRelativePath: castPath,
     });
+    const importSheet = (select: boolean) => projectData.attachGenerationMedia({
+      homeDir, purpose: 'cast.character-sheet', target: { kind: 'castingRound', id: rounds.sheetRoundId },
+      sourceProjectRelativePath: castPath, castingModelKey: rounds.modelKey, select,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    });
+    const picked = await importSheet(true);
+    const other = await importSheet(false);
     const unrelatedAssetFile = await createTestAssetFileFixture({
       projectName: 'constantinople',
       homeDir,
@@ -65,30 +67,33 @@ describe('media generation context', () => {
       title: 'Council chamber continuity',
       projectRelativePath: locationPath,
     });
+    const casting = await projectData.readCastCastingResource({ projectName: 'constantinople', homeDir, castMemberId: 'cast_test0002' });
+    const castPicture = casting.looks[0]!.castCandidateAssetFileId;
 
     const report = await projectData.readMediaGenerationContext({
       homeDir,
       purpose: 'cast.profile',
       target: { kind: 'castMember', id: 'cast_test0002' },
     });
+    const identity = report.suggestedReferences.find((group) => group.id === 'cast-identity');
     const continuity = report.suggestedReferences.find((group) => group.id === 'cast-continuity');
 
     expect(report.targetContext).toMatchObject({
       kind: 'castMember',
       castMember: { id: 'cast_test0002', name: 'Mehmed II' },
     });
-    expect(continuity?.candidates).toEqual([
-      expect.objectContaining({
-        assetFileId: castAssetFile.id,
-        available: true,
-        isDisplaySelected: false,
-      }),
+    expect(identity?.candidates).toEqual([
+      expect.objectContaining({ assetFileId: castPicture, isWorkflowSelected: true }),
     ]);
-    expect(continuity?.candidates.map((candidate) => candidate.assetFileId)).not.toContain(unrelatedAssetFile.id);
+    expect(continuity?.candidates).toEqual([
+      expect.objectContaining({ assetFileId: picked.assetFile.id, available: true, isDisplaySelected: true }),
+    ]);
+    const suggested = report.suggestedReferences.flatMap((group) => group.candidates.map((candidate) => candidate.assetFileId));
+    expect(suggested).not.toContain(other.assetFile.id);
+    expect(suggested).not.toContain(unrelatedAssetFile.id);
     expect(report).not.toHaveProperty('provider');
     expect(report).not.toHaveProperty('model');
     expect(report).not.toHaveProperty('request');
-    expect(continuity).not.toHaveProperty('selectedCandidateId');
   });
 
   it('resolves an exact Scene Beats revision and returns requested Beats in canonical order', async () => {
@@ -193,6 +198,69 @@ describe('media generation context', () => {
     ]));
   });
 
+  it('A3: several targets of one purpose read in one call, in order, each as its own read answers', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const targets = [
+      { kind: 'castMember', id: 'cast_test0002' },
+      { kind: 'castMember', id: 'cast_test0001' },
+    ] as const;
+
+    const { contexts } = await projectData.readMediaGenerationContexts({ homeDir, purpose: 'cast.profile', targets: [...targets] });
+
+    expect(contexts).toEqual([
+      await projectData.readMediaGenerationContext({ homeDir, purpose: 'cast.profile', target: targets[0] }),
+      await projectData.readMediaGenerationContext({ homeDir, purpose: 'cast.profile', target: targets[1] }),
+    ]);
+  });
+
+  it('A4: chosen sections keep the envelope and those sections\' keys only', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const target = { kind: 'location', id: 'location_test0001' } as const;
+    const full = await projectData.readMediaGenerationContext({ homeDir, purpose: 'location.sheet', target });
+
+    const { contexts: [slice] } = await projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'location.sheet', targets: [target], sections: ['target-context', 'workflow-policy'],
+    });
+
+    expect(slice).toEqual({
+      valid: true,
+      project: full.project,
+      purpose: 'location.sheet',
+      target,
+      workflowPolicy: full.workflowPolicy,
+      targetContext: full.targetContext,
+      warnings: full.warnings,
+    });
+  });
+
+  it('refuses a Scene Beats revision or Beat scope with several targets, and a read with no target', async () => {
+    const created = await createSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+    const screenplay = await projectData.readScreenplayStructure({ projectName: 'constantinople', homeDir });
+    const targets = screenplay.screenplay.scenes.slice(0, 2).map((scene) => ({ kind: 'scene' as const, id: scene.id }));
+
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { beatIds: ['beat_test0001'] },
+    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID' });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { sceneBeatsRevisionId: 'scene_beats_revision_1', beatIds: [] },
+    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_CONTEXT_SCOPE_INVALID' });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'scene.storyboard-sheet', targets, sceneStoryboardScope: { beatIds: [] },
+    })).resolves.toMatchObject({ contexts: targets.map((target) => ({ target })) });
+    await expect(projectData.readMediaGenerationContexts({
+      homeDir, purpose: 'cast.profile', targets: [],
+    })).rejects.toMatchObject({ code: 'CORE_GENERATION_TARGET_INVALID' });
+  });
+
   it('keeps Shot and Shot Plan evidence scoped to the exact owning plan', async () => {
     const created = await createSampleMovieProject({ projectData, homeDir });
     if (!created) {
@@ -229,7 +297,7 @@ describe('media generation context', () => {
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'other.png'), 'other');
     await fs.writeFile(path.join(created.projectPath, 'tmp', 'shot.png'), 'shot');
     const provenance = {
-      provider: 'fal-ai',
+      provider: 'acme',
       model: 'provider/model',
       mediaKind: 'image' as const,
       prompt: 'Exact authored prompt.',
@@ -242,6 +310,7 @@ describe('media generation context', () => {
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: 'tmp/first.png',
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const otherFrame = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -250,6 +319,7 @@ describe('media generation context', () => {
       target: { kind: 'shotPlan', id: otherPlan.shotPlan.id },
       sourceProjectRelativePath: 'tmp/other.png',
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const selectedShotImage = await projectData.attachGenerationMedia({
       projectName: 'constantinople',
@@ -259,6 +329,7 @@ describe('media generation context', () => {
       sourceProjectRelativePath: 'tmp/shot.png',
       select: true,
       generationProvenance: provenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     const lastFrameContext = await projectData.readMediaGenerationContext({
@@ -448,6 +519,7 @@ describe('media generation context', () => {
         generationProvenance: provenance,
         ...(purpose === 'lookbook.image' ? { select: true } : {}),
         ...(purpose === 'cast.character-sheet' ? { castingModelKey: casting.modelKey } : {}),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       }));
     }
     const voiceIdentity = { provider: 'external-provider', voiceId: 'voice-1', generationProvenance: 'opaque identity field' };
@@ -458,6 +530,7 @@ describe('media generation context', () => {
         voiceIdentity,
         sample: { sourceProjectRelativePath: 'tmp/sample.mp3' as ProjectRelativePath, title: 'Sample', generationProvenance: { ...provenance, mediaKind: 'audio' } },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     for (const [purpose, target] of targets) {
       const report = await projectData.readMediaGenerationContext({ homeDir, purpose, target });
@@ -516,7 +589,7 @@ describe('media generation context', () => {
     expect(edit.targetContext).toEqual({ kind: 'assetFile', assetFileId: expected.id });
     expect(edit.assetFiles).toEqual([expected]);
     expect(saved).toEqual(provenance);
-    const page = await projectData.listAssetFilePage({ homeDir, projectName: 'constantinople', owner: source.owner });
+    const page = await projectData.listAssetFilePage({ homeDir, projectName: 'constantinople', owner: source.owner, includeGenerationProvenance: true });
     expect(page.items.find((assetFile) => assetFile.id === source.id)?.generationProvenance).toEqual(provenance);
     const fullLookbook = await projectData.readProductionLookbook({ homeDir });
     expect(fullLookbook.images[0]?.assetFile.generationProvenance).toEqual(provenance);

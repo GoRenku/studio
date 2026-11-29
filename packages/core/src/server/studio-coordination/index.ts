@@ -5,10 +5,42 @@ export {
 } from './service.js';
 export {
   StudioCoordinationError,
+  studioCoordinationWarning,
 } from './errors.js';
+export { formatStudioEventCursor, parseStudioEventCursor } from './event-cursors.js';
+export { selectRetainedStudioEvents } from './event-retention.js';
+export {
+  STUDIO_BROWSER_SESSION_GRACE_MS,
+  STUDIO_CONNECTION_SILENT_AFTER_MS,
+  findCurrentStudioBrowserSession,
+  findLiveMovieStudioFocus,
+  hasLiveStudioBrowserSessionOnProject,
+  isLiveStudioBrowserSession,
+  type LiveMovieStudioFocus,
+  type StudioBrowserPresence,
+  type StudioBrowserSession,
+} from './browser-sessions.js';
+export {
+  parseStudioConnectionClientMessage,
+  studioConnectionEventsMessage,
+  type StudioConnectionClientMessage,
+  type StudioConnectionEventsMessage,
+  type StudioConnectionServerMessage,
+} from './connection-protocol.js';
+export {
+  handleStudioConnectionClose,
+  handleStudioConnectionMessage,
+  initialStudioConnectionState,
+  type StudioConnectionHost,
+  type StudioConnectionMessageInput,
+  type StudioConnectionState,
+} from './connection-handler.js';
+export { validateStudioEvent } from './event-validation.js';
+export { readRenkuPublicOrigin } from './studio-url.js';
 export {
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
+  type StudioGenerationPreviewsDeliveryResult,
   type StudioGenerationPreviewsNotification,
   type StudioNotificationDeliveryResult,
   type StudioProjectResourcesChangedNotification,
@@ -21,11 +53,6 @@ export {
   parseStudioSelection,
   type StudioSelectionParseResult,
 } from './selection-validation.js';
-export {
-  readStudioEventStoreSummary,
-  resolveStudioEventStorePath,
-  type StudioEventStoreSummary,
-} from './event-store.js';
 export {
   studioCastMemberSurfaceResourceKey,
   studioCastNavigationResourceKey,
@@ -42,6 +69,7 @@ export {
   studioSceneVideoGenerationsResourceKey,
   studioScreenplayResourceKey,
   studioScreenplaySectionResourceKey,
+  studioScreenplayFdxExportResourceKey,
   studioScreenplayStructureResourceKey,
   studioStoryArcSurfaceResourceKey,
   studioVisualLanguageInspirationFolderResourceKey,
@@ -72,8 +100,7 @@ export type {
   AppendStudioEventInput,
   ProjectInformationRefreshField,
   ReadStudioEventsInput,
-  StudioBrowserSessionActiveEvent,
-  StudioBrowserSessionActivityKind,
+  RequestStudioGenerationPreviewsInput,
   StudioCurrent,
   StudioCurrentContext,
   StudioCurrentProject,
@@ -81,16 +108,21 @@ export type {
   StudioEventReadResult,
   StudioEventSource,
   StudioFocus,
-  StudioFocusChangedEvent,
   StudioFocusRequest,
+  StudioFocusRequestAppliedEvent,
   StudioFocusRequestFailedEvent,
   StudioFocusRequestedEvent,
+  StudioGenerationPreviewDelivery,
+  StudioGenerationPreviewsRequestedEvent,
+  StudioGenerationPreviewsRequestResult,
+  StudioGenerationPreviewsShownEvent,
   StudioPendingRequest,
   StudioProjectRef,
   StudioProjectRefreshRequestedEvent,
   StudioProjectResourcesChangedEvent,
   StudioProjectRefreshSurface,
   StudioRefreshRequest,
+  StudioWaitingGenerationPreviews,
 } from './events.js';
 export type {
   StudioSelectionResolution,

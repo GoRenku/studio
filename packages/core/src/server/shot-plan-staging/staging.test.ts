@@ -214,6 +214,21 @@ describe('Previs staging', () => {
     expect((await service.readShotPlanStaging({ ...project, shotPlanId })).nextRevisionNumber).toBe(2);
   });
 
+  it('H1: reads the recording a recorder page saved since it was handed out, as the recording answered it', async () => {
+    await writeSharedDocuments();
+    const shotPlanId = await createPlan();
+    const written = await service.writeShotPlanStaging({ ...project, shotPlanId, expectedVersion: null, staging: stagingDocument() });
+    const since = new Date().toISOString();
+    expect(await service.readShotPlanStagingRecordingReport({ ...project, shotPlanId, since })).toBeNull();
+
+    const recorded = await service.recordShotPlanStaging({ ...project, shotPlanId, resolvedHash: written.resolvedHash!, cutVideo: fakeMp4({ width: 640, height: 360, frames: 48 }), coverageVideos: [] });
+
+    expect(await service.readShotPlanStagingRecordingReport({ ...project, shotPlanId, since })).toEqual(recorded);
+    expect(await service.readShotPlanStagingRecordingReport({ ...project, shotPlanId, since: new Date(Date.now() + 60_000).toISOString() })).toBeNull();
+    await expect(service.readShotPlanStagingRecordingReport({ ...project, shotPlanId, since: 'yesterday' }))
+      .rejects.toMatchObject({ code: 'CORE_STAGING_RECORDING_SINCE_INVALID' });
+  });
+
   it('reports every coverage issue at once and writes nothing', async () => {
     await writeSharedDocuments();
     const shotPlanId = await createPlan();

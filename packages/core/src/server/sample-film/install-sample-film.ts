@@ -9,7 +9,7 @@ import type {
 } from '../../client/index.js';
 import { resolveRenkuStorageRoot, type RenkuConfigPathOptions } from '../config/index.js';
 import { projectDatabaseRequiresNewerRuntime } from '../database/lifecycle/project-database-compatibility.js';
-import { openProjectStore } from '../database/lifecycle/store.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import { resolveProjectDatabasePath, resolveProjectFolder } from '../files/project-paths.js';
 import { pathExists } from '../files/path-existence.js';
 import { readProjectFromSession } from '../resources/full-project.js';
@@ -24,7 +24,9 @@ import {
   sampleFilmStagingCleanupWarning,
   sampleFilmStorageFailedError,
 } from './sample-film-errors.js';
+import { isPlacedSampleFilmInLibrary, reportPlacedSampleFilm } from './sample-film-placement.js';
 import { SAMPLE_FILM_PROJECT_NAME, resolveSampleFilmRelease, type SampleFilmRelease } from './sample-film-release.js';
+import type { SampleFilmPlacement } from './sample-film-source.js';
 
 export interface SampleFilmInstallationOptions {
   release?: SampleFilmRelease;
@@ -38,11 +40,16 @@ export type SampleFilmInstallationInput = RenkuConfigPathOptions & {
   onProgress?: (sampleFilm: SampleFilm) => void;
 };
 
-/** The outcome of the checks that run before anything is downloaded. */
+/** How the sample film arrives: downloaded from GitHub on a person's computer, or placed by Renku Cloud from the release it published. */
+export type SampleFilmDelivery =
+  | { kind: 'download'; release: SampleFilmRelease }
+  | { kind: 'placement'; placement: SampleFilmPlacement };
+
+/** The outcome of the checks that run before anything is downloaded or placed. */
 export type SampleFilmPreparation = {
   storageRoot: string;
   projectFolder: string;
-} & ({ target: 'project' } | { target: 'absent'; release: SampleFilmRelease });
+} & ({ target: 'project' } | { target: 'absent'; delivery: SampleFilmDelivery });
 
 const STAGING_PREFIX = '.sample-project-download-';
 const STAGING_SUFFIX_ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -58,13 +65,21 @@ export async function installSampleFilmWithOptions(
 ): Promise<SampleFilmInstallationReport> {
   const preparation = await prepareSampleFilmInstallation(input, options);
   if (preparation.target === 'project') {
-    return openPlacedSampleFilm(preparation, 'alreadyInLibrary', []);
+    return currentCoreHost().sampleFilm.kind === 'placement'
+      ? await reportPlacedSampleFilm(input, { outcome: 'alreadyInLibrary', version: null })
+      : await openPlacedSampleFilm(preparation, 'alreadyInLibrary', []);
   }
   const onProgress = input.onProgress;
+  if (preparation.delivery.kind === 'placement') {
+    // Renku Cloud sends no usage statistics, and places the sample without downloading it.
+    return await completeSampleFilmInstallation(preparation, options, (installation) => {
+      onProgress?.({ archiveBytes: null, inLibrary: false, installation });
+    });
+  }
   void recordTelemetryEvent({ name: 'sample_film_download_started' }, input);
   try {
     const report = await completeSampleFilmInstallation(preparation, options, (installation) => {
-      onProgress?.({ archiveBytes: preparation.release.archiveBytes, inLibrary: false, installation });
+      onProgress?.({ archiveBytes: sampleFilmArchiveBytes(preparation), inLibrary: false, installation });
     });
     void recordTelemetryEvent({ name: 'sample_film_download_finished', result: 'installed' }, input);
     return report;
@@ -77,16 +92,32 @@ export async function installSampleFilmWithOptions(
   }
 }
 
-/** Checks the local target, then resolves the latest release and checks space. */
+/**
+ * Checks the target before anything is downloaded or placed. In Renku Cloud
+ * the account's library is asked whether it lists the sample; otherwise the
+ * sample is placed. On a person's computer the folder must be free, and the
+ * latest release and the free space are checked before downloading.
+ */
 export async function prepareSampleFilmInstallation(
   input: RenkuConfigPathOptions,
   options: SampleFilmInstallationOptions
 ): Promise<SampleFilmPreparation> {
+  const source = currentCoreHost().sampleFilm;
+  if (source.kind === 'placement') {
+    const storageRoot = await resolveRenkuStorageRoot(input);
+    const projectFolder = resolveProjectFolder(storageRoot, SAMPLE_FILM_PROJECT_NAME);
+    return await isPlacedSampleFilmInLibrary(input)
+      ? { storageRoot, projectFolder, target: 'project' }
+      : { storageRoot, projectFolder, target: 'absent', delivery: { kind: 'placement', placement: source.placement } };
+  }
   const storageRoot = await resolveRenkuStorageRoot(input);
   await fs.mkdir(storageRoot, { recursive: true }).catch((error: unknown) => {
     throw sampleFilmStorageFailedError(error, storageRoot);
   });
   const projectFolder = resolveProjectFolder(storageRoot, SAMPLE_FILM_PROJECT_NAME);
+  if (await hasProjectDatabase(projectFolder)) {
+    return { storageRoot, projectFolder, target: 'project' };
+  }
   if (await classifySampleFilmTarget(projectFolder) === 'project') {
     return { storageRoot, projectFolder, target: 'project' };
   }
@@ -94,15 +125,26 @@ export async function prepareSampleFilmInstallation(
   if (release.archiveBytes !== null) {
     await assertFreeSpace(storageRoot, release.archiveBytes * 2, options);
   }
-  return { release, storageRoot, projectFolder, target: 'absent' };
+  return { storageRoot, projectFolder, target: 'absent', delivery: { kind: 'download', release } };
 }
 
-/** True when the sample folder holds a Project database; anything else is not the sample. */
+/** The download size to show, when the sample is downloaded and GitHub reported it. */
+export function sampleFilmArchiveBytes(preparation: Extract<SampleFilmPreparation, { target: 'absent' }>): number | null {
+  return preparation.delivery.kind === 'download' ? preparation.delivery.release.archiveBytes : null;
+}
+
+/** True when the sample folder holds a Project database (in Renku Cloud: the library lists it); anything else is not the sample. */
 export async function isSampleFilmInLibrary(
   input: RenkuConfigPathOptions
 ): Promise<boolean> {
+  if (currentCoreHost().sampleFilm.kind === 'placement') {
+    return await isPlacedSampleFilmInLibrary(input);
+  }
   const storageRoot = await resolveRenkuStorageRoot(input);
-  const projectFolder = resolveProjectFolder(storageRoot, SAMPLE_FILM_PROJECT_NAME);
+  return await hasProjectDatabase(resolveProjectFolder(storageRoot, SAMPLE_FILM_PROJECT_NAME));
+}
+
+async function hasProjectDatabase(projectFolder: string): Promise<boolean> {
   try {
     if (!(await fs.stat(projectFolder)).isDirectory()) {
       return false;
@@ -116,13 +158,26 @@ export async function isSampleFilmInLibrary(
   }
 }
 
-/** Downloads, unpacks, places and opens the sample. Always removes staging. */
+/** Delivers the sample the prepared way, then opens it. */
 export async function completeSampleFilmInstallation(
   preparation: Extract<SampleFilmPreparation, { target: 'absent' }>,
   options: SampleFilmInstallationOptions,
   onProgress: (installation: SampleFilmInstallation) => void
 ): Promise<SampleFilmInstallationReport> {
-  const { release } = preparation;
+  if (preparation.delivery.kind === 'placement') {
+    onProgress({ state: 'preparing' });
+    return await reportPlacedSampleFilm({ storageRoot: preparation.storageRoot }, await preparation.delivery.placement.place());
+  }
+  return await downloadSampleFilm(preparation, preparation.delivery.release, options, onProgress);
+}
+
+/** Downloads, unpacks, places and opens the sample. Always removes staging. */
+async function downloadSampleFilm(
+  preparation: Extract<SampleFilmPreparation, { target: 'absent' }>,
+  release: SampleFilmRelease,
+  options: SampleFilmInstallationOptions,
+  onProgress: (installation: SampleFilmInstallation) => void
+): Promise<SampleFilmInstallationReport> {
   const stagingFolder = await createStagingFolder(preparation.storageRoot);
   let outcome: SampleFilmInstallationReport['outcome'];
   try {
@@ -228,12 +283,16 @@ async function placeStagedProject(
 }
 
 /** Opening upgrades an older database through the existing store, after a verified backup. */
-function openPlacedSampleFilm(
+async function openPlacedSampleFilm(
   preparation: SampleFilmPreparation,
   outcome: SampleFilmInstallationReport['outcome'],
   warnings: DiagnosticIssue[]
-): SampleFilmInstallationReport {
-  const session = openProjectStore({ projectFolder: preparation.projectFolder, create: false });
+): Promise<SampleFilmInstallationReport> {
+  const { session } = await currentCoreHost().projects.openProject({
+    storageRoot: preparation.storageRoot,
+    projectName: SAMPLE_FILM_PROJECT_NAME,
+    lifetime: 'operation',
+  });
   try {
     const project = readProjectFromSession({ session, projectFolder: preparation.projectFolder });
     return {
@@ -241,7 +300,7 @@ function openPlacedSampleFilm(
       projectName: SAMPLE_FILM_PROJECT_NAME,
       projectPath: preparation.projectFolder,
       title: project.title,
-      version: outcome === 'installed' && preparation.target === 'absent' ? preparation.release.version : null,
+      version: outcome === 'installed' && preparation.target === 'absent' && preparation.delivery.kind === 'download' ? preparation.delivery.release.version : null,
       warnings,
     };
   } finally {

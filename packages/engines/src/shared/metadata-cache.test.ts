@@ -1,8 +1,5 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createFileSystemProviderMetadataCache, createMemoryProviderMetadataCache } from './metadata-cache.js';
+import { createDocumentProviderMetadataCache, createMemoryProviderMetadataCache } from './metadata-cache.js';
 
 const key = { provider: 'atlas', model: 'image-v1', url: 'https://atlas.invalid/schema' };
 const entry = { body: { type: 'object' }, fetchedAt: '2026-08-24T00:00:00.000Z', etag: 'schema-1' };
@@ -18,28 +15,25 @@ describe('provider metadata caches', () => {
     expect(await cache.read(key)).toBeNull();
   });
 
-  it('writes filesystem entries atomically and discards corruption', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-engine-cache-'));
-    const cache = createFileSystemProviderMetadataCache(directory);
+  it('keeps each entry as one document named by its key\'s SHA-256, and discards a document that is not an entry', async () => {
+    const documents = new Map<string, string>();
+    const cache = createDocumentProviderMetadataCache({
+      read: async (entryKey) => documents.get(entryKey) ?? null,
+      write: async (entryKey, text) => void documents.set(entryKey, text),
+      remove: async (entryKey) => void documents.delete(entryKey),
+    });
     await cache.write(key, entry);
     expect(await cache.read(key)).toEqual(entry);
-    const [file] = await fs.readdir(directory);
-    await fs.writeFile(path.join(directory, file!), '{');
+    const [entryKey] = documents.keys();
+    expect(entryKey).toMatch(/^[a-f0-9]{64}$/);
+    documents.set(entryKey!, '{');
     expect(await cache.read(key)).toBeNull();
-    expect(await fs.readdir(directory)).toEqual([]);
+    expect(documents.size).toBe(0);
   });
 
-  it('reports a cache folder it may not write as a structured error naming the folder', async () => {
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-engine-cache-'));
-    await fs.chmod(directory, 0o500);
-    try {
-      await expect(createFileSystemProviderMetadataCache(directory).write(key, entry)).rejects.toMatchObject({
-        code: 'ENGINE_METADATA_CACHE_UNWRITABLE',
-        message: `Renku cannot save provider data in ${directory}: writing there is not permitted.`,
-        details: { directory },
-      });
-    } finally {
-      await fs.chmod(directory, 0o700);
-    }
+  it('reports documents it may not write as a structured error', async () => {
+    const denied = Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+    const cache = createDocumentProviderMetadataCache({ read: async () => null, write: async () => { throw denied; }, remove: async () => {} });
+    await expect(cache.write(key, entry)).rejects.toMatchObject({ code: 'ENGINE_METADATA_CACHE_UNWRITABLE', provider: 'atlas', model: 'image-v1' });
   });
 });

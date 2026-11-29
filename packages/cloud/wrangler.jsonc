@@ -1,0 +1,66 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "renku-front-door",
+  "main": "src/index.ts",
+  "account_id": "4a55d0dde9e497db01f1a934536c4eef",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  // Halves the bundle (Core, Studio's server and the provider SDKs), which shortens cold starts.
+  "minify": true,
+  // Core's database code for this computer, and the CLI's and Codex's tools for this computer,
+  // ship in the bundle but never run in the cloud; these packages are replaced by modules that
+  // refuse to be used.
+  "alias": {
+    "better-sqlite3": "./src/bundling/local-database-refused.ts",
+    "drizzle-orm/better-sqlite3": "./src/bundling/local-database-refused.ts",
+    "drizzle-kit": "./src/bundling/local-database-refused.ts",
+    "playwright-core": "./src/bundling/local-tools-refused.ts",
+    "sharp": "./src/bundling/local-tools-refused.ts"
+  },
+  // The Workers runtime gives bundled modules no import.meta.url; the CLI's argument parser (meow)
+  // and its parser need one to start. It names the bundle, where no package.json is found.
+  "define": { "import.meta.url": "\"file:///bundle/renku-cloud.js\"" },
+  // Studio's web app, and the Codex panel pages the ProjectObjects read, as
+  // scripts/assemble-static-assets.mjs puts them together. The Worker runs first, so a visitor
+  // who is not signed in goes to sign-in.
+  "assets": {
+    "directory": "./generated/static-assets",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNT_OBJECT", "class_name": "AccountObject" },
+      { "name": "PROJECT_OBJECT", "class_name": "ProjectObject" }
+    ]
+  },
+  "exports": {
+    // One per account: the Project registry and the account state.
+    "AccountObject": { "type": "durable-object", "storage": "sqlite" },
+    // One per Project: the Project's database and file index.
+    "ProjectObject": { "type": "durable-object", "storage": "sqlite" }
+  },
+  "r2_buckets": [{ "binding": "RENKU_BUCKET", "bucket_name": "renku-cloud" }],
+  // No cron triggers. Wrangler leaves a Worker's crons alone when this is missing; an empty list
+  // makes each deploy clear any the Worker has.
+  "triggers": { "crons": [] },
+  // Cloudflare Images: renku_view's image previews and the Codex panels' reference thumbnails.
+  "images": { "binding": "IMAGES" },
+  "vars": {
+    "WORKOS_CLIENT_ID": "client_01M73KM4C6N1SZ6YG7TNM50XB6",
+    "AUTHKIT_DOMAIN": "https://succinct-image-68-staging.authkit.app",
+    "WORKOS_API_ORIGIN": "https://api.workos.com",
+    // The invite list: active members of this WorkOS organization may use Renku Cloud.
+    // `pnpm deploy:cloud` refuses to deploy until it names an organization (org_…).
+    "WORKOS_ORGANIZATION_ID": "org_01M7JQ8G761P6K7G9SNPMYK0VC",
+    // Large agent uploads go straight to R2 with presigned links.
+    "R2_ACCOUNT_ID": "4a55d0dde9e497db01f1a934536c4eef",
+    "R2_BUCKET_NAME": "renku-cloud",
+    // The public address of this front door, for signed links.
+    "PUBLIC_ORIGIN": "https://app.gorenku.com"
+  },
+  // Spend limit: CPU time per Worker request.
+  "limits": { "cpu_ms": 30000 }
+}

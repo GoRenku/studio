@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { createDiagnosticError, type DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type {
@@ -8,9 +7,9 @@ import type {
 import type { ProjectRelativePath } from '../../client/index.js';
 import { readProjectRecord } from '../database/access/project.js';
 import { readAssetFileRecordByPath } from '../database/access/asset-files.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { assertProjectFilePathWithoutSymlinks } from '../project-asset-files/path-guards.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { withProject } from '../project-operation.js';
 import { readFaceMaskTarget } from './target.js';
 
@@ -19,8 +18,8 @@ const PAINTED_FILE_ROOT = 'tmp/';
 export async function importFaceMaskedReference(
   input: ImportFaceMaskedReferenceInput
 ): Promise<FaceMaskedReferenceImportReport> {
-  return withProject(input, ({ session, projectFolder }) => {
-    const target = readFaceMaskTarget({ session, projectFolder, assetFileId: input.assetFileId });
+  return withProject(input, async ({ session, projectFolder, files }) => {
+    const target = readFaceMaskTarget({ session, files, assetFileId: input.assetFileId });
     if (readAssetFileRecordByPath(session, target.faceMaskedProjectRelativePath)) {
       throw new ProjectDataError(
         'CORE_FACE_MASKED_REFERENCE_DESTINATION_REGISTERED',
@@ -28,7 +27,7 @@ export async function importFaceMaskedReference(
         { suggestion: 'Choose a source whose face-masked destination is not a registered AssetFile.' }
       );
     }
-    const paintedPath = readPaintedFilePath(projectFolder, input.sourceProjectRelativePath, target.sourceProjectRelativePath);
+    const paintedPath = readPaintedFilePath(files, input.sourceProjectRelativePath, target.sourceProjectRelativePath);
     if (target.exists && input.replace !== true) {
       throw new ProjectDataError(
         'CORE_FACE_MASKED_REFERENCE_EXISTS',
@@ -36,7 +35,7 @@ export async function importFaceMaskedReference(
         { suggestion: 'Reuse the existing copy, or pass --replace to replace it.' }
       );
     }
-    copyIntoPlace(resolveProjectRelativePath(projectFolder, paintedPath), target.faceMaskedAbsolutePath);
+    await copyIntoPlace(files, paintedPath, target.faceMaskedProjectRelativePath);
     const project = readProjectRecord(session)!;
     return {
       valid: true,
@@ -50,7 +49,7 @@ export async function importFaceMaskedReference(
 }
 
 function readPaintedFilePath(
-  projectFolder: string,
+  files: ProjectFileStore,
   value: string,
   sourcePath: ProjectRelativePath
 ): ProjectRelativePath {
@@ -67,9 +66,7 @@ function readPaintedFilePath(
   if (path.extname(paintedPath).toLowerCase() !== path.extname(sourcePath).toLowerCase()) {
     issues.push(paintedIssue(`The painted file must use the source's ${path.extname(sourcePath)} extension.`));
   }
-  assertProjectFilePathWithoutSymlinks(projectFolder, paintedPath);
-  const stats = fs.statSync(resolveProjectRelativePath(projectFolder, paintedPath), { throwIfNoEntry: false });
-  if (!stats?.isFile()) {
+  if (files.stat(paintedPath)?.kind !== 'file') {
     issues.push(paintedIssue(`The painted file does not exist: ${paintedPath}.`));
   }
   if (issues.length > 0) {
@@ -78,13 +75,18 @@ function readPaintedFilePath(
   return paintedPath;
 }
 
-function copyIntoPlace(sourceAbsolute: string, destinationAbsolute: string): void {
-  const staging = `${destinationAbsolute}.${process.pid}.${Date.now()}.partial`;
+/** Replaces the copy whole, so a reader never sees a partial file. */
+async function copyIntoPlace(
+  files: ProjectFileStore,
+  paintedPath: ProjectRelativePath,
+  destination: ProjectRelativePath
+): Promise<void> {
   try {
-    fs.copyFileSync(sourceAbsolute, staging);
-    fs.renameSync(staging, destinationAbsolute);
+    await files.writeBytes(destination, await files.readBytes(paintedPath));
   } catch (error) {
-    fs.rmSync(staging, { force: true });
+    if (error instanceof ProjectDataError) {
+      throw error;
+    }
     throw new ProjectDataError(
       'CORE_FACE_MASKED_REFERENCE_WRITE_FAILED',
       'The face-masked copy could not be written.',

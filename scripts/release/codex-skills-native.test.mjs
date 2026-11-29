@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createCodexCli } from '../../distribution/codex-cli.mjs';
-import { openCodexAppServer } from './fixtures/native-codex-app-server.mjs';
+import { openCodexAppServer } from '../../distribution/codex-app-server.mjs';
 import { installCodexPlugin } from '../../distribution/install-codex-plugin.mjs';
 
 test('public Renku marketplace installs and updates through the installer', { skip: !process.env.RENKU_TEST_CODEX_EXECUTABLE || process.env.RENKU_TEST_CODEX_PUBLIC_MARKETPLACE !== '1' }, async () => {

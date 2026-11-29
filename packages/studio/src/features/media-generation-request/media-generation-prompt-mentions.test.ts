@@ -21,12 +21,12 @@ const mentions: MediaGenerationPromptMention[] = [
   },
   {
     value: 'Image 1',
-    accessibleName: 'MiniMax character reference',
+    accessibleName: 'Character reference',
     kind: 'image',
   },
   {
     value: 'Audio 1',
-    accessibleName: 'MiniMax dialogue reference',
+    accessibleName: 'Dialogue reference',
     kind: 'audio',
   },
   {

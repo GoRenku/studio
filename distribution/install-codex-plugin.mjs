@@ -1,12 +1,15 @@
 import { realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { openCodexAppServer } from './codex-app-server.mjs';
 import { createCodexCli } from './codex-cli.mjs';
+import { setUpCodexConnections } from './codex-plugin-connections.mjs';
 
 const marketplace = 'renku';
 const pluginId = 'renku@renku';
 
 function assertMarketplace(source) {
-  if (!source || source.sourceType !== 'git' || source.source !== 'https://github.com/GoRenku/studio-skills.git') {
+  if (!source || source.sourceType !== 'git' || source.source !== 'https://github.com/GoRenku/renku-plugin.git') {
     throw new Error('INSTALL011 The Renku marketplace uses a different source. Keep your chosen source; resolve the marketplace conflict before retrying.');
   }
 }
@@ -17,22 +20,33 @@ function assertEnabled(plugin) {
   }
 }
 
-export async function installCodexPlugin({ run, record, report = console.log }) {
+export async function installCodexPlugin({ run, setUpConnections, record, report = console.log }) {
   await record(false);
   try {
-    run ??= createCodexCli().plugin;
+    let cli;
+    const codex = () => (cli ??= createCodexCli());
+    run ??= (args) => codex().plugin(args);
+    setUpConnections ??= () => setUpCodexConnections({
+      openAppServer: () => openCodexAppServer(() => codex().startAppServer(homedir())),
+      listMcpServers: () => codex().mcp(['list', '--json']),
+    });
     const plugins = run(['list', '--json']);
     assertEnabled(plugins.installed.find((plugin) => plugin.pluginId === pluginId));
     const sources = run(['marketplace', 'list', '--json']);
     const existing = sources.marketplaces.find((entry) => entry.name === marketplace);
     if (existing) assertMarketplace(existing.marketplaceSource);
-    run(['marketplace', 'add', 'GoRenku/studio-skills', '--json']);
+    run(['marketplace', 'add', 'GoRenku/renku-plugin', '--json']);
     run(['marketplace', 'upgrade', marketplace, '--json']);
     run(['add', pluginId, '--json']);
     const installed = run(['list', '--json']).installed.find((plugin) => plugin.pluginId === pluginId);
     assertEnabled(installed);
     if (!installed || installed.installed !== true || installed.enabled !== true) {
       throw new Error('INSTALL011 Codex did not verify Renku as installed and enabled.');
+    }
+    try {
+      await setUpConnections();
+    } catch (error) {
+      throw new Error(`INSTALL014 Renku's Codex connections were not switched: ${error.message}`);
     }
     await record(true);
     report('Renku Codex plugin installed and enabled. Restart Codex Desktop to load it.');

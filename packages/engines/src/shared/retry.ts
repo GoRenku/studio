@@ -1,4 +1,4 @@
-import type { ProviderContext } from '../media/contracts.js';
+import type { ProviderCatalogContext } from '../media/contracts.js';
 import { EngineError } from './errors.js';
 
 export interface RetryDecision {
@@ -9,7 +9,7 @@ export interface RetryDecision {
 export async function withProviderRetries<T>(input: {
   provider: string;
   model: string;
-  context: ProviderContext;
+  context: ProviderCatalogContext;
   maxAttempts: number;
   operation: () => Promise<T>;
   classify: (error: unknown) => RetryDecision;

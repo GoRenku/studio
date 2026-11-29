@@ -52,6 +52,16 @@ export function parseLibraryJson(contents: string): unknown {
   }
 }
 
+/** A personal model guide's text, refusing bytes that are not UTF-8. */
+export function decodePersonalModelGuide(bytes: Uint8Array): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw libraryError('CORE_MEDIA_MODEL_GUIDE_INVALID', 'A personal model guide must be UTF-8 text.',
+      'Save the guide as a UTF-8 Markdown file and write it again.');
+  }
+}
+
 export function routeIdentity(route: { provider: string; apiId: string }): string {
   return JSON.stringify([route.provider, route.apiId]);
 }

@@ -1,5 +1,6 @@
 import type {
   MediaGenerationPreviewResource,
+  StudioBrowserEngagement,
   StudioSelection,
 } from '@gorenku/studio-core/client';
 
@@ -8,11 +9,6 @@ export interface StudioProjectRef {
   id: string;
   storageRoot: string;
 }
-
-export type StudioBrowserSessionActivityKind =
-  | 'focused'
-  | 'visible'
-  | 'heartbeat';
 
 export type StudioFocus =
   | { screen: 'projectLibrary' }
@@ -70,15 +66,33 @@ export type StudioEvent =
   | GenerationPreviewsResourceRequestedEvent
   | StudioEventBase;
 
-export interface StudioEventsResponse {
+/** What this tab reports about itself over its Studio connection. */
+export interface StudioBrowserPresence {
+  projectRef?: StudioProjectRef;
+  focus: StudioFocus;
+  engagement: StudioBrowserEngagement;
+}
+
+/** Events from the Studio connection: the catch-up after opening, then each event as it is written. */
+export interface StudioConnectionEventsMessage {
+  type: 'studio.connection.events';
   events: StudioEvent[];
   nextCursor: string;
   warnings: unknown[];
+  /** The tab starts from the end of the log, without applying what came before. */
+  resetCursor: boolean;
+}
+
+/** The project's preview requests no tab has shown yet, with their previews merged. */
+export interface WaitingGenerationPreviewsResponse {
+  requestEventIds: string[];
+  previews: MediaGenerationPreviewResource[];
 }
 
 export interface StudioCurrentResponse {
   studio: {
     running: boolean;
+    url: string | null;
   };
   project: {
     name: string;
@@ -105,6 +119,7 @@ declare global {
   interface Window {
     __RENKU_STUDIO_BOOTSTRAP__?: {
       studioApiToken?: string;
+      edition?: 'local' | 'cloud';
     };
   }
 }

@@ -61,6 +61,19 @@ describe('Studio server architecture', () => {
       ].join(' ')
     ).toEqual([]);
   });
+
+  it('keeps Cloudflare out of the Studio server, which the cloud runs inside its own objects', async () => {
+    const files = await listTypeScriptFiles(serverRoot);
+    const findings = await findForbiddenImports(files, serverRoot, [
+      {
+        label: 'Cloudflare import',
+        pattern: /^(?:cloudflare:|@cloudflare\/|wrangler(?:\/|$))/,
+        reason: 'the cloud package composes Studio with Cloudflare; Studio stays the same code in every edition',
+      },
+    ]);
+
+    expect(findings).toEqual([]);
+  });
 });
 
 async function findForbiddenImports(

@@ -2,13 +2,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
+import type { ProjectSummary } from '../../client/index.js';
 import {
   createProjectDataService,
 } from '../index.js';
+import { currentCoreHost, runWithCoreHost, type CoreHost } from '../core-host/core-host.js';
 import {
   createCommandBuiltSampleMovieProject,
   writeConfig,
 } from '../testing/project-data-fixtures.js';
+import { listLibrary } from './project-library.js';
 
 describe('project library resource', () => {
   let homeDir: string;
@@ -36,6 +39,43 @@ describe('project library resource', () => {
       projectName: 'constantinople',
       title: 'Preparation of the Siege',
     });
+  });
+
+  it('has the local host read each Project\'s summary while it lists the library', async () => {
+    const projectData = createProjectDataService();
+    const created = await createCommandBuiltSampleMovieProject({ projectData, homeDir });
+    if (!created) {
+      return;
+    }
+
+    const library = await currentCoreHost().projects.listProjects({ homeDir });
+
+    expect(library).toEqual({
+      storageRoot,
+      projects: [expect.objectContaining({
+        projectName: 'constantinople',
+        title: 'Preparation of the Siege',
+        folderPath: path.join(storageRoot, 'constantinople'),
+        validationError: null,
+      })],
+    });
+  });
+
+  it('answers the host\'s summaries sorted by title', async () => {
+    const summary = (projectName: string, title: string): ProjectSummary => ({
+      projectName, title, folderPath: `library://${projectName}`, coverImage: null, counts: null, validationError: null,
+    });
+    const host: CoreHost = {
+      ...currentCoreHost(),
+      projects: {
+        ...currentCoreHost().projects,
+        listProjects: async () => ({ storageRoot: 'library://', projects: [summary('nave', 'Nave'), summary('apse', 'Apse')] }),
+      },
+    };
+
+    const library = await runWithCoreHost(host, () => listLibrary({ homeDir }));
+
+    expect(library).toEqual({ storageRoot: 'library://', projects: [summary('apse', 'Apse'), summary('nave', 'Nave')] });
   });
 
   it('keeps listing the project library when one project database cannot be opened', async () => {

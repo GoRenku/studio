@@ -4,7 +4,6 @@ import { requireCastMember } from '../owner-lookups.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import {
   fixedFileStem,
@@ -22,26 +21,12 @@ type CastDestinationKind =
   | 'cast.castingCandidate'
   | 'cast.voiceSample';
 
-export async function resolveCastDestinationFile(
-  input: DestinationFileInput<CastDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveCastDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: castGeneratedFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveCastDestinationFileSync(
+export function resolveCastDestinationFile(
   input: DestinationFileInput<CastDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveCastDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveCastDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: castGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -50,13 +35,7 @@ export function resolveCastDestinationFileSync(
   });
 }
 
-export async function resolveCastDestinationRoot(
-  input: DestinationRootInput<CastDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveCastDestinationRootSync(input);
-}
-
-export function resolveCastDestinationRootSync(
+export function resolveCastDestinationRoot(
   input: DestinationRootInput<CastDestinationKind>
 ): ProjectRelativePath {
   const castMember = requireCastMember(input.session, input.destination.castMemberId);
@@ -65,12 +44,12 @@ export function resolveCastDestinationRootSync(
     : joinProjectRelativePath('cast', castMember.handle);
 }
 
-export async function resolveCastDestinationOutputNames(
+export function resolveCastDestinationOutputNames(
   input: DestinationOutputNamesInput<CastDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveCastDestinationRoot(input),
+    files: input.files,
+    parent: resolveCastDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: castGeneratedFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

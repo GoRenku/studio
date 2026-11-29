@@ -6,7 +6,8 @@ import { insertAssetFileRecord } from '../database/access/asset-files.js';
 import { openProjectStore } from '../database/lifecycle/store.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
-import { offerStarNote, resolveStarNotePath } from './star-note.js';
+import { resolveLocalAccountDocumentPath } from '../account-state/local-account-state-store.js';
+import { offerStarNote } from './star-note.js';
 
 describe('offerStarNote', () => {
   let homeDir: string;
@@ -16,7 +17,7 @@ describe('offerStarNote', () => {
   beforeEach(async () => {
     homeDir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'renku-star-note-test-')));
     storageRoot = path.join(homeDir, 'library');
-    statePath = resolveStarNotePath({ homeDir });
+    statePath = resolveLocalAccountDocumentPath('starNote', { homeDir });
     await writeConfig(homeDir, storageRoot);
     await createProjectDataService().createMovieProject({ homeDir, projectName: 'night-market', title: 'Night Market' });
   });

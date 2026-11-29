@@ -1,10 +1,15 @@
 import type {
   MediaEngine,
   MediaProvider,
+  ProviderCatalogContext,
+  ProviderRequest,
 } from './contracts.js';
 import { EngineError } from '../shared/errors.js';
 import { estimateRouteCost } from '../pricing/estimate.js';
 import { readRoutePrice, recordRoutePrice } from '../pricing/price-cache.js';
+import { findLocalMediaFiles } from './local-files.js';
+import { readRecordedInputSchema, readRouteInputSchema, recordInputSchema } from './recorded-input-schemas.js';
+import { applyReviewPrompt } from './review-prompt.js';
 
 export function createMediaEngine(providers: Iterable<MediaProvider>): MediaEngine {
   const registry = new Map<string, MediaProvider>();
@@ -21,22 +26,50 @@ export function createMediaEngine(providers: Iterable<MediaProvider>): MediaEngi
 
   return {
     providerIds: Object.freeze([...registry.keys()]),
+    describeProvider(providerId) {
+      const { id, label, cloudGeneration } = requireProvider(registry, providerId);
+      return { id, label, cloudGeneration };
+    },
     readInputSchema(providerId, model, context) {
-      const provider = requireProvider(registry, providerId, model);
-      if (!provider.readInputSchema) {
-        throw new EngineError(
-          'ENGINE_INPUT_SCHEMA_UNAVAILABLE',
-          `Provider "${providerId}" does not expose a live input schema.`,
-          { provider: providerId, model },
-        );
-      }
-      return provider.readInputSchema(model, context);
+      return readProviderInputSchema(requireProvider(registry, providerId, model), model, context);
+    },
+    recordInputSchema(providerId, model, schema, context) {
+      requireProvider(registry, providerId, model);
+      return recordInputSchema({ provider: providerId, model, schema, context });
+    },
+    readRecordedInputSchema(providerId, model, context) {
+      requireProvider(registry, providerId, model);
+      return readRecordedInputSchema({ provider: providerId, model, context });
     },
     validate(providerId, request, context) {
-      return requireProvider(registry, providerId, request.model).validate(request, context);
+      const provider = requireProvider(registry, providerId, request.model);
+      return reviewedRequest(provider, request, context).then((reviewed) => provider.validate(reviewed, context));
+    },
+    buildNativeRequest(providerId, request, context) {
+      const provider = requireProvider(registry, providerId, request.model);
+      const build = provider.buildNativeRequest?.bind(provider);
+      if (!build) {
+        throw new EngineError(
+          'ENGINE_NATIVE_REQUEST_UNSUPPORTED',
+          `Provider "${providerId}" has no native request another app can send.`,
+          { provider: providerId, model: request.model },
+        );
+      }
+      return reviewedRequest(provider, request, context).then(async (reviewed) => {
+        if (findLocalMediaFiles(reviewed.input).length > 0) {
+          throw new EngineError(
+            'ENGINE_LOCAL_MEDIA_INVALID',
+            'A native request needs links in place of local media markers.',
+            { provider: providerId, model: request.model },
+          );
+        }
+        await provider.validate(reviewed, context);
+        return build(reviewed);
+      });
     },
     execute(providerId, request, context) {
-      return requireProvider(registry, providerId, request.model).execute(request, context);
+      const provider = requireProvider(registry, providerId, request.model);
+      return reviewedRequest(provider, request, context).then((reviewed) => provider.execute(reviewed, context));
     },
     recover(providerId, request, context) {
       const provider = requireProvider(registry, providerId, request.model);
@@ -50,12 +83,13 @@ export function createMediaEngine(providers: Iterable<MediaProvider>): MediaEngi
       return provider.recover(request, context);
     },
     estimateCost(providerId, request, context) {
-      return estimateRouteCost({
-        provider: requireProvider(registry, providerId, request.model),
+      const provider = requireProvider(registry, providerId, request.model);
+      return reviewedRequest(provider, request, context).then((reviewed) => estimateRouteCost({
+        provider,
         model: request.model,
-        request: request.input,
+        request: reviewed.input,
         context,
-      });
+      }));
     },
     estimateRouteDefaultsCost(providerId, model, context, fields) {
       return estimateRouteCost({ provider: requireProvider(registry, providerId, model), model, fields, context });
@@ -70,10 +104,37 @@ export function createMediaEngine(providers: Iterable<MediaProvider>): MediaEngi
   } satisfies MediaEngine;
 }
 
+function readProviderInputSchema(provider: MediaProvider, model: string, context: ProviderCatalogContext) {
+  return readRouteInputSchema({
+    provider: provider.id,
+    model,
+    context,
+    readCatalogSchema: async () => {
+      if (!provider.readInputSchema) {
+        throw new EngineError(
+          'ENGINE_INPUT_SCHEMA_UNAVAILABLE',
+          `Provider "${provider.id}" does not expose a live input schema.`,
+          { provider: provider.id, model },
+        );
+      }
+      return provider.readInputSchema(model, context);
+    },
+  });
+}
+
+/** The request a provider receives: the review's prompt in the route's prompt field, and no top-level prompt. */
+function reviewedRequest(provider: MediaProvider, request: ProviderRequest, context: ProviderCatalogContext) {
+  return applyReviewPrompt({
+    provider,
+    request,
+    readInputSchema: () => readProviderInputSchema(provider, request.model, context),
+  });
+}
+
 function requireProvider(
   registry: ReadonlyMap<string, MediaProvider>,
   providerId: string,
-  model: string,
+  model?: string,
 ): MediaProvider {
   const provider = registry.get(providerId);
   if (!provider) {

@@ -7,6 +7,11 @@ export interface ReadShotPlanPrevisInput extends ShotPlanProjectInput {
   shotPlanId: string;
 }
 
+/** Reads every Previs revision of the plan, or one: its id, or `latest`. */
+export interface ReadShotPlanPrevisRevisionsInput extends ReadShotPlanPrevisInput {
+  revision?: string;
+}
+
 export interface RegisterShotPlanPrevisInput extends ReadShotPlanPrevisInput {
   sourceDirectory: string;
   renderPath: string;

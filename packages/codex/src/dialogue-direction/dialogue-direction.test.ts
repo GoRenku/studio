@@ -10,6 +10,7 @@ import { claimStudioRuntimeDescriptor, createProjectDataService, initRenkuConfig
 import { openCurrentProject } from '@gorenku/studio-core/server/project-selection';
 import type { ShotPlanDialogueAudioTake } from '@gorenku/studio-core/client';
 import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { createCodexServer } from '../server.js';
 import type {
   DialogueDirectionConsumeResult,
@@ -21,6 +22,7 @@ import type {
   DialogueDirectionSession,
 } from './contracts.js';
 import { takeDirectionScripts } from './take-directions.js';
+import { testPanelPages, testPanelRuntime } from '../testing/panel-runtime.js';
 
 const service = createProjectDataService();
 const warmth = (pointer: string): DialogueDirectionOperation['controls'] => ({ groups: [{ label: 'Voice', fields: [
@@ -94,7 +96,7 @@ beforeAll(async () => {
   voiceIds = {} as typeof voiceIds;
   for (const handle of speakers) {
     await fs.writeFile(path.join(projectFolder, `tmp/${handle}.mp3`), `voice ${handle}`);
-    const attached = await service.attachCastVoice({ homeDir, projectName: 'movie', document: {
+    const attached = await service.attachCastVoice({ homeDir, projectName: 'movie', providerCatalog: FICTIONAL_PROVIDER_CATALOG, document: {
       kind: 'castVoiceFileAttachment', castMemberId: castIds[handle], name: `${handle}-voice`, purpose: 'Dialogue',
       voiceIdentity: { voiceId: `${handle}-id` },
       sample: { sourceProjectRelativePath: `tmp/${handle}.mp3`, title: `${handle} sample` },
@@ -103,7 +105,7 @@ beforeAll(async () => {
   }
   await fs.writeFile(path.join(projectFolder, 'tmp/ana.png'), 'image');
   await service.attachGenerationMedia({
-    homeDir, projectName: 'movie', purpose: 'cast.profile', target: { kind: 'castMember', id: castIds.ana },
+    homeDir, projectName: 'movie', providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'cast.profile', target: { kind: 'castMember', id: castIds.ana },
     sourceProjectRelativePath: 'tmp/ana.png', select: true,
     generationProvenance: { provider: 'acme-images', model: 'image', mediaKind: 'image', prompt: 'Ana', request: {} },
   } as never);
@@ -130,7 +132,7 @@ beforeAll(async () => {
 
   const html = path.join(root, 'app.html');
   await fs.writeFile(html, '<!doctype html><html><body>Panel</body></html>');
-  server = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir });
+  server = createCodexServer({ version: 'test', panelPages: testPanelPages(html), costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
   client = await connectedClient(server, 'codex-mcp-client', { extensions: { 'io.modelcontextprotocol/ui': { mimeTypes: [RESOURCE_MIME_TYPE] } } });
 });
 
@@ -148,7 +150,7 @@ beforeEach(() => {
 async function attachTake(fileName: string, turnRange: { start: number; end: number }, provenance: { provider: string; model: string; request: Record<string, unknown> }) {
   await fs.writeFile(path.join(projectFolder, 'tmp', fileName), fileName);
   const attached = await service.attachGenerationMedia({
-    homeDir, projectName: 'movie', purpose: 'shot-plan.dialogue-audio', target: { kind: 'shotPlan', id: shotPlanId },
+    homeDir, projectName: 'movie', providerCatalog: FICTIONAL_PROVIDER_CATALOG, purpose: 'shot-plan.dialogue-audio', target: { kind: 'shotPlan', id: shotPlanId },
     sourceProjectRelativePath: `tmp/${fileName}`, turnRange,
     generationProvenance: { ...provenance, mediaKind: 'audio', prompt: null },
   } as never);
@@ -256,7 +258,7 @@ describe('dialogue direction MCP registration', () => {
 
   it.each([['claude-code', {}], ['codex-mcp-client', {}]])('rejects opening for %s before reading the Project', async (name, capabilities) => {
     const html = path.join(root, 'app.html');
-    const isolated = createCodexServer({ version: 'test', generationReviewHtml: html, dialogueDirectionHtml: html, imageEditHtml: html, imageEditTargetChooserHtml: html, previsVideoChooserHtml: html, routeChooserHtml: html, castingRoundHtml: html, castingBoardHtml: html, castingWardrobeHtml: html, costEstimator: createFakeCostEstimator(), homeDir });
+    const isolated = createCodexServer({ version: 'test', panelPages: testPanelPages(html), costEstimator: createFakeCostEstimator(), homeDir, ...testPanelRuntime(homeDir) });
     const isolatedClient = await connectedClient(isolated, name, capabilities);
     try {
       const result = await isolatedClient.callTool({ name: 'dialogue.direction.open', arguments: { ...lineOpening(), project: 'missing' } as never });

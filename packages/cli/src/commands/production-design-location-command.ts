@@ -17,29 +17,31 @@ export async function runProductionDesignLocationCommand(options: {
     location?: string;
     design?: string;
     active?: boolean;
+    project?: string;
   };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
 }): Promise<number | null> {
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
   if (options.subcommand === 'context') {
     writeJson(options.io, await service.readLocationContext({
-      homeDir: options.homeDir,
+      ...project,
       locationId: requiredFlag(options.flags.location, '--location'),
     }));
     return 0;
   }
   if (options.subcommand === 'list') {
     writeJson(options.io, await service.listLocationDesigns({
-      homeDir: options.homeDir,
+      ...project,
       locationId: requiredFlag(options.flags.location, '--location'),
     }));
     return 0;
   }
   if (options.subcommand === 'show') {
     writeJson(options.io, await service.readLocationDesign({
-      homeDir: options.homeDir,
+      ...project,
       active: options.flags.active,
       locationId: options.flags.location,
       designId: options.flags.design,
@@ -53,7 +55,7 @@ export async function runProductionDesignLocationCommand(options: {
       'production-design location validate'
     );
     writeJson(options.io, await service.validateLocationDesign({
-      homeDir: options.homeDir,
+      ...project,
       document: document as LocationDesignDocument,
       filePath: filePath !== '-' ? filePath : undefined,
     }));
@@ -66,7 +68,7 @@ export async function runProductionDesignLocationCommand(options: {
       'production-design location write'
     );
     const report = await service.writeLocationDesign({
-      homeDir: options.homeDir,
+      ...project,
       document: document as LocationDesignDocument,
       filePath: filePath !== '-' ? filePath : undefined,
     });
@@ -85,7 +87,7 @@ export async function runProductionDesignLocationCommand(options: {
   }
   if (options.subcommand === 'set-active') {
     const report = await service.setActiveLocationDesign({
-      homeDir: options.homeDir,
+      ...project,
       locationId: requiredFlag(options.flags.location, '--location'),
       designId: requiredFlag(options.flags.design, '--design'),
     });

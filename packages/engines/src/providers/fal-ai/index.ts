@@ -1,1 +1,1 @@
-export { createFalMediaProvider } from './provider.js';
+export { FAL_AI_PROVIDER, createFalMediaProvider } from './provider.js';

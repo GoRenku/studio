@@ -18,21 +18,25 @@ import { normalizeProjectRelativePath } from '../files/project-relative-paths.js
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  allocateSceneStoryboardIterationFolderSync,
-  rollbackProjectAssetFileWriteSetSync,
+  allocateSceneStoryboardIterationFolder,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { studioSceneBeatsResourceKey } from '../studio-coordination/resource-keys.js';
 import { validateMediaGenerationProvenance } from '../asset-files/generation-provenance.js';
 import { persistOwnedGeneratedMediaAssetFileInSession } from './attachment-persistence.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export function attachSceneStoryboardImages(input: {
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   sceneId: string;
   sceneBeatsRevisionId: string;
   document: SceneStoryboardImagesImportDocument;
   idGenerator: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }): SceneStoryboardImagesImportReport {
   validateDocumentIdentity(input);
   const revision = readSceneBeats({
@@ -59,7 +63,7 @@ export function attachSceneStoryboardImages(input: {
     beatIds.add(file.beatId);
     sources.add(source);
     const generationProvenance = file.generationProvenance
-      ? validateMediaGenerationProvenance(file.generationProvenance)
+      ? validateMediaGenerationProvenance(file.generationProvenance, input.providerCatalog)
       : null;
     if (generationProvenance && generationProvenance.mediaKind !== 'image') {
       throw invalidDocument('Storyboard generation provenance must describe image media.');
@@ -74,10 +78,10 @@ export function attachSceneStoryboardImages(input: {
   });
   const ids = createUniqueIdAllocator(input.idGenerator);
   const now = new Date().toISOString();
-  const writeSet = createProjectAssetFileWriteSet({ projectFolder: input.projectFolder });
-  const iterationFolder = allocateSceneStoryboardIterationFolderSync({
+  const writeSet = createProjectAssetFileWriteSet({ files: input.files });
+  const iterationFolder = allocateSceneStoryboardIterationFolder({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     sceneId: input.sceneId,
   });
   const importedIds: Array<{ beatId: string; assetFileId: string }> = [];
@@ -106,7 +110,7 @@ export function attachSceneStoryboardImages(input: {
       for (const file of pending) {
         const assetFile = persistOwnedGeneratedMediaAssetFileInSession({
           session,
-          projectFolder: input.projectFolder,
+          files: input.files,
           writeSet,
           assetFileId: file.assetFileId,
           now,
@@ -139,7 +143,7 @@ export function attachSceneStoryboardImages(input: {
     });
     commitProjectAssetFileWriteSet(writeSet);
   } catch (error) {
-    rollbackProjectAssetFileWriteSetSync(writeSet);
+    rollbackProjectAssetFileWriteSet(writeSet);
     throw error;
   }
   const imported: AssetFile[] = importedIds.map(({ beatId, assetFileId }) => {

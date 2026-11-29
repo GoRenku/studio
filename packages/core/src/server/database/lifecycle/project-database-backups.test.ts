@@ -129,7 +129,7 @@ describe('project database pre-migration backups', () => {
     });
     try {
       expect(backup.pragma('quick_check', { simple: true })).toBe('ok');
-      expect(backup.pragma('user_version', { simple: true })).toBe(34);
+      expect(backup.prepare('select generation from project_store_schema').pluck().get()).toBe(34);
       expect(readProjectTitle(backup)).toBe('Before migration');
     } finally {
       backup.close();
@@ -149,6 +149,23 @@ describe('project database pre-migration backups', () => {
         quickCheck: 'ok',
       },
     });
+  });
+
+  it('names the source generation unknown for a database without the generation table', () => {
+    createProjectDatabase({
+      schemaGeneration: null,
+      projectTitle: 'Before the generation table',
+    });
+
+    const report = createProjectDatabasePreMigrationBackup(projectDatabasePath());
+
+    expect(report).toMatchObject({
+      sourceSchemaGeneration: null,
+      targetSchemaGeneration: currentProjectStoreSchemaGeneration(),
+    });
+    expect(report?.backupPath).toMatch(
+      /project-before-migration-from-generation-unknown-to-\d+-\d{8}T\d{9}Z-[a-f0-9]{6}\.sqlite$/
+    );
   });
 
   it('validates a supplied backup and does not create a duplicate safety backup', async () => {
@@ -270,7 +287,7 @@ describe('project database pre-migration backups', () => {
   }
 
   function createProjectDatabase(input: {
-    schemaGeneration: number;
+    schemaGeneration: number | null;
     projectTitle: string;
   }): void {
     const sqlite = new Database(projectDatabasePath());
@@ -282,7 +299,17 @@ describe('project database pre-migration backups', () => {
         );
         insert into project (id, title) values ('project_a', '${input.projectTitle}');
       `);
-      sqlite.pragma(`user_version = ${input.schemaGeneration}`);
+      if (input.schemaGeneration !== null) {
+        sqlite.exec(`
+          create table project_store_schema (
+            singleton_id integer primary key not null,
+            generation integer not null
+          );
+        `);
+        sqlite
+          .prepare('insert into project_store_schema (singleton_id, generation) values (1, ?)')
+          .run(input.schemaGeneration);
+      }
     } finally {
       sqlite.close();
     }

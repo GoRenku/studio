@@ -21,6 +21,8 @@ export interface ElevenLabsOperationTarget {
 export interface ElevenLabsOperation {
   readonly inputSchema?: JsonValue;
   validate(input: Record<string, JsonValue>, target: ElevenLabsOperationTarget): void;
+  /** The request `execute` sends through the SDK for a checked input, in the SDK's own field names. */
+  nativeRequest(input: Record<string, JsonValue>, target: ElevenLabsOperationTarget): object;
   execute(
     input: Record<string, JsonValue>,
     target: ElevenLabsOperationTarget,

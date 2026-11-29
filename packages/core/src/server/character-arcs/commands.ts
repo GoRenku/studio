@@ -7,7 +7,7 @@ import type {
 } from '../../client/character-arcs/model.js';
 import { isAssetFileAvailableInSession } from '../asset-files/projection.js';
 import { readAssetFileRecordIncludingDiscarded } from '../database/access/asset-files.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type {
@@ -25,17 +25,17 @@ import { assertCharacterArcsWriteDocument, type CharacterArcValidationContext } 
 const CHARACTER_ARCS_RESOURCE_KEY = 'character-arcs';
 
 export async function validateCharacterArcs(input: ValidateCharacterArcsInput): Promise<CharacterArcsValidationReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     assertDocument(session, input);
     return {
-      ...reportBase(currentProject, [CHARACTER_ARCS_RESOURCE_KEY]),
+      ...reportBase(project, [CHARACTER_ARCS_RESOURCE_KEY]),
       arcCount: input.document.arcs.length,
     };
   });
 }
 
 export async function writeCharacterArcs(input: ValidateCharacterArcsInput): Promise<CharacterArcsWriteReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     assertDocument(session, input);
     const writtenAt = new Date().toISOString();
     let result = { written: [] as string[], cleared: [] as string[] };
@@ -43,7 +43,7 @@ export async function writeCharacterArcs(input: ValidateCharacterArcsInput): Pro
       result = replaceStoredCharacterArcs({ ...session, db: tx }, { arcs: input.document.arcs, writtenAt });
     });
     return {
-      ...reportBase(currentProject, [
+      ...reportBase(project, [
         CHARACTER_ARCS_RESOURCE_KEY,
         ...[...result.written, ...result.cleared].map(studioCastMemberSurfaceResourceKey),
       ]),
@@ -58,8 +58,8 @@ export async function writeCharacterArcs(input: ValidateCharacterArcsInput): Pro
 }
 
 export async function listCharacterArcs(input: CharacterArcsProjectInput = {}): Promise<CharacterArcListReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => ({
-    ...reportBase(currentProject, [CHARACTER_ARCS_RESOURCE_KEY]),
+  return withProject(input, ({ project, session }) => ({
+    ...reportBase(project, [CHARACTER_ARCS_RESOURCE_KEY]),
     arcs: listStoredCharacterArcs(session).map((record) => ({
       castMemberId: record.castMemberId,
       name: record.name,
@@ -71,7 +71,7 @@ export async function listCharacterArcs(input: CharacterArcsProjectInput = {}): 
 }
 
 export async function readCharacterArc(input: ReadCharacterArcInput): Promise<CharacterArcReadReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, session }) => {
     const record = readStoredCharacterArc(session, input.castMemberId);
     if (!record) {
       throw new ProjectDataError('CHARACTER_ARC_NOT_FOUND', `Cast Member ${input.castMemberId} has no character arc.`, {
@@ -80,7 +80,7 @@ export async function readCharacterArc(input: ReadCharacterArcInput): Promise<Ch
     }
     const freshness = characterArcFreshness(session, record.writtenAt);
     return {
-      ...reportBase(currentProject, [CHARACTER_ARCS_RESOURCE_KEY, studioCastMemberSurfaceResourceKey(record.castMemberId)]),
+      ...reportBase(project, [CHARACTER_ARCS_RESOURCE_KEY, studioCastMemberSurfaceResourceKey(record.castMemberId)]),
       castMemberId: record.castMemberId,
       arc: record.arc,
       writtenAt: record.writtenAt,
@@ -117,11 +117,11 @@ function readValidationContext(session: DatabaseSession, document: CharacterArcs
   };
 }
 
-function reportBase(project: { projectId: string; projectName: string }, resourceKeys: string[]) {
+function reportBase(project: { id: string; projectName: string }, resourceKeys: string[]) {
   return {
     valid: true as const,
     warnings: [],
-    project: { id: project.projectId, projectName: project.projectName },
+    project: { id: project.id, projectName: project.projectName },
     resourceKeys,
   };
 }

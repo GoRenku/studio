@@ -87,7 +87,7 @@ for (const name of ['LICENSE', 'NOTICE', 'TRADEMARKS.md']) {
   cpSync(path.join(repositoryRoot, name), path.join(productRoot, name));
 }
 mkdirSync(path.join(productRoot, 'distribution'));
-for (const name of ['install.sh', 'install.ps1', 'install-codex-plugin.mjs', 'codex-cli.mjs']) {
+for (const name of ['install.sh', 'install.ps1', 'install-codex-plugin.mjs', 'codex-cli.mjs', 'codex-app-server.mjs', 'codex-plugin-connections.mjs', 'renku-cloud-connection.mjs']) {
   cpSync(path.join(repositoryRoot, 'distribution', name), path.join(productRoot, 'distribution', name));
 }
 cpSync(path.join(repositoryRoot, 'distribution', 'claude'), path.join(productRoot, 'distribution', 'claude'), { recursive: true });

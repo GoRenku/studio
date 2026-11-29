@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { StructuredError } from '@gorenku/studio-diagnostics';
+import { PanelStateFiles } from './panel-state-files.js';
+import { PANEL_RECORD_LIFETIME, type PanelRecords, type PanelStateStorage } from './panel-state-storage.js';
 
 export type PanelActionStatus = 'pending' | 'running' | 'failed';
 
@@ -42,16 +44,19 @@ interface StoredSession<TParts extends object, TDraft, TDetails extends object, 
 }
 
 /**
- * Connection-local panel sessions with one outstanding Generate action at a time.
- * Every mutation bumps the revision so panels can ignore stale reads.
+ * Panel sessions with one outstanding Generate action at a time, kept as files
+ * that expire after a day without use. Every mutation bumps the revision so
+ * panels can ignore stale reads.
  */
 export class PanelSessionStore<TParts extends object, TDraft, TDetails extends object, TCompletion> {
-  private readonly sessions = new Map<string, StoredSession<TParts, TDraft, TDetails, TCompletion>>();
+  private readonly sessions: PanelRecords<StoredSession<TParts, TDraft, TDetails, TCompletion>>;
 
-  constructor(private readonly errors: PanelSessionErrors) {}
+  constructor(private readonly errors: PanelSessionErrors, panelState: PanelStateStorage, kind: string) {
+    this.sessions = panelState.records(kind, PANEL_RECORD_LIFETIME);
+  }
 
   create(sessionId: string, parts: TParts): PanelSessionRecord<TParts, TDetails, TCompletion> {
-    this.sessions.set(sessionId, { sessionId, parts, revision: 1, action: null, lastCompletedAction: null, consumedActionIds: new Set() });
+    this.sessions.write(sessionId, { sessionId, parts, revision: 1, action: null, lastCompletedAction: null, consumedActionIds: new Set() });
     return this.record(sessionId);
   }
 
@@ -67,13 +72,16 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
   }
 
   touch(sessionId: string): void {
-    this.session(sessionId).revision += 1;
+    const session = this.session(sessionId);
+    session.revision += 1;
+    this.save(session);
   }
 
   update(sessionId: string, change: (parts: TParts) => void): void {
     const session = this.session(sessionId);
     change(session.parts);
     session.revision += 1;
+    this.save(session);
   }
 
   startAction(sessionId: string, draft: TDraft, details: TDetails): PanelAction<TDetails> {
@@ -81,6 +89,7 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
     if (session.action && session.action.status !== 'failed') throw this.errors.busy();
     session.action = { actionId: randomUUID(), status: 'pending', details: structuredClone(details), draft: structuredClone(draft) };
     session.revision += 1;
+    this.save(session);
     return publicAction(session.action);
   }
 
@@ -92,6 +101,7 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
     session.action.status = 'running';
     session.consumedActionIds.add(actionId);
     session.revision += 1;
+    this.save(session);
     return structuredClone(session.action.draft);
   }
 
@@ -111,6 +121,7 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
     session.action = null;
     session.lastCompletedAction = completion;
     session.revision += 1;
+    this.save(session);
   }
 
   failAction(sessionId: string, actionId: string, message: string): void {
@@ -118,16 +129,17 @@ export class PanelSessionStore<TParts extends object, TDraft, TDetails extends o
     const session = this.session(sessionId);
     session.action = { ...session.action!, status: 'failed', message };
     session.revision += 1;
-  }
-
-  expire(): void {
-    this.sessions.clear();
+    this.save(session);
   }
 
   private session(sessionId: string): StoredSession<TParts, TDraft, TDetails, TCompletion> {
-    const session = this.sessions.get(sessionId);
+    const session = this.sessions.read(sessionId);
     if (!session) throw this.errors.sessionNotFound();
     return session;
+  }
+
+  private save(session: StoredSession<TParts, TDraft, TDetails, TCompletion>): void {
+    this.sessions.write(session.sessionId, session);
   }
 }
 

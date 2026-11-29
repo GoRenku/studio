@@ -8,7 +8,7 @@ import type {
   CastingEstimatedCost,
   CastingRoundSubject,
   CastingRoute,
-  GenerationLaneModel,
+  GenerationTypeModel,
 } from '@gorenku/studio-core/client';
 
 export type CastingBoardMode = 'candidates' | 'sheets';
@@ -42,8 +42,10 @@ interface CastingBoardBase {
 export interface CastingBoardCandidate {
   assetFileId: string;
   status: CastingCandidateStatus;
-  /** The round route model that generated the candidate. */
-  model: GenerationLaneModel;
+  /** The round route model that generated the candidate; null for an edited or added image. */
+  model: GenerationTypeModel | null;
+  /** True when the image is an edit of another image. */
+  isEdit: boolean;
   imageUri: string;
 }
 
@@ -54,7 +56,7 @@ export interface CastingBoardRound {
   estimatedCost: CastingEstimatedCost | null;
   expectedCount: number;
   /** Candidates still being generated per model: the route counts minus the imported candidates. */
-  pending: Array<{ model: GenerationLaneModel; count: number }>;
+  pending: Array<{ model: GenerationTypeModel; count: number }>;
   candidates: CastingBoardCandidate[];
 }
 

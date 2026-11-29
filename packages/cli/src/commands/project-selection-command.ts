@@ -13,6 +13,11 @@ export async function runProjectSelectionCommand(options: {
   homeDir?: string;
 }): Promise<number> {
   const [subcommand, projectName] = options.input;
+  if (subcommand === 'list') {
+    const { runProjectListCommand } = await import('./project-list-command.js');
+    return await runProjectListCommand(options);
+  }
+
   if (subcommand === 'current') {
     const current = await readCurrentProject({
       homeDir: options.homeDir,
@@ -119,7 +124,7 @@ export async function runProjectSelectionCommand(options: {
   }
 
   options.io.stderr.error(
-    'Usage: renku project current|open <project-name>|close|select <project-name> [--selection <json>]|migrate <project-name>'
+    'Usage: renku project list|current|open <project-name>|close|select <project-name> [--selection <json>]|migrate <project-name>'
   );
   return 1;
 }

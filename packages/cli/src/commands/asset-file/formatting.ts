@@ -1,4 +1,4 @@
-import type { AssetFilePage, AssetFileUpdateReport, AssetFileSelectionReport } from '@gorenku/studio-core/client';
+import type { AssetFilePage, AssetFileUpdateReport, AssetFileSelectionListReport, AssetFileSelectionReport, ListedAssetFile } from '@gorenku/studio-core/client';
 import type { RunAssetFileCommandOptions } from './types.js';
 import { formatOwner } from './parsing.js';
 
@@ -31,7 +31,20 @@ export function writeSelectionMutation(
   );
 }
 
-export function writeAssetFileList(options: RunAssetFileCommandOptions, page: AssetFilePage): void {
+export function writeSelectionListMutation(
+  options: RunAssetFileCommandOptions,
+  report: AssetFileSelectionListReport
+): void {
+  if (options.json) {
+    options.io.stdout.log(JSON.stringify(report, null, 2));
+    return;
+  }
+  for (const selection of report.selections) {
+    options.io.stdout.log(`Selected Asset: ${selection.selectedAssetFileId}`);
+  }
+}
+
+export function writeAssetFileList(options: RunAssetFileCommandOptions, page: AssetFilePage<ListedAssetFile>): void {
   if (options.json) {
     options.io.stdout.log(JSON.stringify(page, null, 2));
     return;

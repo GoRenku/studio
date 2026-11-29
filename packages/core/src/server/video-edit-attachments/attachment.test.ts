@@ -13,6 +13,7 @@ import { createProjectDataService } from '../project-data-service.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { attachVideoEditMedia } from './attachment.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('video.edit source-derived attachment', () => {
   let homeDir: string;
@@ -93,6 +94,7 @@ describe('video.edit source-derived attachment', () => {
         target: { kind: 'assetFile', assetFileId: source.id },
         sourceProjectRelativePath: outputPath,
         generationProvenance: provenance(sourcePath),
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(report.assetFile.id).not.toBe(source.id);
       expect(report.assetFile).toMatchObject({
@@ -134,12 +136,13 @@ describe('video.edit source-derived attachment', () => {
       target: { kind: 'shotPlan', id: plan.shotPlan.id },
       sourceProjectRelativePath: sourceOutput,
       generationProvenance: {
-        provider: 'fal-ai',
-        model: 'video/create',
+        provider: 'acme',
+        model: 'acme/video-basic',
         mediaKind: 'video',
         prompt: 'Create source.',
         request: { prompt: 'Create source.' },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     const edited = await projectData.attachGenerationMedia({
       homeDir,
@@ -147,6 +150,7 @@ describe('video.edit source-derived attachment', () => {
       target: { kind: 'assetFile', assetFileId: source.assetFile.id },
       sourceProjectRelativePath: editOutput,
       generationProvenance: provenance(source.assetFile!.projectRelativePath),
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(edited.assetFile.authoredFrom).toEqual({ kind: 'shotPlan', id: plan.shotPlan.id });
     expect(edited.assetFile.owner).toEqual(source.assetFile.owner);
@@ -226,6 +230,7 @@ describe('video.edit source-derived attachment', () => {
         generationProvenance: provenance(sourcePath),
         session: session.session,
         projectFolder,
+        files: session.files,
         idGenerator,
       })).toThrow();
     } finally {
@@ -252,6 +257,7 @@ describe('video.edit source-derived attachment', () => {
       target: { kind: 'assetFile', assetFileId: assetFileId },
       sourceProjectRelativePath: outputPath,
       generationProvenance,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
   }
 
@@ -264,8 +270,8 @@ describe('video.edit source-derived attachment', () => {
 
 function provenance(...sourcePaths: ProjectRelativePath[]) {
   return {
-    provider: 'fal-ai',
-    model: 'video/edit',
+    provider: 'acme',
+    model: 'acme/video-edit',
     mediaKind: 'video' as const,
     prompt: 'Preserve the source and extend one action.',
     request: {

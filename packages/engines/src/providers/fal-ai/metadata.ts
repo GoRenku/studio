@@ -1,4 +1,4 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
 import { retrieveProviderMetadata } from '../../shared/metadata-retrieval.js';
 import { EngineError } from '../../shared/errors.js';
 import { isJsonObject } from '../../shared/json-object.js';
@@ -7,7 +7,7 @@ const MODELS_URL = 'https://api.fal.ai/v1/models';
 
 export async function loadFalInputSchema(
   model: string,
-  context: ProviderContext,
+  context: ProviderCatalogContext,
 ): Promise<JsonValue> {
   assertExactFalEndpointId(model);
   const url = new URL(MODELS_URL);

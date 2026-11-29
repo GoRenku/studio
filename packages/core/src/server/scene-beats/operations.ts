@@ -13,7 +13,7 @@ import {
   toSceneBeatsRevisionSummary,
   writeSceneBeatsRevisionRecord,
 } from '../database/access/scene-beats.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
+import { withProject } from '../project-operation.js';
 import { createRandomIdGenerator } from '../entity-ids.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type { ApplySceneBeatsOperationsInput } from '../project-data-service-contracts.js';
@@ -34,7 +34,7 @@ export async function validateSceneBeatsOperations(
 export async function applySceneBeatsOperations(
   input: ApplySceneBeatsOperationsInput
 ): Promise<SceneBeatsOperationsReport> {
-  return withCurrentProjectSession(input, ({ currentProject, session }) => {
+  return withProject(input, ({ project, projectFolder, session }) => {
     const warnings = assertSceneBeatsOperationsInput({
       document: input.document,
       filePath: input.filePath,
@@ -94,7 +94,7 @@ export async function applySceneBeatsOperations(
       : requireSceneBeatsRevisionRecord(session, createdRevisionId);
     const storyboardInput = {
       session,
-      currentProject,
+      currentProject: { projectName: project.projectName, projectId: project.id, projectFolder },
       sceneId: input.document.sceneId,
       sceneBeatsRevisionId: createdRevisionId,
       sceneBeats: { sceneId: input.document.sceneId, beats: result.beats },
@@ -109,9 +109,9 @@ export async function applySceneBeatsOperations(
       valid: true,
       warnings,
       project: {
-        projectName: currentProject.projectName,
-        id: currentProject.projectId,
-        projectFolder: currentProject.projectFolder,
+        projectName: project.projectName,
+        id: project.id,
+        projectFolder,
       },
       resourceKeys: sceneBeatsResourceKeys({
         sceneId: input.document.sceneId,

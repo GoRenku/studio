@@ -1,7 +1,9 @@
 import type { AssetFile, AssetFileOwner } from '../../client/asset-files.js';
 import type { ProjectAssetFileDestination } from '../project-asset-files/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { assetFileOwnerResourceKeys, shotPlanAssetFileResourceKeys } from '../asset-files/resource-keys.js';
+import { resolveCastingImageEditContinuation } from './casting-continuations.js';
 import { resolveLookbookImageEditContinuation } from './lookbook-continuations.js';
 import { resolveSceneImageEditContinuation } from './scene-continuations.js';
 import { resolveShotPlanImageEditContinuation } from './shot-plan-continuations.js';
@@ -13,12 +15,14 @@ export interface ImageEditContinuation {
   destination: ProjectAssetFileDestination;
   authoredFromShotPlanId?: string;
   resourceKeys: string[];
+  /** The Casting Round an edited casting candidate or character sheet joins. */
+  castingRoundId?: string;
 }
 
 export interface ImageEditContinuationInput {
   source: AssetFile;
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
 }
 
 type ContinuationResolver = (
@@ -26,6 +30,7 @@ type ContinuationResolver = (
 ) => ImageEditContinuation | null;
 
 const continuationResolvers: ContinuationResolver[] = [
+  resolveCastingImageEditContinuation,
   resolveSubjectImageEditContinuation,
   resolveLookbookImageEditContinuation,
   resolveSceneImageEditContinuation,

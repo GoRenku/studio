@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   VISUAL_LANGUAGE_ROOT,
@@ -6,9 +5,9 @@ import {
 import {
   joinProjectRelativePath,
   normalizeProjectRelativePath,
-  resolveProjectRelativePath,
 } from './files/project-relative-paths.js';
 import { ProjectDataError } from './project-data-error.js';
+import type { ProjectFileStore } from './project-files/project-file-store.js';
 import type { ProjectRelativePath } from '../client/index.js';
 
 export const INSPIRATION_ROOT = joinProjectRelativePath(
@@ -24,12 +23,12 @@ export function readablePathSegment(name: string): string {
   return slug || 'untitled';
 }
 
-export async function allocateProjectRelativeFolderPath(input: {
-  projectFolder: string;
+export function allocateProjectRelativeFolderPath(input: {
+  files: ProjectFileStore;
   parent: ProjectRelativePath;
   label: string;
   currentProjectRelativePath?: ProjectRelativePath;
-}): Promise<ProjectRelativePath> {
+}): ProjectRelativePath {
   const segment = readablePathSegment(input.label);
   const currentProjectRelativePath = input.currentProjectRelativePath
     ? normalizeProjectRelativePath(input.currentProjectRelativePath)
@@ -42,7 +41,7 @@ export async function allocateProjectRelativeFolderPath(input: {
     if (candidate === currentProjectRelativePath) {
       return candidate;
     }
-    if (!(await pathExists(resolveProjectRelativePath(input.projectFolder, candidate)))) {
+    if (!input.files.exists(candidate)) {
       return candidate;
     }
   }
@@ -52,11 +51,11 @@ export async function allocateProjectRelativeFolderPath(input: {
   );
 }
 
-export async function allocateProjectRelativeFilePath(input: {
-  projectFolder: string;
+export function allocateProjectRelativeFilePath(input: {
+  files: ProjectFileStore;
   parent: ProjectRelativePath;
   fileName: string;
-}): Promise<ProjectRelativePath> {
+}): ProjectRelativePath {
   const normalizedFileName = normalizeFolderFileName(input.fileName);
   const parsed = path.parse(normalizedFileName);
   const name = parsed.name || 'untitled';
@@ -65,7 +64,7 @@ export async function allocateProjectRelativeFilePath(input: {
       input.parent,
       attempt === 0 ? normalizedFileName : `${name}-${attempt + 1}${parsed.ext}`
     );
-    if (!(await pathExists(resolveProjectRelativePath(input.projectFolder, candidate)))) {
+    if (!input.files.exists(candidate)) {
       return candidate;
     }
   }
@@ -97,26 +96,4 @@ export function normalizeFolderFileName(fileName: string): string {
     );
   }
   return normalized;
-}
-
-export async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await fs.access(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-export function assertResolvedPathInsideProject(
-  projectFolder: string,
-  absolutePath: string
-): void {
-  const relative = path.relative(projectFolder, absolutePath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new ProjectDataError(
-      'PROJECT_DATA079',
-      `File must be inside the project folder: ${absolutePath}.`
-    );
-  }
 }

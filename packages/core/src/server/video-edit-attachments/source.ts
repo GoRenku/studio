@@ -4,17 +4,17 @@ import { parseAssetFileOwnerKey } from '../asset-files/owner-keys.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { readAssetFileRecordIncludingDiscarded } from '../database/access/asset-files.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
-import { resolveProjectRelativePath } from '../files/project-relative-paths.js';
 import { mediaGenerationReferenceProjectPaths } from '../media-generation-review/local-media.js';
-import { statProjectFileSync } from '../project-asset-files/file-operations.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 
 export function readVideoEditSource(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   assetFileId: string;
-  generationProvenance: MediaGenerationProvenance;
+  /** When given, it must describe a video and name the source file once. */
+  generationProvenance?: MediaGenerationProvenance | null;
 }): AssetFile {
   const record = readAssetFileRecordIncludingDiscarded(input.session, input.assetFileId);
   const assetFile = record
@@ -26,33 +26,34 @@ export function readVideoEditSource(input: {
   if (!assetFile || assetFile.mediaKind !== 'video') {
     throw sourceInvalid();
   }
-  if (input.generationProvenance.mediaKind !== 'video') {
+  if (input.generationProvenance) {
+    assertVideoEditProvenance(input.generationProvenance, assetFile.projectRelativePath);
+  }
+  const file = assetFile;
+  if (input.files.stat(file.projectRelativePath)?.kind !== 'file') {
+    throw new ProjectDataError(
+      'CORE_VIDEO_EDIT_SOURCE_INVALID',
+      'video.edit source AssetFile is not available in the Project folder.',
+    );
+  }
+  return assetFile;
+}
+
+function assertVideoEditProvenance(generationProvenance: MediaGenerationProvenance, sourcePath: string): void {
+  if (generationProvenance.mediaKind !== 'video') {
     throw new ProjectDataError(
       'CORE_MEDIA_GENERATION_PROVENANCE_INVALID',
       'video.edit provenance must describe video media.',
     );
   }
-  const provenancePaths = mediaGenerationReferenceProjectPaths(
-    input.generationProvenance.request,
-  );
-  const matchedPaths = provenancePaths.filter((projectRelativePath) =>
-    assetFile.projectRelativePath === projectRelativePath,
-  );
+  const matchedPaths = mediaGenerationReferenceProjectPaths(generationProvenance.request)
+    .filter((projectRelativePath) => projectRelativePath === sourcePath);
   if (matchedPaths.length === 0) {
     throw new ProjectDataError(
       'CORE_VIDEO_EDIT_SOURCE_REFERENCE_MISSING',
       'video.edit provenance must reference one current file from the source Asset.',
     );
   }
-  const file = assetFile;
-  statProjectFileSync(
-    resolveProjectRelativePath(input.projectFolder, file.projectRelativePath),
-    {
-      code: 'CORE_VIDEO_EDIT_SOURCE_INVALID',
-      message: 'video.edit source AssetFile is not available in the Project folder.',
-    },
-  );
-  return assetFile;
 }
 
 function sourceInvalid(): ProjectDataError {

@@ -4,7 +4,7 @@ import { registerAppTool } from '@modelcontextprotocol/ext-apps/server';
 import type { z } from 'zod';
 import { createProjectDataService, type StudioProjectRef } from '@gorenku/studio-core/server';
 import { assertGenerationReviewCapability } from '../generation-review-capabilities.js';
-import { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { createPanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { CastingBoard, CastingBoardMode } from './contracts.js';
 import { castingBoardToolResult } from './diagnostics.js';
 import { castingBoardOpenSchema } from './schemas.js';
@@ -50,6 +50,6 @@ export async function openCastingBoard(state: CastingBoardState, input: CastingB
   const resolve = SUBJECT_RESOLVERS[input.mode] as (input: CastingBoardOpening, projectRef: StudioProjectRef, homeDir?: string) => Promise<CastingBoardSubject>;
   const subject = await resolve(input, projectRef, homeDir);
   const sessionId = randomUUID();
-  const record = state.create(sessionId, { projectRef, subject, media: new PanelMediaRegistry(CASTING_BOARD_SCHEME, sessionId) });
+  const record = state.create(sessionId, { projectRef, subject, media: createPanelMediaRegistry(CASTING_BOARD_SCHEME, sessionId) });
   return projectCastingBoard(record, homeDir);
 }

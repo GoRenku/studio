@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   buildDiagnosticResult,
@@ -10,32 +9,31 @@ import type {
   VisualLanguageCatalog,
   VisualLanguageCatalogEntry,
 } from '../../../client/index.js';
-import { resolveBundledVisualLanguageCatalogRoot } from './bundled-catalog.js';
+import { currentCoreHost } from '../../core-host/core-host.js';
+import { listBundledVisualLanguageCatalogFiles } from './bundled-catalog.js';
 import { VisualLanguageCatalogError } from './errors.js';
 import type { CatalogReadContext } from './contracts.js';
 import {
   findExplanationFiles,
   readRequiredCatalogFile,
+  requireCatalogFile,
   resolveCatalogEntryPath,
-  toCatalogRelativePath,
 } from './file-resolution.js';
 import {
   parseCatalogFrontmatter,
   readExplanationFrontmatter,
 } from './frontmatter.js';
 
+/** The Visual Language Catalog that ships with this Renku. */
 export async function readVisualLanguageCatalog(
 ): Promise<VisualLanguageCatalog> {
-  return readVisualLanguageCatalogFromRoot(
-    await resolveBundledVisualLanguageCatalogRoot()
-  );
-}
-
-export async function readVisualLanguageCatalogFromRoot(
-  catalogRoot: string
-): Promise<VisualLanguageCatalog> {
-  const context: CatalogReadContext = { catalogRoot, issues: [] };
-  const explanationPaths = await findExplanationFiles(catalogRoot);
+  const files = currentCoreHost().productFiles;
+  const context: CatalogReadContext = {
+    files,
+    catalogFiles: new Set(await listBundledVisualLanguageCatalogFiles(files)),
+    issues: [],
+  };
+  const explanationPaths = findExplanationFiles(context.catalogFiles);
   const entries = (
     await Promise.all(
       explanationPaths.map((explanationPath) =>
@@ -75,22 +73,12 @@ export async function readVisualLanguageCatalogFromRoot(
 export async function readVisualLanguageCatalogEntry(
   input: ReadVisualLanguageCatalogEntryInput
 ): Promise<VisualLanguageCatalogEntry> {
-  return readVisualLanguageCatalogEntryFromRoot(
-    await resolveBundledVisualLanguageCatalogRoot(),
-    input.id
-  );
-}
-
-export async function readVisualLanguageCatalogEntryFromRoot(
-  catalogRoot: string,
-  id: string
-): Promise<VisualLanguageCatalogEntry> {
-  const catalog = await readVisualLanguageCatalogFromRoot(catalogRoot);
-  const entry = catalog.entries.find((candidate) => candidate.id === id);
+  const catalog = await readVisualLanguageCatalog();
+  const entry = catalog.entries.find((candidate) => candidate.id === input.id);
   if (!entry) {
     throw new VisualLanguageCatalogError(
       'VISUAL_LANGUAGE_CATALOG011',
-      `Visual language catalog entry ${id} was not found.`,
+      `Visual language catalog entry ${input.id} was not found.`,
       {
         suggestion:
           'List the catalog entries and use one of the returned stable entry ids.',
@@ -104,10 +92,18 @@ async function readCatalogEntryFromExplanation(
   context: CatalogReadContext,
   explanationPath: string
 ): Promise<VisualLanguageCatalogEntry | null> {
-  const entryDir = path.dirname(explanationPath);
-  const catalogPath = toCatalogRelativePath(context.catalogRoot, explanationPath);
+  const entryDir = path.posix.dirname(explanationPath);
+  const catalogPath = explanationPath;
+  const explanation = await context.files.readText('visualLanguageCatalog', explanationPath);
+  if (explanation === null) {
+    throw new VisualLanguageCatalogError(
+      'VISUAL_LANGUAGE_CATALOG999',
+      `The bundled Visual Language Catalog changed while it was read: ${catalogPath} is gone.`,
+      { suggestion: 'Try again.' }
+    );
+  }
   const { frontmatter, body } = parseCatalogFrontmatter(
-    await fs.readFile(explanationPath, 'utf8'),
+    explanation,
     context,
     catalogPath
   );
@@ -141,7 +137,7 @@ async function readCatalogEntryFromExplanation(
     sourcePath: catalogPath,
     field: 'promptTemplate',
   });
-  await readRequiredCatalogFile(context, {
+  requireCatalogFile(context, {
     filePath: illustrationPath,
     sourcePath: catalogPath,
     field: 'illustration.file',
@@ -158,7 +154,7 @@ async function readCatalogEntryFromExplanation(
     explanationMarkdown: body.trim(),
     promptTemplateMarkdown: promptTemplateMarkdown.trim(),
     illustration: {
-      catalogRelativePath: toCatalogRelativePath(context.catalogRoot, illustrationPath),
+      catalogRelativePath: illustrationPath,
       mediaKind: metadata.illustration.mediaKind,
     },
     tags: metadata.tags,

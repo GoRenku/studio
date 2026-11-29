@@ -8,6 +8,11 @@ export interface ScreenplayStructureResource {
   orderedSceneIds: SceneId[];
 }
 
+/** The screenplay, or part of it, as plain text. */
+export interface ScreenplayTextReport {
+  text: string;
+}
+
 export interface ScreenplaySectionResource {
   section: ScreenplaySection;
   structure: ScreenplayStructureEntry[];

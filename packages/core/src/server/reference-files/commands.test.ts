@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { renameSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import os from 'node:os';
@@ -7,15 +6,13 @@ import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createProjectDataService } from '../project-data-service.js';
+import '../testing/install-local-core-host.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { closeProjectStore, openProjectStore } from '../database/lifecycle/store.js';
+import { LocalProjectFileStore } from '../project-files/local-project-file-store.js';
 import { projects } from '../schema/project.js';
 import { trashItems } from '../schema/trash.js';
-
-vi.mock('node:fs', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs')>();
-  return { ...actual, renameSync: vi.fn(actual.renameSync) };
-});
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 describe('retained reference files', () => {
   const service = createProjectDataService();
@@ -193,7 +190,7 @@ describe('retained reference files', () => {
       files: [{ sourceProjectRelativePath: `research/${name}` }] });
     expect(imported.assetFiles[0]).toMatchObject({ mediaKind, mimeType });
     const resolved = await service.resolveProjectAssetFileById({ ...input(), assetFileId: imported.assetFiles[0]!.id });
-    expect(await fs.readFile(resolved.absolutePath, 'utf8')).toBe('opaque bytes');
+    expect(await fs.readFile(localFilePath(resolved.delivery), 'utf8')).toBe('opaque bytes');
   });
 
 
@@ -227,14 +224,20 @@ describe('retained reference files', () => {
     const session = openProjectStore({ projectFolder, create: false });
     session.db.run(sql.raw("CREATE TRIGGER fail_folder_rename BEFORE UPDATE ON inspiration_folder BEGIN SELECT RAISE(ABORT, 'injected metadata failure'); END"));
     session.close();
-    const actual = await vi.importActual<typeof import('node:fs')>('node:fs');
-    vi.mocked(renameSync).mockImplementationOnce(actual.renameSync).mockImplementationOnce(() => {
-      throw new Error('Injected rollback move failure');
-    });
-    await expect(service.renameInspirationFolder({ ...input(), folderId: inspiration.id, name: 'New room' }))
-      .rejects.toMatchObject({ code: 'CORE_INSPIRATION_FOLDER_RENAME_ROLLBACK_FAILED',
-        issues: [expect.objectContaining({ location: expect.objectContaining({ path: ['folderId'] }) })],
-        suggestion: expect.stringContaining(inspiration.projectRelativePath) });
+    const move = LocalProjectFileStore.prototype.move;
+    const moves = vi.spyOn(LocalProjectFileStore.prototype, 'move')
+      .mockImplementationOnce(function (this: LocalProjectFileStore, from, to) { move.call(this, from, to); })
+      .mockImplementationOnce(() => {
+        throw new Error('Injected rollback move failure');
+      });
+    try {
+      await expect(service.renameInspirationFolder({ ...input(), folderId: inspiration.id, name: 'New room' }))
+        .rejects.toMatchObject({ code: 'CORE_INSPIRATION_FOLDER_RENAME_ROLLBACK_FAILED',
+          issues: [expect.objectContaining({ location: expect.objectContaining({ path: ['folderId'] }) })],
+          suggestion: expect.stringContaining(inspiration.projectRelativePath) });
+    } finally {
+      moves.mockRestore();
+    }
     const resource = await service.readInspirationFolder({ ...input(), folderId: inspiration.id });
     expect(resource.folder).toEqual(inspiration);
     expect(await fs.readdir(path.dirname(path.join(projectFolder, inspiration.projectRelativePath))))
@@ -250,7 +253,8 @@ describe('retained reference files', () => {
     session.db.update(projects).set({ assetFileBackfillVersion: 0 }).run();
     session.close();
     closeProjectStore({ projectFolder });
-    const script = `import { createProjectDataService } from ${JSON.stringify(path.join(process.cwd(), 'dist/server/index.js'))};
+    const script = `import { createLocalCoreHost, createProjectDataService, installProcessCoreHost } from ${JSON.stringify(path.join(process.cwd(), 'dist/server/index.js'))};
+      installProcessCoreHost(createLocalCoreHost());
       const service = createProjectDataService();
       const files = await service.listAssetFiles(${JSON.stringify({ ...input(), owner: { kind: 'project' }, type: 'research_reference' })});
       process.stdout.write(JSON.stringify(files.map(file => file.id)));`;

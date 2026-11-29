@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,14 +90,47 @@ export default defineConfig(({ mode }) => {
         name: 'renku-studio-api',
         apply: 'serve',
         async configureServer(server) {
-          const { createStudioApiMiddleware } = await import('./server/app');
+          const { createStudioApiMiddleware } = await import('./server/vite-studio-api-middleware');
+          const { attachStudioConnections } = await import('./server/studio-connections');
+          const { attachFdxExportCheck } = await import('./server/fdx-export-check');
+          const { LocalStudioBrowserSessionStore } = await import('./server/local-browser-session-store');
           const {
             STUDIO_RUNTIME_HEARTBEAT_INTERVAL_MS,
             claimStudioRuntimeDescriptor,
+            createLocalCoreHost,
+            createProjectDataService,
+            installProcessCoreHost,
+            createLocalProviderAvailabilityReader,
             createStudioCliNotificationToken,
             heartbeatStudioRuntimeDescriptor,
             releaseStudioRuntimeDescriptor,
+            removeStudioEventLogBeforeConnections,
           } = await import('@gorenku/studio-core/server');
+          installProcessCoreHost(createLocalCoreHost());
+          await removeStudioEventLogBeforeConnections({ homeDir: studioE2eIsolatedHomeDirectory });
+          const browserSessions = new LocalStudioBrowserSessionStore({ homeDir: studioE2eIsolatedHomeDirectory });
+          const connections = server.httpServer
+            ? attachStudioConnections({
+                // Studio's dev server runs over HTTP/1.1, never HTTP/2.
+                server: server.httpServer as Server,
+                token: studioRuntimeToken,
+                store: browserSessions,
+                homeDir: studioE2eIsolatedHomeDirectory,
+                log: (message) => server.config.logger.error(message),
+              })
+            : null;
+          const fdxExportCheck = attachFdxExportCheck({
+            store: browserSessions,
+            projectData: createProjectDataService(),
+            homeDir: studioE2eIsolatedHomeDirectory,
+            log: (message) => server.config.logger.error(message),
+          });
+          // The dev server starts Studio without the CLI, so it composes the
+          // providers itself: Renku's real providers in development, the
+          // fictional ones in browser tests.
+          const providerCatalog = isStudioE2eServer
+            ? (await import('@gorenku/studio-engines/testing')).FICTIONAL_PROVIDER_DESCRIPTORS
+            : (await import('@gorenku/studio-engines')).listProviderDescriptors();
           let descriptor: StudioRuntimeDescriptor | null = null;
           let heartbeat: ReturnType<typeof setInterval> | null = null;
           const cliNotificationToken = createStudioCliNotificationToken();
@@ -130,8 +164,9 @@ export default defineConfig(({ mode }) => {
                   },
                 });
             void runtimeDescriptorClaim
-              .then((nextDescriptor) => {
+              .then(async (nextDescriptor) => {
                 descriptor = nextDescriptor;
+                await browserSessions.attachServer(nextDescriptor.serverInstanceId);
                 heartbeat = setInterval(() => {
                   if (!descriptor) {
                     return;
@@ -161,6 +196,8 @@ export default defineConfig(({ mode }) => {
           });
 
           server.httpServer?.once('close', () => {
+            connections?.close();
+            fdxExportCheck.close();
             if (heartbeat) {
               clearInterval(heartbeat);
               heartbeat = null;
@@ -190,11 +227,16 @@ export default defineConfig(({ mode }) => {
                 void server.close();
               },
               homeDir: studioE2eIsolatedHomeDirectory,
+              providerAvailability: createLocalProviderAvailabilityReader({
+                homeDir: studioE2eIsolatedHomeDirectory,
+                providerCatalog,
+              }),
+              providerCatalog,
             })
           );
         },
         transformIndexHtml(html) {
-          const script = createStudioBootstrapScript(studioRuntimeToken);
+          const script = createStudioBootstrapScript(studioRuntimeToken, 'local');
           return html.includes('</head>')
             ? html.replace('</head>', `${script}</head>`)
             : `${script}${html}`;

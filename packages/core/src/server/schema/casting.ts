@@ -119,8 +119,8 @@ export const castingCandidates = sqliteTable(
       .notNull()
       .references(() => castingRounds.id),
     status: text('status', { enum: ['candidate', 'hidden'] }).notNull(),
-    /** The Skill model key of the round route that generated the candidate. */
-    modelKey: text('model_key').notNull(),
+    /** The Skill model key of the round route that generated the image; null for an edited or added image. */
+    modelKey: text('model_key'),
   },
   (table) => [index('casting_candidate_round_idx').on(table.castingRoundId)],
 );

@@ -9,6 +9,7 @@ import type { MediaGenerationLookbookContext } from '../../client/media-generati
 import type { Screenplay } from '../../client/screenplay/index.js';
 import type { DiagnosticIssue } from '@gorenku/studio-diagnostics';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { GenerationAssetFiles } from './reference-assets.js';
 import { buildAssetFilePurposeContext } from './purposes/asset-file.js';
 import { buildCastPurposeContext } from './purposes/cast.js';
@@ -25,6 +26,7 @@ export interface MediaGenerationPurposeBuildInput {
   assetFiles: GenerationAssetFiles;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   screenplay: Screenplay;
   purpose: MediaPurpose;
   target: ReadMediaGenerationContextInput['target'];

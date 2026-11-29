@@ -31,7 +31,7 @@ describe('BeatStoryboardImageCandidatesDialog', () => {
           needsStoryboardImage: false,
           images: [{
             id: 'asset_1',
-            generationProvenance: { provider: 'fal-ai' },
+            generationProvenance: { provider: 'acme' },
             mediaKind: 'image', url: '/image.png',
           }],
         }],

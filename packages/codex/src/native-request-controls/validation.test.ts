@@ -1,6 +1,7 @@
 import type { JsonValue } from '@gorenku/studio-core/client';
 import { createDiagnosticError, StructuredError } from '@gorenku/studio-diagnostics';
 import { describe, expect, it } from 'vitest';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import type { NativeRequestControl, NativeRequestControls } from './contracts.js';
 import { readJsonPointer } from './json-pointer.js';
 import { nativeRequestControlIssues, nativeRequestValueIssues } from './validation.js';
@@ -12,11 +13,11 @@ function assertValid(issues: ReturnType<typeof issue>[]): void {
 }
 
 function validateFieldValue(control: NativeRequestControl, value: JsonValue | undefined): void {
-  assertValid(nativeRequestValueIssues(control, value, issue, ['value']));
+  assertValid(nativeRequestValueIssues(control, value, issue, FICTIONAL_PROVIDER_CATALOG, ['value']));
 }
 
 function validateControls(controls: NativeRequestControls): void {
-  assertValid(nativeRequestControlIssues(controls, issue));
+  assertValid(nativeRequestControlIssues(controls, issue, FICTIONAL_PROVIDER_CATALOG));
 }
 
 describe('Native Request Controls', () => {
@@ -52,13 +53,13 @@ describe('Native Request Controls', () => {
   it('keeps unsafe transport values out of accepted settings', () => {
     const field: NativeRequestControl = { key: '/url', label: 'URL', kind: 'text' };
     expect(() => validateFieldValue(field, '/private/local.png')).toThrow(expect.objectContaining({ code: 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE' }));
-    expect(() => validateFieldValue(field, 'https://fal.media/temporary.png')).toThrow();
+    expect(() => validateFieldValue(field, 'https://files.acme.test/temporary.png')).toThrow();
   });
 
   it('checks every choice before exposing controls, including choices that are not selected', () => {
     const field: NativeRequestControl = {
       key: '/reference', label: 'Reference', kind: 'enum', initialValue: 'prepared',
-      options: [{ label: 'Prepared', value: 'prepared' }, { label: 'Uploaded', value: 'https://fal.media/temporary.png' }],
+      options: [{ label: 'Prepared', value: 'prepared' }, { label: 'Uploaded', value: 'https://files.acme.test/temporary.png' }],
     };
     expect(() => validateControls({ groups: [{ label: 'References', fields: [field] }] })).toThrow(expect.objectContaining({ code: 'CORE_MEDIA_GENERATION_REVIEW_UNSAFE' }));
     expect(() => validateControls({ groups: [{ label: 'References', fields: [{ key: '/options', label: 'Options', kind: 'object', properties: [{ ...field, key: 'reference' }] }] }] })).toThrow();
@@ -87,7 +88,7 @@ describe('Native Request Controls', () => {
       { key: '/size', label: 'Size', kind: 'number', minimum: 5, maximum: 1 },
       { key: '/mode', label: 'Mode', kind: 'enum' },
       { key: '/size', label: 'Size again', kind: 'number', initialValue: 'large' },
-    ] }] }, issue, ['controls']);
+    ] }] }, issue, FICTIONAL_PROVIDER_CATALOG, ['controls']);
     expect(issues.map((entry) => entry.location.path.join('.'))).toEqual([
       'controls.groups.0.fields.0.key',
       'controls.groups.0.fields.1',

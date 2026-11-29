@@ -11,22 +11,26 @@ import { validateMediaGenerationProvenance } from '../asset-files/generation-pro
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { assetFileSelectionTargetForOwnerType } from '../asset-files/selection.js';
 import { readProjectRecord } from '../database/access/project.js';
+import type { CastingRound } from '../../client/casting/model.js';
+import { castingRoundSelectionTarget } from '../casting/rounds/round-images.js';
 import { readCastingRoundRecord } from '../database/access/casting/rounds.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
 import { requireLookbookRecordById } from '../database/access/lookbook.js';
 import { ProjectDataError } from '../project-data-error.js';
 import {
   generatedMediaAttachmentResourceKeys,
-  generationAttachmentAssetFileType,
   resolveGeneratedMediaAttachment,
 } from './attachment-destinations.js';
+import { attachmentOrigin } from './attachment-origin.js';
 import { persistGeneratedMediaAttachment } from './attachment-persistence.js';
 import { attachShotPlanDialogueAudio } from '../shot-plan-dialogue-audio/attachment.js';
 import { attachImageEditMedia } from '../image-edit-attachments/index.js';
 import { attachVideoEditMedia } from '../video-edit-attachments/index.js';
 import { resolveClipAttachmentRevision, resolveClipAttachmentTarget } from '../shot-plan-clips/attachment.js';
 import { validatePrevisGenerationSource } from '../shot-plan-previs/generation-source.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export interface AttachGenerationMediaInput {
   purpose: MediaPurpose;
@@ -41,7 +45,10 @@ export interface AttachGenerationMediaInput {
   clipId?: string;
   takeTitle?: string;
   sourceTakeId?: string;
-  /** For a casting candidate: the Skill model key of the round route that generated it. */
+  /**
+   * For a casting candidate or character sheet: the Skill model key of the round route that
+   * generated it. Required with a generation record; omitted for an outside image.
+   */
   castingModelKey?: string;
 }
 
@@ -60,19 +67,21 @@ export interface GenerationMediaAttachmentReport {
 export function attachGenerationMedia(request: AttachGenerationMediaInput & {
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
+  providerCatalog: ProviderCatalog;
 }): GenerationMediaAttachmentReport {
   const input = { ...request, target: resolveClipAttachmentTarget(request.session, request) };
   const clipRevisionId = resolveClipAttachmentRevision(input.session, input);
   const previsRevisionId = validatePrevisGenerationSource(input.session, { ...input, previsRevisionId: clipRevisionId ?? input.previsRevisionId });
   const generationProvenance = input.generationProvenance === undefined
     ? null
-    : validateMediaGenerationProvenance(input.generationProvenance);
+    : validateMediaGenerationProvenance(input.generationProvenance, input.providerCatalog);
   if (input.purpose === 'image.edit') {
-    if (input.target.kind !== 'assetFile' || !generationProvenance) {
+    if (input.target.kind !== 'assetFile') {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'image.edit attachment requires an Asset target and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'image.edit attachment requires an Asset target: the image being edited.',
       );
     }
     return attachImageEditMedia({
@@ -83,10 +92,10 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     });
   }
   if (input.purpose === 'video.edit') {
-    if (input.target.kind !== 'assetFile' || !generationProvenance) {
+    if (input.target.kind !== 'assetFile') {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'video.edit attachment requires an Asset target and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'video.edit attachment requires an Asset target: the video being edited.',
       );
     }
     return attachVideoEditMedia({
@@ -97,10 +106,10 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     });
   }
   if (input.purpose === 'shot-plan.dialogue-audio') {
-    if (input.target.kind !== 'shotPlan' || !generationProvenance || !input.turnRange) {
+    if (input.target.kind !== 'shotPlan' || !input.turnRange) {
       throw new ProjectDataError(
-        'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-        'Shot Plan Dialogue Audio attachment requires a Shot Plan target, turn range, and exact provenance.',
+        'CORE_GENERATION_ATTACHMENT_TARGET_INVALID',
+        'Shot Plan Dialogue Audio attachment requires a Shot Plan target and a turn range.',
       );
     }
     const attached = attachShotPlanDialogueAudio({
@@ -130,13 +139,6 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
       },
     };
   }
-  const assetFileType = generationAttachmentAssetFileType(input.purpose);
-  if (requiresGenerationProvenance(assetFileType) && !generationProvenance) {
-    throw new ProjectDataError(
-      'CORE_MEDIA_GENERATION_PROVENANCE_REQUIRED',
-      `${input.purpose} attachments require exact media generation provenance.`,
-    );
-  }
   const attachment = resolveGeneratedMediaAttachment({
     purpose: input.purpose,
     target: input.target,
@@ -150,12 +152,14 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     );
   }
   validateLookbookKind(input);
-  const selectionTarget = input.select
-    ? assetFileSelectionTargetForOwnerType(
-        attachment.destination.owner,
-        attachment.assetFileType,
-      )
+  const castingRound = attachment.castingRoundId
+    ? readCastingRoundRecord(input.session, attachment.castingRoundId)
     : null;
+  const selectionTarget = !input.select
+    ? null
+    : castingRound
+      ? castingRoundSelectionTarget(castingRound)
+      : assetFileSelectionTargetForOwnerType(attachment.destination.owner, attachment.assetFileType);
   const authoredFromShotPlanId = input.target.kind === 'shotPlan'
     ? input.target.id
     : null;
@@ -163,7 +167,7 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
     previsRevisionId,
     clipTake: input.clipId ? { clipId: input.clipId, title: input.takeTitle, sourceTakeId: input.sourceTakeId } : undefined,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     idGenerator: input.idGenerator,
     now: new Date().toISOString(),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -173,13 +177,13 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
       mediaKind: attachment.mediaKind,
       title: input.title?.trim() || attachment.label,
       ...normalizeAssetFileMetadata(input.assetFileMetadata ?? {}),
-      origin: generationProvenance ? 'generated' : 'external',
+      origin: attachmentOrigin(generationProvenance),
     },
     ...(selectionTarget ? { selectionTarget } : {}),
     ...(generationProvenance ? { generationProvenance } : {}),
     ...(authoredFromShotPlanId ? { authoredFromShotPlanId } : {}),
-    ...(attachment.castingRoundId
-      ? { castingCandidate: castingCandidate(input.session, attachment.castingRoundId, input.castingModelKey) }
+    ...(castingRound
+      ? { castingCandidate: castingCandidate(castingRound, input.castingModelKey, generationProvenance !== null) }
       : {}),
   });
   const project = readProjectRecord(input.session);
@@ -215,29 +219,26 @@ export function attachGenerationMedia(request: AttachGenerationMediaInput & {
   };
 }
 
-/** A casting candidate names which of its round's routes generated it. */
+/**
+ * A generated round image names which of its round's routes made it; an outside image without a
+ * generation record may name none and shows as added.
+ */
 function castingCandidate(
-  session: DatabaseSession,
-  roundId: string,
-  modelKey: string | undefined
-): { roundId: string; modelKey: string } {
-  const round = readCastingRoundRecord(session, roundId);
-  if (!modelKey || !round?.routes.some((route) => route.model.key === modelKey)) {
+  round: CastingRound,
+  modelKey: string | undefined,
+  hasGenerationRecord: boolean
+): { roundId: string; modelKey: string | null } {
+  if (modelKey === undefined && !hasGenerationRecord) {
+    return { roundId: round.id, modelKey: null };
+  }
+  if (!modelKey || !round.routes.some((route) => route.model.key === modelKey)) {
     throw new ProjectDataError(
       'CASTING_CANDIDATE_MODEL_INVALID',
-      'A casting candidate must name the model key of one of its round\'s routes.',
-      { suggestion: `Pass --casting-model with one of: ${round?.routes.map((route) => route.model.key).join(', ') ?? 'the round routes'}.` },
+      'A generated casting image must name the model key of one of its round\'s routes.',
+      { suggestion: `Pass --casting-model with one of: ${round.routes.map((route) => route.model.key).join(', ') || 'the round routes'}.` },
     );
   }
-  return { roundId, modelKey };
-}
-
-function requiresGenerationProvenance(assetFileType: string): boolean {
-  return assetFileType === 'shot_plan_video'
-    || assetFileType === 'shot_plan_video_first_frame'
-    || assetFileType === 'shot_plan_video_last_frame'
-    || assetFileType === 'shot_plan_video_storyboard'
-    || assetFileType === 'shot_plan_video_reference';
+  return { roundId: round.id, modelKey };
 }
 
 function validateLookbookKind(

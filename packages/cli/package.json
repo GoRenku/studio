@@ -12,6 +12,18 @@
     ".": {
       "types": "./dist/cli.d.ts",
       "import": "./dist/cli.js"
+    },
+    "./runtime-composition": {
+      "types": "./dist/runtime-composition/index.d.ts",
+      "import": "./dist/runtime-composition/index.js"
+    },
+    "./provider-composition": {
+      "types": "./dist/runtime-composition/provider-composition.d.ts",
+      "import": "./dist/runtime-composition/provider-composition.js"
+    },
+    "./codex-provider-composition": {
+      "types": "./dist/runtime-composition/codex-provider-composition.d.ts",
+      "import": "./dist/runtime-composition/codex-provider-composition.js"
     }
   },
   "engines": {

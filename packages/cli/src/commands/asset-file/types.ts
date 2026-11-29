@@ -25,5 +25,6 @@ export interface AssetFileCommandFlags {
   limit?: number;
   cursor?: string;
   replace?: boolean;
+  includeGenerationProvenance?: boolean;
 }
 

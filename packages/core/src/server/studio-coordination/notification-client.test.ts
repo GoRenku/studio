@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { resolveStudioEventStorePath } from './event-store.js';
+import { resolveStudioEventStorePath } from '../account-state/local-studio-event-log.js';
+import { currentCoreHost, runWithCoreHost, type CoreHost } from '../core-host/core-host.js';
 import {
   notifyStudioGenerationPreviews,
   notifyStudioProjectResourcesChanged,
@@ -14,6 +15,11 @@ import {
   claimStudioRuntimeDescriptor,
   resolveStudioRuntimeDescriptorPath,
 } from './runtime-descriptor.js';
+import { createStudioCoordinationService } from './service.js';
+
+function cloudHost(): CoreHost {
+  return { ...currentCoreHost(), edition: { kind: 'cloud', publicOrigin: 'https://cloud.renku.example' } };
+}
 
 describe('Studio notification client', () => {
   let homeDir: string;
@@ -160,7 +166,7 @@ describe('Studio notification client', () => {
     const received: unknown[] = [];
     const server = await startNotificationServer(async (request) => {
       received.push(JSON.parse(await readRequestBody(request)));
-      return { status: 200, body: JSON.stringify({ event: { id: 'studio_event_test' } }) };
+      return { status: 200, body: JSON.stringify({ eventId: 'studio_event_test', delivery: 'delivered' }) };
     });
     servers.push(server);
     await claimStudioRuntimeDescriptor({
@@ -185,6 +191,30 @@ describe('Studio notification client', () => {
     })).resolves.toEqual({ status: 'delivered' });
 
     expect(received).toEqual([expect.objectContaining({ previews })]);
+  });
+
+  it.each([
+    ['F5: passes on that the previews wait for a tab', { eventId: 'studio_event_test', delivery: 'waiting' }, { status: 'waiting' }],
+    ['reports an answer that does not say where the previews went as failed', { eventId: 'studio_event_test' }, { status: 'deliveryFailed' }],
+  ])('%s', async (_name, answer, expected) => {
+    const server = await startNotificationServer(async () => ({ status: 200, body: JSON.stringify(answer) }));
+    servers.push(server);
+    await claimStudioRuntimeDescriptor({
+      homeDir,
+      host: '127.0.0.1',
+      port: server.port,
+      serverUrl: server.url,
+      cliNotificationToken: 'notification-token-test',
+    });
+
+    await expect(notifyStudioGenerationPreviews({
+      homeDir,
+      notification: {
+        projectRef: { name: 'constantinople', id: 'project_test0001', storageRoot: '/tmp/projects' },
+        previews: [{ references: [] }] as never,
+        source: { kind: 'cli', command: 'generation preview show' },
+      },
+    })).resolves.toMatchObject(expected);
   });
 
   it('reports deliveryFailed for server rejection', async () => {
@@ -257,6 +287,20 @@ describe('Studio notification client', () => {
       serverUrl: server.url,
       detail: 'Studio notification request timed out after 20ms.',
     });
+  });
+
+  it('G4: in Renku Cloud records the change and the preview request in the account\'s Studio events, with no Studio program to reach', async () => {
+    const notification = notificationFixture();
+    const preview = { kind: 'image', prompt: 'A stone harbor at dawn.' } as never;
+    const answers = await runWithCoreHost(cloudHost(), async () => ({
+      changed: await notifyStudioProjectResourcesChanged({ homeDir, notification }),
+      previewed: await notifyStudioGenerationPreviews({ homeDir, notification: { projectRef: notification.projectRef, previews: [preview], source: notification.source } }),
+    }));
+
+    expect(answers).toEqual({ changed: { status: 'delivered' }, previewed: { status: 'waiting' } });
+    const { events } = await createStudioCoordinationService({ homeDir }).readStudioEvents();
+    expect(events.map((event) => event.type)).toEqual(['studio.projectResourcesChanged', 'studio.generationPreviewsRequested']);
+    expect(events[0]).toMatchObject({ projectRef: notification.projectRef, resourceKeys: ['surface:story-arc'], operationId: 'studio_operation_test' });
   });
 });
 

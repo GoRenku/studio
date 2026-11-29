@@ -82,6 +82,9 @@ Static tests:
 Runtime tests:
 
 - `packages/cli/src/cli.test.ts`
+- `packages/cli/tests/integration/valid-false-exit-codes.test.ts` (every
+  command family that answers `valid: false` exits 1, which `renku_command`
+  batches rely on to stop at a failure)
 
 Forbidden capabilities:
 
@@ -180,6 +183,10 @@ Runtime tests:
 
 - `packages/core/src/server/media-generation-review/document.test.ts`
 - `packages/core/src/server/media-generation-review/preview.test.ts`
+- `packages/core/src/server/generation-jobs/generation-jobs.test.ts` (an
+  import whose review changed since its job was recorded, or whose receipt
+  holds a secret or signed link, writes nothing; a failed list import leaves
+  no row, file or job change)
 - `packages/studio/src/features/media-generation-request/media-generation-request-view.test.tsx`
 
 Forbidden capabilities:
@@ -279,3 +286,86 @@ Forbidden capabilities:
   `packages/core/src/server/character-arcs/`;
 - route-, CLI- or React-local rules about who has an arc, reference
   resolution, scene presence or arc validity.
+
+### Cloud Packages Stay At The Edge
+
+Owner docs:
+
+- `docs/decisions/0134-run-the-cloud-edition-as-one-sandbox-per-person.md`
+- `docs/decisions/0137-reach-renku-cloud-only-through-the-ai-apps-tools.md`
+- `docs/architecture/cloud-edition.md`
+
+Static tests:
+
+- `packages/sandbox/src/architecture.test.ts`, which also holds the sandbox's
+  program runners to three modules: the command runner (the `renku` CLI), the
+  view tool (`ffmpeg` for video frames) and `archives/tar-archive.ts` (the
+  system `tar`). Added by plan 0258 slice 2.
+- `packages/codex/src/architecture.test.ts` (panel media link contract stays type-only)
+
+Runtime tests:
+
+- `packages/sandbox/src/agent-tools/command-tool.test.ts`
+- `packages/sandbox/tests/scenarios/running-commands.test.ts` (a batch with
+  one refused command runs nothing)
+- `packages/sandbox/src/archives/tar-archive.test.ts` and
+  `packages/sandbox/tests/scenarios/library-files.test.ts` (an archive with an
+  unsafe member writes nothing)
+- `packages/front-door/src/storage/storage-api.test.ts`
+- `packages/front-door/src/links/links.test.ts`
+
+Forbidden capabilities:
+
+- starting a child process through a shell anywhere in `packages/sandbox`;
+- starting any program other than the `renku` CLI outside the view tool's
+  `ffmpeg` frames and the tar archive module; in particular, running code an
+  agent wrote;
+- network clients in `packages/sandbox` other than its storage and links
+  clients;
+- Cloudflare runtime modules, `jose` or `aws4fetch` outside
+  `packages/front-door`, or knowledge of the internal cloud hosts in Core,
+  Studio, CLI, Codex or Engines;
+- any package depending on `@gorenku/studio-sandbox` or
+  `@gorenku/studio-front-door`;
+- a storage request reaching another account's prefix.
+
+### Provider Names Stay In Engines
+
+Owner docs:
+
+- `docs/decisions/0114-describe-models-as-skill-data-in-codex-panels.md`
+- `docs/decisions/0138-keep-provider-names-in-engines.md`
+
+Static tests:
+
+- `packages/engines/src/provider-catalog/provider-names-boundary.test.ts`: the
+  names come from Engines at run time (each provider descriptor's id, label,
+  key variable and temporary file hosts, and every shipped media provider's id
+  and label); it scans the tracked files of Core, CLI, Studio, Codex, Renku
+  Cloud and diagnostics, whole word and case-sensitive, and a self-check
+  proves it finds every name it looks for. Run by `check:architecture`.
+
+Runtime tests:
+
+- `packages/engines/src/provider-catalog/catalog.test.ts` (every shipped
+  provider has a descriptor with its own id and label)
+- `packages/cli/src/runtime-composition/provider-composition.test.ts`
+
+Kept on purpose, outside the scan:
+
+- one-way migrations and their tests (`packages/core/drizzle/`, Core's
+  migration tests), which convert real development data;
+- the opt-in paid provider tests in `packages/cli/tests/e2e/`;
+- binary files.
+
+Forbidden capabilities:
+
+- a provider id, label, key variable or temporary file host outside Engines
+  in the scanned packages, including tests;
+- a second hand-written provider list, or a Core global or registration call
+  for provider data: each runtime's composition root passes the catalog;
+- choosing a provider by name in Core, CLI, Studio or Codex code; behavior
+  follows descriptor facts such as media kinds.
+
+What it cannot see: bare model ids. No model list exists outside the skills,
+so model ids are kept out by review.

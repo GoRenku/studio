@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { describe, expect, it } from 'vitest';
 import { fakeProjectDataService } from '../testing/fake-project-data-service.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { createVisualLanguageRoute } from './visual-language.js';
 
 function createMountedVisualLanguageRoute(
@@ -10,6 +11,7 @@ function createMountedVisualLanguageRoute(
     '/:projectName',
     createVisualLanguageRoute({
       projectData,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })
   );
 }

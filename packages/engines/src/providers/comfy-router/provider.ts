@@ -1,14 +1,16 @@
 import type {
+  JsonValue,
   MediaProvider,
-  ProviderContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
 } from '../../media/contracts.js';
+import { readRouteInputSchema } from '../../media/recorded-input-schemas.js';
 import { EngineError } from '../../shared/errors.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { embedLocalMedia, replaceLocalMediaWithValidationValues } from './local-media.js';
 import {
+  comfyRouterCatalogKey,
   loadComfyRouterModelMetadata,
   type ComfyRouterModelMetadata,
 } from './metadata.js';
@@ -19,34 +21,55 @@ import {
   submitComfyRouterRequest,
   waitForComfyRouterRequest,
 } from './requests.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
+
+export const COMFY_ROUTER_PROVIDER: ProviderDescriptor = {
+  id: 'comfy-router',
+  label: 'Comfy Router',
+  environmentVariable: 'COMFY_API_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: [],
+};
 
 export function createComfyRouterMediaProvider(): MediaProvider {
   return {
-    id: 'comfy-router',
+    id: COMFY_ROUTER_PROVIDER.id,
+    label: COMFY_ROUTER_PROVIDER.label,
+    cloudGeneration: 'unavailable',
     async quoteCost(model, request, context) {
-      requireCredential(model, context);
       return quoteComfyRouterCost(model, request, context);
     },
     async readInputSchema(model, context) {
-      requireCredential(model, context);
-      return (await loadComfyRouterModelMetadata(model, context)).inputSchema;
+      return (await loadComfyRouterModelMetadata(model, context, comfyRouterCatalogKey(model, 'schema', context))).inputSchema;
     },
     async validate(request, context) {
-      requireCredential(request.model, context);
-      await validateComfyRouterRequest(request, context);
+      const schema = await readRouteInputSchema({
+        provider: 'comfy-router',
+        model: request.model,
+        context,
+        readCatalogSchema: async () => (await loadComfyRouterModelMetadata(request.model, context, comfyRouterCatalogKey(request.model, 'schema', context))).inputSchema,
+      });
+      await validateComfyRouterRequest(request, schema);
     },
     async execute(request, context) {
       requireCredential(request.model, context);
-      const metadata = await validateComfyRouterRequest(request, context);
+      const metadata = await loadComfyRouterModelMetadata(request.model, context, context.credential);
+      const schema = await readRouteInputSchema({
+        provider: 'comfy-router',
+        model: request.model,
+        context,
+        readCatalogSchema: async () => metadata.inputSchema,
+      });
+      await validateComfyRouterRequest(request, schema);
       const body = await embedLocalMedia({
         value: request.input,
-        schema: metadata.inputSchema,
+        schema,
         model: request.model,
       });
       validateJsonSchema({
         provider: 'comfy-router',
         model: request.model,
-        schema: metadata.inputSchema,
+        schema,
         value: body,
       });
       const requestId = await submitComfyRouterRequest({ metadata, body, context });
@@ -54,7 +77,7 @@ export function createComfyRouterMediaProvider(): MediaProvider {
     },
     async recover(request, context) {
       requireCredential(request.model, context);
-      const metadata = await loadComfyRouterModelMetadata(request.model, context);
+      const metadata = await loadComfyRouterModelMetadata(request.model, context, context.credential);
       return collectComfyRouterRequest({ metadata, requestId: request.requestId, context, recovery: true });
     },
   };
@@ -62,16 +85,14 @@ export function createComfyRouterMediaProvider(): MediaProvider {
 
 async function validateComfyRouterRequest(
   request: ProviderRequest,
-  context: ProviderContext,
-): Promise<ComfyRouterModelMetadata> {
-  const metadata = await loadComfyRouterModelMetadata(request.model, context);
+  schema: JsonValue,
+): Promise<void> {
   validateJsonSchema({
     provider: 'comfy-router',
     model: request.model,
-    schema: metadata.inputSchema,
-    value: await replaceLocalMediaWithValidationValues({ value: request.input, schema: metadata.inputSchema }),
+    schema,
+    value: await replaceLocalMediaWithValidationValues({ value: request.input, schema }),
   });
-  return metadata;
 }
 
 async function collectComfyRouterRequest(input: {
@@ -96,7 +117,7 @@ async function collectComfyRouterRequest(input: {
   };
 }
 
-function requireCredential(model: string, context: ProviderContext): void {
+function requireCredential(model: string, context: ProviderExecutionContext): void {
   if (!context.credential) {
     throw new EngineError(
       'ENGINE_AUTHENTICATION_FAILED',

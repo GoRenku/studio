@@ -1,5 +1,7 @@
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import { writeStudioE2eProjectFile } from '../../fixtures/studio-e2e-files';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../../server/testing/fictional-provider-catalog';
+import { showStudioE2eGenerationPreviews } from '../../fixtures/studio-e2e-generation-preview';
 import { samplePng } from '../../fixtures/studio-e2e-project';
 import { test, expect } from '../../fixtures/studio-e2e-test';
 import { VisualLanguagePage } from '../../pages/visual-language-page';
@@ -53,18 +55,15 @@ test('uses a newly dropped image set immediately in a generation review', async 
   expect(images).toHaveLength(2);
   const documentPath = 'tmp/operations/media-generation/dropped-references.json';
   await writeStudioE2eProjectFile({ project: movieProject, projectRelativePath: documentPath,
-    contents: Buffer.from(JSON.stringify({ provider: 'fal-ai', model: 'openai/gpt-image-2/edit', mediaKind: 'image',
+    contents: Buffer.from(JSON.stringify({ provider: 'acme', model: 'image-basic', mediaKind: 'image',
       prompt: 'Create a location reference.', request: { image_urls: images.map((image, index) => ({
         $file: image.projectRelativePath, reviewLabel: `Dropped reference ${index + 1}`,
       })) } })) });
-  const preview = await service.readMediaGenerationPreview({ ...input, documentPath });
+  const preview = await service.readMediaGenerationPreview({ ...input, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
   expect(preview.diagnostics).toEqual([]);
   expect(preview.references.every((reference) => reference.available)).toBe(true);
-  await page.evaluate(({ projectName, resource }) => {
-    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', {
-      detail: { projectName, previews: [resource], eventId: 'dropped-reference-review', createdAt: new Date().toISOString() },
-    }));
-  }, { projectName: movieProject.projectName, resource: preview });
+  await showStudioE2eGenerationPreviews({ page, runtime: studioE2eRuntime,
+    projectName: movieProject.projectName, previews: [preview], requestEventId: 'dropped-reference-review' });
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('tab', { name: 'References' }).click();

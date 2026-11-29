@@ -10,6 +10,7 @@ import {
 } from '../index.js';
 import { replaceProjectLocaleRecords } from '../database/access/project-locales.js';
 import { openProjectStore } from '../database/lifecycle/store.js';
+import { FICTIONAL_PROVIDER_CATALOG } from './fictional-provider-catalog.js';
 
 type ProjectDataService = ReturnType<typeof createProjectDataService>;
 
@@ -280,7 +281,7 @@ export async function createCostumeSheetRound(input: {
   const roundDocument = (subject: { kind: 'castLook' | 'castCostume'; id: string }) => ({
     kind: 'castingRoundCreate',
     subject,
-    routes: [{ provider: 'fal-ai', model: { key: modelKey, name: 'Test Model' }, count: 2 }],
+    routes: [{ provider: 'acme', model: { key: modelKey, name: 'Test Model' }, count: 2 }],
     maxConcurrentGenerations: 2,
     referenceAssetFileIds: [],
     estimatedCost: null,
@@ -306,6 +307,7 @@ export async function createCostumeSheetRound(input: {
     target: { kind: 'castingRound', id: castingRound.round.id },
     sourceProjectRelativePath: input.sourceProjectRelativePath,
     castingModelKey: modelKey,
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
   });
   await projectData.selectAssetFile({ homeDir, projectName: input.projectName, target: { kind: 'castLook', id: lookId }, assetFileId: candidate.assetFile.id });
   const sheetRound = await projectData.createCastingRound({ homeDir, document: roundDocument({ kind: 'castCostume', id: costumeId }) });

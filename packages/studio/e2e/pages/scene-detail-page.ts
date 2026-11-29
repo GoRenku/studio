@@ -37,11 +37,33 @@ export class SceneDetailPage {
   }
 
   async expectDialogueAudioTakeVisible(): Promise<void> {
-    await expect(this.page.getByText('Turn 1', { exact: true })).toBeVisible();
-    await expect(this.page.getByRole('button', { name: 'Play Turn 1' }))
+    await expect(this.page.getByText('Hold the gate.', { exact: true })).toBeVisible();
+    await expect(this.page.getByText('Take 1', { exact: true })).toBeVisible();
+    await expect(this.page.getByRole('button', { name: 'Play Take 1' }))
       .toBeVisible();
-    await expect(this.page.getByRole('button', { name: 'Select Turn 1 as audio context' }))
-      .toBeVisible();
+  }
+
+  async expectDialogueAudioTakeSelected(selected: boolean): Promise<void> {
+    await expect(this.dialogueAudioTakeSelection(selected))
+      .toHaveAttribute('aria-pressed', String(selected));
+  }
+
+  async selectDialogueAudioTake(): Promise<void> {
+    await this.dialogueAudioTakeSelection(false).click();
+    await this.expectDialogueAudioTakeSelected(true);
+  }
+
+  async clearDialogueAudioTakeSelection(): Promise<void> {
+    await this.dialogueAudioTakeSelection(true).click();
+    await this.expectDialogueAudioTakeSelected(false);
+  }
+
+  private dialogueAudioTakeSelection(selected: boolean) {
+    return this.page.getByRole('button', {
+      name: selected
+        ? 'Remove Take 1 of Line 1 from selected audio'
+        : 'Select Take 1 of Line 1 as audio context',
+    });
   }
 }
 

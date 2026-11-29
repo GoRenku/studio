@@ -1,4 +1,4 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import {
   buildDiagnosticResult,
   createDiagnosticError,
@@ -6,37 +6,15 @@ import {
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
 import {
-  characterArcSchema,
-  characterArcsWriteDocumentSchema,
-  storedCharacterArcSchema,
-} from '../../client/character-arcs/schemas.js';
+  characterArcsWriteDocumentValidator,
+  storedCharacterArcValidator,
+} from '#json-validators/character-arcs.js';
 import type { CharacterArc, CharacterArcsWriteDocument } from '../../client/character-arcs/model.js';
 import { ProjectDataError } from '../project-data-error.js';
 
 const INVALID = 'CHARACTER_ARC_INVALID';
 const STORED_INVALID = 'CHARACTER_ARC_STORED_INVALID';
 const CHARACTER_SHEET = 'character_sheet';
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-  ajv.addSchema(characterArcSchema);
-  ajv.addSchema(characterArcsWriteDocumentSchema);
-  ajv.addSchema(storedCharacterArcSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
 
 /** Project facts the semantic checks need; gathered by the caller in one session. */
 export interface CharacterArcValidationContext {
@@ -65,7 +43,7 @@ export function assertCharacterArcsWriteDocument(input: {
   readContext: () => CharacterArcValidationContext;
   filePath?: string;
 }): void {
-  const shapeIssues = validateShape(characterArcsWriteDocumentSchema.$id, input.document, [], input.filePath);
+  const shapeIssues = validateShape(characterArcsWriteDocumentValidator, input.document, [], input.filePath);
   if (shapeIssues.length > 0) {
     throwInvalid(shapeIssues);
   }
@@ -87,7 +65,7 @@ export function parseStoredCharacterArc(
   } catch {
     throwStoredInvalid(castMemberId, [createDiagnosticError(STORED_INVALID, 'Stored character arc must be valid JSON.', { path })]);
   }
-  const issues = validateShape(storedCharacterArcSchema.$id, parsed, path);
+  const issues = validateShape(storedCharacterArcValidator, parsed, path);
   if (issues.length > 0) {
     throwStoredInvalid(castMemberId, issues.map((entry) => ({ ...entry, code: STORED_INVALID })));
   }
@@ -187,11 +165,7 @@ function checkCharacterSheets(document: CharacterArcsWriteDocument, context: Cha
     }));
 }
 
-function validateShape(schemaId: string, value: unknown, basePath: string[], filePath?: string): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(schemaId);
-  if (!validator) {
-    return [issue('Character arc schema is unavailable.', basePath, filePath)];
-  }
+function validateShape(validator: ValidateFunction, value: unknown, basePath: string[], filePath?: string): DiagnosticIssue[] {
   return validator(value) ? [] : mapAjvErrors(validator.errors ?? [], basePath, filePath);
 }
 

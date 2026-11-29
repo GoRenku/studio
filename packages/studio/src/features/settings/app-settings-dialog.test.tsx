@@ -49,6 +49,19 @@ describe('AppSettingsDialog', () => {
     readProviderCredentialsMock.mockReset();
     updateProviderCredentialsMock.mockReset();
     toastSuccessMock.mockReset();
+    delete window.__RENKU_STUDIO_BOOTSTRAP__;
+  });
+
+  it('J3: in Renku Cloud offers no Settings: no provider keys and no usage statistics', async () => {
+    window.__RENKU_STUDIO_BOOTSTRAP__ = { edition: 'cloud' };
+    window.history.replaceState(null, '', '/?settings=provider-credentials');
+    render(<AppSettingsDialog />);
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open Settings' })).toBeNull());
+    expect(screen.queryByText('Provider API keys')).toBeNull();
+    expect(screen.queryByText('Usage statistics')).toBeNull();
+    expect(readProviderCredentialsMock).not.toHaveBeenCalled();
+    expect(readTelemetryStatusMock).not.toHaveBeenCalled();
   });
 
   it('loads the exact provider list and saves one explicit draft', async () => {
@@ -56,25 +69,25 @@ describe('AppSettingsDialog', () => {
     readProviderCredentialsMock.mockResolvedValue(resource());
     updateProviderCredentialsMock.mockResolvedValue({
       providers: resource().providers.map((provider) =>
-        provider.provider === 'elevenlabs'
+        provider.provider === 'initech'
           ? { ...provider, configured: true }
           : provider
       ),
     });
     render(<AppSettingsDialog />);
 
-    expect(await screen.findByText('fal.ai')).toBeTruthy();
+    expect(await screen.findByText('Acme')).toBeTruthy();
     expect(
       screen.queryByRole('heading', { name: 'API Keys' })
     ).toBeNull();
-    expect(screen.getByText('fal.ai')).toBeTruthy();
-    expect(screen.getByText('ElevenLabs')).toBeTruthy();
-    expect(screen.getByText('World Labs')).toBeTruthy();
+    expect(screen.getByText('Acme')).toBeTruthy();
+    expect(screen.getByText('Initech')).toBeTruthy();
+    expect(screen.getByText('Globex')).toBeTruthy();
     const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('ElevenLabs'), {
-      target: { value: 'new-elevenlabs-test-secret' },
+    fireEvent.change(screen.getByLabelText('Initech'), {
+      target: { value: 'new-initech-test-secret' },
     });
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
@@ -83,8 +96,8 @@ describe('AppSettingsDialog', () => {
       expect(updateProviderCredentialsMock).toHaveBeenCalledWith({
         changes: [
           {
-            provider: 'elevenlabs',
-            value: 'new-elevenlabs-test-secret',
+            provider: 'initech',
+            value: 'new-initech-test-secret',
           },
         ],
       })
@@ -132,7 +145,7 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    await screen.findByLabelText('ElevenLabs');
+    await screen.findByLabelText('Initech');
     const usageSwitch = screen.getByRole('switch', { name: 'Share usage statistics' });
     await waitFor(() => expect(usageSwitch).toHaveProperty('disabled', false));
     fireEvent.click(usageSwitch);
@@ -141,7 +154,7 @@ describe('AppSettingsDialog', () => {
     for (const provider of resource().providers) {
       expect(screen.getByLabelText(provider.label)).toHaveProperty('disabled', true);
     }
-    expect(screen.getByRole('button', { name: 'Replace fal.ai API key' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Replace Acme API key' })).toHaveProperty('disabled', true);
     expect(usageSwitch).toHaveProperty('disabled', true);
     expect(screen.getByRole('button', { name: 'Cancel' })).toHaveProperty('disabled', true);
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -196,7 +209,7 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    await screen.findByLabelText('ElevenLabs');
+    await screen.findByLabelText('Initech');
     const usageSwitch = screen.getByRole('switch', { name: 'Share usage statistics' });
     await waitFor(() => expect(usageSwitch).toHaveProperty('disabled', false));
     fireEvent.click(usageSwitch);
@@ -213,7 +226,7 @@ describe('AppSettingsDialog', () => {
       readProviderCredentialsMock.mockResolvedValue(resource());
       render(<AppSettingsDialog />);
 
-      expect(await screen.findByLabelText('ElevenLabs')).toBeTruthy();
+      expect(await screen.findByLabelText('Initech')).toBeTruthy();
       expect(readProviderCredentialsMock).toHaveBeenCalledTimes(1);
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(window.location.pathname + window.location.search).toBe(route);
@@ -232,7 +245,7 @@ describe('AppSettingsDialog', () => {
 
     expect(readProviderCredentialsMock).toHaveBeenCalledTimes(1);
     pending.resolve(resource());
-    const input = await screen.findByLabelText('ElevenLabs') as HTMLInputElement;
+    const input = await screen.findByLabelText('Initech') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'keep-this-test-secret' } });
 
     expect(input.value).toBe('keep-this-test-secret');
@@ -268,7 +281,7 @@ describe('AppSettingsDialog', () => {
       <AppSettingsDialog />
       <AppSettingsDialog trigger={<Button>Add API keys</Button>} />
     </>);
-    await screen.findByLabelText('ElevenLabs');
+    await screen.findByLabelText('Initech');
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(readProviderCredentialsMock).toHaveBeenCalledOnce();
   });
@@ -278,12 +291,12 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    const input = await screen.findByLabelText('ElevenLabs');
+    const input = await screen.findByLabelText('Initech');
     fireEvent.change(input, { target: { value: 'discard-this-test-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     openDialog();
 
-    const reopened = await screen.findByLabelText('ElevenLabs');
+    const reopened = await screen.findByLabelText('Initech');
     expect((reopened as HTMLInputElement).value).toBe('');
     expect(updateProviderCredentialsMock).not.toHaveBeenCalled();
     expect(readProviderCredentialsMock).toHaveBeenCalledTimes(2);
@@ -297,14 +310,14 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    const input = await screen.findByLabelText('ElevenLabs');
+    const input = await screen.findByLabelText('Initech');
     fireEvent.change(input, { target: { value: 'retained-test-secret' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect((await screen.findByRole('alert')).textContent).toContain(
       'The credentials file could not be saved.'
     );
-    expect((screen.getByLabelText('ElevenLabs') as HTMLInputElement).value).toBe(
+    expect((screen.getByLabelText('Initech') as HTMLInputElement).value).toBe(
       'retained-test-secret'
     );
     expect(screen.getByRole('dialog')).toBeTruthy();
@@ -315,7 +328,7 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    expect(await screen.findByLabelText('fal.ai')).toHaveProperty(
+    expect(await screen.findByLabelText('Acme')).toHaveProperty(
       'placeholder',
       '••••••••••••••••'
     );
@@ -324,7 +337,7 @@ describe('AppSettingsDialog', () => {
     expect(screen.queryByText(/environment variables take priority/i)).toBeNull();
     expect(screen.queryByText(/settings apply to every/i)).toBeNull();
     expect(
-      screen.getByRole('button', { name: 'Replace fal.ai API key' })
+      screen.getByRole('button', { name: 'Replace Acme API key' })
     ).toBeTruthy();
   });
 
@@ -333,13 +346,13 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    const input = await screen.findByLabelText('ElevenLabs');
+    const input = await screen.findByLabelText('Initech');
     await waitFor(() => expect(document.activeElement).toBe(input));
     fireEvent.change(input, { target: { value: 'discard-on-close' } });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     openDialog();
 
-    expect((await screen.findByLabelText('fal.ai') as HTMLInputElement).value)
+    expect((await screen.findByLabelText('Acme') as HTMLInputElement).value)
       .toBe('');
     expect(updateProviderCredentialsMock).not.toHaveBeenCalled();
   });
@@ -354,7 +367,7 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    await screen.findByLabelText('fal.ai');
+    await screen.findByLabelText('Acme');
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('dialog'))
     );
@@ -375,7 +388,7 @@ describe('AppSettingsDialog', () => {
     ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(await screen.findByLabelText('fal.ai')).toBeTruthy();
+    expect(await screen.findByLabelText('Acme')).toBeTruthy();
     expect(readProviderCredentialsMock).toHaveBeenCalledTimes(2);
   });
 
@@ -386,7 +399,7 @@ describe('AppSettingsDialog', () => {
     render(<AppSettingsDialog />);
 
     openDialog();
-    fireEvent.change(await screen.findByLabelText('ElevenLabs'), {
+    fireEvent.change(await screen.findByLabelText('Initech'), {
       target: { value: 'one-in-flight-test-secret' },
     });
     const save = screen.getByRole('button', { name: 'Save' });
@@ -412,18 +425,18 @@ function resource() {
   return {
     providers: [
       {
-        provider: 'fal-ai',
-        label: 'fal.ai',
+        provider: 'acme',
+        label: 'Acme',
         configured: true,
       },
       {
-        provider: 'elevenlabs',
-        label: 'ElevenLabs',
+        provider: 'initech',
+        label: 'Initech',
         configured: false,
       },
       {
-        provider: 'world-labs',
-        label: 'World Labs',
+        provider: 'globex',
+        label: 'Globex',
         configured: true,
       },
     ],

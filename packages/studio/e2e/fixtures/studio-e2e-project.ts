@@ -8,10 +8,10 @@ import type {
 import {
   createDeterministicIdGenerator,
   createProjectDataService,
-  createStudioCoordinationService,
 } from '@gorenku/studio-core/server';
 import type { StudioE2eRuntime } from './studio-e2e-runtime';
 import { assertInsideStudioE2eRoot } from './studio-e2e-runtime';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../server/testing/fictional-provider-catalog';
 
 export interface StudioE2eProject {
   projectName: string;
@@ -21,8 +21,6 @@ export interface StudioE2eProject {
 
 export interface StudioE2eMovieProject extends StudioE2eProject {
   sceneId: string;
-  actId: string;
-  sequenceId: string;
   castMemberId: string;
   locationId: string;
   dialogueId: string;
@@ -34,6 +32,7 @@ export interface StudioE2eMovieProject extends StudioE2eProject {
   secondShotId: string;
   lookbookId: string;
   profileAssetFileId: string;
+  characterSheetRoundId: string;
   locationSheetAssetFileId: string;
   lookbookSheetId: string;
   firstShotImageAssetFileId: string;
@@ -93,7 +92,7 @@ export async function createSceneBeatsMovieProject(input: {
             handle: 'urban',
             name: 'Urban',
             role: 'cannon founder',
-            description: 'An engineer caught between craft and power.',
+            description: { overview: 'An engineer caught between craft and power.' },
           },
         },
       ],
@@ -111,7 +110,7 @@ export async function createSceneBeatsMovieProject(input: {
             key: 'city-gate',
             handle: 'city-gate',
             name: 'City Gate',
-            description: 'A battered gate at the defensive wall.',
+            description: { overview: 'A battered gate at the defensive wall.' },
           },
         },
       ],
@@ -223,15 +222,6 @@ export async function cleanStudioE2eProject(input: {
   project: StudioE2eProject;
 }): Promise<void> {
   assertInsideStudioE2eRoot(input.runtime, input.project.projectPath);
-  await createStudioCoordinationService({
-    homeDir: input.runtime.isolatedHomeDirectory,
-  }).appendStudioEvent({
-    type: 'studio.browserSessionActive',
-    browserSessionId: 'studio_e2e_cleanup',
-    activityKind: 'focused',
-    focus: { screen: 'projectLibrary' },
-    source: { kind: 'studio', browserSessionId: 'studio_e2e_cleanup' },
-  });
   const current = await readCurrentProject({ homeDir: input.runtime.isolatedHomeDirectory });
   if (current?.projectName === input.project.projectName) {
     await closeCurrentProject({ homeDir: input.runtime.isolatedHomeDirectory });
@@ -280,8 +270,6 @@ function slugify(value: string): string {
 type ProjectDataService = ReturnType<typeof createProjectDataService>;
 
 interface SampleIds {
-  actId: string;
-  sequenceId: string;
   sceneId: string;
   castMemberId: string;
   locationId: string;
@@ -299,12 +287,6 @@ async function readSampleIds(input: {
     projectName: input.projectName,
   });
   const scene = screenplay.screenplay.scenes[0];
-  const act = screenplay.screenplay.sections.find(
-    (section) => section.type === 'act'
-  );
-  const sequence = screenplay.screenplay.sections.find(
-    (section) => section.type === 'sequence'
-  );
   const castMember = (await input.projectData.listCastMembers({
     homeDir: input.homeDir,
   }))[0];
@@ -312,12 +294,10 @@ async function readSampleIds(input: {
     homeDir: input.homeDir,
   }))[0];
   const dialogue = scene?.blocks.find((block) => block.type === 'dialogue');
-  if (!act || !sequence || !scene || !dialogue || !castMember || !location) {
+  if (!scene || !dialogue || !castMember || !location) {
     throw new Error('Scene Beats E2E fixture did not create its sample ids.');
   }
   return {
-    actId: act.id,
-    sequenceId: sequence.id,
     sceneId: scene.id,
     castMemberId: castMember.id,
     locationId: location.id,
@@ -456,6 +436,7 @@ async function seedProjectMedia(input: {
 }): Promise<{
   lookbookId: string;
   profileAssetFileId: string;
+  characterSheetRoundId: string;
   locationSheetAssetFileId: string;
   lookbookSheetId: string;
   firstShotImageAssetFileId: string;
@@ -539,6 +520,7 @@ async function seedProjectMedia(input: {
   });
 
   const profile = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'cast.profile',
@@ -556,11 +538,20 @@ async function seedProjectMedia(input: {
     referenceName: 'urban-profile',
     tags: ['browser-e2e'],
   });
+  const characterSheetRoundId = await createStudioE2eCharacterSheetRound({
+    projectData: input.projectData,
+    homeDir: input.runtime.isolatedHomeDirectory,
+    projectName: input.projectName,
+    castMemberId: input.ids.castMemberId,
+    candidateProjectRelativePath: 'generated/media/urban-profile.png',
+  });
   const characterSheet = await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'cast.character-sheet',
-      target: { kind: 'castMember', id: input.ids.castMemberId },
+      target: { kind: 'castingRound', id: characterSheetRoundId },
+      castingModelKey: STUDIO_E2E_CASTING_MODEL_KEY,
       sourceProjectRelativePath: 'generated/media/urban-character-sheet.png',
       title: 'Urban character sheet',
   });
@@ -575,6 +566,7 @@ async function seedProjectMedia(input: {
   });
   const locationSheet =
     await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'location.sheet',
@@ -592,6 +584,7 @@ async function seedProjectMedia(input: {
     tags: ['browser-e2e'],
   });
   await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'location.hero',
@@ -607,6 +600,7 @@ async function seedProjectMedia(input: {
     idGenerator,
   });
   const lookbookSheet = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'lookbook.video-sheet',
@@ -615,6 +609,7 @@ async function seedProjectMedia(input: {
     title: 'Imperial Wound Sheet',
   });
   await input.projectData.attachCastVoice({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     document: {
@@ -622,7 +617,7 @@ async function seedProjectMedia(input: {
       castMemberId: input.ids.castMemberId,
       name: 'urban-primary',
       voiceIdentity: {
-        provider: 'elevenlabs',
+        provider: 'acme',
         voiceId: 'voice_urban_primary',
       },
       purpose: 'Primary speaking voice for dialogue audio browser tests.',
@@ -634,6 +629,7 @@ async function seedProjectMedia(input: {
     },
   });
   await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot-plan.dialogue-audio',
@@ -642,20 +638,19 @@ async function seedProjectMedia(input: {
     sourceProjectRelativePath: 'generated/audio/urban-dialogue-take.mp3',
     title: 'Urban dialogue take',
     generationProvenance: {
-      provider: 'elevenlabs',
-      model: 'eleven_v3',
+      provider: 'acme',
+      model: 'voice-basic',
       mediaKind: 'audio',
       prompt: 'Hold the gate.',
       request: {
         text: 'Hold the gate.',
         voice_id: 'voice_urban_primary',
-        output_format: 'mp3_44100_128',
-        language_code: 'en',
       },
       receipt: { request_id: 'e2e_urban_dialogue_take' },
     },
   });
   const firstShotImage = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot.image',
@@ -665,6 +660,7 @@ async function seedProjectMedia(input: {
     select: true,
   });
   const secondShotImage = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     homeDir: input.runtime.isolatedHomeDirectory,
     projectName: input.projectName,
     purpose: 'shot.image',
@@ -675,6 +671,7 @@ async function seedProjectMedia(input: {
   });
   const secondShotImageAlternate =
     await input.projectData.attachGenerationMedia({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       homeDir: input.runtime.isolatedHomeDirectory,
       projectName: input.projectName,
       purpose: 'shot.image',
@@ -686,12 +683,70 @@ async function seedProjectMedia(input: {
   return {
     lookbookId: lookbook.lookbook.id,
     profileAssetFileId: profile.assetFile.id,
+    characterSheetRoundId,
     locationSheetAssetFileId: locationSheet.assetFile.id,
     lookbookSheetId: lookbookSheet.ownerRecord!.id,
     firstShotImageAssetFileId: firstShotImage.assetFile.id,
     secondShotImageAssetFileId: secondShotImage.assetFile.id,
     secondShotImageAlternateAssetFileId: secondShotImageAlternate.assetFile.id,
   };
+}
+
+/** The casting route model key the e2e casting rounds name; a fictional route. */
+export const STUDIO_E2E_CASTING_MODEL_KEY = 'acme-sheet';
+
+/**
+ * A character sheet is imported into a costume's casting round, and a
+ * costume's Look must be cast first: writes one Look, casts it with a
+ * candidate made from `candidateProjectRelativePath`, writes one costume and
+ * returns that costume's character sheet round id.
+ */
+async function createStudioE2eCharacterSheetRound(input: {
+  projectData: ProjectDataService;
+  homeDir: string;
+  projectName: string;
+  castMemberId: string;
+  candidateProjectRelativePath: string;
+}): Promise<string> {
+  const project = { homeDir: input.homeDir, projectName: input.projectName };
+  const createRound = async (subject: { kind: 'castLook' | 'castCostume'; id: string }) =>
+    (await input.projectData.createCastingRound({
+      ...project,
+      document: {
+        kind: 'castingRoundCreate',
+        subject,
+        routes: [{ provider: 'acme', model: { key: STUDIO_E2E_CASTING_MODEL_KEY, name: 'Acme Sheet' }, count: 1 }],
+        maxConcurrentGenerations: 1,
+        referenceAssetFileIds: [],
+        estimatedCost: { amount: 0, currency: 'USD' },
+      },
+    })).round.id;
+  const look = (await input.projectData.writeCastLooksPlan({
+    ...project,
+    document: { kind: 'castLooksPlan', castMemberId: input.castMemberId, looks: [{ name: 'Main', sceneIds: [] }] },
+  })).looks[0]!;
+  const candidate = await input.projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    ...project,
+    purpose: 'cast.casting-candidate',
+    target: { kind: 'castingRound', id: await createRound({ kind: 'castLook', id: look.id }) },
+    sourceProjectRelativePath: input.candidateProjectRelativePath,
+    castingModelKey: STUDIO_E2E_CASTING_MODEL_KEY,
+  });
+  await input.projectData.selectAssetFile({
+    ...project,
+    target: { kind: 'castLook', id: look.id },
+    assetFileId: candidate.assetFile.id,
+  });
+  const costume = (await input.projectData.writeCastWardrobePlan({
+    ...project,
+    document: {
+      kind: 'castWardrobePlan',
+      castMemberId: input.castMemberId,
+      costumes: [{ name: 'Foundry', lookId: look.id, wardrobe: ['Leather apron'], continuityNotes: [], sceneIds: [] }],
+    },
+  })).costumes[0]!;
+  return await createRound({ kind: 'castCostume', id: costume.id });
 }
 
 async function writeProjectFile(input: {

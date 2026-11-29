@@ -7,6 +7,7 @@ import {
   type CastDesignDocument,
   type CastOperationDocument,
 } from '@gorenku/studio-core/server';
+import type { MediaEngine } from '@gorenku/studio-engines';
 import type { RenkuCliIo } from '../cli.js';
 import {
   castVoiceCommandHandlers,
@@ -25,6 +26,7 @@ import {
   appendStudioResourceChangedEvent,
   type StudioResourceChangedReport,
 } from './studio-resource-event-command.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export async function runCastCommand(options: {
   input: string[];
@@ -39,26 +41,32 @@ export async function runCastCommand(options: {
     dryRun?: boolean;
     look?: string;
     costume?: string;
-    assetFile?: string;
+    assetFile?: string[];
     status?: string;
     expectedVersion?: string;
+    includeGenerationProvenance?: boolean;
+    job?: string;
+    receipt?: string;
   };
   json: boolean;
   io: RenkuCliIo;
   homeDir?: string;
+  mediaEngine?: MediaEngine;
+  providerCatalog?: ProviderCatalog;
 }): Promise<number> {
   const [subcommand, nested] = options.input;
   const service = createProjectDataService();
+  const project = { homeDir: options.homeDir, projectName: options.flags.project };
 
   if (subcommand === 'list') {
-    writeJson(options.io, await service.listCastMembers({ homeDir: options.homeDir }));
+    writeJson(options.io, await service.listCastMembers(project));
     return 0;
   }
   if (subcommand === 'show') {
     writeJson(
       options.io,
       await service.readCastMember({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: nested ?? requiredFlag(options.flags.cast, '--cast'),
       })
     );
@@ -68,8 +76,9 @@ export async function runCastCommand(options: {
     writeJson(
       options.io,
       await service.readCastContext({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
+        includeGenerationProvenance: options.flags.includeGenerationProvenance,
       })
     );
     return 0;
@@ -80,7 +89,7 @@ export async function runCastCommand(options: {
     writeJson(
       options.io,
       await service.validateCastOperations({
-        homeDir: options.homeDir,
+        ...project,
         document: document as CastOperationDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       })
@@ -91,7 +100,7 @@ export async function runCastCommand(options: {
     const filePath = requiredFlag(options.flags.file, '--file');
     const document = await readRequiredJsonInput(filePath, 'cast apply');
     const report = await service.applyCastOperations({
-      homeDir: options.homeDir,
+      ...project,
       document: document as CastOperationDocument,
       filePath: filePath !== '-' ? filePath : undefined,
       dryRun: options.flags.dryRun,
@@ -132,6 +141,8 @@ export async function runCastCommand(options: {
       json: options.json,
       io: options.io,
       homeDir: options.homeDir,
+      mediaEngine: options.mediaEngine,
+      providerCatalog: options.providerCatalog,
     });
   }
   if (subcommand === 'design') {
@@ -139,8 +150,9 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.readCastContext({
-          homeDir: options.homeDir,
+          ...project,
           castMemberId: requiredFlag(options.flags.cast, '--cast'),
+          includeGenerationProvenance: options.flags.includeGenerationProvenance,
         })
       );
       return 0;
@@ -149,7 +161,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.listCastDesigns({
-          homeDir: options.homeDir,
+          ...project,
           castMemberId: requiredFlag(options.flags.cast, '--cast'),
         })
       );
@@ -159,7 +171,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.readCastDesign({
-          homeDir: options.homeDir,
+          ...project,
           active: options.flags.active,
           castMemberId: options.flags.cast,
           designId: options.flags.design,
@@ -173,7 +185,7 @@ export async function runCastCommand(options: {
       writeJson(
         options.io,
         await service.validateCastDesign({
-          homeDir: options.homeDir,
+          ...project,
           document: document as CastDesignDocument,
           filePath: filePath !== '-' ? filePath : undefined,
         })
@@ -184,7 +196,7 @@ export async function runCastCommand(options: {
       const filePath = requiredFlag(options.flags.file, '--file');
       const document = await readRequiredJsonInput(filePath, 'cast design write');
       const report = await service.writeCastDesign({
-        homeDir: options.homeDir,
+        ...project,
         document: document as CastDesignDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       });
@@ -198,7 +210,7 @@ export async function runCastCommand(options: {
     }
     if (nested === 'set-active') {
       const report = await service.setActiveCastDesign({
-        homeDir: options.homeDir,
+        ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
         designId: requiredFlag(options.flags.design, '--design'),
       });
@@ -263,6 +275,7 @@ function cliRuntime(
     json: boolean;
     io: RenkuCliIo;
     homeDir?: string;
+    providerCatalog?: ProviderCatalog;
   },
   projectDataService: ReturnType<typeof createProjectDataService>
 ) {
@@ -272,5 +285,6 @@ function cliRuntime(
     json: options.json,
     io: options.io,
     projectDataService,
+    providerCatalog: options.providerCatalog,
   };
 }

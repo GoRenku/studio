@@ -6,6 +6,7 @@ import type { AssetFileOwner, ProjectRelativePath } from '../../client/index.js'
 import { createProjectDataService } from '../project-data-service.js';
 import { createTestAssetFileFixture } from '../testing/asset-fixture-helpers.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 describe('readImageEditTargets', () => {
   let homeDir: string;
@@ -78,9 +79,10 @@ describe('readImageEditTargets', () => {
       target: { kind: 'assetFile', assetFileId: base.id },
       sourceProjectRelativePath: outputPath,
       generationProvenance: {
-        provider: 'fal-ai', model: 'blackforestlabs/flux-3/edit-image', mediaKind: 'image', prompt: 'Edit',
+        provider: 'acme', model: 'acme/image-edit', mediaKind: 'image', prompt: 'Edit',
         request: { prompt: 'Edit', image_urls: references.map((reference) => ({ $file: reference.projectRelativePath, mimeType: 'image/png', reviewLabel: 'Reference' })) },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     return report.assetFile;
   }
@@ -148,9 +150,10 @@ describe('readImageEditTargets', () => {
       projectName: 'constantinople', homeDir, purpose: 'cast.profile', target: owner,
       sourceProjectRelativePath: output.projectRelativePath,
       generationProvenance: {
-        provider: 'fal-ai', model: 'image', mediaKind: 'image', prompt: 'Create',
+        provider: 'acme', model: 'image', mediaKind: 'image', prompt: 'Create',
         request: { image_urls: [{ $file: source.projectRelativePath, mimeType: 'image/png', reviewLabel: 'Reference' }] },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect((await projectData.readImageEditLineage({ projectName: 'constantinople', homeDir, sourceAssetFileId: source.id }))

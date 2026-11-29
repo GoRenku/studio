@@ -1,4 +1,5 @@
 import {
+  STUDIO_FDX_EXPORT_RESOURCE_KEY,
   STUDIO_PROJECT_SETTINGS_RESOURCE_KEY,
   type AssetFileOwner,
 } from '../../client/index.js';
@@ -91,6 +92,10 @@ export function studioScreenplayResourceKey(): string {
 
 export function studioScreenplayStructureResourceKey(): string {
   return 'screenplay:structure';
+}
+
+export function studioScreenplayFdxExportResourceKey(): string {
+  return STUDIO_FDX_EXPORT_RESOURCE_KEY;
 }
 
 export function studioScreenplaySectionResourceKey(sectionId: string): string {

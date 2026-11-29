@@ -1,17 +1,14 @@
 import {
-  findProviderCredentialDescriptor,
-  type ProviderCredentialId,
-} from './catalog.js';
-import {
   readSavedProviderCredential,
-  type ProviderCredentialStoreOptions,
+  type ProviderCredentialCatalogOptions,
 } from './store.js';
 
+/** The saved key of one provider in the catalog, or null when none is saved or the provider is unknown. */
 export async function resolveRenkuProviderCredential(
-  provider: ProviderCredentialId,
-  options: ProviderCredentialStoreOptions = {}
+  provider: string,
+  options: ProviderCredentialCatalogOptions
 ): Promise<string | null> {
-  const descriptor = findProviderCredentialDescriptor(provider);
+  const descriptor = options.providerCatalog.find((entry) => entry.id === provider);
   return descriptor
     ? readSavedProviderCredential(descriptor.environmentVariable, options)
     : null;

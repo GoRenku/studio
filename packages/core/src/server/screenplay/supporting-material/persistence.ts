@@ -1,19 +1,19 @@
 import type { AssetFile, ProjectRelativePath } from '../../../client/index.js';
 import { listAssetFilesInSession, readOwnedAssetFile } from '../../asset-files/projection.js';
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../../files/project-relative-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
-import { hashFileSync, projectPathExistsSync } from '../../project-asset-files/file-operations.js';
-import { resolveDurableDestinationFileSync } from '../../project-asset-files/destinations/registry.js';
-import { persistProjectAssetFileAtDestinationSync } from '../../project-asset-files/persistence.js';
+import { resolveDurableDestinationFile } from '../../project-asset-files/destinations/registry.js';
+import { persistProjectAssetFileAtDestination } from '../../project-asset-files/persistence.js';
 import type { ProjectAssetFileWriteSet } from '../../project-asset-files/types.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import type { ScreenplaySupportingMaterialSource } from './source.js';
 
 const MATERIAL_TYPE = 'screenplay_supporting_material';
 
 export function findExistingScreenplaySupportingMaterial(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   sha256: string;
 }): AssetFile | null {
   const matching = listAssetFilesInSession(input.session, {
@@ -34,20 +34,20 @@ export function findExistingScreenplaySupportingMaterial(input: {
     throw destinationConflict(`Stored supporting material conflicts with SHA-256 ${input.sha256}.`);
   }
   const projectRelativePath = normalizeProjectRelativePath(sourceFile.projectRelativePath);
-  if (!retainedFileMatches(input.projectFolder, projectRelativePath, input.sha256)) {
+  if (!retainedFileMatches(input.files, projectRelativePath, input.sha256)) {
     throw destinationConflict(`Stored supporting material bytes conflict with SHA-256 ${input.sha256}.`);
   }
   return matching;
 }
 
 function retainedFileMatches(
-  projectFolder: string,
+  files: ProjectFileStore,
   projectRelativePath: ProjectRelativePath,
   sha256: string,
 ): boolean {
   try {
-    return projectPathExistsSync(projectFolder, projectRelativePath)
-      && hashFileSync(resolveProjectRelativePath(projectFolder, projectRelativePath)) === sha256;
+    return files.exists(projectRelativePath)
+      && files.fingerprint(projectRelativePath) === sha256;
   } catch {
     return false;
   }
@@ -55,23 +55,23 @@ function retainedFileMatches(
 
 export function persistScreenplaySupportingMaterial(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   source: ScreenplaySupportingMaterialSource;
   assetFileId: string;
   now: string;
   writeSet: ProjectAssetFileWriteSet;
 }): AssetFile {
   const sourceProjectRelativePath = input.source.filename as ProjectRelativePath;
-  const destinationProjectRelativePath = resolveDurableDestinationFileSync({
+  const destinationProjectRelativePath = resolveDurableDestinationFile({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     destination: { kind: 'screenplay.supportingMaterial' },
     namingMode: { kind: 'external' },
     sourceProjectRelativePath,
     mediaKind: 'file',
     now: input.now,
   });
-  const file = persistProjectAssetFileAtDestinationSync({
+  const file = persistProjectAssetFileAtDestination({
     owner: { kind: 'project' },
     assetFileMetadata: {
       type: MATERIAL_TYPE,
@@ -79,11 +79,10 @@ export function persistScreenplaySupportingMaterial(input: {
       origin: 'imported'
     },
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     assetFileId: input.assetFileId,
     mediaKind: 'file',
-    sourcePath: input.source.absolutePath,
-    sourceProjectRelativePath,
+    sourceProjectRelativePath: input.source.stagedSourcePath,
     destinationProjectRelativePath,
     mimeType: 'application/octet-stream',
     now: input.now,

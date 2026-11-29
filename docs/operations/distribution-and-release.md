@@ -10,8 +10,8 @@ Renku is installed as two independently released products:
 
 - `GoRenku/studio` publishes the `renku` CLI, browser Studio, local server,
   private Node runtime, migrations, and native archives.
-- `GoRenku/studio-skills` publishes the existing Renku plugin and skills
-  through its own repository marketplace.
+- `GoRenku/studio-skills` publishes the Renku plugin and skills to the
+  generated marketplace repository `GoRenku/renku-plugin` (plan 0269).
 
 The repositories do not share versions, tags, release commits, or publication
 commands. Studio artifacts never contain plugin, marketplace, or skills paths.
@@ -131,21 +131,26 @@ The focused bundled `distribution/install-codex-plugin.mjs` also installs the
 Codex plugin using the user's existing CLI profile and the public commands:
 
 ```text
-codex plugin marketplace add GoRenku/studio-skills --ref beta --json
+codex plugin marketplace add GoRenku/renku-plugin --json
 codex plugin marketplace upgrade renku --json
 codex plugin add renku@renku --json
 codex plugin list --json
 ```
 
-It checks installed/enabled state before Core records `codex-plugin.json` beside
-the platform config. CLI absence or unsupported plugin commands records false
+It checks installed/enabled state, then sets the plugin's two connection
+switches through Codex's own `config/value/write` request to `codex
+app-server` (`distribution/codex-plugin-connections.mjs`): the local panel
+connection `renku` on, and `renku-cloud` off unless Codex already holds a
+Renku Cloud sign-in. It writes only switches that aren't set yet. A failed
+switch is reported with `INSTALL014` and records false. Only then does Core
+record `codex-plugin.json` beside the platform config. CLI absence or unsupported plugin commands records false
 and skips this step. Conflicting sources, disabled plugins, network errors and
 failed verification are reported with `INSTALL011`; Claude setup still
 runs. Core state failures use `CONFIG017`. Codex CLI is never installed by Renku.
 Both `renku update` and `renku update skills` repeat the plugin step.
 
 Before shipping the runtime, publish the sister plugin with matching strict
-SemVer manifest versions, its `codex.mcp.json` declaration and the beta branch.
+SemVer manifest versions to `GoRenku/renku-plugin`.
 Run native Mac/Windows Desktop acceptance with and without Codex CLI, reopen
 Desktop, exercise the Route Chooser and review panel and update an installed plugin.
 
@@ -164,7 +169,7 @@ Desktop cache layouts remain observed application details, not a stable API:
 - Mac: `~/Library/Application Support/Claude/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude`.
 - Windows: `%APPDATA%\Claude\claude-code\<version>\<hash>\claude.exe`.
 
-`checkout.mjs` clones `https://github.com/GoRenku/studio-skills.git` into
+`checkout.mjs` clones `https://github.com/GoRenku/renku-plugin.git` into
 `<install-root>/plugins/claude/renku`. On subsequent setup/update runs it checks
 the origin and clean working tree, fetches the remote default branch, and
 fast-forwards without overwriting local work. The checkout survives runtime
@@ -272,7 +277,7 @@ versions that do not satisfy that age fail resolution, missing registry publish
 times fail resolution, and lockfiles are rechecked rather than trusted
 blindly. The product assembler applies this policy while creating the bundled
 dependency tree on all three release targets. End-user setup invokes the bundled
-plugin setup modules without npm resolution. The `GoRenku/studio-skills`
+plugin setup modules without npm resolution. The `GoRenku/renku-plugin`
 repository supplies plugin content, fetched independently from runtime releases.
 This closes the unguarded npm-download path; the dependency policy is not a
 guarantee that every accepted package or skill is free of malicious content.
@@ -447,9 +452,10 @@ the installer from a terminal, so Windows does not replace its running Node bina
 
 ## Studio Skills Release
 
-Studio Skills uses the version in `.codex-plugin/plugin.json`; the version in
-`.claude-plugin/plugin.json` must match. Its operator-only `package.json` has no
-version and adds no runtime dependency.
+Studio Skills uses the version in `.codex-plugin/plugin.json`; the versions in
+`.claude-plugin/plugin.json`, `.codex-plugin-cloud/plugin.json` and
+`.claude-plugin-cloud/plugin.json` must match. Its operator-only `package.json`
+has no version and adds no runtime dependency.
 
 From a clean local `main` that exactly matches `origin/main`:
 
@@ -460,18 +466,68 @@ pnpm release
 Patch is the default; `pnpm release:minor` and `pnpm release:major` are also
 available. Prepare changes only the two manifest version fields, runs the
 focused release tests, commits `release: vX.Y.Z`, and creates an annotated tag.
+
+`--required` (`pnpm release:minor -- --required`) also writes the new tag into
+studio-skills' `cloud-plugin-required-release.json`, in the same commit: the
+oldest Renku plugin release that still works with Renku Cloud. Use it
+for the release that adapts the skills to a Renku Cloud change older skills
+can't follow, then deploy Renku Cloud (`docs/operations/cloud-deploy.md`,
+After A Skills Release). The bump type is the one argument that is not an
+option; an unknown option fails with `SKILLS_RELEASE025`. A required-release
+file that is missing or holds neither null nor a tag fails with
+`SKILLS_RELEASE026` (a malformed tag with `SKILLS_RELEASE003`), and one newer
+than the manifests with `SKILLS_RELEASE027`. The dry run says whether the
+release would be required.
 Publish pushes `main` and the tag, creates or reuses the tag's generated-notes
-GitHub Release, verifies that release exists, and then fast-forwards remote
-`beta` to the released commit without checking the branch out locally.
+GitHub Release, verifies that release exists, and then publishes the Renku
+plugin to its generated repository.
 
 Resume publication with:
 
 ```bash
-pnpm release:publish
+pnpm release:publish -- --tag vX.Y.Z
 ```
 
 The release tooling does not change the marketplace catalogs, plugin manifest
 shape, hooks, skills, references, prompts, examples, or evals.
+
+### The Renku Plugin Repository
+
+`GoRenku/renku-plugin` is generated: it holds the `renku` plugin exactly as
+studio-skills' `pnpm build:plugin` builds it, a generated `README.md` and the
+`LICENSE`. Renku's setup adds it, and people add it in the Claude app (Plugins
+→ Add → Add marketplace) or the ChatGPT app (Settings → Manage plugins,
+skills, and MCPs → Add → Add a marketplace). Nobody edits it. It was
+`GoRenku/renku-cloud-plugin` before plan 0269 renamed it; GitHub forwards the
+old address.
+
+- **Publishing.** After the GitHub Release, publish clones the repository, replaces every
+  file except `.git` with the build, the README and the LICENSE, commits
+  `Renku Skills vX.Y.Z` (body: the studio-skills commit), tags it `vX.Y.Z` and
+  pushes `main` and the tag atomically, never forced. If the repository
+  already has the tag with the same files, it reports that and stops; with
+  different files it fails with `SKILLS_RELEASE022`. If the repository's `main`
+  is not its latest release tag's commit, it was changed outside the release
+  and publish fails with `SKILLS_RELEASE023`. After the push, `main` must be
+  the new commit (`SKILLS_RELEASE024`).
+- **Only the release can push.** Two rulesets, "Updated only by the Renku
+  Skills release (branches)" and "(tags)", restrict creating, updating and
+  deleting every branch and tag and block force pushes. Their only bypass is
+  deploy keys, and the repository's only deploy key is its release key
+  (write). GoRenku allows deploy keys
+  (`deploy_keys_enabled_for_repositories`, turned on with
+  `gh api -X PATCH orgs/GoRenku -F deploy_keys_enabled_for_repositories=true`).
+- **The key.** studio-skills' git-ignored `.env` names its private key file:
+  `RENKU_PLUGIN_DEPLOY_KEY=<path to the key file>`
+  (`.env.example` has the line). The release commands run
+  `node --env-file-if-exists=.env`. `pnpm release` and publish check that the
+  key exists (`SKILLS_RELEASE020`) and reaches the repository, and that GitHub
+  answers an SSH sign-in with the key as "Hi GoRenku/renku-plugin!"
+  (`SKILLS_RELEASE021`), before anything is prepared or pushed;
+  `pnpm release -- --dry-run` checks the same. Git pushes with SSH using only
+  that key (`-F /dev/null -o IdentityAgent=none -o IdentitiesOnly=yes -i <key>`):
+  an SSH agent's own keys are offered before `-i`, and GitHub then sees the
+  person, whom the rulesets refuse.
 
 ## Sample Film Release
 
@@ -481,6 +537,11 @@ a version, and Studio release archives never contain the sample. A fresh
 installation resolves the latest published sample release when the user starts
 it, through Core's `sample-film-release.ts`
 ([ADR 0122](../decisions/0122-offer-a-pinned-sample-film-and-a-one-time-star-note.md)).
+Renku Cloud never downloads the sample: each release is published once to
+Renku Cloud's bucket, its files under `sample-film/<version>/blobs/` and its
+rows and file index in `sample-film/<version>/template.json`, and every
+account that opens it gets a Project whose files name those shared files;
+nothing is copied ([cloud deploy](cloud-deploy.md#publishing-the-sample-film)).
 
 Tag rules:
 
@@ -516,6 +577,15 @@ backup. An older Studio that downloads a newer sample stops before placing it
 and asks the user to update Renku (`SAMPLE_FILM_REQUIRES_NEWER_RENKU`). Test a new sample
 with the Studio versions you intend it to support; there is no separate sample
 schema manifest or Studio release gate.
+
+When a sample's database needs Core migrations newer than the latest Renku
+release, push its tag without creating the GitHub Release, so local
+installations keep getting the current latest sample. Publish it to Renku
+Cloud from the tag's archive with
+`pnpm publish:sample-film --archive sample-project-X.Y.Z.tar.gz --version X.Y.Z`,
+and create the GitHub Release from the same tag once a Renku release with
+those migrations is out. Sample 1.1.0 (tag `v1.1.0`, the three.js previses of
+Scenes 02 and 04) waits this way for the first Renku release after v0.1.37.
 
 After publishing a sample release:
 

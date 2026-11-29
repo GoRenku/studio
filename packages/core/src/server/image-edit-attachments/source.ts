@@ -10,7 +10,8 @@ import { ProjectDataError } from '../project-data-error.js';
 export function readImageEditSource(input: {
   session: DatabaseSession;
   assetFileId: string;
-  generationProvenance: MediaGenerationProvenance;
+  /** When given, it must describe an image and name the source file. */
+  generationProvenance?: MediaGenerationProvenance | null;
 }): AssetFile {
   const record = readAssetFileRecordIncludingDiscarded(input.session, input.assetFileId);
   const source = record
@@ -21,6 +22,9 @@ export function readImageEditSource(input: {
     : null;
   if (!source || source.mediaKind !== 'image') {
     throw sourceInvalid();
+  }
+  if (!input.generationProvenance) {
+    return source;
   }
   const provenancePaths = new Set(
     mediaGenerationReferenceProjectPaths(input.generationProvenance.request),

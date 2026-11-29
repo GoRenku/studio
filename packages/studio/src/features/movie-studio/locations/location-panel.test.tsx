@@ -169,7 +169,7 @@ describe('LocationPanel', () => {
     ).toBeNull();
   });
 
-  it('adds a display-only 3D World tab backed by the selected local Asset file', async () => {
+  it('D7: adds a display-only 3D World tab backed by the selected local Asset file', async () => {
     vi.mocked(readLocationResource).mockResolvedValue({
       ...locationResource(),
       selectedWorld: locationWorldAssetFile(),
@@ -324,7 +324,7 @@ function locationWorldAssetFile(): StudioAssetFileResponse {
     mediaKind: 'model',
     title: 'Gate 3D World',
     oneLineSummary: null,
-    origin: 'world-labs',
+    origin: 'globex',
     generationProvenance: null,
     authoredFrom: null,
     referenceName: null,

@@ -51,6 +51,8 @@ export function fakeProjectDataService(): NonNullable<
     async selectShotPlanClipTake() { throw new Error('No raw clip fixture.'); },
     async updateShotPlanClipTake() { throw new Error('No raw clip fixture.'); },
     async prepareFdxExportFolder() { throw new Error('No FDX export fixture.'); },
+    async readFdxExportFile() { throw new Error('No FDX export fixture.'); },
+    async replaceFdxExportFile() { throw new Error('No FDX export fixture.'); },
     async reviewFdxUpdate() { throw new Error('No FDX review fixture.'); },
     async applyFdxUpdate() { throw new Error('No FDX apply fixture.'); },
     async uploadScreenplaySupportingMaterial() {
@@ -137,7 +139,7 @@ export function fakeProjectDataService(): NonNullable<
       const assetFile = makeAssetFile(input.assetFileId);
       return {
         assetFile,
-        absolutePath: '/tmp/renku/constantinople/cast/reference.png',
+        delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/cast/reference.png' },
       };
     },
     async listAssetFiles() {
@@ -844,8 +846,8 @@ function generationPreviewResource(): MediaGenerationPreviewResource {
   return {
     kind: 'mediaGenerationPreview',
     documentPath: 'tmp/operations/media-generation/request.json' as ProjectRelativePath,
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'image-basic',
     mediaKind: 'image',
     prompt: 'Create a lean character sheet.',
     references: [],

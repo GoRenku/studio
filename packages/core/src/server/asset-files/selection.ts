@@ -152,7 +152,7 @@ export function selectFirstContinuityImageInSession(
   });
 }
 
-function assertSelectionInSession(
+export function assertSelectionInSession(
   session: DatabaseSession,
   input: {
     target: AssetFileSelectionTarget;

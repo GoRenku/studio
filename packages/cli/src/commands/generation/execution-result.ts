@@ -7,6 +7,7 @@ import {
 } from '@gorenku/studio-core/server';
 import type { ProviderExecutionResult } from '@gorenku/studio-engines';
 import { StructuredError } from '@gorenku/studio-diagnostics';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export type GenerationExecutionReport = Awaited<ReturnType<typeof saveGenerationExecutionResult>>;
 
@@ -14,6 +15,7 @@ export async function saveGenerationExecutionResult(
   document: MediaGenerationReviewDocument,
   result: ProviderExecutionResult,
   outputDirectory: string,
+  providerCatalog: ProviderCatalog,
 ) {
   const provenancePath = path.join(outputDirectory, `provenance-${randomUUID()}.json`);
   const temporaryPath = `${provenancePath}.tmp`;
@@ -22,7 +24,7 @@ export async function saveGenerationExecutionResult(
     const provenance = validateMediaGenerationProvenance({
       ...document,
       ...(result.receipt === undefined ? {} : { receipt: result.receipt }),
-    });
+    }, providerCatalog);
     await fs.mkdir(outputDirectory, { recursive: true });
     await fs.writeFile(temporaryPath, `${JSON.stringify(provenance, null, 2)}\n`, {
       flag: 'wx', mode: 0o600,

@@ -1,44 +1,31 @@
-import type { EngineLogger } from '../../media/contracts.js';
+import type {
+  LocationWorldImage,
+  LocationWorldProvider,
+  LocationWorldRequest,
+  LocationWorldResult,
+} from '../../location-worlds/contracts.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
 import { EngineError } from '../../shared/errors.js';
 import { isUnknownObject } from '../../shared/json-object.js';
 
 const WORLD_LABS_BASE_URL = 'https://api.worldlabs.ai';
+const WORLD_LABS_MODEL = 'marble-1.1';
 const POLL_INTERVAL_MS = 2_000;
 
-export type WorldLabsImageExtension = 'jpg' | 'jpeg' | 'png' | 'webp';
+export const WORLD_LABS_PROVIDER: ProviderDescriptor = {
+  id: 'world-labs',
+  label: 'World Labs',
+  environmentVariable: 'WLT_API_KEY',
+  mediaKinds: ['model'],
+  temporaryMediaHosts: [],
+};
 
-export interface WorldLabsLocationWorldImage {
-  fileName: string;
-  extension: WorldLabsImageExtension;
-  mimeType: string;
-  bytes: Uint8Array;
-}
-
-export type WorldLabsLocationWorldSource =
-  | { kind: 'panorama'; image: WorldLabsLocationWorldImage }
-  | { kind: 'multiImage'; images: WorldLabsLocationWorldImage[] };
-
-export interface GenerateWorldLabsLocationWorldInput {
-  displayName: string;
-  prompt?: string;
-  source: WorldLabsLocationWorldSource;
-  credential: string;
-  logger?: EngineLogger;
-  signal?: AbortSignal;
-  fetch?: typeof fetch;
-  sleep?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
-  requestTimeoutMs?: number;
-  operationTimeoutMs?: number;
-}
-
-export interface WorldLabsLocationWorldResult {
-  operationId: string;
-  worldId: string;
-  body: ReadableStream<Uint8Array>;
-  contentLength: number | null;
-  mediaKind: 'model';
-  mimeType: 'application/octet-stream';
-  extension: 'spz';
+export function createLocationWorldProvider(): LocationWorldProvider {
+  return {
+    id: WORLD_LABS_PROVIDER.id,
+    label: WORLD_LABS_PROVIDER.label,
+    generate: generateWorldLabsLocationWorld,
+  };
 }
 
 interface OperationResponse {
@@ -49,8 +36,8 @@ interface OperationResponse {
 }
 
 export async function generateWorldLabsLocationWorld(
-  input: GenerateWorldLabsLocationWorldInput,
-): Promise<WorldLabsLocationWorldResult> {
+  input: LocationWorldRequest,
+): Promise<LocationWorldResult> {
   validateInput(input);
   const request = input.fetch ?? fetch;
   const promptFields = input.prompt === undefined
@@ -76,7 +63,7 @@ export async function generateWorldLabsLocationWorld(
     method: 'POST',
     body: {
       display_name: input.displayName,
-      model: 'marble-1.1',
+      model: WORLD_LABS_MODEL,
       world_prompt: worldPrompt,
     },
   });
@@ -86,7 +73,7 @@ export async function generateWorldLabsLocationWorld(
   );
   input.logger?.info?.('providers.world-labs.location-world.started', {
     operationId,
-    model: 'marble-1.1',
+    model: WORLD_LABS_MODEL,
   });
   const completed = await pollForWorld(request, input, operationId);
   const response = await safeFetch(request, input, completed.fullResolutionSpzUrl);
@@ -95,8 +82,8 @@ export async function generateWorldLabsLocationWorld(
       'ENGINE_DOWNLOAD_FAILED',
       `World Labs SPZ download failed with HTTP ${response.status}.`,
       {
-        provider: 'world-labs',
-        model: 'marble-1.1',
+        provider: WORLD_LABS_PROVIDER.id,
+        model: WORLD_LABS_MODEL,
         requestId: operationId,
         httpStatus: response.status,
         retryable: response.status >= 500,
@@ -105,6 +92,8 @@ export async function generateWorldLabsLocationWorld(
   }
   const contentLength = Number(response.headers.get('content-length'));
   return {
+    provider: WORLD_LABS_PROVIDER.id,
+    model: WORLD_LABS_MODEL,
     operationId,
     worldId: completed.worldId,
     body: response.body,
@@ -117,8 +106,8 @@ export async function generateWorldLabsLocationWorld(
 
 async function uploadSourceImage(
   request: typeof fetch,
-  input: GenerateWorldLabsLocationWorldInput,
-  image: WorldLabsLocationWorldImage,
+  input: LocationWorldRequest,
+  image: LocationWorldImage,
 ): Promise<{ source: 'media_asset'; media_asset_id: string }> {
   const prepared = await jsonRequest<Record<string, unknown>>(request, input, {
     path: '/marble/v1/media-assets:prepare_upload',
@@ -144,7 +133,7 @@ async function uploadSourceImage(
   });
   if (!response.ok) {
     throw new EngineError('ENGINE_UPLOAD_FAILED', `World Labs upload failed with HTTP ${response.status}.`, {
-      provider: 'world-labs', model: 'marble-1.1', httpStatus: response.status,
+      provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, httpStatus: response.status,
       retryable: response.status >= 500,
     });
   }
@@ -153,7 +142,7 @@ async function uploadSourceImage(
 
 async function pollForWorld(
   request: typeof fetch,
-  input: GenerateWorldLabsLocationWorldInput,
+  input: LocationWorldRequest,
   operationId: string,
 ): Promise<{ worldId: string; fullResolutionSpzUrl: string }> {
   const startedAt = Date.now();
@@ -170,7 +159,7 @@ async function pollForWorld(
           typeof operation.error.message === 'string'
             ? operation.error.message
             : 'World Labs generation failed.',
-          { provider: 'world-labs', model: 'marble-1.1', requestId: operationId },
+          { provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, requestId: operationId },
         );
       }
       return readCompletedWorld(operation.response);
@@ -183,7 +172,7 @@ async function pollForWorld(
         'ENGINE_OPERATION_TIMEOUT',
         'World Labs generation exceeded its polling deadline.',
         {
-          provider: 'world-labs', model: 'marble-1.1', requestId: operationId,
+          provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, requestId: operationId,
           retryable: true,
         },
       );
@@ -194,7 +183,7 @@ async function pollForWorld(
 
 async function jsonRequest<T>(
   request: typeof fetch,
-  input: GenerateWorldLabsLocationWorldInput,
+  input: LocationWorldRequest,
   operation: { path: string; method: 'GET' | 'POST'; body?: unknown },
 ): Promise<T> {
   const response = await safeFetch(request, input, `${WORLD_LABS_BASE_URL}${operation.path}`, {
@@ -215,7 +204,7 @@ async function jsonRequest<T>(
           ? 'ENGINE_REQUEST_REJECTED'
           : 'ENGINE_PROVIDER_UNAVAILABLE';
     throw new EngineError(code, `World Labs request failed with HTTP ${response.status}.`, {
-      provider: 'world-labs', model: 'marble-1.1', httpStatus: response.status,
+      provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, httpStatus: response.status,
       retryable: response.status === 429 || response.status >= 500,
     });
   }
@@ -223,14 +212,14 @@ async function jsonRequest<T>(
     return await response.json() as T;
   } catch (error) {
     throw new EngineError('ENGINE_OUTPUT_INVALID', 'World Labs returned malformed JSON.', {
-      provider: 'world-labs', model: 'marble-1.1', cause: error,
+      provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, cause: error,
     });
   }
 }
 
 async function safeFetch(
   request: typeof fetch,
-  input: GenerateWorldLabsLocationWorldInput,
+  input: LocationWorldRequest,
   url: string,
   init?: Parameters<typeof fetch>[1],
 ): Promise<Response> {
@@ -254,17 +243,17 @@ async function safeFetch(
           ? 'World Labs request timed out.'
           : 'World Labs could not be reached.',
       {
-        provider: 'world-labs', model: 'marble-1.1',
+        provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL,
         retryable: !input.signal?.aborted, cause: error,
       },
     );
   }
 }
 
-function validateInput(input: GenerateWorldLabsLocationWorldInput): void {
+function validateInput(input: LocationWorldRequest): void {
   if (!input.credential.trim()) {
     throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'World Labs credential is required.', {
-      provider: 'world-labs', model: 'marble-1.1',
+      provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL,
     });
   }
   if (input.source.kind === 'multiImage'
@@ -272,7 +261,7 @@ function validateInput(input: GenerateWorldLabsLocationWorldInput): void {
     throw new EngineError(
       'ENGINE_REQUEST_INVALID',
       'World Labs reconstruction requires between two and eight images.',
-      { provider: 'world-labs', model: 'marble-1.1' },
+      { provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL },
     );
   }
 }
@@ -302,7 +291,7 @@ function requireString(value: unknown, message: string): string {
 
 function invalidOutput(message: string, requestId?: string): EngineError {
   return new EngineError('ENGINE_OUTPUT_INVALID', message, {
-    provider: 'world-labs', model: 'marble-1.1', requestId,
+    provider: WORLD_LABS_PROVIDER.id, model: WORLD_LABS_MODEL, requestId,
   });
 }
 

@@ -292,6 +292,19 @@ External Studio Skills are operational guides over these CLI boundaries. They
 may inspect project files, but they must not write `.renku/project.sqlite`
 directly.
 
+## Cloud Edition Packages
+
+`packages/cloud` (`@gorenku/studio-cloud`) is the whole cloud runtime: the
+Cloudflare Worker (sign-in, routing, stored-file delivery, signed links and
+`/mcp`), the `AccountObject` and `ProjectObject` Durable Objects that run
+Core, Studio's routes, the CLI's commands and the Codex panels in-process,
+the cloud implementations of Core's host interfaces (`ProjectFileStore`,
+`ProjectDatabaseHost`, `AccountStateStore`, `ProductFileSource`), and the
+five agent tools. It composes the existing packages through their host
+interfaces and composition inputs only; no other package imports it, and
+Core, Studio, the CLI and Codex import nothing from Cloudflare. See
+[Renku Cloud edition](cloud-edition.md).
+
 ## Distribution Notes
 
 Packaging and distribution details can evolve, but all distributions should use

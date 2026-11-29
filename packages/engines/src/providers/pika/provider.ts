@@ -1,12 +1,12 @@
 import type {
   JsonValue,
   MediaProvider,
-  ProviderContext,
   ProviderExecutionContext,
   ProviderExecutionResult,
   ProviderRequest,
 } from '../../media/contracts.js';
 import { replaceLocalMediaFilesWithValidationUrls } from '../../media/local-files.js';
+import { readRouteInputSchema } from '../../media/recorded-input-schemas.js';
 import { EngineError } from '../../shared/errors.js';
 import { validateJsonSchema } from '../../shared/json-schema-validation.js';
 import { pikaJobFailure, PikaTerminalJobError } from './errors.js';
@@ -17,35 +17,57 @@ import {
 } from './metadata.js';
 import { preflightPikaLocalMedia, uploadPikaLocalMedia } from './uploads.js';
 import { quotePikaCost, readPikaPrice } from './pricing.js';
+import type { ProviderDescriptor } from '../../provider-catalog/contracts.js';
+
+export const PIKA_PROVIDER: ProviderDescriptor = {
+  id: 'pika',
+  label: 'Pika',
+  environmentVariable: 'PIKA_API_KEY',
+  mediaKinds: ['image', 'video', 'audio'],
+  temporaryMediaHosts: [],
+};
 
 export function createPikaMediaProvider(): MediaProvider {
   return {
-    id: 'pika',
+    id: PIKA_PROVIDER.id,
+    label: PIKA_PROVIDER.label,
+    cloudGeneration: 'unavailable',
     readPrice: readPikaPrice,
     quoteCost: quotePikaCost,
     async readInputSchema(model, context) {
-      requireCredential(model, context);
       return (await loadPikaOperationMetadata(model, context)).inputSchema;
     },
     async validate(request, context) {
-      requireCredential(request.model, context);
-      await validatePikaRequest(request, context);
+      const schema = await readRouteInputSchema({
+        provider: 'pika',
+        model: request.model,
+        context,
+        readCatalogSchema: async () => (await loadPikaOperationMetadata(request.model, context)).inputSchema,
+      });
+      await validatePikaRequest(request, schema);
     },
     async execute(request, context) {
       requireCredential(request.model, context);
-      const prepared = await validatePikaRequest(request, context);
+      const metadata = await loadPikaOperationMetadata(request.model, context);
+      const schema = await readRouteInputSchema({
+        provider: 'pika',
+        model: request.model,
+        context,
+        readCatalogSchema: async () => metadata.inputSchema,
+      });
+      const preflight = await validatePikaRequest(request, schema);
       const uploadedInput = await uploadPikaLocalMedia({
         request,
         context,
-        preflight: prepared.preflight,
+        preflight,
       });
       validateJsonSchema({
         provider: 'pika',
         model: request.model,
-        schema: prepared.metadata.inputSchema,
+        schema,
         value: uploadedInput,
       });
-      return executePikaRequest(prepared.metadata, uploadedInput, context);
+      return executePikaRequest(metadata, uploadedInput, context);
     },
     async recover(request, context) {
       requireCredential(request.model, context);
@@ -61,22 +83,22 @@ export function createPikaMediaProvider(): MediaProvider {
   };
 }
 
+/** Checks the request and its local media against the route's schema. */
 async function validatePikaRequest(
   request: ProviderRequest,
-  context: ProviderContext,
+  schema: JsonValue,
 ) {
-  const metadata = await loadPikaOperationMetadata(request.model, context);
   const preflight = await preflightPikaLocalMedia({
     request,
-    schema: metadata.inputSchema,
+    schema,
   });
   validateJsonSchema({
     provider: 'pika',
     model: request.model,
-    schema: metadata.inputSchema,
+    schema,
     value: replaceLocalMediaFilesWithValidationUrls(request.input),
   });
-  return { metadata, preflight };
+  return preflight;
 }
 
 async function executePikaRequest(
@@ -206,7 +228,7 @@ function sleep(milliseconds: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-function requireCredential(model: string, context: ProviderContext): void {
+function requireCredential(model: string, context: ProviderExecutionContext): void {
   if (!context.credential) {
     throw new EngineError(
       'ENGINE_AUTHENTICATION_FAILED',

@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import type {
   LocationWorldGenerationDocument,
   LocationWorldGenerationReport,
@@ -9,54 +8,58 @@ import { assetFileOwnerResourceKeys } from '../asset-files/resource-keys.js';
 import type { RenkuConfigPathOptions } from '../config/index.js';
 import { readProjectRecord } from '../database/access/project.js';
 import { createRandomIdGenerator, type ProjectIdGenerator } from '../entity-ids.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
 import { withProject } from '../project-operation.js';
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  persistProjectAssetFileSync,
+  persistProjectAssetFile,
   rollbackProjectAssetFileWriteSet,
+  writeProjectTemporaryFile,
 } from '../project-asset-files/index.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import { locationWorldTitle } from './asset-files.js';
-import { validateLocationWorldInput } from './input.js';
+import {
+  validateLocationWorldInput,
+  type LocationWorldSourceImage,
+  type PreparedLocationWorldGeneration,
+} from './input.js';
 
 type ProjectInput = RenkuConfigPathOptions & { projectName?: string };
 
+/** Checks a generation document and reads its source images for the World provider. */
 export async function prepareLocationWorldGeneration(
   input: ProjectInput & { document: LocationWorldGenerationDocument }
-) {
-  return withProject(input, ({ session, projectFolder }) =>
-    validateLocationWorldInput({ document: input.document, session, projectFolder })
-  );
+): Promise<PreparedLocationWorldGeneration> {
+  return withProject(input, async ({ session, files }) => {
+    const validated = validateLocationWorldInput({ document: input.document, session, files });
+    return {
+      document: validated.document,
+      location: validated.location,
+      source: validated.source.kind === 'panorama'
+        ? { kind: 'panorama', image: await readSourceImage(files, validated.source.image) }
+        : { kind: 'multiImage', images: await Promise.all(validated.source.images.map((image) => readSourceImage(files, image))) },
+    };
+  });
 }
 
+/** Saves the SPZ file the World provider generated as the Location's selected World. */
 export async function persistLocationWorldGeneration(
   input: ProjectInput & {
     document: LocationWorldGenerationDocument;
-    sourceProjectRelativePath: string;
-    provider: { operationId: string; worldId: string };
+    world: Uint8Array;
+    provider: LocationWorldGenerationReport['provider'];
   },
   dependencies: { idGenerator?: ProjectIdGenerator; now?: () => string } = {},
 ): Promise<LocationWorldGenerationReport> {
-  return withProject(input, async ({ session, projectFolder }) => {
-    const validated = await validateLocationWorldInput({
+  return withProject(input, async ({ session, projectFolder, files }) => {
+    const validated = validateLocationWorldInput({
       document: input.document,
       session,
-      projectFolder,
+      files,
     });
-    const sourceProjectRelativePath = normalizeProjectRelativePath(input.sourceProjectRelativePath);
-    let sourceStats;
-    try {
-      sourceStats = await fs.stat(resolveProjectRelativePath(projectFolder, sourceProjectRelativePath));
-    } catch {
-      throw new ProjectDataError(
-        'LOCATION_WORLD_OUTPUT_MISSING',
-        'World Labs output is not an existing Project temporary file.',
-      );
-    }
-    if (!sourceStats.isFile() || sourceStats.size === 0) {
-      throw new ProjectDataError('LOCATION_WORLD_OUTPUT_MISSING', 'World Labs returned an empty full-resolution SPZ.');
+    if (input.world.byteLength === 0) {
+      throw new ProjectDataError('LOCATION_WORLD_OUTPUT_MISSING', 'The Location World provider returned an empty SPZ file.');
     }
     const project = readProjectRecord(session);
     if (!project) {
@@ -66,19 +69,25 @@ export async function persistLocationWorldGeneration(
     const assetFileId = idGenerator.next('asset_file');
     const now = dependencies.now?.() ?? new Date().toISOString();
     const owner = { kind: 'location' as const, id: validated.location.id };
-    const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+    const { projectRelativePath: sourceProjectRelativePath } = await writeProjectTemporaryFile({
+      files,
+      destination: { kind: 'location.world' },
+      fileNameHint: 'location-world.spz',
+      contents: input.world,
+    });
+    const writeSet = createProjectAssetFileWriteSet({ files });
     try {
       session.db.transaction((tx) => {
         const txSession = { ...session, db: tx };
-        persistProjectAssetFileSync({
+        persistProjectAssetFile({
           owner: owner,
           assetFileMetadata: {
             type: 'location_world',
             title: locationWorldTitle(validated.location),
-            origin: 'world-labs'
+            origin: input.provider.name
           },
           session: txSession,
-          projectFolder,
+          files,
           writeSet,
           assetFileId,
           sourceProjectRelativePath,
@@ -96,11 +105,13 @@ export async function persistLocationWorldGeneration(
       });
       commitProjectAssetFileWriteSet(writeSet);
     } catch {
-      await rollbackProjectAssetFileWriteSet(writeSet);
+      rollbackProjectAssetFileWriteSet(writeSet);
       throw new ProjectDataError(
         'LOCATION_WORLD_PERSISTENCE_FAILED',
         'The generated World could not be saved to the Project.',
       );
+    } finally {
+      files.remove(sourceProjectRelativePath, { recursive: false });
     }
     const assetFile = readOwnedAssetFile(session, { owner, assetFileId });
     if (!assetFile) {
@@ -113,13 +124,15 @@ export async function persistLocationWorldGeneration(
       location: validated.location,
       assetFile,
       selectedAssetFileId: assetFile.id,
-      provider: {
-        name: 'world-labs',
-        model: 'marble-1.1',
-        operationId: input.provider.operationId,
-        worldId: input.provider.worldId,
-      },
+      provider: input.provider,
       resourceKeys: assetFileOwnerResourceKeys(session, owner),
     };
   });
+}
+
+async function readSourceImage(
+  files: ProjectFileStore,
+  image: Omit<LocationWorldSourceImage, 'bytes'>,
+): Promise<LocationWorldSourceImage> {
+  return { ...image, bytes: await files.readBytes(image.projectRelativePath) };
 }

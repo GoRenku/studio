@@ -20,3 +20,10 @@ it('selects compact completion by default and preserves the full JSON contract',
   expect(await runMediaCommand({ ...options, json: true })).toBe(0);
   expect(JSON.parse(log.mock.calls[0]![0])).toEqual(report);
 });
+
+it('refuses --dry-run instead of ignoring it and writing', async () => {
+  const log = vi.fn();
+  const options = { input: ['import'], flags: { dryRun: true }, json: true, io: { stdout: { log }, stderr: { error: vi.fn() } } };
+  await expect(runMediaCommand(options)).rejects.toMatchObject({ code: 'CLI_MEDIA_IMPORT_DRY_RUN_UNSUPPORTED' });
+  expect(log).not.toHaveBeenCalled();
+});

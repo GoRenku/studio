@@ -1,20 +1,21 @@
 # Adding A Media Provider
 
 This guide describes the provider extension seam accepted by Decision 0086. A
-normal provider addition stays inside the standalone Engines package, one CLI
-composition registration, provider Skill guidance, tests, and release metadata.
+normal provider addition stays inside the standalone Engines package, provider
+Skill guidance, tests, and release metadata.
 
 It does not add Core/Studio/database/Preview concepts, cannot add a workspace
 dependency, and does not require provider protocol logic or a new executable in
-the CLI. A credential descriptor or Project Settings choice is a separate Studio
-product decision.
+the CLI. No package outside Engines may name the provider (ADR 0138); its key,
+Settings menus and request safety follow from its descriptor.
 
 ## 1. Create the provider module
 
 Use `src/providers/<provider>/`. Keep authentication, endpoints, schema
 extraction, retry classification, provider job states, output parsing, and
-recovery beside the provider. Its `index.ts` exports a factory and focused public
-types only.
+recovery beside the provider. Its module declares the provider's
+`ProviderDescriptor` (id, label, key variable, media kinds, temporary file
+hosts) and uses it for the `MediaProvider`'s `id` and `label`.
 
 Implement the public `MediaProvider` contract:
 
@@ -174,12 +175,11 @@ credentials, Settings, or Skills.
 
 After Engines tests pass:
 
-- export the provider factory from `src/index.ts`;
-- add one provider instance to the existing list in the CLI media-engine
-  composition root;
+- add its descriptor to `listProviderDescriptors()` in
+  `src/provider-catalog/catalog.ts` and its factory to `createMediaProviders()`
+  in `src/providers/media-providers.ts`; the CLI composes both, so no other
+  package changes;
 - add a provider Skill model index and operation guides;
-- document credential configuration only if a separate product decision added
-  the descriptor;
 - update package/release notes.
 
 The CLI must still call only `MediaEngine.readInputSchema`, `validate`,

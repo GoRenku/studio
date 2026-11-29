@@ -12,7 +12,7 @@ import { recordGenerationPrice, showGenerationPrice } from './price.js';
 
 // A fictional provider: the CLI only composes the Engines estimate into Core's envelope.
 function fictionalEngine(capabilities: Partial<MediaProvider> = {}) {
-  return createMediaEngine([{ id: 'atlas', validate: async () => undefined, execute: async () => { throw new Error('not used'); }, ...capabilities }]);
+  return createMediaEngine([{ id: 'atlas', label: 'Atlas', cloudGeneration: 'provider-mcp', validate: async () => undefined, execute: async () => { throw new Error('not used'); }, ...capabilities }]);
 }
 
 const metadataCache = createMemoryProviderMetadataCache();
@@ -41,7 +41,7 @@ describe('generation estimate', () => {
       source: { kind: 'providerApi', url: 'https://example.test/pricing', observedAt: '2026-10-20T00:00:00.000Z' }, notes: [],
     }) });
     const estimate = await estimateGenerationRequest({ flags: { file: fixture.documentPath }, runtime: {
-      projectDataService: fixture.projectDataService, homeDir: fixture.homeDir, projectName: 'movie', mediaEngine: engine, createProviderContext: runtimeContext,
+      projectDataService: fixture.projectDataService, homeDir: fixture.homeDir, projectName: 'movie', mediaEngine: engine, createCatalogContext: runtimeContext,
     } } as never);
     expect(estimate).toEqual({
       state: 'computed', amountUsd: 0.36, basis: '4 seconds × $0.09', observedAt: '2026-10-20T00:00:00.000Z',
@@ -54,12 +54,12 @@ describe('generation estimate', () => {
     const documentPath = 'tmp/operations/media-generation/host.json';
     const bytes = JSON.stringify({ provider: 'codex', model: 'host-image', mediaKind: 'image', prompt: 'Rain', request: { prompt: 'Rain' } });
     await fs.writeFile(path.join(fixture.storageRoot, 'movie', documentPath), bytes);
-    const createProviderContext = vi.fn(runtimeContext);
+    const createCatalogContext = vi.fn(runtimeContext);
     const estimate = await estimateGenerationRequest({ flags: { file: documentPath }, runtime: {
-      projectDataService: fixture.projectDataService, homeDir: fixture.homeDir, projectName: 'movie', mediaEngine: fictionalEngine(), createProviderContext,
+      projectDataService: fixture.projectDataService, homeDir: fixture.homeDir, projectName: 'movie', mediaEngine: fictionalEngine(), createCatalogContext,
     } } as never);
     expect(estimate).toMatchObject({ state: 'hostPlanUsage', amountUsd: null, requestSha256: createHash('sha256').update(bytes).digest('hex') });
-    expect(createProviderContext).not.toHaveBeenCalled();
+    expect(createCatalogContext).not.toHaveBeenCalled();
   });
 
   it('prices one output of a route at its defaults when no request is given', async () => {
@@ -70,7 +70,7 @@ describe('generation estimate', () => {
       }),
       readInputSchema: async () => ({ type: 'object', properties: { num_images: { type: 'integer', default: 4 } } }),
     });
-    const estimate = await createGenerationCostEstimator({ mediaEngine: engine, createProviderContext: runtimeContext })
+    const estimate = await createGenerationCostEstimator({ mediaEngine: engine, createCatalogContext: runtimeContext })
       .estimate({ provider: 'atlas', model: 'atlas/image', requestSha256: null });
     expect(estimate).toMatchObject({ state: 'computed', amountUsd: 0.05, requestSha256: null });
   });
@@ -84,7 +84,7 @@ describe('generation estimate', () => {
       readInputSchema: async () => ({ type: 'object', properties: { num_images: { type: 'integer', default: 4 } } }),
     });
     const estimate = await estimateGenerationRequest({ flags: { provider: 'atlas', model: 'atlas/image' }, runtime: {
-      mediaEngine: engine, createProviderContext: runtimeContext,
+      mediaEngine: engine, createCatalogContext: runtimeContext,
     } } as never);
     expect(estimate).toMatchObject({ state: 'computed', amountUsd: 0.05, requestSha256: null });
   });
@@ -93,7 +93,7 @@ describe('generation estimate', () => {
     const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-estimate-detail-'));
     const list = path.join(homeDir, 'default-models.json');
     const detail = { lowest: { resolution: '1K' }, mid: { resolution: '2K' }, highest: { resolution: '4K' } };
-    await fs.writeFile(list, JSON.stringify({ formatVersion: 1, lanes: { image: [{ model: 'atlas-image', name: 'Atlas Image', providers: [{ provider: 'atlas', route: 'atlas/image', detail }], recommendedFor: [] }], imageEdit: [], video: [], audio: [] } }));
+    await fs.writeFile(list, JSON.stringify({ formatVersion: 2, generationTypes: { image: [{ model: 'atlas-image', name: 'Atlas Image', providers: [{ provider: 'atlas', route: 'atlas/image', detail }], recommendedFor: [] }], imageEdit: [], video: [], audio: [] } }));
     await linkDefaultModelList({ homeDir, file: list });
     const engine = fictionalEngine({
       readPrice: async () => ({
@@ -101,7 +101,7 @@ describe('generation estimate', () => {
         source: { kind: 'providerApi', observedAt: '2026-10-20T00:00:00.000Z' }, notes: [],
       }),
     });
-    const estimate = (level: string) => estimateGenerationRequest({ flags: { provider: 'atlas', model: 'atlas/image', detail: level }, runtime: { homeDir, mediaEngine: engine, createProviderContext: runtimeContext } } as never);
+    const estimate = (level: string) => estimateGenerationRequest({ flags: { provider: 'atlas', model: 'atlas/image', detail: level }, runtime: { homeDir, mediaEngine: engine, createCatalogContext: runtimeContext } } as never);
     expect(await estimate('lowest')).toMatchObject({ amountUsd: 0.05 });
     expect(await estimate('highest')).toMatchObject({ amountUsd: 0.2 });
     await expect(estimate('4K')).rejects.toMatchObject({ code: 'CLI001' });
@@ -111,7 +111,7 @@ describe('generation estimate', () => {
     ['both inputs', { file: 'request.json', provider: 'atlas', model: 'atlas/image' }],
     ['a provider without a route', { provider: 'atlas' }],
   ])('rejects %s', async (_name, flags) => {
-    await expect(estimateGenerationRequest({ flags, runtime: { mediaEngine: fictionalEngine(), createProviderContext: runtimeContext } } as never))
+    await expect(estimateGenerationRequest({ flags, runtime: { mediaEngine: fictionalEngine(), createCatalogContext: runtimeContext } } as never))
       .rejects.toMatchObject({ code: 'CLI001' });
   });
 
@@ -119,7 +119,7 @@ describe('generation estimate', () => {
     const fixture = await requestFixture();
     const estimate = await estimateGenerationRequest({ flags: { file: fixture.documentPath }, runtime: {
       projectDataService: fixture.projectDataService, homeDir: fixture.homeDir, projectName: 'movie', mediaEngine: fictionalEngine(),
-      createProviderContext: async () => { throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'Atlas key missing.', { provider: 'atlas' }); },
+      createCatalogContext: async () => { throw new EngineError('ENGINE_AUTHENTICATION_FAILED', 'Atlas key missing.', { provider: 'atlas' }); },
     } } as never);
     expect(estimate).toMatchObject({ state: 'missingPrice', amountUsd: null, notes: ['Atlas key missing.'] });
   });
@@ -136,7 +136,7 @@ describe('generation price', () => {
       source: { kind: 'recorded', url: 'https://example.test/pricing', observedAt },
       notes: [],
     }));
-    const runtime = { mediaEngine: fictionalEngine(), createProviderContext: runtimeContext };
+    const runtime = { mediaEngine: fictionalEngine(), createCatalogContext: runtimeContext };
     const recorded = await recordGenerationPrice({ flags: { provider: 'atlas', model: 'atlas/clip', file }, runtime } as never);
     expect(recorded).toMatchObject({ provider: 'atlas', model: 'atlas/clip', recorded: { ageHours: 2 } });
     expect(await showGenerationPrice({ flags: { provider: 'atlas', model: 'atlas/clip' }, runtime } as never)).toMatchObject({
@@ -148,7 +148,7 @@ describe('generation price', () => {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-price-cli-'));
     const file = path.join(directory, 'price.json');
     await fs.writeFile(file, JSON.stringify({ currency: 'EUR' }));
-    await expect(recordGenerationPrice({ flags: { provider: 'atlas', model: 'atlas/other', file }, runtime: { mediaEngine: fictionalEngine(), createProviderContext: runtimeContext } } as never))
+    await expect(recordGenerationPrice({ flags: { provider: 'atlas', model: 'atlas/other', file }, runtime: { mediaEngine: fictionalEngine(), createCatalogContext: runtimeContext } } as never))
       .rejects.toMatchObject({ code: 'ENGINE_PRICE_INVALID' });
   });
 

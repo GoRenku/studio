@@ -56,6 +56,9 @@ export default defineConfig({
         test: {
           ...sharedProjectSettings,
           name: 'shared-context',
+          // Tests run as the local edition: Projects in folders. Module-mocked
+          // tests install no host, so their mocks apply before Core loads.
+          setupFiles: [new URL('./src/server/testing/install-local-core-host.ts', import.meta.url).pathname],
           include: ['src/**/*.test.ts'],
           exclude: moduleMockedTests,
           isolate: false,

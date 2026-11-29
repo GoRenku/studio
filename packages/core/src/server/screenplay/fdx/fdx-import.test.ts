@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { mapFdxScreenplay } from './mapping/screenplay.js';
 import { parseFdxDocument } from './parser/document.js';
-import { MAX_FDX_SOURCE_BYTES, readFdxSource } from './source.js';
+import type { ProjectRelativePath } from '../../../client/index.js';
+import { LocalProjectFileStore } from '../../project-files/local-project-file-store.js';
+import { MAX_FDX_SOURCE_BYTES, readFdxSourceBytes } from './source.js';
 
 const SOURCE_SHA = 'a'.repeat(64);
 
@@ -225,10 +227,10 @@ describe('FDX parser and mapper', () => {
       `<FinalDraft DocumentType="Script"><Content/>${nested}</FinalDraft>`,
     )).toThrowError(expect.objectContaining({ code: 'SCREENPLAY_FDX_LIMIT_EXCEEDED' }));
 
-    const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fdx-source-test-'));
-    const sourcePath = path.join(homeDir, 'source.fdx');
-    await fs.writeFile(sourcePath, Buffer.alloc(MAX_FDX_SOURCE_BYTES + 1));
-    await expect(readFdxSource(sourcePath)).rejects.toMatchObject({
+    const projectFolder = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-fdx-source-test-'));
+    await fs.writeFile(path.join(projectFolder, 'source.fdx'), Buffer.alloc(MAX_FDX_SOURCE_BYTES + 1));
+    const files = new LocalProjectFileStore({ projectFolder, inTransaction: () => false });
+    await expect(readFdxSourceBytes(files, 'source.fdx' as ProjectRelativePath)).rejects.toMatchObject({
       code: 'SCREENPLAY_FDX_SOURCE_TOO_LARGE',
     });
   });

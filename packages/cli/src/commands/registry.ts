@@ -1,15 +1,21 @@
 import { channel } from 'node:diagnostics_channel';
 import { StructuredError, createDiagnosticError } from '@gorenku/studio-diagnostics';
-import type { CliFlags } from '../arguments.js';
+import type { ProviderCatalog, ProviderInputLinkIssuer, RenkuAiApp } from '@gorenku/studio-core/server';
+import type { MediaEngine } from '@gorenku/studio-engines';
+import { singleCommandFlagValue, type CliFlags } from '../arguments.js';
 import type { RenkuCliIo } from '../cli.js';
 
 interface CommandOptions {
   input: string[];
   flags: CliFlags;
   file: string | undefined;
-  isGenerationPreview: boolean;
+  repeatsFile: boolean;
   io: RenkuCliIo;
   homeDir: string | undefined;
+  mediaEngine: MediaEngine | undefined;
+  providerCatalog: ProviderCatalog | undefined;
+  providerInputLinks: ProviderInputLinkIssuer | undefined;
+  aiApp: RenkuAiApp | undefined;
 }
 
 const performanceChannel = channel('renku.performance');
@@ -35,7 +41,7 @@ export async function loadCommand<T>(family: string, load: () => Promise<T>): Pr
   }
 }
 
-const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
+const commands = {
   'create': async ({ input, flags, file, io, homeDir }) => {
     const { runCreateCommand } = await loadCommand('create', () => import('./create-project-command.js'));
     return runCreateCommand({
@@ -73,8 +79,8 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         owner: flags.owner,
         file,
         source: flags.source,
-        target: flags.target,
-        assetFile: flags.assetFile,
+        target: singleCommandFlagValue(flags.target, '--target'),
+        assetFile: singleCommandFlagValue(flags.assetFile, '--asset-file'),
         type: flags.type,
         mediaKind: flags.mediaKind,
         title: flags.title,
@@ -86,13 +92,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         limit: flags.limit,
         cursor: flags.cursor,
         replace: flags.replace,
+        includeGenerationProvenance: flags.includeGenerationProvenance,
       },
       json: flags.json,
       io,
       homeDir: homeDir,
     });
   },
-  'cast': async ({ input, flags, file, io, homeDir }) => {
+  'cast': async ({ input, flags, file, io, homeDir, mediaEngine, providerCatalog }) => {
     const { runCastCommand } = await loadCommand('cast', () => import('./cast-command.js'));
     return runCastCommand({
       input,
@@ -109,10 +116,15 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         assetFile: flags.assetFile,
         status: flags.status,
         expectedVersion: flags.expectedVersion,
+        includeGenerationProvenance: flags.includeGenerationProvenance,
+        job: flags.job,
+        receipt: flags.receipt,
       },
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
+      mediaEngine,
     });
   },
   'director': async ({ input, flags, io, homeDir }) => {
@@ -120,6 +132,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
     return runDirectorCommand({
       input,
       flags: {
+        project: flags.project,
         selection: flags.selection,
       },
       json: flags.json,
@@ -175,7 +188,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       flags: {
         project: flags.project,
         file,
-        lane: flags.lane,
+        generationType: flags.type,
         provider: flags.provider,
         model: flags.model,
         modelName: flags.modelName,
@@ -188,13 +201,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'credentials': async ({ input, flags, io, homeDir }) => {
+  'credentials': async ({ input, flags, io, homeDir, providerCatalog }) => {
     const { runCredentialsCommand } = await loadCommand('credentials', () => import('./credentials-command.js'));
     return runCredentialsCommand({
       input,
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
   'production-design': async ({ input, flags, file, io, homeDir }) => {
@@ -207,6 +221,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         prop: flags.prop,
         design: flags.design,
         active: flags.active,
+        project: flags.project,
       },
       json: flags.json,
       io,
@@ -228,18 +243,20 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'generation': async ({ input, flags, file, isGenerationPreview, io, homeDir }) => {
+  'generation': async ({ input, flags, file, repeatsFile, io, homeDir, mediaEngine, providerCatalog, providerInputLinks, aiApp }) => {
     const { runGenerationCommand } = await loadCommand('generation', () => import('./generation/command.js'));
     return runGenerationCommand({
       input,
       flags: {
         project: flags.project,
-        file: isGenerationPreview ? flags.file : file,
+        file: repeatsFile ? flags.file : file,
         output: flags.output,
         requestId: flags.requestId,
         expectedRequestSha256: flags.expectedRequestSha256,
         purpose: flags.purpose,
-        target: flags.target,
+        target: flags.target?.length ? flags.target : undefined,
+        section: flags.section?.length ? flags.section : undefined,
+        listSections: flags.listSections,
         revision: flags.revision,
         beat: flags.beat?.length ? flags.beat : undefined,
         provider: flags.provider,
@@ -248,11 +265,18 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         routeIndex: flags.routeIndex,
         query: flags.query,
         ifRevision: flags.ifRevision,
-        lane: flags.lane,
+        generationType: flags.type,
+        job: flags.job,
+        reason: flags.reason,
+        unfinished: flags.unfinished,
       },
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
+      mediaEngine,
+      providerInputLinks,
+      aiApp,
     });
   },
   'lookbook': async ({ input, flags, file, io, homeDir }) => {
@@ -273,14 +297,14 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-  'media': async ({ input, flags, file, io, homeDir }) => {
+  'media': async ({ input, flags, file, io, homeDir, providerCatalog }) => {
     const { runMediaCommand } = await loadCommand('media', () => import('./media-command.js'));
     return runMediaCommand({
       input,
       flags: {
         project: flags.project,
         purpose: flags.purpose,
-        target: flags.target,
+        target: singleCommandFlagValue(flags.target, '--target'),
         file,
         source: flags.source,
         turns: flags.turns,
@@ -296,7 +320,10 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         sections: flags.sections,
         anchor: flags.anchor,
         provenance: flags.provenance,
+        job: flags.job,
+        receipt: flags.receipt,
         sourceSheet: flags.sourceSheet,
+        dryRun: flags.dryRun,
         revision: flags.revision,
         beats: flags.beats,
         take: flags.take,
@@ -308,9 +335,10 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
-  'location': async ({ input, flags, file, io, homeDir }) => {
+  'location': async ({ input, flags, file, io, homeDir, providerCatalog }) => {
     const { runLocationCommand } = await loadCommand('location', () => import('./location-command.js'));
     return runLocationCommand({
       input,
@@ -324,6 +352,7 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       json: flags.json,
       io,
       homeDir: homeDir,
+      providerCatalog,
     });
   },
   'prop': async ({ input, flags, file, io, homeDir }) => {
@@ -359,10 +388,15 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       input,
       flags: {
         file,
+        source: flags.source,
         active: flags.active,
         analysis: flags.analysis,
         revision: flags.revision,
         scene: flags.scene,
+        scenes: flags.scenes,
+        character: flags.character,
+        outline: flags.outline,
+        text: flags.text,
         number: flags.number,
         includeVisualReferences: flags.includeVisualReferences,
         dryRun: flags.dryRun,
@@ -388,12 +422,15 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
         take: flags.take,
         sourceTake: flags.sourceTake,
         title: flags.title,
+        sourceDirectory: flags.sourceDirectory,
+        render: flags.render,
         number: flags.number,
         file,
-        scene: flags.scene,
+        scene: singleCommandFlagValue(flags.scene, '--scene'),
         shotPlan: flags.shotPlan,
         shot: flags.shot,
-        assetFile: flags.assetFile,
+        assetFile: singleCommandFlagValue(flags.assetFile, '--asset-file'),
+        revision: flags.revision,
         position: flags.position,
         placement: flags.placement,
         expectedVersion: flags.expectedVersion,
@@ -429,6 +466,10 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
     const { runCodexPermissionsCommand } = await loadCommand('codex', () => import('./codex-permissions-command.js'));
     return runCodexPermissionsCommand({ input, json: flags.json, yes: flags.yes, io, homeDir });
   },
+  'cloud': async ({ input, flags, io, homeDir }) => {
+    const { runCloudCommand } = await loadCommand('cloud', () => import('./cloud/cloud-command.js'));
+    return runCloudCommand({ input, project: flags.project, storageRoot: flags.storageRoot, cloudOrigin: flags.cloudOrigin, json: flags.json, io, homeDir });
+  },
   'telemetry': async ({ input, flags, io, homeDir }) => {
     const { runTelemetryCommand } = await loadCommand('telemetry', () => import('./telemetry-command.js'));
     return runTelemetryCommand({ input, json: flags.json, io, homeDir });
@@ -453,10 +494,13 @@ const commands: Record<string, (options: CommandOptions) => Promise<number>> = {
       homeDir: homeDir,
     });
   },
-};
+} satisfies Record<string, (options: CommandOptions) => Promise<number>>;
+
+/** The first word of each renku command: the family of commands it names. */
+export type CommandFamily = keyof typeof commands;
 
 export async function dispatchCommand(command: string, options: CommandOptions): Promise<number> {
-  const handler = Object.hasOwn(commands, command) ? commands[command] : undefined;
+  const handler = Object.hasOwn(commands, command) ? commands[command as CommandFamily] : undefined;
   if (handler) {
     return handler(options);
   }

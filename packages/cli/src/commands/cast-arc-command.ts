@@ -19,6 +19,7 @@ export async function runCastArcCommand(options: {
 }): Promise<number> {
   const service = createProjectDataService();
   const homeDir = options.homeDir;
+  const project = { homeDir, projectName: options.flags.project };
 
   switch (options.subcommand) {
     case 'schema':
@@ -31,7 +32,7 @@ export async function runCastArcCommand(options: {
       const filePath = requiredFlag(options.flags.file, '--file');
       const document = await readRequiredJsonInput(filePath, 'cast arc validate');
       writeJson(options.io, await service.validateCharacterArcs({
-        homeDir,
+        ...project,
         document: document as CharacterArcsWriteDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       }));
@@ -41,7 +42,7 @@ export async function runCastArcCommand(options: {
       const filePath = requiredFlag(options.flags.file, '--file');
       const document = await readRequiredJsonInput(filePath, 'cast arc write');
       const report = await service.writeCharacterArcs({
-        homeDir,
+        ...project,
         document: document as CharacterArcsWriteDocument,
         filePath: filePath !== '-' ? filePath : undefined,
       });
@@ -60,11 +61,11 @@ export async function runCastArcCommand(options: {
       return 0;
     }
     case 'list':
-      writeJson(options.io, await service.listCharacterArcs({ homeDir }));
+      writeJson(options.io, await service.listCharacterArcs(project));
       return 0;
     case 'show':
       writeJson(options.io, await service.readCharacterArc({
-        homeDir,
+        ...project,
         castMemberId: requiredFlag(options.flags.cast, '--cast'),
       }));
       return 0;

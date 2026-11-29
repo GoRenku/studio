@@ -7,13 +7,16 @@ import { Hono } from 'hono';
 import { projectErrorResponse } from '../errors.js';
 import { readPageRequest } from '../http/pagination-request.js';
 import type { ProjectsRouteProjectData } from './projects.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
 
 export interface CreateVisualLanguageRouteOptions {
   projectData: ProjectsRouteProjectData;
+  providerCatalog: ProviderCatalog;
 }
 
 export function createVisualLanguageRoute({
   projectData,
+  providerCatalog,
 }: CreateVisualLanguageRouteOptions) {
   return new Hono()
     .get('/visual-language/inspiration', async (c) => {
@@ -192,6 +195,7 @@ export function createVisualLanguageRoute({
           target: { kind: 'lookbook', id: lookbookId },
           sourceProjectRelativePath: body.projectRelativePath ?? '',
           title: body.title,
+          providerCatalog,
         });
         return c.json(
           { image: report.assetFile, resourceKeys: report.resourceKeys },

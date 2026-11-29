@@ -20,7 +20,7 @@ test('previews location media and refreshes after a resource change', async ({
     project: movieProject,
     relativePath: source,
   });
-  const refreshed = mediaSurface.waitForResourcePoll(
+  const refreshed = mediaSurface.waitForResourceChange(
     `surface:location:${movieProject.locationId}`
   );
   await runStudioE2eMediaImport({
@@ -32,5 +32,5 @@ test('previews location media and refreshes after a resource change', async ({
     title: 'Gate Refreshed Location Sheet',
   });
   await refreshed;
-  await mediaSurface.expectLocationSheetVisible('Location sheet');
+  await mediaSurface.expectLocationSheetVisible('Location Sheet');
 });

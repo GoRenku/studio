@@ -33,13 +33,6 @@ export function joinProjectRelativePath(
   return normalizeProjectRelativePath(path.posix.join(...segments));
 }
 
-export function resolveProjectRelativePath(
-  projectFolder: string,
-  projectRelativePath: ProjectRelativePath
-): string {
-  return path.resolve(projectFolder, projectRelativePath);
-}
-
 function invalidProjectRelativePath(input: string, message: string): ProjectDataError {
   return new ProjectDataError('PROJECT_DATA060', `${message} Received: ${input}`);
 }

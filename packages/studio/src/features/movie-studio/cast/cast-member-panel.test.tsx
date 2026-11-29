@@ -436,7 +436,7 @@ function castVoiceSample(): CastMemberResourceResponse['voices'][number] {
     name: 'normal-voice',
     purpose: 'calm strategic baseline',
     isDefault: true,
-    voiceIdentity: { provider: 'elevenlabs', voiceId: 'voice_urban_normal' },
+    voiceIdentity: { provider: 'acme', voiceId: 'voice_urban_normal' },
     sample: {
       id: 'asset_file_voice_sample',
       owner: { kind: 'castMember', id: 'cast_urban' },

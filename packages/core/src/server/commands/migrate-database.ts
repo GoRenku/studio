@@ -1,12 +1,4 @@
-import { ProjectDataError } from '../project-data-error.js';
-import { resolveRenkuStorageRoot } from '../config/index.js';
-import { migrateProjectDatabase } from '../database/lifecycle/migrator.js';
-import { closeProjectStore, openProjectStore } from '../database/lifecycle/store.js';
-import { pathExists } from '../files/path-existence.js';
-import {
-  resolveProjectDatabasePath,
-  resolveProjectFolder,
-} from '../files/project-paths.js';
+import { currentCoreHost } from '../core-host/core-host.js';
 import type {
   MigrateProjectDatabaseInput,
   ProjectDatabaseMigrationReport,
@@ -15,27 +7,11 @@ import type {
 export async function migrateProjectDatabaseForProject(
   input: MigrateProjectDatabaseInput
 ): Promise<ProjectDatabaseMigrationReport> {
-  const storageRoot = await resolveRenkuStorageRoot(input);
-  const projectFolder = resolveProjectFolder(storageRoot, input.projectName);
-  const databasePath = resolveProjectDatabasePath(projectFolder);
-
-  if (!(await pathExists(databasePath))) {
-    throw new ProjectDataError(
-      'PROJECT_DATA020',
-      `Project database not found at ${databasePath}.`
-    );
-  }
-
-  closeProjectStore({ projectFolder });
-  const migration = migrateProjectDatabase(databasePath);
-  const session = openProjectStore({ projectFolder, create: false,
-    preMigrationBackup: migration.preMigrationBackup });
-  session.close();
-
+  const migration = await currentCoreHost().projects.migrateProject(input);
   return {
     projectName: input.projectName,
-    projectPath: projectFolder,
-    databasePath,
+    projectPath: migration.projectFolder,
+    databasePath: migration.databasePath,
     preMigrationBackup: migration.preMigrationBackup,
   };
 }

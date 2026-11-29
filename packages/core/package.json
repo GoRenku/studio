@@ -13,10 +13,33 @@
       "types": "./dist/server/project-selection/index.d.ts",
       "import": "./dist/server/project-selection/index.js"
     },
+    "./server/cloud-account": {
+      "types": "./dist/server/cloud-account/index.d.ts",
+      "import": "./dist/server/cloud-account/index.js"
+    },
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
+    },
+    "./testing/project-file-store-contract": {
+      "types": "./dist/server/testing/project-file-store-contract.d.ts",
+      "import": "./dist/server/testing/project-file-store-contract.js"
+    },
+    "./testing/account-state-store-contract": {
+      "types": "./dist/server/testing/account-state-store-contract.d.ts",
+      "import": "./dist/server/testing/account-state-store-contract.js"
+    },
+    "./testing/product-file-source-contract": {
+      "types": "./dist/server/testing/product-file-source-contract.d.ts",
+      "import": "./dist/server/testing/product-file-source-contract.js"
+    },
+    "./testing/studio-browser-sessions": {
+      "types": "./dist/server/testing/studio-browser-sessions.d.ts",
+      "import": "./dist/server/testing/studio-browser-sessions.js"
     }
+  },
+  "imports": {
+    "#json-validators/*": "./json-validators/*"
   },
   "license": "AGPL-3.0-only",
   "files": [
@@ -24,6 +47,7 @@
     "dist",
     "drizzle",
     "drizzle.project-migrate.config.ts",
+    "json-validators",
     "README.md"
   ],
   "scripts": {

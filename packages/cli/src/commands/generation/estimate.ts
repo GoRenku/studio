@@ -3,19 +3,22 @@ import { IMAGE_DETAIL_LEVELS, type ImageDetailLevel, type MediaGenerationReviewD
 import { readImageDetailFields } from '@gorenku/studio-core/server';
 import type { GenerationCommandInput } from './command.js';
 import { createGenerationCostEstimator } from './cost-estimator.js';
+import { answerEachGenerationRequest } from './request-file-answers.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 /**
- * Estimates a request file (`--file`), or one output of a route at its
- * defaults (`--provider` with `--model`), optionally at an image detail level
- * from the Default Model List (`--detail`).
+ * Estimates request files (`--file`: one answers its estimate, several
+ * answer `{results: [...]}` in the order given), or one output of a route at
+ * its defaults (`--provider` with `--model`), optionally at an image detail
+ * level from the Default Model List (`--detail`).
  */
 export async function estimateGenerationRequest(input: GenerationCommandInput) {
-  const file = Array.isArray(input.flags.file) ? input.flags.file.at(-1) : input.flags.file;
+  const files = input.flags.file === undefined ? [] : [input.flags.file].flat();
   const { provider, model, detail } = input.flags;
-  if (file && !provider && !model && !detail) {
-    return estimateGenerationFile(input, file);
+  if (files.length > 0 && !provider && !model && !detail) {
+    return estimateGenerationFiles(input, files);
   }
-  if (!file && provider && model) {
+  if (files.length === 0 && provider && model) {
     const fields = detail === undefined
       ? undefined
       : await readImageDetailFields({ homeDir: input.runtime.homeDir, provider, route: model, level: detailLevel(detail) });
@@ -38,11 +41,24 @@ function detailLevel(value: string): ImageDetailLevel {
   });
 }
 
+async function estimateGenerationFiles(input: GenerationCommandInput, files: string[]) {
+  if (files.length === 1) {
+    return estimateGenerationFile(input, files[0]!);
+  }
+  return {
+    results: await answerEachGenerationRequest(files, async (file) => ({
+      review: file,
+      ...await estimateGenerationFile(input, file),
+    })),
+  };
+}
+
 async function estimateGenerationFile(input: GenerationCommandInput, file: string) {
   const read = await input.runtime.projectDataService.readMediaGenerationReview({
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     documentPath: file,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
   });
   return estimateGenerationDocument(input, read);
 }
@@ -64,6 +80,7 @@ export function estimateGenerationDocument(
 function costEstimator(input: GenerationCommandInput) {
   return createGenerationCostEstimator({
     mediaEngine: input.runtime.mediaEngine,
-    createProviderContext: input.runtime.createProviderContext,
+    createCatalogContext: input.runtime.createCatalogContext,
+    providerCatalog: input.runtime.providerCatalog,
   });
 }

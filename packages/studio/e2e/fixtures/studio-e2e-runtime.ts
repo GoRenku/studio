@@ -49,6 +49,14 @@ export function prepareStudioE2eRuntime(input: {
       `version: 0.1.0\nstorageRoot: ${projectStorageRoot}\n`,
       'utf8'
     );
+    // The test user has already seen the one-time star note, so it never
+    // floats over the screens under test.
+    fs.mkdirSync(path.join(isolatedHomeDirectory, '.local', 'state', 'renku'), { recursive: true });
+    fs.writeFileSync(
+      path.join(isolatedHomeDirectory, '.local', 'state', 'renku', 'star-note.json'),
+      `${JSON.stringify({ version: 1, shownAt: '2026-01-01T00:00:00.000Z' }, null, 2)}\n`,
+      'utf8'
+    );
   }
 
   process.env.RENKU_STUDIO_E2E_RUN_ID = runtime.runId;

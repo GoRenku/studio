@@ -252,23 +252,16 @@ async function expectExactRetainedSource(input: {
     homeDir: input.runtimeHome,
     owner: { kind: 'project' },
   });
-  const sourceAsset = assets.find((asset) =>
+  const sourceFile = assets.find((asset) =>
     asset.id === input.project.importReport.screenplayImport.sourceAssetFileId
   );
-  expect(sourceAsset).toEqual(expect.objectContaining({
+  expect(sourceFile).toEqual(expect.objectContaining({
     id: input.project.importReport.screenplayImport.sourceAssetFileId,
     type: 'screenplay_source',
     mediaKind: 'document',
-    files: [expect.objectContaining({
-      id: input.project.importReport.screenplayImport.sourceAssetFileId,
-      role: 'source',
-      contentHash: sha256,
-      mimeType: 'application/xml',
-    })],
+    contentHash: sha256,
+    mimeType: 'application/xml',
   }));
-  const sourceFile = sourceAsset?.files.find((file) =>
-    file.id === input.project.importReport.screenplayImport.sourceAssetFileId
-  );
   if (!sourceFile) {
     throw new Error('Expected the retained FDX source Asset File.');
   }

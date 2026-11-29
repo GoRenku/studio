@@ -11,15 +11,12 @@ export {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
   rollbackProjectAssetFileWriteSet,
-  rollbackProjectAssetFileWriteSetSync,
 } from './write-set.js';
 export { validateProjectReferenceFileInput } from './reference-validation.js';
 export {
   persistProjectAssetFile,
-  persistProjectAssetFileSync,
   removeCopiedProjectAssetFile,
-  removeCopiedProjectAssetFileSync,
 } from './persistence.js';
-export { resolveTemporaryFileRoot, writeProjectTemporaryFile } from './temporary-files.js';
-export { allocateSceneStoryboardIterationFolderSync } from './destinations/scene-storyboard.js';
+export { importProjectTemporaryFile, resolveTemporaryFileRoot, writeProjectTemporaryFile } from './temporary-files.js';
+export { allocateSceneStoryboardIterationFolder } from './destinations/scene-storyboard.js';
 export { faceMaskedPathFor, faceMaskedSourcePath } from './naming/face-masked-names.js';

@@ -1,4 +1,3 @@
-import { parseAssetFileOwner, parseSelectionTarget } from './asset-file/parsing.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,6 +10,8 @@ import { appendStudioResourceChangedEvent } from './studio-resource-event-comman
 const projectData = vi.hoisted(() => ({
   updateAssetFile: vi.fn(),
   listAssetFilePage: vi.fn(),
+  selectAssetFile: vi.fn(),
+  selectAssetFiles: vi.fn(),
   importReferenceFiles: vi.fn(),
   showFaceMaskedReference: vi.fn(),
   importFaceMaskedReference: vi.fn(),
@@ -192,38 +193,6 @@ describe('Asset command', () => {
     });
   });
 
-  it('parses the public Beat owner and selection syntax', () => {
-    expect(parseAssetFileOwner('beat:scene_1:beat_2')).toEqual({
-      kind: 'sceneBeat',
-      sceneId: 'scene_1',
-      beatId: 'beat_2',
-    });
-    expect(parseSelectionTarget('beat:scene_1:beat_2')).toEqual({
-      kind: 'sceneBeat',
-      sceneId: 'scene_1',
-      beatId: 'beat_2',
-    });
-    expect(() => parseAssetFileOwner('sceneBeat:scene_1:beat_2')).toThrow(
-      'Invalid Asset owner'
-    );
-  });
-
-  it('parses the independent Location World selection target', () => {
-    expect(parseSelectionTarget('location-world:location_gate')).toEqual({
-      kind: 'locationWorld',
-      id: 'location_gate',
-    });
-  });
-
-  it('parses the Cast Look and Cast Costume selection targets', () => {
-    expect(parseSelectionTarget('look:cast_look_a')).toEqual({ kind: 'castLook', id: 'cast_look_a' });
-    expect(parseSelectionTarget('costume:cast_costume_a')).toEqual({ kind: 'castCostume', id: 'cast_costume_a' });
-  });
-
-  it('parses the Project Cover selection target', () => {
-    expect(parseSelectionTarget('project')).toEqual({ kind: 'project' });
-  });
-
   it('replaces and clears complete tag lists through Core', async () => {
     projectData.updateAssetFile.mockResolvedValue({
       valid: true,
@@ -307,6 +276,46 @@ describe('Asset command', () => {
       nextCursor: null,
       selectedAssetFileId: 'asset_1',
     });
+  });
+
+  it('asks Core for generation provenance only with --include-generation-provenance', async () => {
+    projectData.listAssetFilePage.mockResolvedValue({ items: [], nextCursor: null, selectedAssetFileId: null });
+    const io = { stdout: { log: vi.fn() }, stderr: { error: vi.fn() } };
+
+    await runAssetFileCommand({ input: ['list'], flags: { project: 'movie', owner: 'cast:cast_1' }, json: true, io });
+    await runAssetFileCommand({ input: ['list'], flags: { project: 'movie', owner: 'cast:cast_1', includeGenerationProvenance: true }, json: true, io });
+
+    expect(projectData.listAssetFilePage.mock.calls.map(([input]) => input.includeGenerationProvenance)).toEqual([undefined, true]);
+  });
+
+  it('M2: hands a selection list to Core as one command and prints its report', async () => {
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-asset-select-'));
+    importDirectories.push(directory);
+    const file = path.join(directory, 'selections.json');
+    const document = { selections: [{ target: 'look:look_a', assetFile: 'asset_a' }, { target: 'shot:shot_1', assetFile: 'asset_b' }] };
+    await fs.writeFile(file, JSON.stringify(document));
+    const report = { valid: true, warnings: [], project: { id: 'project_1', projectName: 'movie', projectFolder: '/projects/movie' },
+      selections: [], resourceKeys: ['surface:castMember:cast_1'] };
+    projectData.selectAssetFiles.mockResolvedValue(report);
+    const stdout = { log: vi.fn() };
+
+    const exitCode = await runAssetFileCommand({ input: ['select'], flags: { project: 'movie', file }, json: true, io: { stdout, stderr: { error: vi.fn() } } });
+
+    expect(exitCode).toBe(0);
+    expect(projectData.selectAssetFiles).toHaveBeenCalledExactlyOnceWith({ projectName: 'movie', document, homeDir: undefined });
+    expect(projectData.selectAssetFile).not.toHaveBeenCalled();
+    expect(appendStudioResourceChangedEvent).toHaveBeenCalledWith(expect.objectContaining({ report, command: 'asset select' }));
+    expect(JSON.parse(stdout.log.mock.calls[0]![0])).toEqual(report);
+  });
+
+  it('refuses a selection list together with --target or --asset-file', async () => {
+    await expect(runAssetFileCommand({
+      input: ['select'],
+      flags: { project: 'movie', file: 'selections.json', target: 'shot:shot_1' },
+      json: true,
+      io: { stdout: { log: vi.fn() }, stderr: { error: vi.fn() } },
+    })).rejects.toMatchObject({ code: 'CLI_ASSET_SELECTION_FLAGS_INVALID' });
+    expect(projectData.selectAssetFiles).not.toHaveBeenCalled();
   });
 
   it('prints the next cursor for paged human-readable listings', async () => {

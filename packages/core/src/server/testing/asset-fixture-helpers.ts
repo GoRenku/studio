@@ -1,15 +1,10 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import type { AssetFile, AssetFileOwner, ProjectRelativePath } from '../../client/index.js';
 import { assetFileOwnerKey } from '../asset-files/owner-keys.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { insertAssetFileRecord } from '../database/access/asset-files.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../entity-ids.js';
-import {
-  normalizeProjectRelativePath,
-  resolveProjectRelativePath,
-} from '../files/project-relative-paths.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { ProjectDataError } from '../project-data-error.js';
 import type { RenkuConfigPathOptions } from '../config/index.js';
 
@@ -30,14 +25,15 @@ export async function createTestAssetFileFixture(
   input: TestAssetFileFixtureInput
 ): Promise<AssetFile> {
   const normalizedInput = normalizeTestAssetFileFixtureInput(input);
-  const { projectFolder, session } = await openProjectSession(normalizedInput);
+  const { session, files } = await openProjectSession(normalizedInput);
   try {
-    const absolutePath = resolveProjectRelativePath(
-      projectFolder,
-      normalizedInput.projectRelativePath
-    );
-    assertResolvedPathInsideProject(projectFolder, absolutePath);
-    const fileStats = await statExistingFile(absolutePath);
+    const fileStats = files.stat(normalizedInput.projectRelativePath);
+    if (!fileStats) {
+      throw new ProjectDataError(
+        'PROJECT_DATA080',
+        `Asset fixture file does not exist: ${normalizedInput.projectRelativePath}.`
+      );
+    }
 
     const now = new Date().toISOString();
     const ids = createUniqueIdAllocator(createRandomIdGenerator());
@@ -108,32 +104,4 @@ function requiredTrimmed(input: string, fieldName: string): string {
 function optionalTrimmed(input?: string | null): string | null {
   const value = input?.trim();
   return value ? value : null;
-}
-
-async function statExistingFile(absolutePath: string): Promise<{ size: number }> {
-  try {
-    const stats = await fs.stat(absolutePath);
-    if (!stats.isFile() && !stats.isDirectory()) {
-      throw new Error('not a regular file or directory');
-    }
-    return { size: stats.size };
-  } catch {
-    throw new ProjectDataError(
-      'PROJECT_DATA080',
-      `Asset fixture file does not exist: ${absolutePath}.`
-    );
-  }
-}
-
-function assertResolvedPathInsideProject(
-  projectFolder: string,
-  absolutePath: string
-): void {
-  const relative = path.relative(projectFolder, absolutePath);
-  if (relative.startsWith('..') || path.isAbsolute(relative)) {
-    throw new ProjectDataError(
-      'PROJECT_DATA079',
-      `Asset fixture file must be inside the project folder: ${absolutePath}.`
-    );
-  }
 }

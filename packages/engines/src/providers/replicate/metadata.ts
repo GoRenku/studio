@@ -1,20 +1,23 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
+import { requireCatalogKey } from '../../shared/catalog-key.js';
 import { retrieveProviderMetadata } from '../../shared/metadata-retrieval.js';
 import { EngineError } from '../../shared/errors.js';
 import { isJsonObject } from '../../shared/json-object.js';
 
+/** Replicate serves model metadata only to key holders. */
 export async function loadReplicateInputSchema(
   model: string,
-  context: ProviderContext,
+  context: ProviderCatalogContext,
 ): Promise<JsonValue> {
   const parsed = parseReplicateModel(model);
+  const apiKey = requireCatalogKey({ provider: 'replicate', label: 'Replicate', model, record: 'schema', context });
   const url = parsed.version
     ? `https://api.replicate.com/v1/models/${parsed.owner}/${parsed.name}/versions/${parsed.version}`
     : `https://api.replicate.com/v1/models/${parsed.owner}/${parsed.name}`;
   const metadata = await retrieveProviderMetadata({
     key: { provider: 'replicate', model, url, contractVersion: parsed.version },
     context,
-    headers: { Authorization: `Bearer ${context.credential}` },
+    headers: { Authorization: `Bearer ${apiKey}` },
   });
   const version = parsed.version
     ? metadata.body

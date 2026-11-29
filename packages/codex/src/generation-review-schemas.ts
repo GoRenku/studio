@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GENERATION_LANES } from '@gorenku/studio-core/client';
+import { GENERATION_TYPES } from '@gorenku/studio-core/client';
 import { nativeRequestControlsSchema } from './native-request-controls/schemas.js';
 
 const identity = z.string().min(1).max(512);
@@ -17,7 +17,7 @@ const issue = z.object({
 
 export const generationReviewInputSchema = z.object({
   project: identity,
-  lane: z.enum(GENERATION_LANES).optional().describe('The generation lane from generation context workflowPolicy; required when opening a new review.'),
+  generationType: z.enum(GENERATION_TYPES).optional().describe('The generation type from generation context workflowPolicy; required when opening a new review.'),
   reviewId: identity.optional(), expectedRevision: z.number().int().positive().optional(),
   requests: z.array(z.object({
     reviewFile: identity.describe('Project-relative review file. Prepare replacements in a separate file; only the selected request may adopt a new file after validation. Keep all currently bound files unchanged.'), expectedRequestSha256: sha256.optional(),

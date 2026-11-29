@@ -35,10 +35,16 @@ import { createSceneStoryboardImagesRoute } from './scene-storyboard-images.js';
 import { createShotPlanDialogueAudioRoute } from './shot-plan-dialogue-audio.js';
 import { createCastVoicesRoute } from './cast-voices.js';
 import { createCastCastingRoute } from './cast-casting.js';
+import type { ProviderCatalog } from '@gorenku/studio-core/server';
+import type { StudioEdition } from '../studio-edition.js';
 
 export interface CreateProjectsRouteOptions {
   projectData?: ProjectsRouteProjectData;
   token?: StudioRuntimeToken;
+  /** The cloud edition leaves out the Project routes that open a folder on the person's computer. */
+  edition: StudioEdition;
+  /** The runtime's providers, for the checks Core runs on generation requests. */
+  providerCatalog: ProviderCatalog;
 }
 
 export type ProjectsRouteProjectData = Pick<
@@ -75,6 +81,7 @@ export type ProjectsRouteProjectData = Pick<
   | 'readStoryArcResource'
   | 'readProductionPathResource'
   | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
+  | 'readFdxExportFile' | 'replaceFdxExportFile'
   | 'readScreenplayStructure'
   | 'readScreenplaySection'
   | 'readScreenplayScene'
@@ -150,7 +157,7 @@ export type ProjectsRouteProjectData = Pick<
 >;
 
 export function createProjectsRoute(
-  options: CreateProjectsRouteOptions = {}
+  options: CreateProjectsRouteOptions
 ) {
   const projectData =
     options.projectData ??
@@ -211,7 +218,7 @@ export function createProjectsRoute(
     })
     .route('/:projectName', createNavigationRoute({ projectData }))
     .route('/:projectName', createContinuityRoute({ projectData, requireToken }))
-    .route('/:projectName', createScreenplayRoute({ projectData, requireToken }))
+    .route('/:projectName', createScreenplayRoute({ projectData, requireToken, edition: options.edition }))
     .route('/:projectName', createShotPlanDialogueAudioRoute({ projectData, requireToken }))
     .route('/:projectName', createShotPlanClipsRoute({ projectData, requireToken }))
     .route('/:projectName', createShotPlansRoute({ projectData, requireToken }))
@@ -222,14 +229,14 @@ export function createProjectsRoute(
       '/:projectName',
       createShotPlanVideoGenerationsRoute({ projectData, requireToken }),
     )
-    .route('/:projectName', createVisualLanguageRoute({ projectData }))
+    .route('/:projectName', createVisualLanguageRoute({ projectData, providerCatalog: options.providerCatalog }))
     .route('/:projectName', createAssetFilesRoute({ projectData, requireToken }))
-    .route('/:projectName', createSupportingFilesRoute({ projectData, requireToken }))
+    .route('/:projectName', createSupportingFilesRoute({ projectData, requireToken, edition: options.edition }))
     .route('/:projectName', createCastVoicesRoute({ projectData, requireToken }))
     .route('/:projectName', createCastCastingRoute({ projectData, requireToken }))
     .route(
       '/:projectName',
-      createGenerationPreviewRoute({ projectData, requireToken })
+      createGenerationPreviewRoute({ projectData, requireToken, providerCatalog: options.providerCatalog })
     )
     .route('/:projectName', createGenerationRequestsRoute({ projectData, requireToken }))
     .route('/:projectName', createTrashRoute({ projectData, requireToken }))
@@ -251,8 +258,3 @@ export function createProjectsRoute(
       createMovieStudioSelectionContextRoute({ projectData })
     );
 }
-
-const projects = createProjectsRoute();
-
-export default projects;
-export type ProjectsRoute = typeof projects;

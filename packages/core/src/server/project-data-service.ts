@@ -11,6 +11,7 @@ import { createCharacterArcServiceWiring } from './project-data-service-wiring/c
 import { createCastingServiceWiring } from './project-data-service-wiring/casting.js';
 import { createTrashServiceWiring } from './project-data-service-wiring/trash.js';
 import { createGenerationServiceWiring } from './project-data-service-wiring/generation.js';
+import { createGenerationJobServiceWiring } from './project-data-service-wiring/generation-jobs.js';
 import { createShotPlanServiceWiring } from './project-data-service-wiring/shot-plans.js';
 import { createShotPlanVideoGenerationServiceWiring } from './project-data-service-wiring/shot-plan-video-generations.js';
 import { createLocationWorldServiceWiring } from './project-data-service-wiring/location-worlds.js';
@@ -31,6 +32,7 @@ export function createProjectDataService() {
     ...createLookbookServiceWiring(),
     ...createTrashServiceWiring(),
     ...createGenerationServiceWiring(),
+    ...createGenerationJobServiceWiring(),
     ...createShotPlanServiceWiring(),
     ...createShotPlanVideoGenerationServiceWiring(),
     ...createLocationWorldServiceWiring(),

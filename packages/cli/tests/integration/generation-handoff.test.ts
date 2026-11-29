@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import { createMemoryProviderMetadataCache } from '@gorenku/studio-engines';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runRenkuCli } from '../../src/cli.js';
 import { executeGenerationRequest } from '../../src/commands/generation/execute.js';
@@ -44,7 +45,7 @@ it.each([
   const execute = vi.fn(completedResult);
   const recover = vi.fn(completedResult);
   vi.spyOn(providerRegistry, 'createRenkuMediaEngine').mockReturnValue({
-    providerIds: ['atlas'], validate: vi.fn(), readInputSchema: vi.fn(), execute, recover,
+    providerIds: ['atlas'], describeProvider: vi.fn(), validate: vi.fn(), readInputSchema: vi.fn(), recordInputSchema: vi.fn(), readRecordedInputSchema: vi.fn(), buildNativeRequest: vi.fn(), execute, recover,
     estimateCost: vi.fn(), estimateRouteDefaultsCost: vi.fn(), readRoutePrice: vi.fn(), recordRoutePrice: vi.fn(),
   });
   vi.spyOn(engineContext, 'createExecutionContext').mockImplementation(async ({ signal, outputDirectory }) => ({
@@ -105,13 +106,14 @@ it('executes a validated request, imports its saved provenance, and exposes it t
   const input: GenerationCommandInput = {
     flags: { file, output: 'tmp/media/cover' },
     runtime: { homeDir, projectName: 'handoff', projectDataService: service, io, json: true,
-      mediaEngine: { providerIds: ['atlas'], validate: vi.fn(), readInputSchema: vi.fn(), execute, recover, estimateCost: vi.fn(), estimateRouteDefaultsCost: vi.fn(), readRoutePrice: vi.fn(), recordRoutePrice: vi.fn() },
-      createProviderContext: async ({ signal }) => context(signal),
+      mediaEngine: { providerIds: ['atlas'], describeProvider: vi.fn(), validate: vi.fn(), readInputSchema: vi.fn(), recordInputSchema: vi.fn(), readRecordedInputSchema: vi.fn(), buildNativeRequest: vi.fn(), execute, recover, estimateCost: vi.fn(), estimateRouteDefaultsCost: vi.fn(), readRoutePrice: vi.fn(), recordRoutePrice: vi.fn() },
+      createCatalogContext: async ({ signal }) => context(signal),
       createProviderExecutionContext: async ({ signal, outputDirectory }) => ({ ...context(signal), outputDirectory }),
     },
   };
-  const validated = await validateGenerationRequest(input);
-  input.flags.expectedRequestSha256 = validated.requestSha256;
+  // One --file answers its single validation.
+  const validated = await validateGenerationRequest(input) as { requestSha256: string };
+  input.flags.expectedRequestSha256 = [validated.requestSha256];
   const result = await executeGenerationRequest(input);
   stdout.length = 0;
   expect(await runRenkuCli(['media', 'import', '--project', 'handoff', '--purpose', 'project.cover',
@@ -124,7 +126,8 @@ it('executes a validated request, imports its saved provenance, and exposes it t
   expect(execute).toHaveBeenCalledOnce();
   expect(recover).not.toHaveBeenCalled();
 
-  await service.updateMediaGenerationPreviewPrompt({ homeDir, projectName: 'handoff', documentPath: file, prompt: 'Edited in Preview' });
+  await service.updateMediaGenerationPreviewPrompt({ homeDir, projectName: 'handoff', documentPath: file, prompt: 'Edited in Preview',
+    providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS });
   stdout.length = 0;
   expect(await runRenkuCli(['generation', 'execute', '--project', 'handoff', '--file', file,
     '--output', 'tmp/media/changed', '--expected-request-sha256', validated.requestSha256, '--json'], { homeDir, io })).toBe(1);
@@ -134,9 +137,9 @@ it('executes a validated request, imports its saved provenance, and exposes it t
   const edited = JSON.parse(await fs.readFile(path.join(projectFolder, file), 'utf8'));
   edited.request.prompt = 'Native: Edited in Preview';
   await fs.writeFile(path.join(projectFolder, file), JSON.stringify(edited));
-  const revalidated = await validateGenerationRequest(input);
+  const revalidated = await validateGenerationRequest(input) as { requestSha256: string };
   expect(revalidated.requestSha256).not.toBe(validated.requestSha256);
-  input.flags.expectedRequestSha256 = revalidated.requestSha256;
+  input.flags.expectedRequestSha256 = [revalidated.requestSha256];
   const revised = await executeGenerationRequest(input);
   expect(revised.provenance).toMatchObject({ prompt: 'Edited in Preview', request: { prompt: 'Native: Edited in Preview' } });
   expect(recover).not.toHaveBeenCalled();

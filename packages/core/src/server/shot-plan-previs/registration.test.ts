@@ -8,6 +8,7 @@ import { openProjectStore } from '../database/lifecycle/store.js';
 import { assetFiles } from '../schema/asset-files.js';
 import { createProjectDataService } from '../project-data-service.js';
 import { createSampleMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 async function fixture() {
   const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-previs-'));
@@ -40,7 +41,7 @@ describe('Previs registration', () => {
     const f = await fixture();
     await fs.writeFile(path.join(f.root, 'tmp/voice.wav'), 'recorded audio');
     const audio = await f.service.attachGenerationMedia({ ...f.input, purpose: 'shot-plan.dialogue-audio', target: { kind: 'shotPlan', id: f.input.shotPlanId }, turnRange: { start: 1, end: 1 },
-      sourceProjectRelativePath: 'tmp/voice.wav', generationProvenance: { provider: 'fixture', model: 'audio', mediaKind: 'audio', prompt: null, request: {} } });
+      sourceProjectRelativePath: 'tmp/voice.wav', generationProvenance: { provider: 'fixture', model: 'audio', mediaKind: 'audio', prompt: null, request: {} }, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     const exactAudio = { assetFileId: audio.assetFile!.id, offsetSeconds: 2 };
     await fs.writeFile(path.join(f.root, f.sourceDirectory, 'playback.json'), JSON.stringify({ ...timelineEnvelope, cues: [
       { id: 'voice', kind: 'dialogue', speaker: 'speaker', startFrame: 0, endFrame: 72, text: 'Voice', audio: exactAudio },
@@ -98,7 +99,7 @@ describe('Previs registration', () => {
     const revision = (await f.service.registerShotPlanPrevis({ ...f.input, sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).revisions[0]!;
     const other = await f.service.createShotPlan({ ...f.input, type: 'previs', sceneId: f.plan.shotPlan.sceneId, title: 'Other', coverage: null, shots: [] });
     const input = { ...f.input, purpose: 'shot-plan.video-generation' as const, target: { kind: 'shotPlan' as const, id: f.input.shotPlanId },
-      sourceProjectRelativePath: 'tmp/previs.mp4', generationProvenance: { provider: 'test', model: 'video', mediaKind: 'video' as const, prompt: 'Opaque', request: { prompt: 'Opaque' } } };
+      sourceProjectRelativePath: 'tmp/previs.mp4', generationProvenance: { provider: 'test', model: 'video', mediaKind: 'video' as const, prompt: 'Opaque', request: { prompt: 'Opaque' } }, providerCatalog: FICTIONAL_PROVIDER_CATALOG };
     await expect(f.service.attachGenerationMedia({ ...input, target: { kind: 'shotPlan', id: other.shotPlan.id }, previsRevisionId: revision.id })).rejects.toMatchObject({ code: 'CORE_PREVIS_GENERATION_SOURCE_INVALID' });
     const unpaired = await f.service.attachGenerationMedia(input);
     const paired = await f.service.attachGenerationMedia({ ...input, previsRevisionId: revision.id, title: 'Take one' });
@@ -145,6 +146,22 @@ describe('Previs registration', () => {
     expect(await fs.readdir(path.join(f.root, 'tmp'))).toEqual([]);
   });
 
+  it('A4: previs show reads one revision, by id or latest', async () => {
+    const f = await fixture();
+    await expect(f.service.readShotPlanPrevis({ ...f.input, revision: 'latest' })).rejects.toMatchObject({ code: 'CORE_PREVIS_REVISION_NOT_FOUND' });
+    const request = { ...f.input, sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' };
+    await f.service.registerShotPlanPrevis(request);
+    await fs.writeFile(path.join(f.root, f.sourceDirectory, 'build_previs.py'), '# changed geometry and timing');
+    const all = await f.service.registerShotPlanPrevis(request);
+    expect(all.revisions).toHaveLength(2);
+
+    const latest = await f.service.readShotPlanPrevis({ ...f.input, revision: 'latest' });
+    expect(latest).toEqual({ ...all, revisions: [all.revisions[1]] });
+    expect((await f.service.readShotPlanPrevis({ ...f.input, revision: all.revisions[0]!.id })).revisions).toEqual([all.revisions[0]]);
+    await expect(f.service.readShotPlanPrevis({ ...f.input, revision: 'previs_revision_missing' }))
+      .rejects.toMatchObject({ code: 'CORE_PREVIS_REVISION_NOT_FOUND' });
+  });
+
   it('refuses cleanup before deleting anything when an AssetFile points into tmp', async () => {
     const f = await fixture();
     const registered = await f.service.registerShotPlanPrevis({ ...f.input,
@@ -164,8 +181,16 @@ describe('Previs registration', () => {
     const f = await fixture();
     const request = { ...f.input, sourceDirectory: '../outside', renderPath: 'tmp/previs.mp4' };
     await expect(f.service.registerShotPlanPrevis(request)).rejects.toMatchObject({ code: 'PROJECT_DATA060' });
+    expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
+  });
+
+  it('refuses a source snapshot that contains a symbolic link', async () => {
+    const f = await fixture();
     await fs.symlink('/tmp', path.join(f.root, f.sourceDirectory, 'external'));
-    await expect(f.service.registerShotPlanPrevis({ ...request, sourceDirectory: f.sourceDirectory })).rejects.toMatchObject({ code: 'CORE_PREVIS_SOURCE_INVALID' });
+    await expect(f.service.registerShotPlanPrevis({ ...f.input,
+      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
+    });
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
   });
 
@@ -176,7 +201,7 @@ describe('Previs registration', () => {
     await fs.symlink(target, path.join(f.root, f.sourceDirectory, '..', directory));
     await expect(f.service.registerShotPlanPrevis({ ...f.input,
       sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({
-      code: 'PROJECT_ASSET_FILE_DESTINATION_FORBIDDEN',
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
     });
     expect(await fs.readdir(target)).toEqual([]);
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
@@ -193,7 +218,7 @@ describe('Previs registration', () => {
     await fs.rename(linkedPath, target);
     await fs.symlink(target, linkedPath);
     await expect(f.service.cleanProjectTemporaryFiles(f.input)).rejects.toMatchObject({
-      code: 'CORE_PROJECT_TMP_REGISTERED_ASSET',
+      code: 'CORE_PROJECT_FILE_PATH_INVALID',
       message: expect.stringContaining(registered.revisions[0]!.render!!.projectRelativePath),
     });
     expect(await fs.readFile(renderPath, 'utf8')).toBe('procedural video fixture');
@@ -272,7 +297,7 @@ describe('Previs registration', () => {
     const renders = path.join(f.root, f.sourceDirectory, '..', 'renders');
     await fs.symlink(outside, renders);
     await expect(f.service.registerShotPlanPrevis({ ...f.input,
-      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_OUTSIDE_PROJECT' });
+      sourceDirectory: f.sourceDirectory, renderPath: 'tmp/previs.mp4' })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     expect(await fs.readdir(outside)).toEqual([]);
     expect((await f.service.readShotPlanPrevis(f.input)).revisions).toEqual([]);
   });

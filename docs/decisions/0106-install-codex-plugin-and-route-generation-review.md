@@ -10,6 +10,8 @@ Date: 2026-10-03
 
 Status: accepted
 
+Plugin connections updated by [ADR 0145](0145-one-renku-plugin.md): the local panel connection ships switched off and setup switches it on.
+
 Renku platform installation and both update paths retain the general cross-agent
 skills picker and additionally install the Codex plugin with the user's existing
 Codex CLI profile. The plugin supplies the existing MCP generation review UI.

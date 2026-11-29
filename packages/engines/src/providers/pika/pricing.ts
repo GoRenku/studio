@@ -1,4 +1,4 @@
-import type { JsonValue, ProviderContext } from '../../media/contracts.js';
+import type { JsonValue, ProviderCatalogContext } from '../../media/contracts.js';
 import { replaceLocalMediaFilesWithValidationUrls } from '../../media/local-files.js';
 import { BILLING_UNITS, type BillingUnitKey } from '../../pricing/billing-units.js';
 import type { CostQuote, PriceComponent, RoutePrice } from '../../pricing/contracts.js';
@@ -16,7 +16,7 @@ const PIKA_UNITS: Record<string, BillingUnitKey> = {
   character: 'character',
 };
 
-export async function readPikaPrice(model: string, context: ProviderContext): Promise<RoutePrice | null> {
+export async function readPikaPrice(model: string, context: ProviderCatalogContext): Promise<RoutePrice | null> {
   const metadata = await loadPikaCatalogRecord(model, context);
   const body = metadata.body;
   const pricing = isJsonObject(body) && isJsonObject(body.display_pricing) ? body.display_pricing : undefined;
@@ -34,7 +34,7 @@ export async function readPikaPrice(model: string, context: ProviderContext): Pr
 }
 
 /** The public catalog quote prices one exact native request without credentials. */
-export async function quotePikaCost(model: string, request: JsonValue, context: ProviderContext): Promise<CostQuote> {
+export async function quotePikaCost(model: string, request: JsonValue, context: ProviderCatalogContext): Promise<CostQuote> {
   const body = await postProviderQuote({
     provider: 'pika',
     model,

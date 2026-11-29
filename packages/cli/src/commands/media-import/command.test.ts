@@ -24,7 +24,7 @@ describe('media import command handler', () => {
   });
 
   it('passes exact saved provenance to Core', async () => {
-    const provenance = { provider: 'codex', model: 'gpt-image-2', mediaKind: 'image', prompt: 'portrait', request: { prompt: 'portrait' } } as const;
+    const provenance = { provider: 'acme', model: 'image-basic', mediaKind: 'image', prompt: 'portrait', request: { prompt: 'portrait' } } as const;
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'renku-media-provenance-'));
     const provenanceFile = path.join(directory, 'provenance.json');
     await fs.writeFile(provenanceFile, JSON.stringify(provenance));
@@ -81,8 +81,8 @@ describe('media import command handler', () => {
 
   it('passes one consecutive Dialogue Turn range to Core', async () => {
     const provenance = {
-      provider: 'fal-ai',
-      model: 'bytedance/seed-audio-1.0',
+      provider: 'acme',
+      model: 'voice-basic',
       mediaKind: 'audio',
       prompt: 'Exact dialogue.',
       request: { prompt: 'Exact dialogue.' },

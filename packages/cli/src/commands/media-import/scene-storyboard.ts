@@ -1,21 +1,26 @@
+import { parseMediaTargetText } from '@gorenku/studio-core/server';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { appendStudioResourceChangedEvent } from '../studio-resource-event-command.js';
-import { parseGenerationTarget } from '../media-purpose.js';
 import {
   readProvenance,
   readSceneStoryboardImagesImportDocument,
 } from '../media-import-documents.js';
 import { requiredFlag } from '../structured-command.js';
 import type { MediaImportCommandInput } from './command.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function importSceneStoryboard(input: MediaImportCommandInput & {
   purpose: 'scene.storyboard-sheet';
 }) {
   const { flags, runtime, purpose } = input;
-  const target = parseGenerationTarget({
-    purpose,
-    target: requiredFlag(flags.target, '--target'),
-  });
+  const target = parseMediaTargetText(purpose, requiredFlag(flags.target, '--target'));
+  if (flags.job !== undefined || flags.receipt !== undefined) {
+    throw new StructuredError({
+      code: 'CLI_STORYBOARD_JOB_FLAGS_UNSUPPORTED',
+      message: 'Scene storyboard images name their recorded job and receipt per Beat, in the --file list.',
+      suggestion: 'Add "job" and "receipt" to each Beat entry of the storyboard list.',
+    });
+  }
   const sceneBeatsRevisionId = requiredFlag(flags.revision, '--revision');
   const document = flags.file
     ? await readSceneStoryboardImagesImportDocument(flags.file)
@@ -35,6 +40,7 @@ export async function importSceneStoryboard(input: MediaImportCommandInput & {
     sceneId: target.id,
     sceneBeatsRevisionId,
     document,
+    providerCatalog: resolveProviderCatalog(runtime.providerCatalog),
   });
   await appendStudioResourceChangedEvent({
     runtime,

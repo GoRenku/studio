@@ -18,7 +18,19 @@ export interface LocalMediaFile {
 export interface ProviderRequest {
   model: string;
   input: JsonValue;
+  /**
+   * The review document's top-level prompt. When the request leaves out the
+   * route's prompt field, the engine writes this prompt there; when both are
+   * set they must be equal. Providers never receive it.
+   */
+  prompt?: string | null;
 }
+
+/**
+ * The exact request a provider's own API or MCP server receives for one
+ * review document. Its fields are the provider's own.
+ */
+export type NativeProviderRequest = { [key: string]: JsonValue };
 
 export interface ProviderRecoveryRequest extends ProviderRequest {
   requestId: string;
@@ -31,8 +43,13 @@ export interface EngineLogger {
   error?(message: string, details?: Record<string, JsonValue>): void;
 }
 
-export interface ProviderContext {
-  credential: string;
+/**
+ * What a provider's catalog reads and request checks receive: its schema,
+ * prices, quotes and validation. They need no key; the key, when one is saved,
+ * is sent only to catalog endpoints that the provider serves to key holders.
+ */
+export interface ProviderCatalogContext {
+  credential?: string;
   metadataCache: ProviderMetadataCache;
   fetch: typeof globalThis.fetch;
   logger?: EngineLogger;
@@ -52,21 +69,47 @@ export interface ProviderContext {
   cachedMetadataReuse?: { maxAgeMs: number; failedRefreshes: Set<string> };
 }
 
-export interface ProviderExecutionContext extends ProviderContext {
+/** What generation and recovery receive: they always run with the provider key. */
+export interface ProviderExecutionContext extends ProviderCatalogContext {
+  credential: string;
   outputDirectory: string;
+}
+
+/**
+ * How Renku Cloud generates with a provider: through the provider's own MCP
+ * server, connected in the person's AI app, or not at all.
+ */
+export type CloudGeneration = 'provider-mcp' | 'unavailable';
+
+/** Who a registered provider is, without its methods. */
+export interface MediaProviderDescription {
+  id: string;
+  label: string;
+  cloudGeneration: CloudGeneration;
 }
 
 export interface MediaProvider {
   readonly id: string;
+  /** The provider's name as people see it. */
+  readonly label: string;
+  readonly cloudGeneration: CloudGeneration;
   /** The provider's API price for a route, or null when the provider publishes none. */
-  readPrice?(model: string, context: ProviderContext): Promise<RoutePrice | null>;
+  readPrice?(model: string, context: ProviderCatalogContext): Promise<RoutePrice | null>;
   /** The provider's quote for one native request, used when its price cannot be computed from the request. */
-  quoteCost?(model: string, request: JsonValue, context: ProviderContext): Promise<CostQuote>;
+  quoteCost?(model: string, request: JsonValue, context: ProviderCatalogContext): Promise<CostQuote>;
+  /** The route's input schema from the provider's own catalog. */
   readInputSchema?(
     model: string,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<JsonValue>;
-  validate(request: ProviderRequest, context: ProviderContext): Promise<void>;
+  validate(request: ProviderRequest, context: ProviderCatalogContext): Promise<void>;
+  /** The field a route's prompt goes in, or null when the route has no prompt field. */
+  promptField?(model: string): string | null;
+  /**
+   * The exact native request for a checked request whose media references
+   * are already links the provider can fetch. `execute` sends the same request.
+   */
+  buildNativeRequest?(request: ProviderRequest): NativeProviderRequest;
   execute(
     request: ProviderRequest,
     context: ProviderExecutionContext,
@@ -87,16 +130,39 @@ export interface ProviderExecutionResult {
 
 export interface MediaEngine {
   readonly providerIds: readonly string[];
+  describeProvider(provider: string): MediaProviderDescription;
+  /** The route's input schema: the recorded one when there is one, otherwise the provider's catalog. */
   readInputSchema(
     provider: string,
     model: string,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<JsonValue>;
+  /** Stores a route's input schema read through the provider's own tools. It never expires; recording again replaces it. */
+  recordInputSchema(
+    provider: string,
+    model: string,
+    schema: unknown,
+    context: ProviderCatalogContext,
+  ): Promise<JsonValue>;
+  readRecordedInputSchema(
+    provider: string,
+    model: string,
+    context: ProviderCatalogContext,
+  ): Promise<JsonValue | null>;
   validate(
     provider: string,
     request: ProviderRequest,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<void>;
+  /**
+   * The exact native request the provider receives for one request, after
+   * the request is checked. Its media references must already be links.
+   */
+  buildNativeRequest(
+    provider: string,
+    request: ProviderRequest,
+    context: ProviderCatalogContext,
+  ): Promise<NativeProviderRequest>;
   execute(
     provider: string,
     request: ProviderRequest,
@@ -110,7 +176,7 @@ export interface MediaEngine {
   estimateCost(
     provider: string,
     request: ProviderRequest,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<CostEstimate>;
   /**
    * One output of a route at its schema defaults, for comparing routes before a
@@ -120,20 +186,20 @@ export interface MediaEngine {
   estimateRouteDefaultsCost(
     provider: string,
     model: string,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
     fields?: Record<string, JsonValue>,
   ): Promise<CostEstimate>;
   /** The saved price estimates use for one route: a researched entry, else the provider API price. */
   readRoutePrice(
     provider: string,
     model: string,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<RoutePrice | null>;
   recordRoutePrice(
     provider: string,
     model: string,
     price: unknown,
-    context: ProviderContext,
+    context: ProviderCatalogContext,
   ): Promise<RoutePrice>;
 }
 

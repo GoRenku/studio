@@ -1,3 +1,4 @@
+import { candidateOriginLabel } from '@/features/casting-views/candidate-origin';
 import type { CastingRoundKind } from '@gorenku/studio-core/client';
 import { CandidatePreviewActions } from '@/features/casting-views/candidate-actions';
 import { usePanelMediaUrls, type PanelMediaLibrary } from '@/features/codex-panels/use-panel-media';
@@ -38,7 +39,7 @@ export function CandidatePreview(input: {
   return (
     <ImagePreviewDialog
       images={shown.map((entry) => {
-        const title = `Round ${entry.candidate.roundNumber} · ${entry.candidate.model.name}`;
+        const title = `Round ${entry.candidate.roundNumber} · ${candidateOriginLabel(entry.candidate)}`;
         return { src: entry.url, alt: title, title };
       })}
       currentIndex={index}

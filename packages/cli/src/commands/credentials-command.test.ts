@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readProviderCredentials } from '@gorenku/studio-core/server';
+import { FICTIONAL_PROVIDER_DESCRIPTORS } from '@gorenku/studio-engines/testing';
 import { runCredentialsCommand } from './credentials-command.js';
 
 vi.mock('@gorenku/studio-core/server', () => ({
@@ -9,8 +10,8 @@ vi.mock('@gorenku/studio-core/server', () => ({
 describe('credentials status command', () => {
   const resource = {
     providers: [
-      { provider: 'fal-ai', label: 'Fal.ai', configured: true },
-      { provider: 'pika', label: 'Pika', configured: false },
+      { provider: 'acme', label: 'Acme', configured: true },
+      { provider: 'globex', label: 'Globex', configured: false },
     ],
   };
 
@@ -22,10 +23,13 @@ describe('credentials status command', () => {
   it('prints only the sanitized Core resource without a Project', async () => {
     const output: string[] = [];
     expect(await runCredentialsCommand({
-      input: ['status'], json: true, homeDir: '/tmp/credential-home',
+      input: ['status'], json: true, homeDir: '/tmp/credential-home', providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
       io: { stdout: { log: (value) => output.push(value) }, stderr: { error: vi.fn() } },
     })).toBe(0);
-    expect(readProviderCredentials).toHaveBeenCalledWith({ homeDir: '/tmp/credential-home' });
+    expect(readProviderCredentials).toHaveBeenCalledWith({
+      homeDir: '/tmp/credential-home',
+      providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
+    });
     expect(JSON.parse(output[0]!)).toEqual(resource);
   });
 
@@ -35,16 +39,16 @@ describe('credentials status command', () => {
     });
     const output: string[] = [];
     expect(await runCredentialsCommand({
-      input: ['status'], json: false,
+      input: ['status'], json: false, providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
       io: { stdout: { log: (value) => output.push(value) }, stderr: { error: vi.fn() } },
     })).toBe(0);
-    expect(output).toEqual(['Fal.ai: not configured', 'Pika: not configured']);
+    expect(output).toEqual(['Acme: not configured', 'Globex: not configured']);
   });
 
   it('preserves the Core read diagnostic', async () => {
     vi.mocked(readProviderCredentials).mockRejectedValue({ code: 'PROVIDER_CREDENTIALS002' });
     await expect(runCredentialsCommand({
-      input: ['status'], json: true,
+      input: ['status'], json: true, providerCatalog: FICTIONAL_PROVIDER_DESCRIPTORS,
       io: { stdout: { log: vi.fn() }, stderr: { error: vi.fn() } },
     })).rejects.toMatchObject({ code: 'PROVIDER_CREDENTIALS002' });
   });

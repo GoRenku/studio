@@ -111,8 +111,9 @@ export function updateScreenplayImport(
     importerVersion: value.importerVersion,
     importedAt: value.importedAt,
     technicalLogJson: JSON.stringify(value.technicalLog),
-  }).where(eq(screenplayImports.singletonKey, SCREENPLAY_IMPORT_SINGLETON_KEY)).run();
-  if (result.changes !== 1) {
+  }).where(eq(screenplayImports.singletonKey, SCREENPLAY_IMPORT_SINGLETON_KEY))
+    .returning({ singletonKey: screenplayImports.singletonKey }).all();
+  if (result.length !== 1) {
     throw invalidImportRecord('refresh could not update the singleton record');
   }
 }

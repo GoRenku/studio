@@ -21,7 +21,7 @@ vi.mock('@/services/codex-casting-board', () => ({
   requestFromCastingBoard: integration.request,
   notifyCastingBoardRequest: integration.notify,
 }));
-vi.mock('@/services/codex-app', () => ({ readCodexAppMediaBlob: integration.readMedia }));
+vi.mock('@/services/codex-app', () => ({ readCodexAppMedia: async (...args: unknown[]) => ({ kind: 'bytes', blob: await integration.readMedia(...args) }) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -54,8 +54,8 @@ function candidateBoard(overrides: Partial<CastingCandidateBoard> = {}): Casting
       routes: [{ provider: 'acme-cloud', model: portrait, count: 3 }, { provider: 'acme-cloud', model: faces, count: 1 }],
       pending: [{ model: portrait, count: 2 }],
       candidates: [
-        { assetFileId: 'af_1', status: 'candidate', model: portrait, imageUri: 'renku-casting-board://board/media/1' },
-        { assetFileId: 'af_2', status: 'candidate', model: faces, imageUri: 'renku-casting-board://board/media/2' },
+        { assetFileId: 'af_1', status: 'candidate', model: portrait, isEdit: false, imageUri: 'renku-casting-board://board/media/1' },
+        { assetFileId: 'af_2', status: 'candidate', model: faces, isEdit: false, imageUri: 'renku-casting-board://board/media/2' },
       ],
     }],
     action: null,
@@ -69,7 +69,7 @@ function sheetBoard(overrides: Partial<CastingSheetBoard> = {}): CastingSheetBoa
   const round = (id: string, sheets: string[]) => ({
     id, number: 1, expectedCount: sheets.length, estimatedCost: null, pending: [],
     routes: [{ provider: 'acme-cloud', model: portrait, count: sheets.length }],
-    candidates: sheets.map((assetFileId, index) => ({ assetFileId, status: 'candidate' as const, model: portrait, imageUri: `renku-casting-board://board/media/${assetFileId}-${index}` })),
+    candidates: sheets.map((assetFileId, index) => ({ assetFileId, status: 'candidate' as const, model: portrait, isEdit: false, imageUri: `renku-casting-board://board/media/${assetFileId}-${index}` })),
   });
   return {
     mode: 'sheets', sessionId: 'board', revision: 1, castMember: { id: 'cast_1', name: 'Ana' },
@@ -183,9 +183,9 @@ describe('Casting board panel', () => {
       const board = candidateBoard();
       board.rounds[0]!.pending = [];
       board.rounds[0]!.candidates = [
-        { assetFileId: 'af_1', status: 'candidate', model: portrait, imageUri: 'renku-casting-board://board/media/1' },
-        { assetFileId: 'af_2', status: 'candidate', model: faces, imageUri: 'renku-casting-board://board/media/2' },
-        { assetFileId: 'af_3', status: 'candidate', model: studio, imageUri: 'renku-casting-board://board/media/3' },
+        { assetFileId: 'af_1', status: 'candidate', model: portrait, isEdit: false, imageUri: 'renku-casting-board://board/media/1' },
+        { assetFileId: 'af_2', status: 'candidate', model: faces, isEdit: false, imageUri: 'renku-casting-board://board/media/2' },
+        { assetFileId: 'af_3', status: 'candidate', model: studio, isEdit: false, imageUri: 'renku-casting-board://board/media/3' },
       ];
       return board;
     };

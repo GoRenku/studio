@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { listProviderCredentialDescriptors } from './catalog.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { resolveRenkuProviderCredential } from './resolver.js';
 import {
   readProviderCredentialStore,
@@ -25,34 +25,29 @@ describe('provider credential store', () => {
     const options = await createOptions();
     await writeEnvironmentFile(
       options.homeDir,
-      'FAL_KEY="saved-fal-key"\nELEVENLABS_API_KEY="saved-elevenlabs-key"\n'
+      'ACME_API_KEY="saved-acme-key"\n'
     );
 
     await expect(readProviderCredentialStore(options)).resolves.toEqual({
       providers: [
-        { provider: 'fal-ai', configured: true },
-        { provider: 'pika', configured: false },
-        { provider: 'comfy-router', configured: false },
-        { provider: 'replicate', configured: false },
-        { provider: 'wavespeed-ai', configured: false },
-        { provider: 'elevenlabs', configured: true },
-        { provider: 'world-labs', configured: false },
+        { provider: 'acme', configured: true },
+        { provider: 'globex', configured: false },
       ],
     });
   });
 
   it('ignores exported values and resolves only the Renku-saved key', async () => {
     const options = await createOptions();
-    await writeEnvironmentFile(options.homeDir, 'FAL_KEY="saved-fal-key"\n');
-    const originalValue = process.env.FAL_KEY;
-    process.env.FAL_KEY = 'exported-fal-key';
+    await writeEnvironmentFile(options.homeDir, 'ACME_API_KEY="saved-acme-key"\n');
+    const originalValue = process.env.ACME_API_KEY;
+    process.env.ACME_API_KEY = 'exported-acme-key';
     try {
-      await expect(resolveRenkuProviderCredential('fal-ai', options)).resolves.toBe('saved-fal-key');
+      await expect(resolveRenkuProviderCredential('acme', options)).resolves.toBe('saved-acme-key');
     } finally {
       if (originalValue === undefined) {
-        delete process.env.FAL_KEY;
+        delete process.env.ACME_API_KEY;
       } else {
-        process.env.FAL_KEY = originalValue;
+        process.env.ACME_API_KEY = originalValue;
       }
     }
   });
@@ -65,18 +60,15 @@ describe('provider credential store', () => {
         '# Provider configuration',
         'UNMANAGED_VALUE=keep-me',
         '',
-        'FAL_KEY=old-value',
-        'FAL_KEY=duplicate-value',
-        'WLT_API_KEY=keep-world-labs',
+        'ACME_API_KEY=old-value',
+        'ACME_API_KEY=duplicate-value',
+        'GLOBEX_API_KEY=keep-globex',
         '',
       ].join('\n')
     );
 
     await writeProviderCredentials(
-      [
-        { provider: 'fal-ai', value: 'new-fal-value' },
-        { provider: 'elevenlabs', value: 'new-elevenlabs-value' },
-      ],
+      [{ provider: 'acme', value: 'new-acme-value' }],
       options
     );
 
@@ -84,10 +76,9 @@ describe('provider credential store', () => {
     const contents = await fs.readFile(filePath, 'utf8');
     expect(contents).toContain('# Provider configuration\n');
     expect(contents).toContain('UNMANAGED_VALUE=keep-me\n');
-    expect(contents.match(/FAL_KEY=/g)).toHaveLength(1);
-    expect(contents).toContain('FAL_KEY="new-fal-value"\n');
-    expect(contents).toContain('ELEVENLABS_API_KEY="new-elevenlabs-value"\n');
-    expect(contents).toContain('WLT_API_KEY="keep-world-labs"\n');
+    expect(contents.match(/ACME_API_KEY=/g)).toHaveLength(1);
+    expect(contents).toContain('ACME_API_KEY="new-acme-value"\n');
+    expect(contents).toContain('GLOBEX_API_KEY="keep-globex"\n');
     if (process.platform !== 'win32') {
       expect((await fs.stat(filePath)).mode & 0o777).toBe(0o600);
     }
@@ -96,23 +87,23 @@ describe('provider credential store', () => {
   it('returns replacements on consecutive resolver lookups', async () => {
     const options = await createOptions();
     await writeProviderCredentials(
-      [{ provider: 'fal-ai', value: 'first-value' }],
+      [{ provider: 'acme', value: 'first-value' }],
       options
     );
-    await expect(resolveRenkuProviderCredential('fal-ai', options)).resolves.toBe('first-value');
+    await expect(resolveRenkuProviderCredential('acme', options)).resolves.toBe('first-value');
 
     await writeProviderCredentials(
-      [{ provider: 'fal-ai', value: 'second-value' }],
+      [{ provider: 'acme', value: 'second-value' }],
       options
     );
-    await expect(resolveRenkuProviderCredential('fal-ai', options)).resolves.toBe('second-value');
+    await expect(resolveRenkuProviderCredential('acme', options)).resolves.toBe('second-value');
   });
 
   it('leaves the original file intact when atomic replacement fails', async () => {
     const options = await createOptions();
     await writeEnvironmentFile(
       options.homeDir,
-      '# keep this document\nFAL_KEY="original-value"\n'
+      '# keep this document\nACME_API_KEY="original-value"\n'
     );
     const filePath = resolveProviderCredentialFilePath(options);
     const rename = vi.spyOn(fs, 'rename').mockRejectedValueOnce(
@@ -121,13 +112,13 @@ describe('provider credential store', () => {
 
     await expect(
       writeProviderCredentials(
-        [{ provider: 'fal-ai', value: 'replacement-value' }],
+        [{ provider: 'acme', value: 'replacement-value' }],
         options
       )
     ).rejects.toMatchObject({ operation: 'write' });
 
     expect(await fs.readFile(filePath, 'utf8')).toBe(
-      '# keep this document\nFAL_KEY="original-value"\n'
+      '# keep this document\nACME_API_KEY="original-value"\n'
     );
     expect(
       (await fs.readdir(path.dirname(filePath))).filter((entry) =>
@@ -137,14 +128,16 @@ describe('provider credential store', () => {
     rename.mockRestore();
   });
 
-  it('does not expose unlisted credential keys', async () => {
+  it('does not expose keys of providers outside the catalog', async () => {
     const options = await createOptions();
     await writeEnvironmentFile(options.homeDir, 'UNLISTED_PROVIDER_KEY=saved-value\n');
-    expect(
-      listProviderCredentialDescriptors().some(
-        (descriptor) => descriptor.environmentVariable === 'UNLISTED_PROVIDER_KEY'
-      )
-    ).toBe(false);
+    await expect(readProviderCredentialStore(options)).resolves.toEqual({
+      providers: [
+        { provider: 'acme', configured: false },
+        { provider: 'globex', configured: false },
+      ],
+    });
+    await expect(resolveRenkuProviderCredential('unlisted-provider', options)).resolves.toBeNull();
   });
 });
 
@@ -153,7 +146,7 @@ async function createOptions() {
     path.join(os.tmpdir(), 'renku-provider-credentials-')
   );
   temporaryRoots.push(homeDir);
-  return { homeDir };
+  return { homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG };
 }
 
 async function writeEnvironmentFile(

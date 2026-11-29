@@ -154,7 +154,7 @@ function DialogueAudioTakeCard(input: {
         isVoiceOver: speaker.isVoiceOver,
       }))}
       provenance={formatProvenance(take.provenance)}
-      date={`Generated ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(take.createdAt))}`}
+      date={`${take.provenance ? 'Generated' : 'Added'} ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(new Date(take.createdAt))}`}
       selected={take.selected}
       selection={{
         kind: 'toggle',
@@ -185,7 +185,7 @@ function rangeLabel(range: { start: number; end: number }) {
 }
 
 function formatProvenance(provenance: { provider: string; model: string } | null) {
-  if (!provenance) return 'Generated audio';
+  if (!provenance) return null;
   return `${humanize(provenance.model)} · ${humanize(provenance.provider)}`;
 }
 

@@ -13,7 +13,8 @@ While a Project is open and visible, Studio checks content on entry, focus,
 connection recovery, and every three seconds after the preceding check finishes.
 Differing bytes need two stable bounded reads 750 ms apart. Missing or incomplete
 exports never request deletion. No operating-system watcher or Settings policy
-is added.
+is added. Detection timing superseded by
+[ADR 0142](0142-announce-fdx-export-changes.md).
 
 A detected update requires explicit review and confirmation. Core computes
 impact from the existing whole-Scene identity algorithm and relational production

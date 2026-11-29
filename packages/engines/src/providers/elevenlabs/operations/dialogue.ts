@@ -4,7 +4,7 @@ import { validateJsonSchema } from '../../../shared/json-schema-validation.js';
 import { outputFormat, saveElevenLabsAudioStream } from '../audio-output.js';
 import { requestElevenLabsAudio } from '../client.js';
 import { elevenLabsDialogueInputSchema } from './dialogue-schema.js';
-import type { ElevenLabsOperation } from './registry.js';
+import type { ElevenLabsOperation, ElevenLabsOperationTarget } from './registry.js';
 import { isJsonObject } from '../../../shared/json-object.js';
 
 const MAX_DISTINCT_VOICES = 10;
@@ -37,23 +37,29 @@ export const elevenLabsDialogueOperation: ElevenLabsOperation = {
       );
     }
   },
+  nativeRequest: dialogueRequest,
   async execute(input, target, context) {
-    const lines = input.inputs as unknown as DialogueLine[];
+    const request = dialogueRequest(input, target);
     const stream = await requestElevenLabsAudio({
       model: target.model,
       context,
-      send: (client) => client.textToDialogue.convert({
-        inputs: lines.map(({ text, voice }) => ({ text, voiceId: voice })),
-        modelId: target.modelId,
-        settings: dialogueSettings(input.settings),
-        outputFormat: outputFormat(input),
-        languageCode: typeof input.language_code === 'string' ? input.language_code : undefined,
-        seed: typeof input.seed === 'number' ? input.seed : undefined,
-      }, { abortSignal: context.signal }),
+      send: (client) => client.textToDialogue.convert(request, { abortSignal: context.signal }),
     });
     return saveElevenLabsAudioStream({ stream, nativeInput: input, model: target.model, context });
   },
 };
+
+function dialogueRequest(input: Record<string, JsonValue>, target: ElevenLabsOperationTarget) {
+  const lines = input.inputs as unknown as DialogueLine[];
+  return {
+    inputs: lines.map(({ text, voice }) => ({ text, voiceId: voice })),
+    modelId: target.modelId,
+    settings: dialogueSettings(input.settings),
+    outputFormat: outputFormat(input),
+    languageCode: typeof input.language_code === 'string' ? input.language_code : undefined,
+    seed: typeof input.seed === 'number' ? input.seed : undefined,
+  };
+}
 
 function schemaIssues(input: Record<string, JsonValue>, model: string): DialogueInputIssue[] {
   try {

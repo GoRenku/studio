@@ -8,12 +8,9 @@ import { readFaceMaskTarget } from './target.js';
 export async function showFaceMaskedReference(
   input: ShowFaceMaskedReferenceInput
 ): Promise<FaceMaskedReference> {
-  return withProject(input, ({ session, projectFolder }) => {
-    const { faceMaskedAbsolutePath: _absolutePath, ...target } = readFaceMaskTarget({
-      session,
-      projectFolder,
-      assetFileId: input.assetFileId,
-    });
-    return target;
-  });
+  return withProject(input, ({ session, files }) => readFaceMaskTarget({
+    session,
+    files,
+    assetFileId: input.assetFileId,
+  }));
 }

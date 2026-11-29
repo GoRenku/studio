@@ -22,12 +22,6 @@ export function resolveSubjectImageEditContinuation(
       const owner = requireOwner(source, 'castMember');
       return continuation(source, { kind: 'cast.profile', castMemberId: owner.id });
     }
-    case 'character_sheet': {
-      const owner = requireOwner(source, 'castMember');
-      return continuation(source, {
-        kind: 'cast.characterSheet', castMemberId: owner.id, semanticName: semanticName(source),
-      });
-    }
     case 'location_hero': {
       const owner = requireOwner(source, 'location');
       return continuation(source, { kind: 'location.hero', locationId: owner.id });

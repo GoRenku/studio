@@ -28,11 +28,9 @@ import {
 import { readCastReadiness } from '../production-readiness/cast.js';
 import { readProductionDesignReadiness } from '../production-readiness/production-design.js';
 import { readVisualLanguageReadiness } from '../production-readiness/visual-language.js';
-import {
-  withCurrentProjectSession,
-  type CurrentProject,
-} from '../database/lifecycle/current-project.js';
+import { withProject, type ProjectOperationHandle } from '../project-operation.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ReadDirectorContextInput } from '../project-data-service-contracts.js';
 import {
   studioCastNavigationResourceKey,
@@ -53,7 +51,7 @@ import { readProjectSettingsFromSession } from '../project-settings/index.js';
 export async function readDirectorContext(
   input: ReadDirectorContextInput = {}
 ): Promise<DirectorContextReport> {
-  return await withCurrentProjectSession(input, async ({ currentProject, session }) => {
+  return await withProject(input, async ({ project, files, session }) => {
     const diagnostics: DiagnosticIssue[] = [...(input.studioCurrent?.warnings ?? [])];
     const projectInformation = readProjectInformationResourceFromDatabase(session);
     const projectSettings = readProjectSettingsFromSession(session).settings;
@@ -61,9 +59,10 @@ export async function readDirectorContext(
     const visualLanguage = readVisualLanguageReadiness(session);
     const cast = readCastReadiness(session);
     const productionDesign = readProductionDesignReadiness(session);
-    const currentSelection = readDirectorSelection({
+    const currentSelection = await readDirectorSelection({
       session,
-      currentProject,
+      project,
+      files,
       selection: input.selection,
       studioCurrent: input.studioCurrent,
       diagnostics,
@@ -72,7 +71,6 @@ export async function readDirectorContext(
       ? await readSelectedSceneReadiness({
           session,
           selection: currentSelection.selection,
-          currentProject,
           homeDir: input.homeDir,
           diagnostics,
         })
@@ -99,8 +97,8 @@ export async function readDirectorContext(
     return {
       valid: true,
       project: {
-        name: currentProject.projectName,
-        id: currentProject.projectId,
+        name: project.projectName,
+        id: project.id,
         title: projectInformation.title,
         aspectRatio: projectInformation.aspectRatio,
       },
@@ -143,20 +141,21 @@ function readScreenplayReadiness(
   };
 }
 
-function readDirectorSelection(input: {
+async function readDirectorSelection(input: {
   session: DatabaseSession;
-  currentProject: CurrentProject;
+  project: ProjectOperationHandle['project'];
+  files: ProjectFileStore;
   selection?: StudioSelection;
   studioCurrent?: ReadDirectorContextInput['studioCurrent'];
   diagnostics: DiagnosticIssue[];
-}): StudioSelectionContextResult | null {
+}): Promise<StudioSelectionContextResult | null> {
   const selection = input.selection ?? selectionFromStudioCurrent(input);
   if (!selection) {
     return null;
   }
-  const result = readStudioSelectionContextProjection(input.session, {
+  const result = await readStudioSelectionContextProjection(input.session, {
     selection,
-    projectFolder: input.currentProject.projectFolder,
+    files: input.files,
   });
   if (!result.valid) {
     input.diagnostics.push(...result.diagnostics);
@@ -165,7 +164,7 @@ function readDirectorSelection(input: {
 }
 
 function selectionFromStudioCurrent(input: {
-  currentProject: CurrentProject;
+  project: ProjectOperationHandle['project'];
   studioCurrent?: ReadDirectorContextInput['studioCurrent'];
   diagnostics: DiagnosticIssue[];
 }): StudioSelection | null {
@@ -174,13 +173,13 @@ function selectionFromStudioCurrent(input: {
     return null;
   }
   if (
-    current.project.id !== input.currentProject.projectId ||
-    current.project.name !== input.currentProject.projectName
+    current.project.id !== input.project.id ||
+    current.project.name !== input.project.projectName
   ) {
     input.diagnostics.push(
       directorWarning(
         'DIRECTOR_CONTEXT001',
-        'Current Studio focus belongs to a different project than the open authoring project.',
+        'Current Studio focus belongs to a different project than the one this context describes.',
         ['currentSelection'],
         'Open or select the same project in Studio before acting on the focused item.'
       )
@@ -193,7 +192,6 @@ function selectionFromStudioCurrent(input: {
 async function readSelectedSceneReadiness(input: {
   session: DatabaseSession;
   selection: StudioSelection;
-  currentProject: CurrentProject;
   homeDir?: string;
   diagnostics: DiagnosticIssue[];
 }): Promise<DirectorSceneReadiness | null> {
@@ -305,13 +303,13 @@ function readinessDiagnostics(input: {
       )
     );
   }
-  if (!input.cast.everyCastMemberHasVisualReference) {
+  if (!input.cast.everyCastMemberIsCast) {
     diagnostics.push(
       directorWarning(
         'DIRECTOR_CONTEXT005',
-        'One or more cast members do not have character-sheet or profile media.',
-        ['cast', 'missingVisualReferenceCastMemberIds'],
-        'Generate or select cast character sheets or profiles before relying on cast visuals.'
+        'One or more on-screen cast members are not fully cast: a Look is not cast or has no costume, or a costume has no picked character sheet.',
+        ['cast', 'castMembersMissingCasting'],
+        'Run casting with casting-director before relying on cast visuals.'
       )
     );
   }
@@ -406,12 +404,12 @@ function buildNextSteps(input: {
       command: 'renku lookbook apply --file <storyboard-lookbook-json> --json',
     });
   }
-  if (!input.cast.everyCastMemberHasVisualReference) {
+  if (!input.cast.everyCastMemberIsCast) {
     steps.push({
-      id: 'design-cast',
-      title: 'Establish cast visuals',
-      specialistSkill: 'media-producer',
-      reason: 'Cast members need available character-sheet or profile media for visual continuity.',
+      id: 'cast-the-cast',
+      title: 'Cast every character',
+      specialistSkill: 'casting-director',
+      reason: 'Each Look needs a cast picture and each costume a picked character sheet for visual continuity.',
       command: 'renku cast design context --cast <cast-member-id> --json',
     });
   }

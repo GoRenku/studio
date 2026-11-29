@@ -1,4 +1,4 @@
-import Ajv2020, { type ErrorObject } from 'ajv/dist/2020.js';
+import type { ErrorObject, ValidateFunction } from 'ajv/dist/2020.js';
 import {
   buildDiagnosticResult,
   createDiagnosticError,
@@ -6,42 +6,19 @@ import {
   throwIfDiagnosticResultInvalid,
   type DiagnosticIssue,
 } from '@gorenku/studio-diagnostics';
+import {
+  sceneBeatsInputValidator,
+  sceneBeatsOperationsInputValidator,
+  sceneStoryboardImagesImportDocumentValidator,
+} from '#json-validators/scene-beats.js';
 import type {
   BeatInput,
   SceneBeatsInput,
   SceneBeatsOperationsInput,
   SceneStoryboardImagesImportDocument,
 } from '../../client/scene-beats/index.js';
-import {
-  sceneBeatsInputSchema,
-  sceneBeatsOperationsInputSchema,
-  sceneStoryboardImagesImportDocumentSchema,
-} from '../../client/scene-beats/index.js';
 import type { Screenplay } from '../../client/screenplay/index.js';
 import { ProjectDataError } from '../project-data-error.js';
-
-let cachedAjv: Ajv2020 | undefined;
-
-function getAjv(): Ajv2020 {
-  if (cachedAjv) {
-    return cachedAjv;
-  }
-  const ajv = new Ajv2020({
-    allErrors: true,
-    strict: true,
-    strictRequired: false,
-    removeAdditional: false,
-    useDefaults: false,
-    coerceTypes: false,
-  });
-
-  ajv.addSchema(sceneBeatsInputSchema);
-  ajv.addSchema(sceneBeatsOperationsInputSchema);
-  ajv.addSchema(sceneStoryboardImagesImportDocumentSchema);
-  cachedAjv = ajv;
-  return ajv;
-}
-
 
 export function parseSceneBeatsInput(input: {
   contents: string;
@@ -63,7 +40,7 @@ export function assertSceneBeatsOperationsInput(input: {
 }): DiagnosticIssue[] {
   const warnings = assertShape(
     input.document,
-    sceneBeatsOperationsInputSchema.$id,
+    sceneBeatsOperationsInputValidator,
     input.filePath,
     'Scene Beats operations JSON failed validation.'
   );
@@ -94,7 +71,7 @@ export function assertSceneStoryboardImagesImportDocument(input: {
 }): DiagnosticIssue[] {
   const warnings = assertShape(
     input.document,
-    sceneStoryboardImagesImportDocumentSchema.$id,
+    sceneStoryboardImagesImportDocumentValidator,
     input.filePath,
     'Scene storyboard images import JSON failed validation.'
   );
@@ -112,7 +89,7 @@ export function assertSceneBeatsInput(input: {
 }): DiagnosticIssue[] {
   const warnings = assertShape(
     input.document,
-    sceneBeatsInputSchema.$id,
+    sceneBeatsInputValidator,
     input.filePath,
     'Scene Beats JSON failed validation.'
   );
@@ -138,14 +115,10 @@ export function assertSceneBeatsInput(input: {
 
 function assertShape(
   document: unknown,
-  schemaId: string,
+  validator: ValidateFunction,
   filePath: string | undefined,
   message: string
 ): DiagnosticIssue[] {
-  const validator = getAjv().getSchema(schemaId);
-  if (!validator) {
-    throw new Error(`JSON schema was not registered: ${schemaId}.`);
-  }
   const result = buildDiagnosticResult(
     validator(document) ? [] : mapAjvErrors(validator.errors ?? [], filePath)
   );

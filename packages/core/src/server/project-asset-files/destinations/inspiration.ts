@@ -5,7 +5,6 @@ import { normalizeProjectRelativePath } from '../../files/project-relative-paths
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
 } from '../path-allocation.js';
 import { fixedFileStem } from '../naming/safe-segments.js';
 import type {
@@ -16,26 +15,12 @@ import type {
 
 type InspirationDestinationKind = 'inspiration';
 
-export async function resolveInspirationDestinationFile(
-  input: DestinationFileInput<InspirationDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveInspirationDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: fixedFileStem('inspiration'),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveInspirationDestinationFileSync(
+export function resolveInspirationDestinationFile(
   input: DestinationFileInput<InspirationDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveInspirationDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveInspirationDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('inspiration'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -44,13 +29,7 @@ export function resolveInspirationDestinationFileSync(
   });
 }
 
-export async function resolveInspirationDestinationRoot(
-  input: DestinationRootInput<InspirationDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveInspirationDestinationRootSync(input);
-}
-
-export function resolveInspirationDestinationRootSync(
+export function resolveInspirationDestinationRoot(
   input: DestinationRootInput<InspirationDestinationKind>
 ): ProjectRelativePath {
   const folder = requireInspirationFolderRecord(input.session, input.destination.folderId);
@@ -61,12 +40,12 @@ export function resolveInspirationDestinationRootSync(
   return root;
 }
 
-export async function resolveInspirationDestinationOutputNames(
+export function resolveInspirationDestinationOutputNames(
   input: DestinationOutputNamesInput<InspirationDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveInspirationDestinationRoot(input),
+    files: input.files,
+    parent: resolveInspirationDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: fixedFileStem('inspiration'),
     sourceProjectRelativePath: input.sourceProjectRelativePath,

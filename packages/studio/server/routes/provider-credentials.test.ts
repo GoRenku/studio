@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { StructuredError } from '@gorenku/studio-diagnostics';
 import { describe, expect, it, vi } from 'vitest';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import { createStudioRuntimeToken } from '../studio-runtime-token.js';
 import {
   createProviderCredentialsRoute,
@@ -12,7 +13,7 @@ import {
 describe('provider credentials Hono route', () => {
   it('protects reads and updates with the Studio runtime token', async () => {
     const token = createStudioRuntimeToken();
-    const app = createProviderCredentialsRoute({ token, service: fakeService() });
+    const app = createProviderCredentialsRoute({ token, service: fakeService(), providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     expect((await app.request('/')).status).toBe(403);
     expect(
@@ -29,7 +30,7 @@ describe('provider credentials Hono route', () => {
   it('returns a sanitized no-store resource', async () => {
     const service = fakeService();
     const read = vi.spyOn(service, 'read');
-    const app = createProviderCredentialsRoute({ service });
+    const app = createProviderCredentialsRoute({ service, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/');
 
@@ -44,11 +45,11 @@ describe('provider credentials Hono route', () => {
   it('parses and delegates one exact update without logging or returning values', async () => {
     const service = fakeService();
     const update = vi.spyOn(service, 'update');
-    const app = createProviderCredentialsRoute({ service });
+    const app = createProviderCredentialsRoute({ service, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     const request = {
       changes: [
-        { provider: 'fal-ai', value: 'submitted-test-secret' },
-        { provider: 'world-labs', value: 'submitted-world-labs-secret' },
+        { provider: 'acme', value: 'submitted-test-secret' },
+        { provider: 'globex', value: 'submitted-globex-secret' },
       ],
     };
 
@@ -69,7 +70,7 @@ describe('provider credentials Hono route', () => {
   it('rejects malformed envelopes before calling Core', async () => {
     const service = fakeService();
     const update = vi.spyOn(service, 'update');
-    const app = createProviderCredentialsRoute({ service });
+    const app = createProviderCredentialsRoute({ service, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const response = await app.request('/', {
       method: 'PATCH',
@@ -102,6 +103,7 @@ describe('provider credentials Hono route', () => {
 
   it('maps Core validation to 400 and storage failure to 500', async () => {
     const validation = createProviderCredentialsRoute({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       service: {
         ...fakeService(),
         async update() {
@@ -113,6 +115,7 @@ describe('provider credentials Hono route', () => {
       },
     });
     const storage = createProviderCredentialsRoute({
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       service: {
         ...fakeService(),
         async update() {
@@ -128,7 +131,7 @@ describe('provider credentials Hono route', () => {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        changes: [{ provider: 'fal-ai', value: 'submitted-test-secret' }],
+        changes: [{ provider: 'acme', value: 'submitted-test-secret' }],
       }),
     };
     expect((await validation.request('/', request)).status).toBe(400);
@@ -137,7 +140,7 @@ describe('provider credentials Hono route', () => {
 
   it('uses the configured isolated home directory for its default service', async () => {
     const homeDir = await mkdtemp(path.join(os.tmpdir(), 'renku-studio-credentials-'));
-    const app = createProviderCredentialsRoute({ homeDir });
+    const app = createProviderCredentialsRoute({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     const updateResponse = await app.request('/', {
       method: 'PATCH',
@@ -145,7 +148,7 @@ describe('provider credentials Hono route', () => {
       body: JSON.stringify({
         changes: [
           {
-            provider: 'fal-ai',
+            provider: 'acme',
             value: 'isolated-test-secret',
           },
         ],
@@ -158,7 +161,7 @@ describe('provider credentials Hono route', () => {
     );
     await expect(
       readFile(path.join(homeDir, '.config', 'renku', '.env'), 'utf8')
-    ).resolves.toContain('FAL_KEY="isolated-test-secret"');
+    ).resolves.toContain('ACME_API_KEY="isolated-test-secret"');
   });
 });
 
@@ -177,19 +180,14 @@ function resource() {
   return {
     providers: [
       {
-        provider: 'fal-ai',
-        label: 'fal.ai',
+        provider: 'acme',
+        label: 'Acme',
         configured: true,
       },
       {
-        provider: 'elevenlabs',
-        label: 'ElevenLabs',
+        provider: 'globex',
+        label: 'Globex',
         configured: false,
-      },
-      {
-        provider: 'world-labs',
-        label: 'World Labs',
-        configured: true,
       },
     ],
   };

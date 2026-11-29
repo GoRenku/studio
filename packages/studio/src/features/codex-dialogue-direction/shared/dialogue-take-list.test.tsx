@@ -6,7 +6,7 @@ import type { DialogueDirectionAction, DialogueDirectionTake } from '@gorenku/st
 import { dialogueDirectionTakeFixture } from '../testing/dialogue-direction-session-fixture';
 import { DialogueTakeList } from './dialogue-take-list';
 
-const media = { load: vi.fn(() => new Promise<string>(() => {})) };
+const media = { load: vi.fn(() => new Promise<string>(() => {})), onLinkDropped: () => () => {} };
 const onSelect = vi.fn();
 const onDiscard = vi.fn();
 

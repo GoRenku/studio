@@ -51,7 +51,7 @@ describe('cast casting Hono route', () => {
               estimatedCost: null,
               createdAt: '2026-10-23T00:00:00.000Z',
               expectedCount: 1,
-              candidates: [{ assetFileId: candidate.id, roundId: 'round_1', status: 'candidate' as const, modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: candidate }],
+              candidates: [{ assetFileId: candidate.id, roundId: 'round_1', status: 'candidate' as const, modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: candidate }],
             }],
           }],
           costumes: [{
@@ -66,7 +66,7 @@ describe('cast casting Hono route', () => {
               estimatedCost: null,
               createdAt: '2026-10-23T00:00:00.000Z',
               expectedCount: 1,
-              candidates: [{ assetFileId: 'asset_sheet', roundId: 'round_2', status: 'candidate' as const, modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, assetFile: makeAssetFile('asset_sheet') }],
+              candidates: [{ assetFileId: 'asset_sheet', roundId: 'round_2', status: 'candidate' as const, modelKey: 'lumen', model: { key: 'lumen', name: 'Lumen Image' }, isEdit: false, assetFile: makeAssetFile('asset_sheet') }],
             }],
           }],
         };

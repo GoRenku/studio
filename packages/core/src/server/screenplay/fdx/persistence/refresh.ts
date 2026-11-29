@@ -1,4 +1,6 @@
 import type { DatabaseSession } from '../../../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../../../project-files/project-file-store.js';
+import type { ProjectRelativePath } from '../../../../client/index.js';
 import type { ProjectAssetFileWriteSet } from '../../../project-asset-files/types.js';
 import { insertScreenplayRevision } from '../../persistence/revisions.js';
 import { replaceScreenplayAggregate } from '../../persistence/screenplay.js';
@@ -10,15 +12,17 @@ import { persistFdxSourceAssetFile } from './source-asset.js';
 
 export function persistSourceOnlyRefresh(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   source: FdxSource;
+  stagedSourcePath: ProjectRelativePath;
   screenplayImport: ScreenplayImport;
 }): void {
   persistFdxSourceAssetFile({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     source: input.source,
+    stagedSourcePath: input.stagedSourcePath,
     assetFileId: input.screenplayImport.sourceAssetFileId,
     now: input.screenplayImport.importedAt,
     writeSet: input.writeSet,
@@ -28,9 +32,10 @@ export function persistSourceOnlyRefresh(input: {
 
 export function persistSemanticRefresh(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   source: FdxSource;
+  stagedSourcePath: ProjectRelativePath;
   screenplayImport: ScreenplayImport;
   screenplay: MappedFdxScreenplay['screenplay'];
   revisionId: string;
@@ -38,8 +43,9 @@ export function persistSemanticRefresh(input: {
 }): void {
   persistFdxSourceAssetFile({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     source: input.source,
+    stagedSourcePath: input.stagedSourcePath,
     assetFileId: input.screenplayImport.sourceAssetFileId,
     now: input.now,
     writeSet: input.writeSet,

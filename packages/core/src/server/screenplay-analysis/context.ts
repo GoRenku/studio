@@ -8,6 +8,7 @@ import { listPropRecords } from '../database/access/props.js';
 import { readProjectInformationResourceFromDatabase } from '../database/access/project-information.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js';
+import { selectScenesInProductionNumberRange } from '../screenplay/scene-selection.js';
 import {
   readActiveScreenplayAnalysisRecord,
   toScreenplayAnalysisSummary,
@@ -19,6 +20,8 @@ import { listStoredCharacterArcs } from '../character-arcs/persistence.js';
 export function projectScreenplayAnalysisContext(input: {
   session: DatabaseSession;
   project: { id: string; projectName: string };
+  /** A production-number range that limits the screenplay's Scenes. */
+  scenes?: string;
 }): Omit<ScreenplayAnalysisContextReport, 'valid' | 'warnings' | 'resourceKeys'> {
   const screenplay = readCanonicalScreenplay(input.session);
   const project = readProjectInformationResourceFromDatabase(input.session);
@@ -59,7 +62,9 @@ export function projectScreenplayAnalysisContext(input: {
     },
     screenplay: {
       opening: screenplay.opening,
-      scenes: screenplay.scenes,
+      scenes: input.scenes === undefined
+        ? screenplay.scenes
+        : selectScenesInProductionNumberRange(screenplay, input.scenes),
       references: screenplay.references,
     },
     cast: listCastMemberRecords(input.session).map((member) => ({

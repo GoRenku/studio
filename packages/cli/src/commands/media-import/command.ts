@@ -1,6 +1,7 @@
 import { parseGenerationPurpose } from '../media-purpose.js';
 import { requiredFlag, type CliCommandHandler } from '../structured-command.js';
 import { importGenerationMedia } from './generic.js';
+import { importMediaList } from './list.js';
 import { importSceneStoryboard } from './scene-storyboard.js';
 import { importShotPlanDialogueAudio } from './shot-plan-dialogue-audio.js';
 
@@ -17,6 +18,8 @@ export interface MediaCommandFlags {
   sections?: string;
   anchor?: string;
   provenance?: string;
+  job?: string;
+  receipt?: string;
   turns?: string;
   previsRevision?: string;
   clip?: string;
@@ -25,6 +28,7 @@ export interface MediaCommandFlags {
   castingModel?: string;
   sourceSheet?: string;
   revision?: string;
+  dryRun?: boolean;
   beats?: string;
   take?: string;
   kind?: string;
@@ -40,6 +44,9 @@ export type MediaImportCommandInput = Parameters<
 export const mediaImportCommandHandler: CliCommandHandler<MediaCommandFlags> = {
   path: ['import'],
   async run(input) {
+    if (input.flags.purpose === undefined && input.flags.file !== undefined) {
+      return importMediaList(input);
+    }
     const purpose = parseGenerationPurpose(
       requiredFlag(input.flags.purpose, '--purpose')
     );

@@ -1,6 +1,9 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readDefaultModelList } from '@gorenku/studio-core/server';
 import { createFakeCostEstimator } from '../testing/fake-cost-estimator.js';
-import { createCastingFixture, type CastingFixture } from '../testing/casting-fixture.js';
+import { CASTING_DEFAULT_MODELS, createCastingFixture, type CastingFixture } from '../testing/casting-fixture.js';
 import type { CastingRound, CastingRoundConsumeResult } from './contracts.js';
 
 const estimator = createFakeCostEstimator(0.05);
@@ -25,7 +28,7 @@ describe('Casting round panel', () => {
   beforeEach(async () => {
     estimator.calls.length = 0;
     await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: NO_DEFAULTS });
-    await fixture.service.updateGenerationLaneSettings({ homeDir: fixture.homeDir, projectName: 'movie', lane: 'image', provider: 'fal-ai', model: null, chooseRouteBeforeGenerating: true });
+    await fixture.service.updateGenerationTypeSettings({ homeDir: fixture.homeDir, projectName: 'movie', generationType: 'image', provider: 'acme', model: null, chooseRouteBeforeGenerating: true });
   });
 
   it('exposes respond only to the app and open and consume to the model', async () => {
@@ -43,38 +46,38 @@ describe('Casting round panel', () => {
     expect(round.subject).toEqual({ kind: 'look', look: { id: fixture.looks.young.id, name: 'Young' } });
     expect(round.initialDetail).toBe('lowest');
     expect(round.options.map((option) => [option.model.key, option.providers.map((entry) => [entry.provider, entry.estimates.lowest.state])])).toEqual([
-      ['acme-portrait', [['fal-ai', 'computed'], ['replicate', 'computed']]],
-      ['acme-faces', [['fal-ai', 'computed']]],
+      ['acme-portrait', [['acme', 'computed'], ['initech', 'computed']]],
+      ['acme-faces', [['acme', 'computed']]],
       ['acme-host-image', [['codex', 'hostPlanUsage']]],
     ]);
     expect(round.options[0]).toMatchObject({ providers: [{ providerLabel: expect.any(String), estimates: { lowest: { amountUsd: 0.05 }, highest: { amountUsd: 0.05 } } }, {}] });
     expect(estimator.calls).toEqual(expect.arrayContaining([
-      expect.objectContaining({ provider: 'fal-ai', model: 'route/acme-portrait', fields: { size: 'small' }, requestSha256: null }),
-      expect.objectContaining({ provider: 'fal-ai', model: 'route/acme-portrait', fields: { size: 'large' }, requestSha256: null }),
-      expect.objectContaining({ provider: 'replicate', model: 'route/acme-portrait', requestSha256: null }),
-      expect.objectContaining({ provider: 'fal-ai', model: 'route/acme-faces', requestSha256: null }),
+      expect.objectContaining({ provider: 'acme', model: 'route/acme-portrait', fields: { size: 'small' }, requestSha256: null }),
+      expect.objectContaining({ provider: 'acme', model: 'route/acme-portrait', fields: { size: 'large' }, requestSha256: null }),
+      expect.objectContaining({ provider: 'initech', model: 'route/acme-portrait', requestSha256: null }),
+      expect.objectContaining({ provider: 'acme', model: 'route/acme-faces', requestSha256: null }),
     ]));
     expect(round.options[0]!.providers[1]!.estimates.mid.amountUsd).toBe(0.05);
     expect(round.maxConcurrentGenerations).toBeGreaterThan(0);
   });
 
-  it('lists the image lane provider first for each model', async () => {
-    await fixture.service.updateGenerationLaneSettings({ homeDir: fixture.homeDir, projectName: 'movie', lane: 'image', provider: 'replicate' });
+  it('lists the image generation type provider first for each model', async () => {
+    await fixture.service.updateGenerationTypeSettings({ homeDir: fixture.homeDir, projectName: 'movie', generationType: 'image', provider: 'initech' });
     const round = await open();
-    expect(round.options[0]!.providers.map((entry) => entry.provider)).toEqual(['replicate', 'fal-ai']);
-    expect(round.preselected).toEqual([{ provider: 'replicate', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 10 }]);
+    expect(round.options[0]!.providers.map((entry) => entry.provider)).toEqual(['initech', 'acme']);
+    expect(round.preselected).toEqual([{ provider: 'initech', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 10 }]);
   });
 
-  it('preselects the image lane default with the whole default total', async () => {
+  it('preselects the image generation type default with the whole default total', async () => {
     const round = await open();
-    expect(round.preselected).toEqual([{ provider: 'fal-ai', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 10 }]);
+    expect(round.preselected).toEqual([{ provider: 'acme', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 10 }]);
     expect(round.initialTotal).toBe(10);
   });
 
   it('preselects the casting defaults, and the agent suggestion over them', async () => {
-    await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: { ...NO_DEFAULTS, candidateRoutes: [{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 3 }], candidateDetail: 'mid' } });
+    await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: { ...NO_DEFAULTS, candidateRoutes: [{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 3 }], candidateDetail: 'mid' } });
     const fromDefaults = await open();
-    expect(fromDefaults.preselected).toEqual([{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 3 }]);
+    expect(fromDefaults.preselected).toEqual([{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 3 }]);
     expect(fromDefaults.initialDetail).toBe('mid');
     const suggested = await open({ suggested: [{ provider: 'codex', model: { key: 'acme-host-image', name: 'Acme Host Image' }, count: 6 }] });
     expect(suggested.preselected).toEqual([{ provider: 'codex', model: { key: 'acme-host-image', name: 'Acme Host Image' }, count: 6 }]);
@@ -86,10 +89,27 @@ describe('Casting round panel', () => {
     expect(failure.error.code).toBe('DEFAULT_MODELS003');
   });
 
+  it('K4: reads the Default Model List of the bundled skills from a skill: reference', async () => {
+    const skillsRoot = path.join(await fs.realpath(fixture.root), 'bundled');
+    const bundled = path.join(skillsRoot, 'skills', 'media-producer', 'references', 'default-models.json');
+    await fs.mkdir(path.dirname(bundled), { recursive: true });
+    await fs.writeFile(bundled, JSON.stringify(CASTING_DEFAULT_MODELS));
+    vi.stubEnv('RENKU_SKILLS_ROOT', skillsRoot);
+    try {
+      const round = await open({ defaultModelList: 'skill:media-producer/references/default-models.json' });
+      expect(round.options.map((option) => option.model.key)).toEqual(['acme-portrait', 'acme-faces', 'acme-host-image']);
+      expect(await readDefaultModelList({ homeDir: fixture.homeDir })).toMatchObject({ state: 'linked', file: 'skill:media-producer/references/default-models.json' });
+      const outside = await fixture.callError('casting.round.open', { project: 'movie', subject: { kind: 'look', lookId: fixture.looks.young.id }, brief: ['Brief'], defaultModelList: 'skill:media-producer/../../../default-models.json' });
+      expect(outside.error.code).toBe('CORE_SKILL_REFERENCE_OUTSIDE_SKILL');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('records one generate answer, saves defaults only when asked and is consumed once', async () => {
     const round = await open();
     const routes = [
-      { provider: 'fal-ai', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 4 },
+      { provider: 'acme', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 4 },
       { provider: 'codex', model: { key: 'acme-host-image', name: 'Acme Host Image' }, count: 2 },
     ];
     const answered = (await fixture.call<{ round: CastingRound }>('casting.round.respond', {
@@ -107,7 +127,7 @@ describe('Casting round panel', () => {
   it('writes the casting defaults and candidate detail through Core when the save box is ticked, keeping the sheet detail', async () => {
     await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: { ...NO_DEFAULTS, characterSheetDetail: 'mid' } });
     const round = await open();
-    const routes = [{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 5 }];
+    const routes = [{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 5 }];
     const answered = (await fixture.call<{ round: CastingRound }>('casting.round.respond', {
       panelId: round.panelId, choice: { kind: 'generate', routes, maxConcurrentGenerations: 2, detail: 'highest' }, saveAsDefaults: true,
     })).round;
@@ -120,9 +140,9 @@ describe('Casting round panel', () => {
     const failure = await fixture.callError('casting.round.respond', {
       panelId: round.panelId,
       choice: { kind: 'generate', maxConcurrentGenerations: 2, detail: 'lowest', routes: [
-        { provider: 'replicate', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 },
-        { provider: 'fal-ai', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 1 },
-        { provider: 'replicate', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 1 },
+        { provider: 'initech', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 },
+        { provider: 'acme', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 1 },
+        { provider: 'initech', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 1 },
       ] },
       saveAsDefaults: false,
     });
@@ -188,11 +208,11 @@ describe('Casting round panel', () => {
       });
       expect(round.references.map((reference) => reference.assetFileId)).toEqual([castCandidateId]);
       expect(round.initialDetail).toBe('highest');
-      expect(round.preselected).toEqual([{ provider: 'fal-ai', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 2 }]);
+      expect(round.preselected).toEqual([{ provider: 'acme', model: { key: 'acme-portrait', name: 'Acme Portrait' }, count: 2 }]);
       expect(round.initialTotal).toBe(2);
 
-      await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: { ...NO_DEFAULTS, characterSheetRoutes: [{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }] } });
-      expect((await openCostumes([costumeIds[1]!])).preselected).toEqual([{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }]);
+      await fixture.service.setCastingSettings({ homeDir: fixture.homeDir, projectName: 'movie', casting: { ...NO_DEFAULTS, characterSheetRoutes: [{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }] } });
+      expect((await openCostumes([costumeIds[1]!])).preselected).toEqual([{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }]);
     });
 
     it('refuses costumes of different Looks and repeated costumes', async () => {
@@ -202,7 +222,7 @@ describe('Casting round panel', () => {
 
     it('prices every ticked costume, saves only the sheet defaults and consumes one round per costume', async () => {
       const round = await openCostumes(costumeIds.slice(0, 2));
-      const routes = [{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 2 }];
+      const routes = [{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 2 }];
       const choice = { kind: 'generate', routes, maxConcurrentGenerations: 2, detail: 'mid' };
       expect((await fixture.callError('casting.round.respond', { panelId: round.panelId, choice, saveAsDefaults: false })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
       expect((await fixture.callError('casting.round.respond', { panelId: round.panelId, choice: { ...choice, costumeIds: [costumeIds[2]] }, saveAsDefaults: false })).error.code).toBe('CODEX_CASTING_ROUND_INVALID');
@@ -220,7 +240,7 @@ describe('Casting round panel', () => {
     it('refuses costumes on a Look answer', async () => {
       const round = await open();
       const failure = await fixture.callError('casting.round.respond', {
-        panelId: round.panelId, choice: { kind: 'generate', routes: [{ provider: 'fal-ai', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }], maxConcurrentGenerations: 1, detail: 'lowest', costumeIds: [costumeIds[0]] }, saveAsDefaults: false,
+        panelId: round.panelId, choice: { kind: 'generate', routes: [{ provider: 'acme', model: { key: 'acme-faces', name: 'Acme Faces' }, count: 1 }], maxConcurrentGenerations: 1, detail: 'lowest', costumeIds: [costumeIds[0]] }, saveAsDefaults: false,
       });
       expect(failure.error.code).toBe('CODEX_CASTING_ROUND_INVALID');
     });

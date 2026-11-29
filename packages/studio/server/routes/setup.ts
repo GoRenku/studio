@@ -22,27 +22,40 @@ export interface CreateSetupRouteOptions {
   service?: SetupRouteService;
 }
 
-export function createSetupRoute(options: CreateSetupRouteOptions = {}) {
-  const service = options.service ?? {
+function setupRouteService(options: CreateSetupRouteOptions): SetupRouteService {
+  return options.service ?? {
     read: () => readRenkuSetup({ homeDir: options.homeDir }),
     initialize: () => initializeRenkuSetup({ homeDir: options.homeDir }),
   };
-  const requireToken: MiddlewareHandler = options.token
+}
+
+function setupRouteToken(options: CreateSetupRouteOptions): MiddlewareHandler {
+  return options.token
     ? createStudioApiTokenMiddleware(options.token)
     : async (_c, next) => {
         await next();
       };
+}
 
+/** Whether this Renku is set up, which every edition answers. */
+export function createSetupRoute(options: CreateSetupRouteOptions = {}) {
+  const service = setupRouteService(options);
   return new Hono()
-    .get('/', requireToken, async (c) => {
+    .get('/', setupRouteToken(options), async (c) => {
       c.header('Cache-Control', 'no-store');
       try {
         return c.json({ setup: await service.read() });
       } catch (error) {
         return projectErrorResponse(c, error);
       }
-    })
-    .post('/', requireToken, async (c) => {
+    });
+}
+
+/** First-run setup on this computer, which picks the recommended Project Library folder. */
+export function createSetupInitializationRoute(options: CreateSetupRouteOptions = {}) {
+  const service = setupRouteService(options);
+  return new Hono()
+    .post('/', setupRouteToken(options), async (c) => {
       c.header('Cache-Control', 'no-store');
       try {
         return c.json({ report: await service.initialize() });

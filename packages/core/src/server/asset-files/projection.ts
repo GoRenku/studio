@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, isNull, lt, or, type SQL } from 'drizzle-orm';
-import type { AssetFile, AssetFileOwner, AssetFilePage } from '../../client/asset-files.js';
+import type { AssetFile, AssetFileOwner, AssetFilePage, ListedAssetFile } from '../../client/asset-files.js';
 import { assetFiles } from '../schema/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { decodeProjectPageCursor, encodeProjectPageCursor, normalizeProjectPageLimit } from '../database/access/page-cursors.js';
@@ -99,6 +99,18 @@ export function isAssetFileAvailableInSession(session: DatabaseSession, record: 
   if (record.discardedAt || record.availability !== 'ready') { return false; }
   const owner = parseAssetFileOwnerKey(record.ownerKey);
   return owner.kind !== 'inspirationFolder' || readInspirationFolderRecord(session, owner.id) !== null;
+}
+
+/** An Asset as a listing shows it: with its generation provenance only when the caller asks for it. */
+export function toListedAssetFile(
+  assetFile: AssetFile,
+  options: { includeGenerationProvenance?: boolean }
+): ListedAssetFile {
+  if (options.includeGenerationProvenance) {
+    return assetFile;
+  }
+  const { generationProvenance: _generationProvenance, ...listed } = assetFile;
+  return listed;
 }
 
 export function toAssetFile(row: AssetFileRecord): AssetFile {

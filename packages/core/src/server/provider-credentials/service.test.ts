@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 import {
   readProviderCredentials,
   updateProviderCredentials,
@@ -22,79 +23,50 @@ describe('provider credential service', () => {
     const homeDir = await createHome();
     await writeCredentialFile(
       homeDir,
-      'FAL_KEY="saved-fal-secret"\nELEVENLABS_API_KEY="saved-elevenlabs-secret"\n'
+      'ACME_API_KEY="saved-acme-secret"\nUNLISTED_PROVIDER_KEY="saved-unlisted-secret"\n'
     );
 
-    const resource = await readProviderCredentials({ homeDir });
+    const resource = await readProviderCredentials({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
 
     expect(resource).toEqual({
       providers: [
         {
-          provider: 'fal-ai',
-          label: 'Fal.ai',
+          provider: 'acme',
+          label: 'Acme',
           configured: true,
         },
         {
-          provider: 'pika',
-          label: 'Pika',
-          configured: false,
-        },
-        {
-          provider: 'comfy-router',
-          label: 'Comfy Router',
-          configured: false,
-        },
-        {
-          provider: 'replicate',
-          label: 'Replicate',
-          configured: false,
-        },
-        {
-          provider: 'wavespeed-ai',
-          label: 'WaveSpeed',
-          configured: false,
-        },
-        {
-          provider: 'elevenlabs',
-          label: 'ElevenLabs',
-          configured: true,
-        },
-        {
-          provider: 'world-labs',
-          label: 'World Labs',
+          provider: 'globex',
+          label: 'Globex',
           configured: false,
         },
       ],
     });
-    expect(JSON.stringify(resource)).not.toContain('saved-fal-secret');
+    expect(JSON.stringify(resource)).not.toContain('saved-acme-secret');
   });
 
   it('applies one validated multi-provider update and returns post-write status', async () => {
     const homeDir = await createHome();
     await writeCredentialFile(
       homeDir,
-      '# Keep this comment\nUNMANAGED=keep\nWLT_API_KEY=old-value\n'
+      '# Keep this comment\nUNMANAGED=keep\nGLOBEX_API_KEY=old-value\n'
     );
 
     const resource = await updateProviderCredentials({
       homeDir,
       update: {
         changes: [
-          { provider: 'fal-ai', value: '  fal-value  ' },
+          { provider: 'acme', value: '  acme-value  ' },
           {
-            provider: 'elevenlabs',
-            value: 'elevenlabs-value',
+            provider: 'globex',
+            value: 'globex-value',
           },
         ],
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(resource.providers.map((provider) => provider.configured)).toEqual([
-      true,
-      false,
-      false,
-      false,
-      false,
       true,
       true,
     ]);
@@ -102,8 +74,9 @@ describe('provider credential service', () => {
     const contents = await fs.readFile(credentialPath, 'utf8');
     expect(contents).toContain('# Keep this comment\n');
     expect(contents).toContain('UNMANAGED=keep\n');
-    expect(contents).toContain('FAL_KEY="fal-value"\n');
-    expect(contents).toContain('WLT_API_KEY="old-value"\n');
+    expect(contents).toContain('ACME_API_KEY="acme-value"\n');
+    expect(contents).toContain('GLOBEX_API_KEY="globex-value"\n');
+    expect(contents).not.toContain('old-value');
     expect((await fs.stat(credentialPath)).mode & 0o777).toBe(0o600);
   });
 
@@ -122,41 +95,42 @@ describe('provider credential service', () => {
     },
     {
       name: 'blank key',
-      changes: [{ provider: 'fal-ai', value: '   ' }],
+      changes: [{ provider: 'acme', value: '   ' }],
       issuePath: ['changes', '0', 'value'],
     },
     {
       name: 'multiline key',
-      changes: [{ provider: 'fal-ai', value: 'one\ntwo' }],
+      changes: [{ provider: 'acme', value: 'one\ntwo' }],
       issuePath: ['changes', '0', 'value'],
     },
     {
       name: 'carriage-return key',
-      changes: [{ provider: 'fal-ai', value: 'one\rtwo' }],
+      changes: [{ provider: 'acme', value: 'one\rtwo' }],
       issuePath: ['changes', '0', 'value'],
     },
     {
       name: 'NUL key',
-      changes: [{ provider: 'fal-ai', value: 'one\0two' }],
+      changes: [{ provider: 'acme', value: 'one\0two' }],
       issuePath: ['changes', '0', 'value'],
     },
     {
       name: 'duplicate provider',
       changes: [
-        { provider: 'fal-ai', value: 'one' },
-        { provider: 'fal-ai', value: 'two' },
+        { provider: 'acme', value: 'one' },
+        { provider: 'acme', value: 'two' },
       ],
       issuePath: ['changes', '1', 'provider'],
     },
   ])('rejects $name before writing', async ({ changes, issuePath }) => {
     const homeDir = await createHome();
-    await writeCredentialFile(homeDir, 'FAL_KEY="original-value"\n');
+    await writeCredentialFile(homeDir, 'ACME_API_KEY="original-value"\n');
 
     let caught: unknown;
     try {
       await updateProviderCredentials({
         homeDir,
         update: { changes } as never,
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
     } catch (error) {
       caught = error;
@@ -168,7 +142,7 @@ describe('provider credential service', () => {
       )
     ).toBe(true);
     expect(await fs.readFile(resolveCredentialPath(homeDir), 'utf8')).toBe(
-      'FAL_KEY="original-value"\n'
+      'ACME_API_KEY="original-value"\n'
     );
   });
 
@@ -176,32 +150,33 @@ describe('provider credential service', () => {
     const homeDir = await createHome();
     await fs.mkdir(resolveCredentialPath(homeDir), { recursive: true });
 
-    await expect(readProviderCredentials({ homeDir })).rejects.toMatchObject({
+    await expect(readProviderCredentials({ homeDir, providerCatalog: FICTIONAL_PROVIDER_CATALOG })).rejects.toMatchObject({
       code: 'PROVIDER_CREDENTIALS002',
     });
   });
 
   it('replaces the saved key even when the process exports a different value', async () => {
     const homeDir = await createHome();
-    await writeCredentialFile(homeDir, 'FAL_KEY="original-value"\n');
-    const originalExport = process.env.FAL_KEY;
-    process.env.FAL_KEY = 'environment-value';
+    await writeCredentialFile(homeDir, 'ACME_API_KEY="original-value"\n');
+    const originalExport = process.env.ACME_API_KEY;
+    process.env.ACME_API_KEY = 'environment-value';
     try {
       const resource = await updateProviderCredentials({
         homeDir,
         update: {
-          changes: [{ provider: 'fal-ai', value: 'replacement' }],
+          changes: [{ provider: 'acme', value: 'replacement' }],
         },
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(resource.providers[0]).toMatchObject({ configured: true });
       expect(await fs.readFile(resolveCredentialPath(homeDir), 'utf8')).toContain(
-        'FAL_KEY="replacement"'
+        'ACME_API_KEY="replacement"'
       );
     } finally {
       if (originalExport === undefined) {
-        delete process.env.FAL_KEY;
+        delete process.env.ACME_API_KEY;
       } else {
-        process.env.FAL_KEY = originalExport;
+        process.env.ACME_API_KEY = originalExport;
       }
     }
   });

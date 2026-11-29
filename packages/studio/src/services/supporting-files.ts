@@ -4,6 +4,7 @@ import type {
 } from '@gorenku/studio-core/client';
 import { readStudioApiError } from './studio-api-errors';
 import { uploadFileBatch } from './file-uploads';
+import { downloadStudioFile } from './file-downloads';
 
 export interface SupportingFileInformationResponse extends ProjectSupportingFileInformation {
   folderActionLabel: string;
@@ -33,6 +34,10 @@ export async function openSupportingFileFolder(projectName: string, assetFileId:
   await readResponse(await studioApiFetch(`${supportingFilesUrl(projectName)}/${encodeURIComponent(assetFileId)}/open-folder`, {
     method: 'POST', headers: mutationHeaders(),
   }));
+}
+
+export function downloadSupportingFile(projectName: string, assetFileId: string): void {
+  downloadStudioFile(`${supportingFilesUrl(projectName)}/${encodeURIComponent(assetFileId)}/download`);
 }
 
 export function openSupportingFileTab(projectName: string, assetFileId: string): void {

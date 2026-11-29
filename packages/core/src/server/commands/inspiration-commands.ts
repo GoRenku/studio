@@ -1,7 +1,5 @@
 import { prepareInspirationFolderPaths, commitInspirationFolderPaths } from '../database/access/inspiration-folder-paths.js';
-import { assertProjectFilePathWithoutSymlinks } from '../project-asset-files/path-guards.js';
-import fs from 'node:fs/promises';
-import { existsSync, renameSync, statSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type {
@@ -18,10 +16,7 @@ import type {
   PageResponse,
   VisualLanguageProjectReport,
 } from '../../client/index.js';
-import {
-  readProjectRecord,
-  type ProjectRecord,
-} from '../database/access/project.js';
+import type { ProjectRecord } from '../database/access/project.js';
 import {
   listAllInspirationFolderRecords,
   insertInspirationFolderRecord,
@@ -36,17 +31,14 @@ import {
   toInspirationAnalysis,
   upsertInspirationAnalysisRecord,
 } from '../database/access/inspiration-analysis.js';
-import { openProjectSession } from '../database/lifecycle/active-session.js';
-import { withCurrentProjectSession } from '../database/lifecycle/current-project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import {
   createRandomIdGenerator,
   createUniqueIdAllocator,
 } from '../entity-ids.js';
 import {
-
+  joinProjectRelativePath,
   normalizeProjectRelativePath,
-  resolveProjectRelativePath,
 } from '../files/project-relative-paths.js';
 import { listAssetFilesInSession } from '../asset-files/projection.js';
 import type {
@@ -63,13 +55,13 @@ import type {
   WriteInspirationImageInput,
 } from '../project-data-service-contracts.js';
 import { ProjectDataError } from '../project-data-error.js';
+import { withProject } from '../project-operation.js';
 import {
   allocateProjectRelativeFolderPath,
   assertProjectRelativeChildPath,
 
   INSPIRATION_ROOT,
   normalizeFolderFileName,
-  pathExists,
 } from '../visual-language-paths.js';
 import {
   serializeInspirationAnalysisDocument,
@@ -83,6 +75,7 @@ import {
 import { discardTrashObject } from '../trash/trash-lifecycle-service.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { importReferenceFiles } from '../reference-files/index.js';
+import { resolveTemporaryFileRoot } from '../project-asset-files/index.js';
 
 const inspirationResourceKeys = (folderId: string): string[] => [
   studioVisualLanguageInspirationResourceKey(),
@@ -92,7 +85,7 @@ const inspirationResourceKeys = (folderId: string): string[] => [
 export async function listInspirationFolders(
   input: ListInspirationFoldersInput
 ): Promise<PageResponse<InspirationFolder>> {
-  return withVisualLanguageSession(input, ({ session }) => {
+  return withProject(input, ({ session }) => {
     const page = listInspirationFolderRecords(session, input);
     return {
       items: page.items.map(toInspirationFolder),
@@ -104,7 +97,7 @@ export async function listInspirationFolders(
 export async function readInspirationFolder(
   input: ReadInspirationFolderInput
 ): Promise<InspirationFolderResource> {
-  return withVisualLanguageSession(input, ({ session }) => {
+  return withProject(input, ({ session }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const analysis = readInspirationAnalysisRecord(session, input.folderId);
     return {
@@ -121,17 +114,15 @@ export async function readInspirationFolder(
 export async function createInspirationFolder(
   input: CreateInspirationFolderInput
 ): Promise<InspirationFolderMutationReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, files, project }) => {
     const name = requireTrimmed(input.name, 'name');
     const ids = createUniqueIdAllocator(input.idGenerator ?? createRandomIdGenerator());
-    const projectRelativePath = await allocateProjectRelativeFolderPath({
-      projectFolder,
+    const projectRelativePath = allocateProjectRelativeFolderPath({
+      files,
       parent: INSPIRATION_ROOT,
       label: name,
     });
-    await fs.mkdir(resolveProjectRelativePath(projectFolder, projectRelativePath), {
-      recursive: true,
-    });
+    files.makeFolder(projectRelativePath);
     const now = new Date().toISOString();
     const record = {
       id: ids('inspiration_folder'),
@@ -157,14 +148,11 @@ export async function createInspirationFolder(
 export async function renameInspirationFolder(
   input: RenameInspirationFolderInput
 ): Promise<InspirationFolderMutationReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, files, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const name = requireTrimmed(input.name, 'name');
-    const currentPath = resolveProjectRelativePath(
-      projectFolder,
-      normalizeProjectRelativePath(folder.projectRelativePath)
-    );
-    if (!(await pathExists(currentPath))) {
+    const currentPath = normalizeProjectRelativePath(folder.projectRelativePath);
+    if (!files.exists(currentPath)) {
       throw new ProjectDataError(
         'PROJECT_DATA241',
         `Inspiration folder is missing on disk: ${folder.projectRelativePath}.`,
@@ -172,15 +160,12 @@ export async function renameInspirationFolder(
           { path: ['folderId'], context: folder.projectRelativePath })] }
       );
     }
-    const nextProjectRelativePath = await allocateProjectRelativeFolderPath({
-      projectFolder,
+    const nextProjectRelativePath = allocateProjectRelativeFolderPath({
+      files,
       parent: INSPIRATION_ROOT,
       label: name,
-      currentProjectRelativePath: normalizeProjectRelativePath(
-        folder.projectRelativePath
-      ),
+      currentProjectRelativePath: currentPath,
     });
-    const nextPath = resolveProjectRelativePath(projectFolder, nextProjectRelativePath);
     let moved = false;
     const now = new Date().toISOString();
     try {
@@ -192,23 +177,21 @@ export async function renameInspirationFolder(
         }
         const prepared = prepareInspirationFolderPaths(transactionSession, { folderId: folder.id,
           currentPath: folder.projectRelativePath, nextPath: nextProjectRelativePath });
-        assertProjectFilePathWithoutSymlinks(projectFolder, normalizeProjectRelativePath(folder.projectRelativePath));
-        assertProjectFilePathWithoutSymlinks(projectFolder, nextProjectRelativePath);
-        if (!statSync(currentPath).isDirectory()) {
+        if (files.stat(currentPath)?.kind !== 'folder') {
           throw new ProjectDataError('CORE_INSPIRATION_FOLDER_PATH_INVALID', 'The Inspiration folder path must be a directory.');
         }
-        if (nextProjectRelativePath !== normalizeProjectRelativePath(folder.projectRelativePath)) {
-          if (existsSync(nextPath)) {
+        if (nextProjectRelativePath !== currentPath) {
+          if (files.exists(nextProjectRelativePath)) {
             throw new ProjectDataError('CORE_INSPIRATION_FOLDER_RENAME_CONFLICT', 'The destination directory already exists.');
           }
-          renameSync(currentPath, nextPath);
+          files.move(currentPath, nextProjectRelativePath);
           moved = true;
         }
         commitInspirationFolderPaths(transactionSession, { folderId: folder.id, name, nextPath: nextProjectRelativePath, now, prepared });
       }, { behavior: 'immediate' });
     } catch (error) {
       if (moved) {
-        try { renameSync(nextPath, currentPath); }
+        try { files.move(nextProjectRelativePath, currentPath); }
         catch {
           throw new ProjectDataError('CORE_INSPIRATION_FOLDER_RENAME_ROLLBACK_FAILED',
             `Folder metadata was rolled back, but the directory could not return from ${nextProjectRelativePath} to ${folder.projectRelativePath}.`,
@@ -242,7 +225,7 @@ export async function renameInspirationFolder(
 export async function reorderInspirationFolders(
   input: ReorderInspirationFoldersInput
 ): Promise<InspirationFolderReorderReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     assertCompleteInspirationFolderReorder(session, input.folderIds);
     updateInspirationFolderPositions(session, {
       folderIds: input.folderIds,
@@ -296,7 +279,7 @@ function assertCompleteInspirationFolderReorder(
 export async function deleteInspirationFolder(
   input: DeleteInspirationFolderInput
 ): Promise<InspirationFolderDeleteReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const projectRelativePath = normalizeProjectRelativePath(folder.projectRelativePath);
     assertProjectRelativeChildPath({ parent: INSPIRATION_ROOT, child: projectRelativePath });
@@ -319,19 +302,21 @@ export async function deleteInspirationFolder(
 export async function writeInspirationImage(
   input: WriteInspirationImageInput
 ): Promise<InspirationFolderResourceMutationReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, async ({ session, projectFolder, files, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const fileName = normalizeFolderFileName(input.fileName);
-    await fs.mkdir(path.join(projectFolder, 'tmp'), { recursive: true });
-    const temporaryFolder = await fs.mkdtemp(path.join(projectFolder, 'tmp', 'inspiration-upload-'));
-    const temporaryPath = path.join(temporaryFolder, fileName);
+    const temporaryFolder = joinProjectRelativePath(
+      await resolveTemporaryFileRoot({ destination: { kind: 'import' } }),
+      `inspiration-upload-${randomUUID()}`
+    );
+    const temporaryPath = joinProjectRelativePath(temporaryFolder, fileName);
     try {
-      await fs.writeFile(temporaryPath, new Uint8Array(input.contents), { flag: 'wx' });
+      await files.writeBytes(temporaryPath, new Uint8Array(input.contents));
       await importReferenceFiles({ projectName: project.projectName, homeDir: input.homeDir,
         destination: { kind: 'inspiration', folderId: folder.id },
-        files: [{ sourceProjectRelativePath: path.relative(projectFolder, temporaryPath).split(path.sep).join('/') }] });
+        files: [{ sourceProjectRelativePath: temporaryPath }] });
     } finally {
-      await fs.rm(temporaryFolder, { recursive: true, force: true });
+      files.remove(temporaryFolder, { recursive: true });
     }
     return {
       valid: true,
@@ -357,7 +342,7 @@ export async function writeInspirationImage(
 export async function deleteInspirationImage(
   input: DeleteInspirationImageInput
 ): Promise<InspirationFolderResourceMutationReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, async ({ session, projectFolder, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const image = readOwnedAssetFile(session, { owner: { kind: 'inspirationFolder', id: folder.id }, assetFileId: input.assetFileId });
     if (!image || image.type !== 'inspiration_image') { throw new ProjectDataError('CORE_REFERENCE_FILE_OWNER_INVALID', 'The image must belong to this Inspiration folder.'); }
@@ -378,7 +363,7 @@ export async function deleteInspirationImage(
 export async function readInspirationAnalysis(
   input: ReadInspirationAnalysisInput
 ): Promise<InspirationFolderReport> {
-  return withVisualLanguageSession(input, ({ session, projectFolder, project }) => {
+  return withProject(input, ({ session, projectFolder, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const analysis = readInspirationAnalysisRecord(session, input.folderId);
     return {
@@ -395,7 +380,7 @@ export async function readInspirationAnalysis(
 export async function validateInspirationAnalysis(
   input: ValidateInspirationAnalysisInput
 ): Promise<InspirationAnalysisValidationReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, async ({ session, projectFolder, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     validateInspirationAnalysisDocument({
       document: input.document,
@@ -415,7 +400,7 @@ export async function validateInspirationAnalysis(
 export async function writeInspirationAnalysis(
   input: WriteInspirationAnalysisInput
 ): Promise<InspirationAnalysisWriteReport> {
-  return withVisualLanguageSession(input, async ({ session, projectFolder, project }) => {
+  return withProject(input, async ({ session, projectFolder, project }) => {
     const folder = requireInspirationFolderRecord(session, input.folderId);
     const sections = serializeInspirationAnalysisDocument({
       document: input.document,
@@ -451,48 +436,6 @@ export async function writeInspirationAnalysis(
   });
 }
 
-async function withVisualLanguageSession<T>(
-  input: { projectName?: string; homeDir?: string },
-  fn: (handle: {
-    projectFolder: string;
-    project: Pick<ProjectRecord, 'id' | 'projectName'>;
-    session: DatabaseSession;
-  }) => T | Promise<T>
-): Promise<T> {
-  if (input.projectName) {
-    const handle = await openProjectSession({
-      projectName: input.projectName,
-      homeDir: input.homeDir,
-    });
-    try {
-      return await fn({
-        ...handle,
-        project: requireProjectRecord(handle.session),
-      });
-    } finally {
-      handle.session.close();
-    }
-  }
-  return withCurrentProjectSession(input, ({ currentProject, session }) =>
-    fn({
-      projectFolder: currentProject.projectFolder,
-      project: { id: currentProject.projectId, projectName: currentProject.projectName },
-      session,
-    })
-  );
-}
-
-function requireProjectRecord(session: DatabaseSession): ProjectRecord {
-  const project = readProjectRecord(session);
-  if (!project) {
-    throw new ProjectDataError(
-      'PROJECT_DATA021',
-      `Project database has no project row: ${session.databasePath}.`
-    );
-  }
-  return project;
-}
-
 async function readFolderImageFileNames(
   session: DatabaseSession,
   folder: ReturnType<typeof requireInspirationFolderRecord>
@@ -526,7 +469,7 @@ function toResolvedInspirationFolder(
   const folder = toInspirationFolder(row);
   return {
     ...folder,
-    absolutePath: resolveProjectRelativePath(projectFolder, folder.projectRelativePath),
+    absolutePath: path.join(projectFolder, folder.projectRelativePath),
   };
 }
 

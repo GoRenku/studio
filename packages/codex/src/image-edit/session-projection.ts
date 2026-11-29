@@ -1,6 +1,6 @@
 import { createProjectDataService, type ImageEditLineageEntry, type ImageEditTarget, type StudioProjectRef } from '@gorenku/studio-core/server';
 import type { LookbookResource } from '@gorenku/studio-core/client';
-import type { PanelMediaRegistry } from '../panel-sessions/media-registry.js';
+import { panelMediaUri, type PanelMediaRegistry } from '../panel-sessions/media-registry.js';
 import type { ImageEditSession, ImageEditVersion } from './contracts.js';
 import { imageEditBase } from './edit-base.js';
 import type { ImageEditSessionRecord, ImageEditState } from './session-state.js';
@@ -71,7 +71,7 @@ export async function projectImageEditSession(record: ImageEditSessionRecord, ho
       name: reference.name,
       lookbook: reference.lookbook,
       lookbookName: reference.lookbookName,
-      imageUri: record.media.uri(reference.projectRelativePath),
+      imageUri: panelMediaUri(record.media, reference.projectRelativePath),
     })),
     action: record.action,
     lastCompletedAction: record.lastCompletedAction,
@@ -92,7 +92,7 @@ function projectVersion(target: ImageEditTarget, parentAssetFileId: string | nul
   return {
     assetFileId: target.assetFile.id,
     takeNumber: target.takeNumber,
-    imageUri: media.uri(target.assetFile.projectRelativePath),
+    imageUri: panelMediaUri(media, target.assetFile.projectRelativePath),
     parentAssetFileId,
     selected: target.assetFile.id === selectedAssetFileId,
   };

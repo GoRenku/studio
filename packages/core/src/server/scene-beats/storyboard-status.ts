@@ -1,17 +1,21 @@
+import { createDiagnosticError } from '@gorenku/studio-diagnostics';
 import type {
   SceneBeats,
   SceneStoryboardStatus,
+  SceneStoryboardStatusListReport,
 } from '../../client/scene-beats/index.js';
 import type { Screenplay } from '../../client/screenplay/index.js';
 import {
+  readActiveSceneBeatsRevisionRecord,
   readSceneBeats,
   requireSceneBeatsRevisionForScene,
 } from '../database/access/scene-beats.js';
 import { withProject } from '../project-operation.js';
 import { readProjectRecord } from '../database/access/project.js';
 import { ProjectDataError } from '../project-data-error.js';
-import type { ReadSceneStoryboardStatusInput } from '../project-data-service-contracts.js';
+import type { ReadSceneStoryboardStatusInput, ReadSceneStoryboardStatusesInput } from '../project-data-service-contracts.js';
 import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js';
+import { requireScenesById } from '../screenplay/scene-selection.js';
 import { listAssetFilePageInSession } from '../asset-files/projection.js';
 import {
   studioSceneNarrativeResourceKey,
@@ -48,6 +52,42 @@ export async function readSceneStoryboardStatus(
       sceneBeatsRevisionId: input.sceneBeatsRevisionId,
       sceneBeats: readSceneBeats({ row }),
     });
+  });
+}
+
+/**
+ * Storyboard status for several Scenes in one read, each at its active Scene
+ * Beats revision; fails naming every Scene that is missing or has no active
+ * revision.
+ */
+export async function readSceneStoryboardStatuses(
+  input: ReadSceneStoryboardStatusesInput
+): Promise<SceneStoryboardStatusListReport> {
+  return await withProject(input, ({ session, projectFolder }) => {
+    const project = readProjectRecord(session);
+    if (!project) {
+      throw new ProjectDataError('PROJECT_DATA021', 'Project database has no Project row.');
+    }
+    const scenes = requireScenesById(requireScreenplay(session), input.sceneIds);
+    const revisions = scenes.map((scene) => readActiveSceneBeatsRevisionRecord(session, scene.id));
+    const issues = scenes.flatMap((scene, index) => revisions[index]
+      ? []
+      : [createDiagnosticError('SCENE_BEATS_REVISION_NOT_FOUND', `Scene ${scene.id} has no active Scene Beats revision.`, { path: ['sceneIds', String(index)] })]);
+    if (issues.length > 0) {
+      throw new ProjectDataError('SCENE_BEATS_REVISION_NOT_FOUND', `${issues.length} Scenes have no active Scene Beats revision.`, {
+        issues,
+        suggestion: 'Create Scene Beats for those Scenes first, or leave them out.',
+      });
+    }
+    return {
+      scenes: scenes.map((scene, index) => readSceneStoryboardStatusFromSession({
+        session,
+        currentProject: { projectName: project.projectName, projectId: project.id, projectFolder },
+        sceneId: scene.id,
+        sceneBeatsRevisionId: revisions[index]!.id,
+        sceneBeats: readSceneBeats({ row: revisions[index]! }),
+      })),
+    };
   });
 }
 

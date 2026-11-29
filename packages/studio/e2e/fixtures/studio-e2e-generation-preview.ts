@@ -1,12 +1,15 @@
+import type { Page } from '@playwright/test';
 import type { MediaGenerationPreviewResource } from '@gorenku/studio-core/client';
 import { createProjectDataService } from '@gorenku/studio-core/server';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  STUDIO_E2E_CASTING_MODEL_KEY,
   type StudioE2eMovieProject,
   writeStudioE2eImageSource,
 } from './studio-e2e-project';
 import type { StudioE2eRuntime } from './studio-e2e-runtime';
+import { FICTIONAL_PROVIDER_CATALOG } from '../../server/testing/fictional-provider-catalog';
 
 export interface StudioE2eGenerationPromptProject {
   preview: MediaGenerationPreviewResource;
@@ -37,6 +40,35 @@ export const generationPromptDocument = [
   '',
   'End on a measured wide composition where maps, unpaid ledgers, and broken arrowheads turn administration into pressure. Keep the image sober, legible, historically tactile, and emotionally restrained.',
 ].join('\n');
+
+/**
+ * Shows previews in the open tab the way Studio coordination delivers a
+ * preview request: with the project, the request event ids the tab
+ * acknowledges as shown, and the tab's browser session.
+ */
+export async function showStudioE2eGenerationPreviews(input: {
+  page: Page;
+  runtime: StudioE2eRuntime;
+  projectName: string;
+  previews: MediaGenerationPreviewResource[];
+  requestEventId: string;
+}): Promise<void> {
+  const shell = await createProjectDataService().readProjectShell({
+    projectName: input.projectName,
+    homeDir: input.runtime.isolatedHomeDirectory,
+  });
+  const detail = {
+    projectName: input.projectName,
+    projectRef: { id: shell.project.id, name: input.projectName, storageRoot: input.runtime.projectStorageRoot },
+    previews: input.previews,
+    eventId: input.requestEventId,
+    requestEventIds: [input.requestEventId],
+    browserSessionId: 'studio_browser_e2e',
+  };
+  await input.page.evaluate((previewRequestJson) => {
+    window.dispatchEvent(new CustomEvent('renku:generation-preview-requested', { detail: JSON.parse(previewRequestJson) }));
+  }, JSON.stringify(detail));
+}
 
 export async function createStudioE2eGenerationPromptProject(input: {
   runtime: StudioE2eRuntime;
@@ -80,6 +112,7 @@ export async function createStudioE2eGenerationPromptProject(input: {
   ]);
 
   const chamberReference = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'location.hero',
@@ -88,6 +121,7 @@ export async function createStudioE2eGenerationPromptProject(input: {
     title: 'Imperial Council Chamber reference',
   });
   const lookbookReference = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'lookbook.image',
@@ -130,28 +164,31 @@ export async function createStudioE2eGenerationPromptProject(input: {
   const documentPath = 'tmp/operations/media-generation/prompt-editor.json';
   await fs.mkdir(path.dirname(path.join(projectFolder, documentPath)), { recursive: true });
   await fs.writeFile(path.join(projectFolder, documentPath), JSON.stringify({
-    provider: 'fal-ai',
-    model: 'openai/gpt-image-2/edit',
+    provider: 'acme',
+    model: 'image-basic',
     mediaKind: 'image',
     prompt: generationPromptDocument,
     request,
   }, null, 2));
   const preview = await projectData.readMediaGenerationPreview({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     documentPath,
   });
 
   const savedSheet = await projectData.attachGenerationMedia({
+    providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     projectName: input.project.projectName,
     homeDir: input.runtime.isolatedHomeDirectory,
     purpose: 'cast.character-sheet',
-    target: { kind: 'castMember', id: input.project.castMemberId },
+    target: { kind: 'castingRound', id: input.project.characterSheetRoundId },
+    castingModelKey: STUDIO_E2E_CASTING_MODEL_KEY,
     sourceProjectRelativePath: 'generated/media/prompt-editor-saved-character-sheet.png',
     title: 'Prompt Editor Saved Character Sheet',
     generationProvenance: {
-      provider: 'fal-ai',
-      model: 'openai/gpt-image-2/edit',
+      provider: 'acme',
+      model: 'image-basic',
       mediaKind: 'image',
       prompt: generationPromptDocument,
       request,

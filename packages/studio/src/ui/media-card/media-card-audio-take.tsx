@@ -21,7 +21,8 @@ export function MediaCardAudioTake(input: {
   audioUrl: string;
   durationSeconds: number | null;
   speakers: MediaCardAudioTakeSpeaker[];
-  provenance: string;
+  /** The model and provider that generated the take; null for audio made outside Renku. */
+  provenance: string | null;
   date: string;
   selected: boolean;
   selection: MediaCardSelection;

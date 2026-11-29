@@ -1,3 +1,4 @@
+import { candidateOriginLabel } from '@/features/casting-views/candidate-origin';
 import type {
   CastingBoard,
   CastingBoardCandidate,
@@ -47,7 +48,7 @@ export function tabCounts(rounds: CastingBoardRound[], chosenAssetFileId: string
 
 /** "Model A ×4 · Model B ×3 · $0.67" */
 export function roundRoutesLine(round: CastingBoardRound): string {
-  const routes = round.routes.map((route) => `${route.model.name} ×${route.count}`);
+  const routes = round.routes.length > 0 ? round.routes.map((route) => `${route.model.name} ×${route.count}`) : ['Added'];
   return [...routes, ...(round.estimatedCost ? [formatCost(round.estimatedCost)] : [])].join(' · ');
 }
 
@@ -74,7 +75,7 @@ function candidateRequestSummary(board: CastingCandidateBoard, kind: string): st
   const candidates = boardCandidates(board.rounds);
   if (kind === 'cast') {
     const cast = candidates.find((candidate) => candidate.assetFileId === board.look.castAssetFileId);
-    return cast ? `Look cast · ${subject} · candidate from round ${cast.roundNumber} (${cast.model.name})` : `Look cast · ${subject}`;
+    return cast ? `Look cast · ${subject} · candidate from round ${cast.roundNumber} (${candidateOriginLabel(cast)})` : `Look cast · ${subject}`;
   }
   return `More candidates requested · ${subject} · like ${tabCandidates(candidates, 'kept', board.look.castAssetFileId).length} kept`;
 }

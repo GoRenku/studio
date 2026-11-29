@@ -121,7 +121,7 @@ scene storyboard folder's `tmp/` subfolder and are not assets.
 
 A **Shot Plan Video** is a Project-owned Asset stored under the weak authored
 Shot Plan context folder
-`scenes/<scene-display-number>/<NN>-shot-plan/`. Its AssetFile stores exact safe provider/Codex generation provenance. The Plan
+`scenes/<scene-display-number>/<NN>-shot-plan/`. Its AssetFile stores exact safe provider/Codex generation provenance when Renku generated it; a video made outside Renku has none ([ADR 0136](../../decisions/0136-accept-media-without-a-generation-record.md)). The Plan
 remains authoring context rather than the file owner.
 
 A **Shot Image Candidate** is an image Asset exclusively owned by one Shot with
@@ -315,8 +315,8 @@ Folder responsibilities:
   image iteration folders and a scene-local `tmp/` folder for temporary
   storyboard sheets.
 - `scenes/<scene-display-number>/<NN>-shot-plan/` contains Dialogue Audio, Shot
-  images, Plan video-reference images, and Plan video Assets resolved from exact
-  provenance.
+  images, Plan video-reference images, and Plan video Assets, with or without a
+  generation record.
   Generic `image.create` is stored as `reference-gxxx.<ext>` for one exact Plan.
   The selected Plan's Assets tab groups First Frames, Last Frames, Storyboards,
   and Reference Images by weak `authoredFrom` identity rather than by path.
@@ -328,9 +328,10 @@ Core derives that continuation from durable relationships and creates a new
 unselected candidate; agents and adapters do not supply or infer a destination.
 - Accepted `video.edit` output applies to any current video Asset, keeps the
   source's durable owner/type/metadata/locale/weak authorship, and is stored as
-  a new unselected `edited-video-gxxx.<ext>` beside the exact source file. Core
-  requires that source path exactly once in safe video provenance and does not
-  infer relationships from the path.
+  a new unselected `edited-video-gxxx.<ext>` beside the exact source file. The
+  target Asset is the source. When a generation record is given, Core requires
+  that source path exactly once in it; an edit made outside Renku has no
+  record. Core does not infer relationships from the path.
 - `research/` contains user-owned scratch references. Renku may read these
   files when instructed, and provider requests may use them as one-off reference
   inputs. Retained references are registered; temporary inputs stay under `tmp/` until explicit promotion.

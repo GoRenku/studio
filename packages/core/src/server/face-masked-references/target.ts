@@ -1,24 +1,22 @@
-import fs from 'node:fs';
 import type { ProjectRelativePath } from '../../client/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { readAssetFileRecord } from '../database/access/asset-files.js';
 import { isAssetFileAvailableInSession } from '../asset-files/projection.js';
-import { normalizeProjectRelativePath, resolveProjectRelativePath } from '../files/project-relative-paths.js';
-import { assertProjectFilePathWithoutSymlinks } from '../project-asset-files/path-guards.js';
+import { normalizeProjectRelativePath } from '../files/project-relative-paths.js';
 import { faceMaskedPathFor } from '../project-asset-files/index.js';
 import { ProjectDataError } from '../project-data-error.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 
 export interface FaceMaskTarget {
   sourceAssetFileId: string;
   sourceProjectRelativePath: ProjectRelativePath;
   faceMaskedProjectRelativePath: ProjectRelativePath;
-  faceMaskedAbsolutePath: string;
   exists: boolean;
 }
 
 export function readFaceMaskTarget(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   assetFileId: string;
 }): FaceMaskTarget {
   if (typeof input.assetFileId !== 'string' || !input.assetFileId.trim()) {
@@ -36,14 +34,11 @@ export function readFaceMaskTarget(input: {
   if (destination === null) {
     throw sourceInvalid('The source file name cannot have a face-masked copy.');
   }
-  assertProjectFilePathWithoutSymlinks(input.projectFolder, destination);
-  const faceMaskedAbsolutePath = resolveProjectRelativePath(input.projectFolder, destination);
   return {
     sourceAssetFileId: source.id,
     sourceProjectRelativePath: sourcePath,
     faceMaskedProjectRelativePath: destination,
-    faceMaskedAbsolutePath,
-    exists: fs.existsSync(faceMaskedAbsolutePath),
+    exists: input.files.exists(destination),
   };
 }
 

@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import type { ProjectFileDelivery } from '@gorenku/studio-core/server';
 import { createStructuredError } from '@gorenku/studio-diagnostics';
 
 const execute = promisify(execFile);
@@ -27,6 +28,21 @@ export async function openContainingFolder(
   } catch {
     throw createStructuredError({ code: 'STUDIO_FOLDER_OPEN_FAILED', message: 'The server could not open its file manager. Check that a desktop session is available.' });
   }
+}
+
+/** Opens the folder of a Project file, which only a file on this computer has. */
+export async function openFolderOfProjectFile(
+  delivery: ProjectFileDelivery,
+  options: Parameters<typeof openContainingFolder>[1] = {},
+): Promise<void> {
+  if (delivery.kind !== 'localFile') {
+    throw createStructuredError({
+      code: 'STUDIO_FOLDER_OPEN_UNAVAILABLE',
+      message: 'This file is not stored on this computer, so it has no folder to open.',
+      suggestion: 'Download the file instead.',
+    });
+  }
+  await openContainingFolder(delivery.absolutePath, options);
 }
 
 export function containingFolderActionLabel(): string {

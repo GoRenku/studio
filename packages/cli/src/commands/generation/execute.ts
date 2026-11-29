@@ -5,6 +5,8 @@ import { throwEngineError } from './engine-errors.js';
 import type { GenerationCommandInput } from './command.js';
 import { requiredFlag } from '../structured-command.js';
 import { saveGenerationExecutionResult } from './execution-result.js';
+import { singleCommandFlagValue } from '../../arguments.js';
+import { resolveProviderCatalog } from '../../runtime-composition/provider-composition.js';
 
 export async function executeGenerationRequest(input: GenerationCommandInput) {
   const loaded = await loadGenerationRequest({
@@ -12,25 +14,29 @@ export async function executeGenerationRequest(input: GenerationCommandInput) {
     projectName: input.runtime.projectName,
     homeDir: input.runtime.homeDir,
     projectDataService: input.runtime.projectDataService,
-    expectedRequestSha256: input.flags.expectedRequestSha256,
+    providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
+    expectedRequestSha256: singleCommandFlagValue(input.flags.expectedRequestSha256, '--expected-request-sha256'),
   });
   const outputDirectory = resolveOutputDirectory(
     loaded.projectFolder,
     requiredFlag(input.flags.output, '--output'),
   );
   const controller = new AbortController();
+  const engine = input.runtime.mediaEngine ?? createRenkuMediaEngine();
   try {
-    const result = await (input.runtime.mediaEngine ?? createRenkuMediaEngine()).execute(
+    const result = await engine.execute(
       loaded.document.provider,
       loaded.providerRequest,
       await (input.runtime.createProviderExecutionContext ?? createExecutionContext)({
         provider: loaded.document.provider,
+        providerCatalog: resolveProviderCatalog(input.runtime.providerCatalog),
+        providerIds: engine.providerIds,
         homeDir: input.runtime.homeDir,
         signal: controller.signal,
         outputDirectory,
       }),
     );
-    return await saveGenerationExecutionResult(loaded.document, result, outputDirectory);
+    return await saveGenerationExecutionResult(loaded.document, result, outputDirectory, resolveProviderCatalog(input.runtime.providerCatalog));
   } catch (error) {
     throwEngineError(error);
   }

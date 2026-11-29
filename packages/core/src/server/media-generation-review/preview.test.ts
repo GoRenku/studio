@@ -11,6 +11,8 @@ import { assetFiles } from '../schema/index.js';
 import { createBlankMovieProject, writeConfig } from '../testing/project-data-fixtures.js';
 import { projectMediaGenerationPreview } from './preview.js';
 import { readMediaGenerationReferenceProjectFile } from './local-media.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
+import { localFilePath } from '../testing/local-file-delivery.js';
 
 const temporaryRoots: string[] = [];
 
@@ -21,7 +23,7 @@ afterEach(async () => {
 describe('media generation Preview and Inspection', () => {
   it('hashes and parses the same exact bytes even when the file changes after the read', async () => {
     const fixture = await createFixture();
-    const file = await fs.realpath(path.join(fixture.projectFolder, fixture.documentPath));
+    const file = path.join(fixture.projectFolder, fixture.documentPath);
     const original = await fs.readFile(file);
     const readFile = fs.readFile.bind(fs);
     const read = vi.spyOn(fs, 'readFile').mockImplementation(async (...args: Parameters<typeof fs.readFile>) => {
@@ -34,6 +36,7 @@ describe('media generation Preview and Inspection', () => {
     try {
       const review = await fixture.service.readMediaGenerationReview({
         homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath: fixture.documentPath,
+        providerCatalog: FICTIONAL_PROVIDER_CATALOG,
       });
       expect(review.requestSha256).toBe(createHash('sha256').update(original).digest('hex'));
       expect(review.document.prompt).toBe('Original prompt');
@@ -53,18 +56,21 @@ describe('media generation Preview and Inspection', () => {
     await fs.symlink(outside, path.join(fixture.projectFolder, documentPath));
     await expect(fixture.service.readMediaGenerationReview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath,
-    })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_REVIEW_PATH_INVALID' });
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('checks the bound hash before parsing changed request bytes', async () => {
     const fixture = await createFixture();
     const review = await fixture.service.readMediaGenerationReview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath: fixture.documentPath,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     await fs.writeFile(path.join(fixture.projectFolder, fixture.documentPath), 'invalid JSON');
     await expect(fixture.service.readMediaGenerationReview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath: fixture.documentPath,
       expectedRequestSha256: review.requestSha256,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_REVIEW_CHANGED' });
   });
 
@@ -86,14 +92,14 @@ describe('media generation Preview and Inspection', () => {
     await fs.symlink(outside, registeredPath);
     await expect(readMediaGenerationReferenceProjectFile({
       homeDir: fixture.homeDir, projectName: fixture.projectName, projectRelativePath: 'media/reference.png',
-    })).rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+    })).rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('keeps the preview available when a registered reference file is missing on disk', async () => {
     const fixture = await createFixture();
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
     await fs.rename(path.join(fixture.projectFolder, 'media/reference.png'), path.join(fixture.projectFolder, 'media/moved.png'));
-    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(preview.references).toHaveLength(2);
     expect(preview.references.every((reference) => !reference.available && !reference.browserUrl)).toBe(true);
     expect(preview.diagnostics.map((issue) => issue.code)).toEqual([
@@ -110,7 +116,7 @@ describe('media generation Preview and Inspection', () => {
     await fs.writeFile(path.join(fixture.projectFolder, projectRelativePath), 'unregistered bytes');
     await writeInspirationRequest(fixture, projectRelativePath);
     const before = await fixture.service.readInspirationFolder({ ...input, folderId: fixture.folder.id });
-    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(preview.references[0]).toMatchObject({ available: false });
     expect(preview.diagnostics).toMatchObject([{ code: 'PROJECT_ASSET_FILE_REFERENCE_NOT_TRACKED',
       suggestion: expect.stringContaining('renku asset import') }]);
@@ -135,22 +141,22 @@ describe('media generation Preview and Inspection', () => {
       ...input, destination: { kind: 'research' }, files: [{ sourceProjectRelativePath: projectRelativePath }],
     });
     await fs.writeFile(path.join(fixture.projectFolder, fixture.documentPath), JSON.stringify({
-      provider: 'codex', model: 'chatgpt-images-2.5', mediaKind: 'image', prompt: 'Opaque prompt',
+      provider: 'codex', model: 'host-image-basic', mediaKind: 'image', prompt: 'Opaque prompt',
       request: { reference: { $file: projectRelativePath, mimeType, reviewLabel: 'Research reference' } },
     }));
 
     if (kind === 'file') {
-      await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath }))
+      await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG }))
         .rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_LOCAL_MEDIA_UNSUPPORTED' });
       await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath }))
         .rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_LOCAL_MEDIA_UNSUPPORTED' });
     } else {
-      const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+      const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
       expect(preview.references).toEqual([expect.objectContaining({ kind, available: true, projectRelativePath })]);
       expect(preview.diagnostics).toEqual([]);
       const file = await readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath });
       expect(file.mimeType).toBe(mimeType);
-      expect(await fs.readFile(file.absolutePath)).toEqual(bytes);
+      expect(await fs.readFile(localFilePath(file.delivery))).toEqual(bytes);
     }
     const retained = await fixture.service.listAssetFiles({ ...input, owner: { kind: 'project' }, type: 'research_reference' });
     expect(retained.map((file) => file.id)).toEqual([imported.assetFiles[0]!.id]);
@@ -159,7 +165,7 @@ describe('media generation Preview and Inspection', () => {
   it('previews and reads registered active Inspiration images without creating more records', async () => {
     const fixture = await createInspirationFixture();
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
-    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(preview.references).toEqual([expect.objectContaining({
       kind: 'image', available: true, projectRelativePath: fixture.imagePath,
       browserUrl: expect.stringContaining(encodeURIComponent(fixture.imagePath)),
@@ -167,7 +173,7 @@ describe('media generation Preview and Inspection', () => {
     expect(preview.diagnostics).toEqual([]);
     const file = await readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath });
     expect(file.mimeType).toBe('image/jpeg');
-    expect(await fs.readFile(file.absolutePath, 'utf8')).toBe('inspiration bytes');
+    expect(await fs.readFile(localFilePath(file.delivery), 'utf8')).toBe('inspiration bytes');
     const session = openProjectStore({ projectFolder: fixture.projectFolder, create: false });
     try {
       expect(session.db.select().from(assetFiles).where(eq(assetFiles.projectRelativePath, fixture.imagePath)).all()).toHaveLength(1);
@@ -185,7 +191,7 @@ describe('media generation Preview and Inspection', () => {
       await fixture.service.deleteInspirationFolder(input);
     }
     expect(await fs.readFile(path.join(fixture.projectFolder, fixture.imagePath), 'utf8')).toBe('inspiration bytes');
-    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+    const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
     expect(preview.references[0]).toMatchObject({ available: false });
     expect(preview.references[0]?.browserUrl).toBeUndefined();
     expect(preview.diagnostics).toMatchObject([{ code: 'CORE_MEDIA_GENERATION_LOCAL_MEDIA_NOT_FOUND' }]);
@@ -204,7 +210,7 @@ describe('media generation Preview and Inspection', () => {
       }
       await writeInspirationRequest(fixture, projectRelativePath);
       const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
-      const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath });
+      const preview = await fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG });
       expect(preview.references[0]).toMatchObject({ available: false });
       await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath }))
         .rejects.toMatchObject({ code: fileName === 'missing.jpg'
@@ -221,10 +227,10 @@ describe('media generation Preview and Inspection', () => {
     await fs.rename(original, `${original}.saved`);
     await fs.symlink(linked === 'file' ? path.join(outside, 'Coco_060.JPG') : outside, original);
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
-    await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+    await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG }))
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('rejects an Inspiration folder symlink to unrelated files inside the Project', async () => {
@@ -235,10 +241,10 @@ describe('media generation Preview and Inspection', () => {
     await fs.writeFile(path.join(fixture.projectFolder, 'private/Coco_060.JPG'), 'private bytes');
     await fs.symlink(path.join(fixture.projectFolder, 'private'), original);
     const input = { homeDir: fixture.homeDir, projectName: fixture.projectName };
-    await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+    await expect(fixture.service.readMediaGenerationPreview({ ...input, documentPath: fixture.documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG }))
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
     await expect(readMediaGenerationReferenceProjectFile({ ...input, projectRelativePath: fixture.imagePath }))
-      .rejects.toMatchObject({ code: 'PROJECT_ASSET_FILE_PATH_INVALID' });
+      .rejects.toMatchObject({ code: 'CORE_PROJECT_FILE_PATH_INVALID' });
   });
 
   it('projects the supplied document even when its file has changed', async () => {
@@ -247,11 +253,13 @@ describe('media generation Preview and Inspection', () => {
     const document = JSON.parse(await fs.readFile(file, 'utf8'));
     const original = await fixture.service.readMediaGenerationPreview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath: fixture.documentPath,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     await fs.writeFile(file, '{}');
     expect(await projectMediaGenerationPreview({
       homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath: fixture.documentPath, document,
       requestSha256: original.requestSha256!,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     })).toEqual(original);
   });
   it('projects recursive local references without Asset ids and updates only top-level prompt', async () => {
@@ -260,12 +268,13 @@ describe('media generation Preview and Inspection', () => {
       homeDir: fixture.homeDir,
       projectName: fixture.projectName,
       documentPath: fixture.documentPath,
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(preview).toMatchObject({
       kind: 'mediaGenerationPreview',
       documentPath: fixture.documentPath,
-      provider: 'pika',
-      model: 'bytedance/seedream-5.0-pro/image-to-image',
+      provider: 'acme',
+      model: 'acme/image-edit',
       prompt: 'Original prompt',
       editable: true,
       references: [
@@ -293,11 +302,12 @@ describe('media generation Preview and Inspection', () => {
       projectName: fixture.projectName,
       documentPath: fixture.documentPath,
       prompt: 'Updated prompt',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
     expect(updated.prompt).toBe('Updated prompt');
     expect(JSON.parse(await fs.readFile(path.join(fixture.projectFolder, fixture.documentPath), 'utf8'))).toEqual({
-      provider: 'pika',
-      model: 'bytedance/seedream-5.0-pro/image-to-image',
+      provider: 'acme',
+      model: 'acme/image-edit',
       mediaKind: 'image',
       prompt: 'Updated prompt',
       request: {
@@ -317,8 +327,8 @@ describe('media generation Preview and Inspection', () => {
       assetFileId: 'asset_generated',
     });
     expect(preview).toMatchObject({
-      provider: 'pika',
-      model: 'bytedance/seedream-5.0-pro/image-to-image',
+      provider: 'acme',
+      model: 'acme/image-edit',
       editable: false,
     });
     expect(preview.documentPath).toBeUndefined();
@@ -328,7 +338,7 @@ describe('media generation Preview and Inspection', () => {
     'rejects review files outside the operation folder: %s',
     async (documentPath) => {
       const fixture = await createFixture();
-      await expect(fixture.service.readMediaGenerationPreview({ homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_REVIEW_PATH_INVALID' });
+      await expect(fixture.service.readMediaGenerationPreview({ homeDir: fixture.homeDir, projectName: fixture.projectName, documentPath, providerCatalog: FICTIONAL_PROVIDER_CATALOG })).rejects.toMatchObject({ code: 'CORE_MEDIA_GENERATION_REVIEW_PATH_INVALID' });
     },
   );
 });
@@ -347,7 +357,7 @@ async function createInspirationFixture() {
 
 async function writeInspirationRequest(fixture: { projectFolder: string; documentPath: string }, imagePath: string) {
   await fs.writeFile(path.join(fixture.projectFolder, fixture.documentPath), JSON.stringify({
-    provider: 'codex', model: 'chatgpt-images-2.5', mediaKind: 'image', prompt: 'Original prompt',
+    provider: 'codex', model: 'host-image-basic', mediaKind: 'image', prompt: 'Original prompt',
     request: { image: { $file: imagePath, mimeType: 'image/jpeg', reviewLabel: 'Coco appearance reference' } },
   }));
 }
@@ -365,8 +375,8 @@ async function createFixture() {
   const projectFolder = path.join(storageRoot, projectName);
   const now = '2026-08-24T00:00:00.000Z';
   const generationProvenance = {
-    provider: 'pika',
-    model: 'bytedance/seedream-5.0-pro/image-to-image',
+    provider: 'acme',
+    model: 'acme/image-edit',
     mediaKind: 'image' as const,
     prompt: 'Original prompt',
     request: {

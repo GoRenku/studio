@@ -18,25 +18,32 @@ import {
 import {
   commitProjectAssetFileWriteSet,
   createProjectAssetFileWriteSet,
-  persistProjectAssetFileSync,
-  rollbackProjectAssetFileWriteSetSync,
+  persistProjectAssetFile,
+  rollbackProjectAssetFileWriteSet,
 } from '../project-asset-files/index.js';
+import type { GenerationJobImport } from '../../client/generation-jobs.js';
+import type { MediaGenerationProvenance } from '../../client/media-generation-review.js';
+import { resolveImportedMediaSource, withGenerationJobImports } from '../generation-jobs/imports.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { studioAssetFileOwnerSurfaceResourceKeys } from '../studio-coordination/resource-keys.js';
 import { toCastVoice } from './projection.js';
 import { withCastVoiceProjectSession, type CastVoiceProjectInput } from './project-session.js';
 import { validateCastVoiceFileAttachment } from './validation.js';
+import type { ProviderCatalog } from '../provider-catalog/contracts.js';
 
 export interface CastVoiceAttachmentInput extends CastVoiceProjectInput {
   document: CastVoiceFileAttachmentDocument;
   idGenerator?: ProjectIdGenerator;
+  /** The recorded job that generated the sample, with its provider receipt, in place of the sample's provenance. */
+  generationJob?: GenerationJobImport;
+  providerCatalog: ProviderCatalog;
 }
 
 export async function validateCastVoiceAttachment(
   input: CastVoiceAttachmentInput
 ): Promise<CastVoiceValidationReport> {
-  return withCastVoiceProjectSession(input, async ({ projectFolder, session }) => {
-    await validateCastVoiceFileAttachment({ projectFolder, session, document: input.document });
+  return withCastVoiceProjectSession(input, ({ files, session }) => {
+    validateCastVoiceFileAttachment({ files, session, document: input.document, providerCatalog: input.providerCatalog });
     return { valid: true, warnings: [] };
   });
 }
@@ -46,22 +53,34 @@ export async function attachCastVoice(
 ): Promise<CastVoiceAttachmentReport> {
   return withCastVoiceProjectSession(
     input,
-    async ({ currentProject, projectFolder, session }) => {
-      const validated = await validateCastVoiceFileAttachment({
-        projectFolder,
+    async ({ currentProject, session, files }) => {
+      const source = await resolveImportedMediaSource({
         session,
-        document: input.document,
+        files,
+        source: {
+          ...(input.document?.sample?.generationProvenance === undefined
+            ? {}
+            : { generationProvenance: input.document.sample.generationProvenance }),
+          ...(input.generationJob === undefined ? {} : { generationJob: input.generationJob }),
+        },
+        providerCatalog: input.providerCatalog,
+      });
+      const validated = validateCastVoiceFileAttachment({
+        files,
+        session,
+        document: withSampleProvenance(input.document, source.generationProvenance),
+        providerCatalog: input.providerCatalog,
       });
       const now = new Date().toISOString();
       const ids = createUniqueIdAllocator(input.idGenerator ?? createRandomIdGenerator());
       const assetFileId = ids('asset_file');
       const voiceId = ids('cast_voice');
       const target = { kind: 'castMember' as const, id: validated.castMember.id };
-      const writeSet = createProjectAssetFileWriteSet({ projectFolder });
+      const writeSet = createProjectAssetFileWriteSet({ files });
       try {
-        session.db.transaction((tx) => {
-          const txSession = { ...session, db: tx };
-          persistProjectAssetFileSync({
+        withGenerationJobImports(session, source.generationJobId ? [source.generationJobId] : [], (current) => current.db.transaction((tx) => {
+          const txSession = { ...current, db: tx };
+          persistProjectAssetFile({
             owner: target,
             assetFileMetadata: {
               type: 'cast_voice_sample',
@@ -74,7 +93,7 @@ export async function attachCastVoice(
               : {})
             },
             session: txSession,
-            projectFolder,
+            files,
             writeSet,
             assetFileId,
             sourceProjectRelativePath: validated.sourceProjectRelativePath,
@@ -109,10 +128,10 @@ export async function attachCastVoice(
               now,
             });
           }
-        });
+        }));
         commitProjectAssetFileWriteSet(writeSet);
       } catch (error) {
-        rollbackProjectAssetFileWriteSetSync(writeSet);
+        rollbackProjectAssetFileWriteSet(writeSet);
         throw error;
       }
       const record = readCastVoiceRecord(session, {
@@ -138,4 +157,15 @@ export async function attachCastVoice(
       };
     }
   );
+}
+
+/** The attachment document with the sample's provenance as the import resolved it. */
+function withSampleProvenance(
+  document: CastVoiceFileAttachmentDocument,
+  generationProvenance: MediaGenerationProvenance | undefined,
+): CastVoiceFileAttachmentDocument {
+  if (generationProvenance === undefined || !document?.sample) {
+    return document;
+  }
+  return { ...document, sample: { ...document.sample, generationProvenance } };
 }

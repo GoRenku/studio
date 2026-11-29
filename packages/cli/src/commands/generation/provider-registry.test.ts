@@ -1,33 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
-import { createMemoryProviderMetadataCache } from '@gorenku/studio-engines';
+import { describe, expect, it } from 'vitest';
+import { createMediaProviders } from '@gorenku/studio-engines';
 import { createRenkuMediaEngine } from './provider-registry.js';
 
 describe('generation provider registry', () => {
-  it('constructs Pika through the standalone Engines public entrypoint', async () => {
-    const schema = {
-      type: 'object',
-      required: ['prompt'],
-      properties: { prompt: { type: 'string' } },
-    };
-    const fetchMock = vi.fn<typeof fetch>(async () => Response.json({
-      api_id: 'vendor/model/text-to-video',
-      category: 'video',
-      call: { method: 'POST', path: '/v1/media/vendor/model/text-to-video' },
-      input_schema: schema,
-    }, { headers: { 'cache-control': 'no-store' } }));
+  it('registers exactly the media providers Engines ships, in the order Engines lists them', () => {
+    const providers = createMediaProviders();
+    const engine = createRenkuMediaEngine();
 
-    await expect(createRenkuMediaEngine().readInputSchema(
-      'pika',
-      'vendor/model/text-to-video',
-      {
-        credential: 'test-only-pika-key',
-        metadataCache: createMemoryProviderMetadataCache(),
-        fetch: fetchMock,
-        signal: new AbortController().signal,
-        requestTimeoutMs: 1_000,
-        operationTimeoutMs: 5_000,
-      },
-    )).resolves.toEqual(schema);
-    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(providers.length).toBeGreaterThan(0);
+    expect(engine.providerIds).toEqual(providers.map((provider) => provider.id));
+    for (const provider of providers) {
+      expect(engine.describeProvider(provider.id)).toEqual({
+        id: provider.id,
+        label: provider.label,
+        cloudGeneration: provider.cloudGeneration,
+      });
+    }
   });
 });

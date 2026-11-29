@@ -4,7 +4,9 @@ import { normalizeAssetFileMetadata } from '../asset-files/metadata.js';
 import { readOwnedAssetFile } from '../asset-files/projection.js';
 import { readProjectRecord } from '../database/access/project.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../project-files/project-file-store.js';
 import type { ProjectIdGenerator } from '../entity-ids.js';
+import { attachmentOrigin } from '../generation/attachment-origin.js';
 import { persistGeneratedMediaAttachment } from '../generation/attachment-persistence.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { videoEditResourceKeys } from './resource-keys.js';
@@ -16,14 +18,15 @@ export function attachVideoEditMedia(input: {
   sourceProjectRelativePath: string;
   title?: string;
   assetFileMetadata?: AssetFileMetadataInput;
-  generationProvenance: MediaGenerationProvenance;
+  generationProvenance: MediaGenerationProvenance | null;
   session: DatabaseSession;
   projectFolder: string;
+  files: ProjectFileStore;
   idGenerator: ProjectIdGenerator;
 }) {
   const source = readVideoEditSource({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     assetFileId: input.target.assetFileId,
     generationProvenance: input.generationProvenance,
   });
@@ -45,7 +48,7 @@ export function attachVideoEditMedia(input: {
   const persisted = persistGeneratedMediaAttachment({
     previsRevisionId: source.authoredFrom?.previsRevisionId,
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     idGenerator: input.idGenerator,
     now: new Date().toISOString(),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -63,9 +66,9 @@ export function attachVideoEditMedia(input: {
       mediaKind: 'video',
       title: input.title?.trim() || source.title,
       ...metadata,
-      origin: 'generated',
+      origin: attachmentOrigin(input.generationProvenance),
     },
-    generationProvenance: input.generationProvenance,
+    ...(input.generationProvenance ? { generationProvenance: input.generationProvenance } : {}),
     ...(source.authoredFrom
       ? { authoredFromShotPlanId: source.authoredFrom.id }
       : {}),

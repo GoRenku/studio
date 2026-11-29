@@ -13,6 +13,7 @@ import {
 import { installSampleFilmWithOptions } from '../sample-film/install-sample-film.js';
 import { createStudioSampleFilmInstallation } from '../sample-film/studio-installation.js';
 import { resolveTelemetryFilePath } from './choice-file.js';
+import { FICTIONAL_PROVIDER_CATALOG } from '../testing/fictional-provider-catalog.js';
 
 const DEBUG_PREFIX = 'renku usage statistics (debug, not sent): ';
 const PROJECT_NAME = 'marker-project-name';
@@ -107,6 +108,7 @@ describe('usage statistics observation points', () => {
         prompt: PROMPT,
         request: { prompt: PROMPT },
       },
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     const events = await settledEvents();
@@ -130,6 +132,7 @@ describe('usage statistics observation points', () => {
       purpose: 'project.cover',
       target: { kind: 'project', id: 'project' },
       sourceProjectRelativePath: 'tmp/MARKER-FILE.png',
+      providerCatalog: FICTIONAL_PROVIDER_CATALOG,
     });
 
     expect(await settledEvents()).toEqual([]);

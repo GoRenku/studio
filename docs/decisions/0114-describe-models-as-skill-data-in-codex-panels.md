@@ -1,5 +1,11 @@
 # 0114 Describe Models As Skill Data In Codex Panels
 
+> **Decision 0138 update:** An Engines test now enforces this for provider
+> names: it takes each provider's id, label, key variable and temporary file
+> hosts from Engines and fails when one appears in Core, CLI, Studio, Codex,
+> the sandbox, the front door or diagnostics. Bare model ids are kept out by
+> review.
+
 Date: 2026-10-11
 
 Status: accepted

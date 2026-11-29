@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/ui/dialog';
+import { readStudioEdition } from '@/services/studio-edition';
 import { ProviderCredentialsFields } from './provider-credentials-fields';
 import { TelemetryChoiceFields } from './telemetry-choice-fields';
 import { TelemetryInstallId } from './telemetry-install-id';
@@ -24,6 +25,9 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
   returnFocusRef?: RefObject<HTMLButtonElement | null>;
 }) {
   const handlesSettingsLink = trigger === undefined;
+  // Renku Cloud has none of these settings: the person's AI app reaches the providers, and the
+  // cloud sends no usage statistics. So it offers no Settings.
+  const offered = readStudioEdition() === 'local';
   const [open, setOpen] = useState(
     () => handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials'
   );
@@ -35,11 +39,11 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
   const saving = controller.saving || usageStatistics.saving;
 
   useEffect(() => {
-    if (handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials') {
+    if (offered && handlesSettingsLink && new URL(window.location.href).searchParams.get('settings') === 'provider-credentials') {
       void loadCredentials();
       void loadUsageStatistics();
     }
-  }, [handlesSettingsLink, loadCredentials, loadUsageStatistics]);
+  }, [handlesSettingsLink, offered, loadCredentials, loadUsageStatistics]);
 
   const clearSettingsLink = () => {
     const url = new URL(window.location.href);
@@ -80,6 +84,10 @@ export function AppSettingsDialog({ trigger, onClose, returnFocusRef }: {
     onClose?.();
     toast.success('Settings saved.');
   };
+
+  if (!offered) {
+    return null;
+  }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>

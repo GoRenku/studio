@@ -2,14 +2,13 @@ import type { ProjectRelativePath } from '../../../client/index.js';
 import { formatProductionNumberForDisplay, isProductionNumber } from '../../../client/production-numbers.js';
 import { joinProjectRelativePath } from '../../files/project-relative-paths.js';
 import { ProjectDataError } from '../../project-data-error.js';
-import { projectPathExistsSync } from '../file-operations.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
 import { fixedFileStem } from '../naming/safe-segments.js';
 import { requireSceneStorageContext } from '../owner-lookups.js';
 import {
   allocateProjectAssetFileNames,
   allocateProjectAssetFilePath,
-  allocateProjectAssetFilePathSync,
-  allocateProjectRelativeFolderPathSync,
+  allocateProjectRelativeFolderPath,
 } from '../path-allocation.js';
 import type {
   DestinationFileInput,
@@ -19,40 +18,26 @@ import type {
 
 type SceneStoryboardDestinationKind = 'scene.storyboardImage';
 
-export function allocateSceneStoryboardIterationFolderSync(input: {
+export function allocateSceneStoryboardIterationFolder(input: {
   session: DestinationRootInput<SceneStoryboardDestinationKind>['session'];
-  projectFolder: string;
+  files: ProjectFileStore;
   sceneId: string;
 }): ProjectRelativePath {
   const scene = requireSceneStorageContext(input.session, input.sceneId);
   const parent = joinProjectRelativePath('storyboards', scene.pathSegment);
-  return allocateProjectRelativeFolderPathSync({
-    projectFolder: input.projectFolder,
+  return allocateProjectRelativeFolderPath({
+    files: input.files,
     parent,
-    baseName: `${String(nextStoryboardIterationNumber(input.projectFolder, parent)).padStart(2, '0')}-iteration`,
+    baseName: `${String(nextStoryboardIterationNumber(input.files, parent)).padStart(2, '0')}-iteration`,
   });
 }
 
-export async function resolveSceneStoryboardDestinationFile(
-  input: DestinationFileInput<SceneStoryboardDestinationKind>
-): Promise<ProjectRelativePath> {
-  return allocateProjectAssetFilePath({
-    projectFolder: input.projectFolder,
-    parent: await resolveSceneStoryboardDestinationRoot(input),
-    namingMode: input.namingMode,
-    generatedBaseName: storyboardBeatFileStem(input),
-    sourceProjectRelativePath: input.sourceProjectRelativePath,
-    outputFormatHint: input.outputFormatHint,
-    reservedProjectRelativePaths: input.reservedProjectRelativePaths,
-  });
-}
-
-export function resolveSceneStoryboardDestinationFileSync(
+export function resolveSceneStoryboardDestinationFile(
   input: DestinationFileInput<SceneStoryboardDestinationKind>
 ): ProjectRelativePath {
-  return allocateProjectAssetFilePathSync({
-    projectFolder: input.projectFolder,
-    parent: resolveSceneStoryboardDestinationRootSync(input),
+  return allocateProjectAssetFilePath({
+    files: input.files,
+    parent: resolveSceneStoryboardDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: storyboardBeatFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -61,13 +46,7 @@ export function resolveSceneStoryboardDestinationFileSync(
   });
 }
 
-export async function resolveSceneStoryboardDestinationRoot(
-  input: DestinationRootInput<SceneStoryboardDestinationKind>
-): Promise<ProjectRelativePath> {
-  return resolveSceneStoryboardDestinationRootSync(input);
-}
-
-export function resolveSceneStoryboardDestinationRootSync(
+export function resolveSceneStoryboardDestinationRoot(
   input: DestinationRootInput<SceneStoryboardDestinationKind>
 ): ProjectRelativePath {
   const scene = requireSceneStorageContext(input.session, input.destination.sceneId);
@@ -81,12 +60,12 @@ export function resolveSceneStoryboardDestinationRootSync(
   return input.destination.iterationFolder;
 }
 
-export async function resolveSceneStoryboardDestinationOutputNames(
+export function resolveSceneStoryboardDestinationOutputNames(
   input: DestinationOutputNamesInput<SceneStoryboardDestinationKind>
-): Promise<string[]> {
+): string[] {
   return allocateProjectAssetFileNames({
-    projectFolder: input.projectFolder,
-    parent: await resolveSceneStoryboardDestinationRoot(input),
+    files: input.files,
+    parent: resolveSceneStoryboardDestinationRoot(input),
     namingMode: input.namingMode,
     generatedBaseName: storyboardBeatFileStem(input),
     sourceProjectRelativePath: input.sourceProjectRelativePath,
@@ -114,12 +93,12 @@ function storyboardBeatFileStem(
 }
 
 function nextStoryboardIterationNumber(
-  projectFolder: string,
+  files: ProjectFileStore,
   parent: ProjectRelativePath
 ): number {
   for (let index = 0; index < 1000; index += 1) {
     const candidate = joinProjectRelativePath(parent, `${String(index).padStart(2, '0')}-iteration`);
-    if (!projectPathExistsSync(projectFolder, candidate)) {
+    if (!files.exists(candidate)) {
       return index;
     }
   }

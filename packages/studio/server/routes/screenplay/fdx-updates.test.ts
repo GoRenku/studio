@@ -18,7 +18,7 @@ describe('FDX update HTTP adapter', () => {
   beforeEach(() => vi.clearAllMocks());
   function setup() {
     const projectData = fakeProjectDataService();
-    const app = new Hono().route('/projects/:projectName', createFdxUpdatesRoute({ projectData,
+    const app = new Hono().route('/projects/:projectName', createFdxUpdatesRoute({ projectData, edition: 'local',
       requireToken: async (c, next) => c.req.header('X-Renku-Studio-Token') === 'test' ? next() : c.json({ error: 'token' }, 401),
     }));
     return { app, projectData };
@@ -37,6 +37,35 @@ describe('FDX update HTTP adapter', () => {
   it.each(['review', 'apply', 'open-folder'])('requires mutation authorization for %s', async (action) => {
     const { app } = setup();
     expect((await app.request(`${base}/${action}`, { method: 'POST' })).status).toBe(401);
+  });
+  it('J2: downloads the Core-read export as an attachment', async () => {
+    const { app, projectData } = setup();
+    const read = vi.spyOn(projectData, 'readFdxExportFile').mockResolvedValue({ fileName: 'script.fdx', bytes: Buffer.from('<FinalDraft/>') });
+    const response = await app.request(`${base}/download`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="script.fdx"');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(await response.text()).toBe('<FinalDraft/>');
+    expect(read).toHaveBeenCalledWith({ projectName: 'movie' });
+    read.mockRejectedValue(new StructuredError({ code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND', message: 'Missing' }));
+    expect(await (await app.request(`${base}/download`)).json()).toMatchObject({ error: { code: 'SCREENPLAY_FDX_SOURCE_NOT_FOUND' } });
+  });
+  it('I5: hands uploaded bytes to Core only with mutation authorization', async () => {
+    const { app, projectData } = setup();
+    const placed = { project: { id: 'project', projectName: 'movie' }, exportPath: 'screenplay/edit/script.fdx' as const, sourceSha256: 'a'.repeat(64), state: 'pending' as const, resourceKeys: ['screenplay:fdx-export'] };
+    const replace = vi.spyOn(projectData, 'replaceFdxExportFile').mockResolvedValue(placed);
+    expect((await app.request(`${base}/file`, { method: 'PUT', body: '<FinalDraft/>' })).status).toBe(401);
+    expect(replace).not.toHaveBeenCalled();
+    const response = await app.request(`${base}/file`, { method: 'PUT', headers: { 'X-Renku-Studio-Token': 'test' }, body: '<FinalDraft/>' });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(placed);
+    expect(replace).toHaveBeenCalledWith({ projectName: 'movie', bytes: new TextEncoder().encode('<FinalDraft/>') });
+    // Open tabs check the update status again.
+    expect(mocks.append).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'studio.projectResourcesChanged',
+      projectRef: { id: 'project', name: 'movie', storageRoot: '/tmp/projects' },
+      resourceKeys: ['screenplay:fdx-export'],
+    }));
   });
   it('rejects caller paths and translates structured review errors', async () => {
     const { app, projectData } = setup();

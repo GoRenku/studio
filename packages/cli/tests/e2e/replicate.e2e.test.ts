@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it } from 'vitest';
-import { createReplicateMediaProvider } from '@gorenku/studio-engines';
+import { createMediaProviders } from '@gorenku/studio-engines';
 import { createProviderTestContext, isPaidProviderTestEnabled } from './provider-test-context.js';
 
 const describeIf = isPaidProviderTestEnabled('RUN_REPLICATE_TEST') ? describe : describe.skip;
@@ -12,7 +12,8 @@ describeIf('Replicate paid provider smoke test', () => {
   it('validates against live metadata and generates one image', async () => {
     const test = await createProviderTestContext('replicate');
     cleanup = test.cleanup;
-    const result = await createReplicateMediaProvider().execute({
+    const replicate = createMediaProviders().find((provider) => provider.id === 'replicate')!;
+    const result = await replicate.execute({
       model: 'black-forest-labs/flux-schnell',
       input: { prompt: 'A quiet landscape photograph of blue sky above a grassy field.' },
     }, test.context);

@@ -17,6 +17,18 @@
     "./server": {
       "types": "./server-dist/index.d.ts",
       "import": "./server-dist/index.js"
+    },
+    "./server-app": {
+      "types": "./server-dist/app.d.ts",
+      "import": "./server-dist/app.js"
+    },
+    "./server-stored-object": {
+      "types": "./server-dist/http/stored-object-response.d.ts",
+      "import": "./server-dist/http/stored-object-response.js"
+    },
+    "./server-runtime-token": {
+      "types": "./server-dist/studio-runtime-token.d.ts",
+      "import": "./server-dist/studio-runtime-token.js"
     }
   },
   "files": [
@@ -42,6 +54,7 @@
     "test:e2e:onboarding": "playwright test --config playwright.onboarding.config.ts",
     "pretest:e2e:compat": "pnpm run e2e:build-deps",
     "test:e2e:compat": "playwright test --project=chromium-compatibility",
+    "test:e2e:cloud": "playwright test --config playwright.cloud.config.ts",
     "test:e2e:install-browsers": "playwright install chromium",
     "pretest:e2e:headed": "pnpm run e2e:build-deps",
     "test:e2e:headed": "playwright test --headed",
@@ -57,10 +70,12 @@
     "@gorenku/studio-core": "workspace:*",
     "@gorenku/studio-diagnostics": "workspace:*",
     "@hono/node-server": "^2.0.1",
-    "hono": "^4.12.17"
+    "hono": "^4.12.17",
+    "ws": "8.22.2"
   },
   "devDependencies": {
     "@gorenku/studio-codex": "workspace:*",
+    "@gorenku/studio-engines": "workspace:*",
     "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@openai/mcp-extensions": "0.1.0",
@@ -84,6 +99,7 @@
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
     "@types/three": "^0.180.0",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "^5.1.1",
     "@vitest/ui": "^3.2.4",
     "babel-plugin-react-compiler": "^1.0.0",

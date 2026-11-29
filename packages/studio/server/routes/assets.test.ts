@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import type { AssetFile } from '@gorenku/studio-core/client';
+import type { ListAssetFilePageInput } from '@gorenku/studio-core/server';
 import { createStructuredError } from '@gorenku/studio-diagnostics';
 import { Hono } from 'hono';
 import { describe, expect, it, vi } from 'vitest';
@@ -282,8 +283,7 @@ describe('assets Hono route', () => {
                         expect(input.assetFileId).toBe('asset_file_video_primary');
             return {
               assetFile: { ...makeAssetFile(videoFile.id), ...videoFile, mediaKind: 'video' },
-              absolutePath:
-                '/tmp/renku/constantinople/generated/media/generated-media.mp4',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/generated/media/generated-media.mp4' },
             };
           },
         },
@@ -413,8 +413,7 @@ describe('assets Hono route', () => {
           async resolveProjectAssetFileById(_input) {
             return {
               assetFile: locationAssetFile,
-              absolutePath:
-                '/tmp/renku/constantinople/locations/gate/location-sheets/gate/sheet.png',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/locations/gate/location-sheets/gate/sheet.png' },
             };
           },
         },
@@ -497,8 +496,7 @@ describe('assets Hono route', () => {
             expect(input.assetFileId).toBe('asset_file_shot_001');
             return {
               assetFile: sceneAssetFile,
-              absolutePath:
-                '/tmp/renku/constantinople/generated/storyboards/scene_hook/shot-001.png',
+              delivery: { kind: 'localFile', absolutePath: '/tmp/renku/constantinople/generated/storyboards/scene_hook/shot-001.png' },
             };
           },
         },
@@ -518,7 +516,8 @@ describe('assets Hono route', () => {
   });
 
   it('forwards Prop asset list, Hero selection, clear, and discard intent to Core', async () => {
-    const listAssetFilePage = vi.fn(fakeProjectDataService().listAssetFilePage);
+    const listAssetFilePage = vi.fn(async (input: ListAssetFilePageInput) =>
+      fakeProjectDataService().listAssetFilePage({ ...input, includeGenerationProvenance: true }));
     const selectAssetFile = vi.fn(fakeProjectDataService().selectAssetFile);
     const clearAssetFileSelection = vi.fn(
       fakeProjectDataService().clearAssetFileSelection

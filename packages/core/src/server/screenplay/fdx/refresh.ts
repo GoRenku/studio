@@ -1,6 +1,9 @@
 import type { DatabaseSession } from '../../database/lifecycle/store.js';
+import type { ProjectFileStore } from '../../project-files/project-file-store.js';
+import type { ProjectRelativePath } from '../../../client/index.js';
 import { createRandomIdGenerator, createUniqueIdAllocator } from '../../entity-ids.js';
 import { ProjectDataError } from '../../project-data-error.js';
+import { studioScreenplayFdxExportResourceKey } from '../../studio-coordination/resource-keys.js';
 import type { ProjectAssetFileWriteSet } from '../../project-asset-files/types.js';
 import { readLatestScreenplayRevisionSummary } from '../persistence/revisions.js';
 import { readScreenplaySubjectIds } from '../persistence/references.js';
@@ -24,10 +27,11 @@ import type { FdxSource } from './source.js';
 
 export function refreshFdxScreenplay(input: {
   session: DatabaseSession;
-  projectFolder: string;
+  files: ProjectFileStore;
   writeSet: ProjectAssetFileWriteSet;
   project: { id: string; projectName: string };
   source: FdxSource;
+  stagedSourcePath: ProjectRelativePath;
   mapped: MappedFdxScreenplay;
   reviewFingerprint?: string;
 }): ImportFdxScreenplayReport {
@@ -49,7 +53,7 @@ export function refreshFdxScreenplay(input: {
   if (input.source.sha256 === currentSourceSha256) {
     assertRetainedFdxSourceAssetFile({
       session: input.session,
-      projectFolder: input.projectFolder,
+      files: input.files,
       source: input.source,
       assetFileId: currentImport.sourceAssetFileId,
     });
@@ -73,9 +77,10 @@ export function refreshFdxScreenplay(input: {
   if (equal) {
     persistSourceOnlyRefresh({
       session: input.session,
-      projectFolder: input.projectFolder,
+      files: input.files,
       writeSet: input.writeSet,
       source: input.source,
+      stagedSourcePath: input.stagedSourcePath,
       screenplayImport: nextImport,
     });
     return createFdxImportReport({
@@ -84,7 +89,8 @@ export function refreshFdxScreenplay(input: {
       source: input.source,
       screenplayImport: nextImport,
       mapped: { ...input.mapped, candidates: equal.candidates },
-      resourceKeys: [],
+      // The screenplay is unchanged, but the accepted export moved.
+      resourceKeys: [studioScreenplayFdxExportResourceKey()],
     });
   }
 
@@ -101,9 +107,10 @@ export function refreshFdxScreenplay(input: {
   const nextRevisionId = createUniqueIdAllocator(createRandomIdGenerator())('screenplay_revision');
   persistSemanticRefresh({
     session: input.session,
-    projectFolder: input.projectFolder,
+    files: input.files,
     writeSet: input.writeSet,
     source: input.source,
+    stagedSourcePath: input.stagedSourcePath,
     screenplayImport: nextImport,
     screenplay: reused.screenplay,
     revisionId: nextRevisionId,

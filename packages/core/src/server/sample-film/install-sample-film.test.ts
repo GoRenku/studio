@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { SampleFilmInstallation } from '../../client/index.js';
+import { currentCoreHost, runWithCoreHost } from '../core-host/core-host.js';
 import { currentProjectStoreSchemaGeneration } from '../database/lifecycle/project-store-schema-generation.js';
-import { readProjectLibrary } from '../resources/project-library.js';
+import { listLibrary } from '../resources/project-library.js';
 import { writeConfig } from '../testing/project-data-fixtures.js';
 import {
   createSampleFilmFixture,
@@ -39,6 +40,32 @@ describe('installSampleFilm', () => {
   async function libraryEntries(): Promise<string[]> {
     return (await fs.readdir(storageRoot)).sort();
   }
+
+  it('in Renku Cloud has the host place the published sample instead of downloading, and reports it from the library', async () => {
+    await fs.mkdir(storageRoot, { recursive: true });
+    const placements: string[] = [];
+    const cloudHost = {
+      ...currentCoreHost(),
+      edition: { kind: 'cloud' as const, publicOrigin: 'https://cloud.renku.example' },
+      sampleFilm: {
+        kind: 'placement' as const,
+        placement: {
+          place: async () => {
+            placements.push('place');
+            await fs.cp(path.join(fixtureDir, 'fixture-library', 'sample-project'), target, { recursive: true });
+            return { outcome: 'installed' as const, version: '1.0.0' };
+          },
+        },
+      },
+    };
+    const server = serveArchive(fixture.bytes);
+    const report = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { release: fixture.release, fetcher: server.fetcher }));
+    expect(report).toMatchObject({ outcome: 'installed', projectName: 'sample-project', projectPath: target, title: 'Basilica', version: '1.0.0' });
+    const again = await runWithCoreHost(cloudHost, () => installSampleFilmWithOptions({ homeDir }, { release: fixture.release, fetcher: server.fetcher }));
+    expect(again).toMatchObject({ outcome: 'alreadyInLibrary', title: 'Basilica', version: null });
+    expect(placements).toEqual(['place']);
+    expect(server.requests()).toBe(0);
+  });
 
   it('downloads, places and opens the sample, reporting progress', async () => {
     const server = serveArchive(fixture.bytes);
@@ -270,7 +297,7 @@ describe('installSampleFilm', () => {
       recursive: true,
     });
 
-    const library = await readProjectLibrary({ storageRoot });
+    const library = await listLibrary({ storageRoot });
 
     expect(library.projects).toEqual([]);
   });

@@ -1,8 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { ProviderExecutionContext } from '@gorenku/studio-engines';
+import { listProviderDescriptors, type ProviderExecutionContext } from '@gorenku/studio-engines';
 import { createExecutionContext } from '../../src/commands/generation/engine-context.js';
+import { createRenkuMediaEngine } from '../../src/commands/generation/provider-registry.js';
 
 export function isPaidProviderTestEnabled(
   optInEnvironmentVariable: string,
@@ -19,6 +20,8 @@ export async function createProviderTestContext(
     return {
       context: await createExecutionContext({
         provider,
+        providerCatalog: listProviderDescriptors(),
+        providerIds: createRenkuMediaEngine().providerIds,
         signal: new AbortController().signal,
         outputDirectory,
       }),
