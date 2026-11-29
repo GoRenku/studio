@@ -82,7 +82,7 @@ describe('Project supporting files', () => {
     const revisions = await service.listScreenplayRevisions({ projectName, homeDir });
     const notes = await importNotes('research.md');
     const refreshed = await importFdx('<TitlePage/>');
-    expect(refreshed.resourceKeys).toEqual(['surface:project:assets']);
+    expect(refreshed.resourceKeys).toEqual(['screenplay:fdx-export', 'surface:project:assets']);
     expect(await service.listScreenplayRevisions({ projectName, homeDir })).toEqual(revisions);
     expect(notes.resourceKeys).toEqual(['surface:project:assets']);
     const ids: string[] = [];
