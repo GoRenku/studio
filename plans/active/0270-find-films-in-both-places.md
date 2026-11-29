@@ -35,10 +35,13 @@ Date: 2026-11-29
   `project current` and `project open`; the existing `project` subcommand
   chain (the new subcommand lives in its own file and the chain only hands it
   over).
-- **Releases.** Renku Cloud users only: studio-skills v0.6.1 on the
-  `one-renku-plugin` branch, published to `GoRenku/renku-plugin`, not marked
-  required, then a Renku Cloud deploy. studio-skills `main` stays at v0.5.1 and
-  there is no Studio runtime release, so local installs see nothing new. The
+- **Releases.** Renku Cloud users only: studio-skills v0.6.1 published to
+  `GoRenku/renku-plugin`, not marked required, then a Renku Cloud deploy.
+  On 2026-11-29 both repositories were merged into a local `main` (studio-skills
+  `one-renku-plugin`, studio `experimental-cloud-version`) and nothing was
+  pushed. GitHub's studio-skills `main` stays at v0.5.1 until the local
+  release, because local installs read it as their marketplace, and there is
+  no Studio runtime release, so local installs see nothing new. The
   maintainer's own `renku` (a link to this repository's build) gets the new
   command when the CLI is built.
 - **No compatibility branch** for an older local `renku` without
