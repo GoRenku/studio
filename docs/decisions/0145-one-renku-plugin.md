@@ -45,9 +45,11 @@ Checked on 2026-11-27:
   local connection.
 - **The skills decide where Renku runs.** Renku Cloud is available when its
   tools are present, and the computer when `renku` runs. With both, the agent
-  works where the film the person names lives, and otherwise asks which film.
-  While working on the computer, the agent doesn't bring up Renku Cloud unless
-  the person asks for it.
+  lists the films in each place with `renku project list` and works where the
+  film the person names lives, and otherwise asks which film. Renku Cloud's
+  MCP instructions carry the same rule, so a question that opens no skill
+  still checks both places (plan 0270). While working on the computer, the
+  agent doesn't bring up Renku Cloud unless the person asks for it.
 - **Codex stays quiet.** Renku's setup switches `renku` on, and switches
   `renku-cloud` off unless Codex already holds a Renku Cloud sign-in. It
   writes only switches that aren't set yet, through Codex's own settings

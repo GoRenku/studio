@@ -36,6 +36,7 @@ does not mean every command uses it. This table reflects the current handlers.
 | `generation context`, `validate`, `execute`, `recover`, `preview show` | Supports `--project` for Project context/files. |
 | `generation schema show`, `generation models`, `generation default-models link`, `generation price` | Global provider/model operations; `--project` is not a target. |
 | `project open`, `select`, `migrate` | Positional project name. `open` changes authoring selection; `select` requests Studio selection. |
+| `project list` | Lists the Project Library; no project target. |
 | `project current`, `close` | Reads or clears authoring selection. |
 | `create` | Positional new project name; successful creation establishes authoring selection. |
 | `studio notify-refresh` | Requires `--project` and `--resource`. Other Studio lifecycle/current commands use runtime or browser state. |
@@ -47,7 +48,8 @@ already verified as current. Do not reopen after successful creation. Explicit
 targeting avoids unnecessary selection writes; it does not bypass required
 cache, output, configuration, or network permissions.
 
-There is no `project list` or top-level `show` command. Reuse known task identity
+There is no top-level `show` command. Reuse known task identity, list the
+Project Library with `renku project list --json` when the project is unknown,
 or consult the relevant command reference/help once. Do not attempt speculative
 mutations to discover arguments. `cast show`, `location show`, and `prop show`
 take positional ids; Shot Plan show takes `--shot-plan`.
@@ -433,6 +435,27 @@ Behavior:
 
 - Prints JSON containing the synchronized Studio product `version`, CLI package
   name, binary name, and linked core package information.
+
+## `renku project list`
+
+List the projects in the Project Library.
+
+```bash
+renku project list
+renku project list --json
+```
+
+Behavior:
+
+- Lists every project in the configured storage root, sorted by title, as
+  Studio's Project Library shows them. In Renku Cloud it lists the account's
+  projects.
+- Opens no project and leaves the current authoring project as it is.
+- Prints one `<title> (<project-name>)` line per project, or says the library
+  is empty.
+- The JSON shape is `{ "storageRoot": "...", "projects": [...] }`, each project
+  with `projectName`, `title`, `folderPath`, `coverImage`, `logline`, `counts`
+  and `validationError`.
 
 ## `renku project current`
 

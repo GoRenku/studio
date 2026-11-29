@@ -11,6 +11,7 @@ describe('what a renku command needs to run', () => {
     [['project', 'open', 'harbor'], { kind: 'namedProject', projectName: 'harbor' }],
     [['project', 'migrate', 'harbor'], { kind: 'namedProject', projectName: 'harbor' }],
     [['project', 'current', '--json'], { kind: 'account' }],
+    [['project', 'list', '--json'], { kind: 'account' }],
     [['project', 'close'], { kind: 'account' }],
     [['create', 'harbor', '--title', 'Harbor'], { kind: 'newProject', projectName: 'harbor' }],
     [['studio', 'current', '--json'], { kind: 'focusedProject' }],

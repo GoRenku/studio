@@ -192,6 +192,23 @@ describe('where each command runs', () => {
     expect(JSON.parse(answer.results[6]!.stdout!)).toMatchObject({ studio: { url: 'https://renku-cloud.test' } });
   });
 
+  it('lists the account\'s Projects in the account, sorted by title, as the local program lists its Project Library', async () => {
+    const answer = await run([
+      { args: ['create', 'lighthouse', '--title', 'A Lighthouse', '--json'] },
+      { args: ['project', 'list', '--json'] },
+      { args: ['project', 'current', '--json'] },
+    ]);
+    expect(answer.results.map((result) => result.outcome)).toEqual(['succeeded', 'succeeded', 'succeeded']);
+    const library = JSON.parse(answer.results[1]!.stdout!) as { projects: { projectName: string; title: string }[] };
+    expect(library.projects.map(({ projectName, title }) => ({ projectName, title }))).toEqual([
+      { projectName: 'lighthouse', title: 'A Lighthouse' },
+      { projectName: 'harbor', title: 'Harbor' },
+    ]);
+    const localLibrary = JSON.parse(await localRenku(['project', 'list', '--json'])) as { projects: { projectName: string; title: string }[] };
+    expect(localLibrary.projects.map(({ projectName, title }) => ({ projectName, title }))).toEqual([{ projectName: 'harbor', title: 'Harbor' }]);
+    expect(JSON.parse(answer.results[2]!.stdout!)).toMatchObject({ project: { projectName: 'lighthouse' } });
+  });
+
   it('answers as the local program does for a Project name a new Project cannot take, and forgets a Project whose creation failed', async () => {
     const answer = await run([{ args: ['create', 'harbor', '--title', 'Again', '--json'] }, { args: ['create', 'Not Kebab', '--title', 'X', '--json'] }], { onFailure: 'continue' });
     expect(answer.results.map((result) => (JSON.parse(result.stderr!) as { error: { code: string } }).error.code)).toEqual(['PROJECT_DATA024', 'PROJECT_DATA025']);

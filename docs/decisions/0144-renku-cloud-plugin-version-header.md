@@ -5,6 +5,7 @@ Date: 2026-11-20
 Status: accepted
 
 Updated by [ADR 0145](0145-one-renku-plugin.md): the version header now comes from the one Renku plugin.
+Updated by [plan 0270](../../plans/active/0270-find-films-in-both-places.md): without a version, the agent compares the version the skills name.
 
 Implemented by plan 0267; the connection files split per app by plan 0268.
 Applies [ADR 0140](0140-run-renku-cloud-on-durable-objects.md) to the Renku
@@ -52,7 +53,14 @@ across a release without a new sign-in:
     about 80 minutes to arrive, and a wrong mark must cost a warning, not an
     outage;
   - older than the latest release: a short notice the agent mentions once;
-  - no version: a conditional sentence for plugins before 0.5.0;
+  - no version: the agent checks the version itself. Claude's apps reach
+    Renku Cloud through a claude.ai connector, which carries only its address,
+    the sign-in and fixed headers a person types in, so it never sends the
+    version. Every skill's Where Renku Runs section ends with the plugin
+    version it ships in, written by the release. Once the agent has read a
+    skill, it compares that version with the required and latest releases
+    and says what the notices above say; a skill that names no version is
+    older than the latest. Before it has read a skill, it says nothing;
   - otherwise nothing.
 - **Steps for the session's app.** The notice carries the update steps for
   core's `RenkuAiApp` of the session (`codex` or `other`) and the website's
@@ -82,8 +90,8 @@ across a release without a new sign-in:
 
 - People on 0.5.0 and later hear about a newer plugin in their next session,
   and hear plainly when an update is required.
-- An install whose `headersHelper` prints nothing connects without the header
-  and gets the conditional sentence. Claude Code runs it in Git Bash, or in
+- Claude app sessions, and an install whose `headersHelper` prints nothing,
+  connect without the header; the agent learns the version from the skills. Claude Code runs it in Git Bash, or in
   PowerShell without it; the single-quoted `echo` prints the same in both.
 - A required release is cut with `--required` before the Renku Cloud change
   that needs it is deployed.

@@ -2,8 +2,17 @@ import { describe, expect, it, vi, type MockInstance } from 'vitest';
 import { pluginUpdateNoticeText, renkuCloudMcpInstructions } from '../agent-tools/mcp-server-info.js';
 import { pluginReleases, type PluginReleases } from '../agent-tools/plugin-release.js';
 import { panelCatalog } from '../panels/panel-catalog.js';
+import type { BundledProductFiles } from '../product-files/bundled-product-file-source.js';
 import { BUNDLED_PRODUCT_FILES } from '../product-files/bundled-product-files.js';
 import { openTestCloud } from '../testing/test-cloud.js';
+
+// The skills ship with whatever releases studio-skills last made; these tests
+// fix them, so a plugin between the required and the latest release exists.
+vi.mock('../../generated/product-files.js', async (importOriginal) => {
+  const shipped = (await importOriginal<{ default: BundledProductFiles }>()).default;
+  const release = { ...JSON.parse(shipped.skills['SKILLS_RELEASE.json']!) as Record<string, unknown>, latestRelease: 'v0.7.0', requiredRelease: 'v0.6.0' };
+  return { default: { ...shipped, skills: { ...shipped.skills, 'SKILLS_RELEASE.json': `${JSON.stringify(release, null, 2)}\n` } } };
+});
 
 const TOOLS = ['renku_command', 'renku_download', 'renku_guide', 'renku_upload', 'renku_view'];
 
@@ -101,10 +110,10 @@ describe('/mcp and the person\'s Renku plugin', () => {
   it('tells an AI app whose plugin is older than the latest release that a newer one is out, with that app\'s own update steps', async () => {
     const releases = await bundledReleases();
     const cloud = await openTestCloud();
-    const notice = { kind: 'available' as const, installed: '0.0.1', latest: releases.latest };
-    const codex = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.0.1' });
+    const notice = { kind: 'available' as const, installed: '0.6.5', latest: releases.latest };
+    const codex = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.6.5' });
     expect(codex.client.getInstructions()).toBe(renkuCloudMcpInstructions(notice, 'codex'));
-    const claude = await cloud.connect('claude-code', {}, { pluginVersion: '0.0.1' });
+    const claude = await cloud.connect('claude-code', {}, { pluginVersion: '0.6.5' });
     expect(claude.client.getInstructions()).toBe(renkuCloudMcpInstructions(notice, 'other'));
     expect(pluginUpdateNoticeText(notice, 'codex').length).toBeLessThanOrEqual(512);
   });
@@ -136,8 +145,8 @@ describe('/mcp and the person\'s Renku plugin', () => {
     const cloud = await openTestCloud();
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     try {
-      const agent = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.0.1' });
-      expect(sessionLines(log)).toEqual([{ event: 'renku-cloud-plugin-session', pluginVersion: '0.0.1', aiApp: 'codex', notice: 'available' }]);
+      const agent = await cloud.connect('codex-mcp-client', {}, { pluginVersion: '0.6.5' });
+      expect(sessionLines(log)).toEqual([{ event: 'renku-cloud-plugin-session', pluginVersion: '0.6.5', aiApp: 'codex', notice: 'available' }]);
       await agent.client.listTools();
       const answer = await agent.call('renku_command', { commands: [{ args: ['about', '--json'] }] });
       expect(answer).toHaveProperty('results');

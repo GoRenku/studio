@@ -95,7 +95,17 @@ describe('what the agent is told about the plugin', () => {
     expect(text).toContain('no longer works correctly');
     expect(text).toContain('Renku may fail or give wrong results');
     expect(text).toContain('ask whether to go on');
-    expect(pluginUpdateNoticeText(notices[2]!, 'other')).toContain('works correctly only with 10.21.0 or later');
+    expect(pluginUpdateNoticeText(notices[2]!, 'codex')).toContain('works correctly only with 10.21.0 or later');
+  });
+
+  it('without a version in Claude\'s apps, has the agent check the version the skills name, and say nothing before it has read one', () => {
+    const text = pluginUpdateNoticeText(notices[2]!, 'other');
+    expect(text).toContain('only once you have read a Renku skill');
+    expect(text).toContain('Where Renku Runs section names the plugin version');
+    expect(text).toContain('a skill that names none is older than 10.22.10');
+    expect(text).toContain('If it is older than 10.21.0, tell them plainly before any Renku work that Renku may fail or give wrong results');
+    expect(text).toContain('Otherwise say nothing about the plugin.');
+    expect(pluginUpdateNoticeText(notices[3]!, 'other')).not.toContain('older than 10.21.0');
   });
 
   it('puts the notice first in the instructions, and leaves them as they were without one', () => {
@@ -105,5 +115,12 @@ describe('what the agent is told about the plugin', () => {
     expect(withNotice.endsWith(without)).toBe(true);
     expect(without).toContain('renku_command');
     expect(without).not.toContain('plugin');
+  });
+
+  it('tells an agent that has read no skill that the computer may hold projects too', () => {
+    const guidance = renkuCloudMcpInstructions(null, 'other');
+    expect(guidance).toContain('if you can run commands and `renku project list --json` runs, show the projects of both places, labelled Renku Cloud and This computer');
+    expect(guidance).toContain('ask which one unless the person named one');
+    expect(guidance).toContain('If `renku` does not run, work here and don\'t mention the computer.');
   });
 });

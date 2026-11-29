@@ -40,8 +40,9 @@ Commands
   media                Import media files for a purpose
   media import --file  Import a list: {"imports": [{purpose, target, source, title?, summary?, referenceName?, select?,
                        castingModel?, turns?, job?, receipt?, provenance?}]}; paths are Project-relative
+  project list         List the projects in the Project Library
   project current      Show the current authoring project
-  project open         Set the current authoring project
+  project open        Set the current authoring project
   project close        Clear the current authoring project
   project select       Request Studio to select a project; optional --selection <Studio selection JSON>
   project migrate      Apply pending project database migrations
