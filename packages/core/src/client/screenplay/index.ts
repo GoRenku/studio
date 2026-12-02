@@ -69,7 +69,9 @@ export type {
   ScreenplayStatusReport,
   ScreenplayStructureResource,
   ScreenplayTextReport,
+  SceneProductionNumberChange,
   SceneProductionNumberListReport,
+  SceneProductionNumberRenumberReport,
   SceneProductionNumberReference,
   SceneProductionNumberResolveReport,
 } from './resources.js';

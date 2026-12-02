@@ -1588,18 +1588,22 @@ Behavior:
 
 ## `renku screenplay scene-number`
 
-List current Production Scene Numbers or resolve a user-facing number to its
-durable Scene id.
+List current Production Scene Numbers, resolve a user-facing number to its
+durable Scene id, or renumber every Scene 1 to N in screenplay order.
 
 ```bash
 renku screenplay scene-number list --json
 renku screenplay scene-number resolve --number 22A --json
+renku screenplay scene-number renumber --json
+renku screenplay scene-number renumber --force --json
 ```
 
 Options:
 
 - `--number`: required for `scene-number resolve`. The exact non-empty authored
   value is used; it is not normalized or treated as identity.
+- `--force`: for `scene-number renumber`, renumber even when Scenes that would
+  change already have Scene Beats or an active Shot Plan.
 
 Behavior:
 
@@ -1610,6 +1614,15 @@ Behavior:
 - Production numbers live directly on current Scenes; there is no separate
   reservation or omitted-number registry.
 - `screenplay scene show` and all `--scene` options use durable Scene ids.
+- `scene-number renumber` releases every earlier number, so deleted Scenes'
+  numbers can be used again (ADR 0146). It reports each change and is all or
+  nothing. When any Scene that would change has Scene Beats or an active Shot
+  Plan, it changes nothing, returns `applied: false` with one
+  `SCREENPLAY_SCENE_RENUMBER_HAS_PRODUCTION_WORK` warning listing those Scenes,
+  and exits 1; run it again with `--force` to renumber every Scene. Beats and
+  Shot Plans stay attached because they use Scene ids. To undo a renumber,
+  restore the Screenplay revision saved before it. FDX-backed Screenplays
+  cannot be renumbered.
 
 ## `renku info show`
 

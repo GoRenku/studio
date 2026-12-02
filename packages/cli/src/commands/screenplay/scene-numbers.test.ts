@@ -59,6 +59,58 @@ describe('screenplay scene-number command', () => {
   });
 });
 
+describe('screenplay scene-number renumber', () => {
+  it('exits 1 with the warnings when Core does not renumber', async () => {
+    const service = serviceWithSceneNumbers();
+    vi.mocked(service.renumberSceneProductionNumbers).mockResolvedValue({
+      project: { id: 'project_1', projectName: 'constantinople' },
+      applied: false,
+      changes: [{ sceneId: 'scene_1', heading: 'INT. ROOM - DAY', previousNumber: '2', productionNumber: '1' }],
+      warnings: [{
+        code: 'SCREENPLAY_SCENE_RENUMBER_HAS_PRODUCTION_WORK',
+        severity: 'warning',
+        message: 'Scene 2 has Scene Beats.',
+        location: { path: ['screenplay', 'scenes', 'scene_1'] },
+      }],
+      resourceKeys: ['surface:screenplay'],
+    });
+    const output: string[] = [];
+
+    await expect(runScreenplaySceneNumberCommand(context({
+      input: ['scene-number', 'renumber'],
+      flags: { project: 'constantinople' },
+      service,
+      output,
+    }))).resolves.toBe(1);
+    expect(service.renumberSceneProductionNumbers).toHaveBeenCalledWith({
+      projectName: 'constantinople',
+      homeDir: '/tmp/renku-home',
+      force: false,
+    });
+    expect(JSON.parse(output[0]!)).toMatchObject({ applied: false });
+  });
+
+  it('passes --force to Core', async () => {
+    const service = serviceWithSceneNumbers();
+    vi.mocked(service.renumberSceneProductionNumbers).mockResolvedValue({
+      project: { id: 'project_1', projectName: 'constantinople' },
+      applied: true,
+      changes: [],
+      warnings: [],
+      resourceKeys: ['surface:screenplay'],
+    });
+
+    await expect(runScreenplaySceneNumberCommand(context({
+      input: ['scene-number', 'renumber'],
+      flags: { project: 'constantinople', force: true },
+      service,
+    }))).resolves.toBe(0);
+    expect(service.renumberSceneProductionNumbers).toHaveBeenCalledWith(
+      expect.objectContaining({ force: true }),
+    );
+  });
+});
+
 function serviceWithSceneNumbers(): ProjectDataService {
   return {
     resolveStudioProjectRef: vi.fn().mockResolvedValue({
@@ -68,12 +120,13 @@ function serviceWithSceneNumbers(): ProjectDataService {
     }),
     listSceneProductionNumbers: vi.fn(),
     resolveSceneProductionNumber: vi.fn(),
+    renumberSceneProductionNumbers: vi.fn(),
   } as unknown as ProjectDataService;
 }
 
 function context(input: {
   input: string[];
-  flags: { project?: string; number?: string };
+  flags: { project?: string; number?: string; force?: boolean };
   service: ProjectDataService;
   output?: string[];
 }) {

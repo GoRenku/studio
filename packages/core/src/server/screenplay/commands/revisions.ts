@@ -50,8 +50,8 @@ export async function restoreScreenplayRevision(
       resolver: new ScreenplayIdentityResolver(createRandomIdGenerator()),
       sourceCommand: 'screenplay.revision.restore',
       summary: `Restored ${input.revisionId}`,
-      prepareTransaction: (txSession, screenplay) => {
-        restoreAgentSceneNumbers({ session: txSession, screenplay });
+      prepareTransaction: (txSession, screenplay, now) => {
+        restoreAgentSceneNumbers({ session: txSession, screenplay, now });
       },
     });
   } finally {

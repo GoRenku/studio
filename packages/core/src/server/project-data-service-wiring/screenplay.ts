@@ -6,6 +6,7 @@ import {
   readFdxExportFile, replaceFdxExportFile,
   importScreenplaySupportingMaterial,
   listSceneProductionNumbers,
+  renumberSceneProductionNumbers,
   listScreenplayRevisions,
   readScreenplayRevision,
   readScreenplayScene,
@@ -47,7 +48,7 @@ export function createScreenplayServiceWiring(): Pick<
   | 'resolveProjectSupportingFile' | 'discardProjectSupportingFile'
   | 'readScreenplayStatus' | 'readScreenplayStructure' | 'readScreenplayText'
   | 'readScreenplaySection' | 'readScreenplayScene'
-  | 'listSceneProductionNumbers' | 'resolveSceneProductionNumber'
+  | 'listSceneProductionNumbers' | 'resolveSceneProductionNumber' | 'renumberSceneProductionNumbers'
   | 'createScreenplay' | 'importFdxScreenplay' | 'importScreenplaySupportingMaterial'
   | 'readFdxExportLocation' | 'readFdxUpdateStatus' | 'prepareFdxExportFolder' | 'reviewFdxUpdate' | 'applyFdxUpdate'
   | 'readFdxExportFile' | 'replaceFdxExportFile'
@@ -72,7 +73,7 @@ export function createScreenplayServiceWiring(): Pick<
     resolveProjectSupportingFile, discardProjectSupportingFile,
     readScreenplayStatus, readScreenplayStructure, readScreenplayText,
     readScreenplaySection, readScreenplayScene,
-    listSceneProductionNumbers, resolveSceneProductionNumber,
+    listSceneProductionNumbers, resolveSceneProductionNumber, renumberSceneProductionNumbers,
     createScreenplay,
     async importFdxScreenplay(input) {
       const report = await importFdxScreenplay(input);

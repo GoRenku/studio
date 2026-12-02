@@ -398,6 +398,7 @@ const commands = {
         outline: flags.outline,
         text: flags.text,
         number: flags.number,
+        force: flags.force,
         includeVisualReferences: flags.includeVisualReferences,
         dryRun: flags.dryRun,
         project: flags.project,

@@ -3,7 +3,7 @@ import { requiredScreenplayFlag, resolveScreenplayProjectName, unknownScreenplay
 
 export async function runScreenplaySceneNumberCommand(context: ScreenplayCommandContext): Promise<number> {
   const [, nested] = context.input;
-  if (nested !== 'list' && nested !== 'resolve') {
+  if (nested !== 'list' && nested !== 'resolve' && nested !== 'renumber') {
     throw unknownScreenplayCommand(nested);
   }
   if (nested === 'resolve') {
@@ -24,6 +24,14 @@ export async function runScreenplaySceneNumberCommand(context: ScreenplayCommand
       productionNumber: context.flags.number!,
     }));
     return 0;
+  }
+  if (nested === 'renumber') {
+    const report = await context.service.renumberSceneProductionNumbers({
+      ...project,
+      force: context.flags.force === true,
+    });
+    writeScreenplayJson(context.io, report);
+    return report.applied || report.warnings.length === 0 ? 0 : 1;
   }
   throw unknownScreenplayCommand(nested);
 }

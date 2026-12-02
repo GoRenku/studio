@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { eq, or } from 'drizzle-orm';
 import {
   allocateInitialProductionNumbers,
   productionNumberKey,
@@ -64,19 +64,32 @@ export function reconcileAgentSceneNumbers(input: {
   }
 }
 
+/**
+ * A restored revision keeps the numbers it was saved with, and reservations
+ * follow them. This is what undoes a renumber; other restores already match.
+ */
 export function restoreAgentSceneNumbers(input: {
   session: DatabaseSession;
   screenplay: Screenplay;
+  now: string;
 }): void {
   for (const scene of input.screenplay.scenes) {
-    const number = input.session.db
-      .select({ number: agentSceneNumberReservations.number })
-      .from(agentSceneNumberReservations)
-      .where(eq(agentSceneNumberReservations.sceneId, scene.id))
-      .get()?.number;
-    if (number) {
-      scene.productionNumber = number;
+    if (scene.productionNumber === undefined) {
+      const number = input.session.db
+        .select({ number: agentSceneNumberReservations.number })
+        .from(agentSceneNumberReservations)
+        .where(eq(agentSceneNumberReservations.sceneId, scene.id))
+        .get()?.number;
+      if (number) {
+        scene.productionNumber = number;
+      }
+      continue;
     }
+    input.session.db.delete(agentSceneNumberReservations).where(or(
+      eq(agentSceneNumberReservations.sceneId, scene.id),
+      eq(agentSceneNumberReservations.numberKey, productionNumberKey(scene.productionNumber)),
+    )).run();
+    reserve(input.session, scene.id, scene.productionNumber, input.now);
   }
 }
 
@@ -99,4 +112,14 @@ function reserve(
       `Scene number ${number} could not be reserved for Scene ${sceneId}.`
     );
   }
+}
+
+/** Gives every Scene its 1-to-N screenplay-order number and keeps only those reservations. */
+export function renumberAgentScenes(input: {
+  session: DatabaseSession;
+  screenplay: Screenplay;
+  now: string;
+}): void {
+  input.session.db.delete(agentSceneNumberReservations).run();
+  numberInitialAgentScenes(input);
 }

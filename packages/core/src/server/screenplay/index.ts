@@ -6,6 +6,7 @@ export {
 } from './commands/revisions.js';
 export {
   listSceneProductionNumbers,
+  renumberSceneProductionNumbers,
   resolveSceneProductionNumber,
 } from './commands/scene-numbers.js';
 export { createScreenplay } from './commands/screenplay.js';

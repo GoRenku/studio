@@ -211,6 +211,7 @@ import type {
   ScreenplayStructureResource,
   ScreenplayTextReport,
   SceneProductionNumberListReport,
+  SceneProductionNumberRenumberReport,
   SceneProductionNumberResolveReport,
 } from '../client/screenplay/index.js';
 import type {
@@ -481,6 +482,7 @@ export interface ProjectDataService extends ShotPlanClipCommands {
   readScreenplayScene(input: ReadScreenplaySceneInput): Promise<ScreenplaySceneResource>;
   listSceneProductionNumbers(input: ScreenplayProjectInput): Promise<SceneProductionNumberListReport>;
   resolveSceneProductionNumber(input: ResolveSceneProductionNumberInput): Promise<SceneProductionNumberResolveReport>;
+  renumberSceneProductionNumbers(input: RenumberSceneProductionNumbersInput): Promise<SceneProductionNumberRenumberReport>;
   createScreenplay(input: CreateScreenplayInput): Promise<ScreenplayMutationReport>;
   readFdxUpdateStatus(input: RenkuConfigPathOptions & { projectName: string }): Promise<FdxUpdateStatus>;
   /** The handoff file's path on this computer for a Project with an accepted FDX import; null otherwise. */
@@ -826,6 +828,10 @@ export interface ReadScreenplaySceneInput extends ScreenplayProjectInput {
 
 export interface ResolveSceneProductionNumberInput extends ScreenplayProjectInput {
   productionNumber: string;
+}
+
+export interface RenumberSceneProductionNumbersInput extends ScreenplayProjectInput {
+  force?: boolean;
 }
 
 export interface CreateScreenplayInput extends ScreenplayProjectInput {

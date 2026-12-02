@@ -29,6 +29,7 @@ export interface ScreenplayCommandOptions {
     revision?: string;
     includeVisualReferences?: boolean;
     number?: string;
+    force?: boolean;
     dryRun?: boolean;
     project?: string;
   };

@@ -158,6 +158,7 @@ Options
   --outline            Scene numbers and headings only, for screenplay show --text
   --text               Print the screenplay as plain text
   --number             Production scene number for scene-number resolve
+  --force              Renumber Scenes even when some already have Beats or Shot Plans
   --revision           Scene Beats revision id
   --shot-plan          Shot Plan id
   --shot               Shot id
@@ -441,6 +442,10 @@ function createCliFlags() {
     },
     number: {
       type: 'string',
+    },
+    force: {
+      type: 'boolean',
+      default: false,
     },
     dialogue: {
       type: 'string',
