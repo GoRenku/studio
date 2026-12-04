@@ -29,6 +29,9 @@ event names.
 
 ## Consent states
 
+The table below is gorenku.com's. Latent Matinee differs since 2026-12-04:
+see [Latent Matinee: count until No](#latent-matinee-count-until-no).
+
 | Banner answer | What happens |
 | --- | --- |
 | Not answered | The banner shows. PostHog is not loaded. Nothing is sent or stored. |
@@ -42,6 +45,17 @@ choice keys are `renku_website_analytics_consent` (gorenku.com) and
 in `__ph_opt_in_out_<token>`.
 
 `$opt_in` is sent only when a visitor clicks Yes, not on later page loads.
+
+### Latent Matinee: count until No
+
+Since 2026-12-04 latentmatinee.com counts visitors who have not answered, and
+No sends nothing (`src/components/WebsiteAnalytics.astro` in `ai-films`):
+
+| Banner answer | What happens |
+| --- | --- |
+| Not answered | PostHog loads with `opt_out_capturing_by_default: true`, so it counts cookieless. Page views only: `before_send` keeps the page address, referring domain, UTM tags and PostHog's own counting fields (plus `$raw_user_agent`, which PostHog needs for the daily code and does not store), sets `$geoip_disable`, and drops every other event. Nothing is stored. |
+| Yes | As above. The page in view was already counted, so it is not sent again. |
+| No | Nothing is sent; PostHog is not loaded on later pages. |
 
 ## Events
 
@@ -163,7 +177,7 @@ sites.
 
 ## Known limits
 
-- Visitors who never answer the banner are not counted.
+- On gorenku.com, visitors who never answer the banner are not counted.
 - A visitor who answers on a later page is attributed to that page, not to the
   link they arrived from. Storing the landing link before they answer would
   itself need consent.
