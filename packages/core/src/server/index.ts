@@ -273,9 +273,6 @@ export type {
   WriteInspirationImageInput,
 } from './project-data-service-contracts.js';
 
-export {
-  DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA,
-} from '../client/screenplay-analysis/index.js';
 export type {
   SceneBeatsContextReport,
   SceneBeats,

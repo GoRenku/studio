@@ -1,4 +1,5 @@
 import type { StoryArcResource } from '../../client/resources.js';
+import { listCastMemberRecords } from '../database/access/cast-members.js';
 import { readProjectInformationResourceFromDatabase } from '../database/access/project-information.js';
 import { openProjectSession } from '../database/lifecycle/active-session.js';
 import type { ReadProjectInput } from '../project-data-service-contracts.js';
@@ -6,6 +7,7 @@ import { readCanonicalScreenplay } from '../screenplay/projections/screenplay.js
 import { studioStoryArcSurfaceResourceKey } from '../studio-coordination/resource-keys.js';
 import { readActiveScreenplayAnalysisRecord, readStoredScreenplayAnalysis } from './persistence.js';
 import { SCREENPLAY_ANALYSIS_NEEDS_REFRESH_HELP, screenplayAnalysisFreshness } from './freshness.js';
+import { buildStoryArcTimeline } from './story-arc-timeline/story-arc-timeline.js';
 
 export async function readStoryArcResource(input: ReadProjectInput): Promise<StoryArcResource> {
   const { session } = await openProjectSession(input);
@@ -14,6 +16,7 @@ export async function readStoryArcResource(input: ReadProjectInput): Promise<Sto
     const project = readProjectInformationResourceFromDatabase(session);
     const active = readActiveScreenplayAnalysisRecord(session);
     const freshness = active ? screenplayAnalysisFreshness(session, active) : 'current';
+    const analysis = active ? readStoredScreenplayAnalysis({ row: active }) : null;
     return {
       project: {
         title: project.title,
@@ -29,7 +32,14 @@ export async function readStoryArcResource(input: ReadProjectInput): Promise<Sto
         productionNumber: scene.productionNumber,
         ...(scene.title ? { title: scene.title } : {}),
       })),
-      activeAnalysis: active ? readStoredScreenplayAnalysis({ row: active }) : null,
+      activeAnalysis: analysis,
+      timeline: analysis
+        ? buildStoryArcTimeline({
+          analysis,
+          scenes: screenplay.scenes,
+          castMembers: listCastMemberRecords(session),
+        })
+        : null,
       activeAnalysisFreshness: freshness,
       needsRefresh: freshness === 'needsRefresh',
       freshnessHelp: freshness === 'needsRefresh' ? SCREENPLAY_ANALYSIS_NEEDS_REFRESH_HELP : null,

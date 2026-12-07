@@ -68,7 +68,10 @@ describe('source-authoritative FDX refresh', () => {
     await openCurrentProject({ projectName, homeDir });
     const analysis = await projectData.writeScreenplayAnalysis({
       homeDir,
-      analysis: analysisForScenes(initial.screenplay.scenes.map((scene) => scene.id)),
+      analysis: analysisForScenes(
+        initial.screenplay.scenes.map((scene) => scene.id),
+        await addStoryLineCastMember(projectData, { projectName, homeDir }),
+      ),
     });
 
     const unchanged = await projectData.importFdxScreenplay({ projectName, homeDir, sourcePath });
@@ -89,7 +92,7 @@ describe('source-authoritative FDX refresh', () => {
 
     await fs.writeFile(sourcePath, markerFdx('ACT TWO', 'RENAMED OUTLINE'), 'utf8');
     const refreshed = await projectData.importFdxScreenplay({ projectName, homeDir, sourcePath });
-    expect(refreshed).toMatchObject({ status: 'refreshed', resourceKeys: ['surface:project:assets'] });
+    expect(refreshed).toMatchObject({ status: 'refreshed', resourceKeys: ['screenplay:fdx-export', 'surface:project:assets'] });
     expect(refreshed.screenplayImport.sourceAssetFileId).not.toBe(imported.screenplayImport.sourceAssetFileId);
     await expect(projectData.readScreenplayStructure({ projectName, homeDir })).resolves.toEqual(initial);
     await expect(projectData.listScreenplayRevisions({ projectName, homeDir })).resolves.toEqual(initialRevisions);
@@ -164,7 +167,10 @@ describe('source-authoritative FDX refresh', () => {
     await openCurrentProject({ projectName, homeDir });
     const historicalAnalysis = await projectData.writeScreenplayAnalysis({
       homeDir,
-      analysis: analysisForScenes(before.scenes.map((scene) => scene.id)),
+      analysis: analysisForScenes(
+        before.scenes.map((scene) => scene.id),
+        await addStoryLineCastMember(projectData, { projectName, homeDir }),
+      ),
     });
 
     await fs.writeFile(sourcePath, screenplayFdx([
@@ -480,13 +486,21 @@ function collectSceneGraphIds(scene: Scene): string[] {
   return ids;
 }
 
-const ANALYSIS_CRITERIA = [
-  { key: 'dramaticEnergy', label: 'Dramatic Energy', description: 'Forward pull.' },
-  { key: 'stakes', label: 'Stakes', description: 'What can be lost.' },
-  { key: 'characterAgency', label: 'Character Agency', description: 'Choice drives story.' },
-];
+async function addStoryLineCastMember(
+  projectData: ReturnType<typeof createProjectDataService>,
+  target: { projectName: string; homeDir: string },
+): Promise<string> {
+  const applied = await projectData.applyCastOperations({
+    ...target,
+    document: {
+      kind: 'castOperations',
+      operations: [{ operation: 'castMember.add', castMember: { key: 'mara', handle: 'mara', name: 'Mara' } }],
+    },
+  });
+  return applied.generatedIds!.find((entry) => entry.key === 'mara')!.id;
+}
 
-function analysisForScenes(sceneIds: string[]): ScreenplayAnalysis {
+function analysisForScenes(sceneIds: string[], castMemberId: string): ScreenplayAnalysis {
   const beatRoles = [
     'hook',
     'incitingIncident',
@@ -502,7 +516,12 @@ function analysisForScenes(sceneIds: string[]): ScreenplayAnalysis {
     structureModel: 'threeAct',
     title: 'Historical FDX analysis',
     summary: 'A stored analysis remains readable after source replacement.',
-    criteria: ANALYSIS_CRITERIA,
+    storyLine: {
+      castMemberId,
+      centralValue: 'Staying together',
+      levelNames: { good: 'together', bad: 'apart', worse: 'estranged', worst: 'lost to each other' },
+      startLevel: 'good',
+    },
     actSegments: [
       analysisAct('actOne', sceneIds[0]!),
       analysisAct('actTwo', sceneIds[1]!),
@@ -515,16 +534,22 @@ function analysisForScenes(sceneIds: string[]): ScreenplayAnalysis {
         label: key,
         sceneId,
         synopsis: `${key} evidence.`,
-        scoreByCriterion: analysisScores(),
         critique: analysisCritique(sceneId),
       };
     }),
     sceneAnalyses: sceneIds.map((sceneId) => ({
       sceneId,
       synopsis: `Historical analysis for ${sceneId}.`,
-      scoreByCriterion: analysisScores(),
+      turn: { valueAtStake: 'Trust', before: 'positive' as const, after: 'negative' as const, reason: 'A line is kept back.' },
+      storyLineLevel: 'bad' as const,
       critique: analysisCritique(sceneId),
     })),
+    audienceQuestions: [{
+      key: 'together',
+      question: 'Will they stay together?',
+      isMain: true,
+      raisedInSceneId: sceneIds[0]!,
+    }],
     suggestedScenes: [],
   };
 }
@@ -535,13 +560,8 @@ function analysisAct(role: ScreenplayAnalysisActRole, sceneId: string) {
     title: role,
     synopsis: `${role} segment.`,
     sceneIds: [sceneId],
-    scoreByCriterion: analysisScores(),
     critique: analysisCritique(sceneId),
   };
-}
-
-function analysisScores(): Record<string, number> {
-  return { dramaticEnergy: 70, stakes: 70, characterAgency: 70 };
 }
 
 function analysisCritique(sceneId: string): ScreenplayAnalysisCritique {

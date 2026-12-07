@@ -107,8 +107,12 @@ Use the focused documents below for current direction.
   `screenplay_analysis`, with one active analysis tracked in
   `screenplay_analysis_state`. Its three Act segments and optional Scene groups
   partition the canonical Scenes current when it is authored and do not
-  reference screenplay Sections. Stored Analysis reads preserve obsolete Scene
-  ids and never revalidate history against the current Screenplay.
+  reference screenplay Sections. An analysis records a story line, a turn and
+  story line level for every Scene, and the audience questions (ADR 0147).
+  Stored Analysis reads preserve obsolete Scene ids and never revalidate
+  history against the current Screenplay. The Story Arc timeline is not
+  stored: Core builds it on read from the active analysis and the current
+  Scenes' measured length.
 - Scene Beats are SQLite-owned project data. They store validated,
   agent-authored narrative breakdown history as tagged JSON in
   `scene_beats_revision`, with one active revision per Scene tracked in

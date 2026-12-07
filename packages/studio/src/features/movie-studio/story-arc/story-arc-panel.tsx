@@ -56,14 +56,17 @@ export function StoryArcPanel({ projectName }: StoryArcPanelProps) {
     resource.project.premise ??
     resource.project.centralConflict ??
     resource.project.synopsis;
+  const showsRefresh = resource.needsRefresh && resource.freshnessHelp;
   return (
     <div className='space-y-6'>
-      <header>
-        <div className='flex flex-wrap items-center gap-3'>
-          <h3 className='text-[1.75rem] font-bold leading-none tracking-tight text-foreground'>
-            {resource.project.title}
-          </h3>
-          {resource.needsRefresh && resource.freshnessHelp ? (
+      {lead || showsRefresh ? (
+        <header className='flex flex-wrap items-start gap-3'>
+          {lead ? (
+            <p className='max-w-4xl text-sm leading-6 text-muted-foreground'>
+              {lead}
+            </p>
+          ) : null}
+          {showsRefresh ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge variant='accent' tabIndex={0}>Needs refresh</Badge>
@@ -71,13 +74,8 @@ export function StoryArcPanel({ projectName }: StoryArcPanelProps) {
               <TooltipContent>{resource.freshnessHelp}</TooltipContent>
             </Tooltip>
           ) : null}
-        </div>
-        {lead ? (
-          <p className='mt-3 max-w-4xl text-sm leading-6 text-muted-foreground'>
-            {lead}
-          </p>
-        ) : null}
-      </header>
+        </header>
+      ) : null}
       <StoryArcChart resource={resource} />
     </div>
   );

@@ -3,7 +3,7 @@ import type { ScreenplayAnalysis } from '../../client/screenplay-analysis/index.
 /**
  * The part of an analysis about some Scenes: their Scene analyses, and the
  * Act segments and Scene groups holding them, each listing only those Scenes.
- * Key beats, criteria and suggested Scenes stay whole.
+ * The story line, key beats, audience questions and suggested Scenes stay whole.
  */
 export function limitScreenplayAnalysisToScenes(
   analysis: ScreenplayAnalysis,

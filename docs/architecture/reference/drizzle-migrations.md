@@ -1,5 +1,15 @@
 # Drizzle Migrations
 
+Migration 0104 is a Kit-generated custom migration (plan 0271, ADR 0147). It
+clears every saved Screenplay Analysis and the active selection, because
+analyses now record turns, a story line and audience questions instead of
+0–100 scores, and the old documents cannot be converted: those are judgments
+only the analyst can make by reading the Scenes again. It advances
+`project_store_schema.generation` to 84. No other table changes; Character
+Arcs are stored separately and stay. Local Projects keep the old analyses in
+the pre-migration backup file. Renku Cloud makes no backup file and relies on
+Durable Object point-in-time restore.
+
 Migration 0103 makes `casting_candidate.model_key` nullable (ADR 0143) with
 Drizzle Kit's generated table rebuild. No table references
 `casting_candidate`, so the rebuild needs no foreign-key workaround. The only

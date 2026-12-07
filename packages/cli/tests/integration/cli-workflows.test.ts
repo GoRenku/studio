@@ -647,18 +647,14 @@ describe('renku CLI', () => {
     const context = JSON.parse(stdout.join('\n'));
     expect(context).toMatchObject({
       valid: true,
-      defaultCriteria: [
-        expect.objectContaining({ key: 'dramaticEnergy' }),
-        expect.objectContaining({ key: 'stakes' }),
-        expect.objectContaining({ key: 'characterAgency' }),
-      ],
       activeAnalysis: null,
     });
+    expect(context).not.toHaveProperty('defaultCriteria');
 
     const analysisPath = path.join(homeDir, 'screenplay-analysis.json');
     await fs.writeFile(
       analysisPath,
-      JSON.stringify(screenplayAnalysisJson(context), null, 2),
+      JSON.stringify(screenplayAnalysisJson(context, facts.castMemberId), null, 2),
       'utf8'
     );
 
@@ -2606,41 +2602,29 @@ function screenplayAnalysisJson(context: {
       title?: string;
     }>;
   };
-}) {
+}, castMemberId: string) {
   const scenes = context.screenplay.scenes;
   return {
     structureModel: 'threeAct',
     title: 'Three-act screenplay analysis',
     summary:
       'Urban has a clear moral engine, but the opening can sharpen agency.',
-    criteria: [
-      {
-        key: 'dramaticEnergy',
-        label: 'Dramatic Energy',
-        description: 'How strongly the moment pulls the audience forward.',
+    storyLine: {
+      castMemberId,
+      centralValue: 'Urban keeping his craft his own',
+      levelNames: {
+        good: 'his own maker',
+        bad: 'in debt',
+        worse: 'owned',
+        worst: 'his craft turned on the city',
       },
-      {
-        key: 'stakes',
-        label: 'Stakes',
-        description:
-          'How clearly the audience understands what can be lost or gained.',
-      },
-      {
-        key: 'characterAgency',
-        label: 'Character Agency',
-        description: "How clearly a character's choice drives the story.",
-      },
-    ],
+      startLevel: 'good',
+    },
     actSegments: scenes.map((scene, index) => ({
       role: ['actOne', 'actTwo', 'actThree'][index],
       title: ['The Offer', 'The Patron', 'The Sound'][index],
       synopsis: 'The act presents pressure and moral consequence.',
       sceneIds: [scene.id],
-      scoreByCriterion: {
-        dramaticEnergy: 60,
-        stakes: 55,
-        characterAgency: 50,
-      },
       critique: cliUsefulCritique(scene.id),
     })),
     keyBeats: [
@@ -2658,11 +2642,6 @@ function screenplayAnalysisJson(context: {
       label,
       ...(index === 0 ? { sceneId: scenes[0]?.id } : {}),
       synopsis: 'The beat tracks the cost of Urban refusing limits.',
-      scoreByCriterion: {
-        dramaticEnergy: 70,
-        stakes: 65,
-        characterAgency: 55,
-      },
       critique: cliUsefulCritique(scenes[0]?.id),
     })),
     sceneGroups: scenes.map((scene, index) => ({
@@ -2670,24 +2649,32 @@ function screenplayAnalysisJson(context: {
       synopsis: 'The sequence advances pressure on Urban.',
       sceneIds: [scene.id],
       beatRole: index === 0 ? 'hook' : undefined,
-      scoreByCriterion: {
-        dramaticEnergy: 60,
-        stakes: 58,
-        characterAgency: 53,
-      },
       critique: cliUsefulCritique(scene.id),
     })),
     sceneAnalyses: scenes.map((scene, index) => ({
       sceneId: scene.id,
       synopsis: 'The scene shows Urban under pressure.',
       beatRole: index === 0 ? 'hook' : undefined,
-      scoreByCriterion: {
-        dramaticEnergy: 64,
-        stakes: 59,
-        characterAgency: 51,
+      turn: {
+        valueAtStake: 'Independence',
+        before: 'positive',
+        after: 'negative',
+        reason: 'Urban accepts a patron he cannot refuse.',
       },
+      storyLineLevel: ['bad', 'worse', 'worst'][index],
+      ...(index === 1 ? { conflict: 'Urban against the patron who owns his debt.' } : {}),
       critique: cliUsefulCritique(scene.id),
     })),
+    audienceQuestions: [
+      {
+        key: 'own-maker',
+        question: 'Will Urban stay his own maker?',
+        isMain: true,
+        raisedInSceneId: scenes[0]?.id,
+        answeredInSceneId: scenes[2]?.id,
+        answer: 'No; the cannon he casts belongs to the Sultan.',
+      },
+    ],
     suggestedScenes: [
       {
         placement: { afterSceneId: scenes[0]?.id },
@@ -2697,13 +2684,6 @@ function screenplayAnalysisJson(context: {
           'Urban privately weighs whether his craft can survive without patronage.',
         rationale:
           'The added beat would make the hook personal instead of only situational.',
-        expectedCriterionChanges: [
-          {
-            criterionKey: 'characterAgency',
-            direction: 'increase',
-            reason: 'The audience sees Urban choose pressure.',
-          },
-        ],
       },
     ],
   };

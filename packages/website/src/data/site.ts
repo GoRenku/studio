@@ -48,7 +48,7 @@ export interface Feature {
 
 export const heroImage = {
   image: screenplayAnalysis,
-  alt: 'Renku Studio showing the dramatic-energy story arc of a screenplay across three acts, with plot points from hook to climax.',
+  alt: 'Renku Studio showing a screenplay’s story arc across three acts: key beats, the main character’s story line and the questions the audience is waiting on.',
 };
 
 export const features: Feature[] = [
@@ -68,7 +68,7 @@ export const features: Feature[] = [
       'A screenplay page in Renku with character and location names highlighted and linked.',
     secondaryImage: screenplayAnalysis,
     secondaryImageAlt:
-      'Story arc chart plotting dramatic energy across three acts.',
+      'Story arc chart showing key beats, the main character’s story line and open questions across three acts.',
   },
   {
     id: 'visual-language',

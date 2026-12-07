@@ -4,11 +4,10 @@ import type {
   ScreenplayAnalysisStructureModel,
   ScreenplayAnalysisSummary,
 } from '../../client/screenplay-analysis/index.js';
-import type { Screenplay } from '../../client/screenplay/index.js';
 import type { DatabaseSession } from '../database/lifecycle/store.js';
 import { ProjectDataError } from '../project-data-error.js';
 import { screenplayAnalysis, screenplayAnalysisState } from '../schema/index.js';
-import { parseStoredScreenplayAnalysis, serializeScreenplayAnalysis } from './validation.js';
+import { parseStoredScreenplayAnalysis, serializeScreenplayAnalysis, type ScreenplayAnalysisTarget } from './validation.js';
 import { screenplayAnalysisFreshness } from './freshness.js';
 
 const STATE_ID = 'screenplay_analysis_state';
@@ -41,19 +40,13 @@ export function requireScreenplayAnalysisRecord(session: DatabaseSession, analys
 export function writeScreenplayAnalysisRecord(input: {
   session: DatabaseSession;
   id: string;
-  analysis: ScreenplayAnalysis;
-  screenplay: Screenplay;
+  target: ScreenplayAnalysisTarget;
   now: string;
-  filePath?: string;
 }): ScreenplayAnalysisRecord {
-  const document = serializeScreenplayAnalysis({
-    analysis: input.analysis,
-    screenplay: input.screenplay,
-    filePath: input.filePath,
-  });
+  const document = serializeScreenplayAnalysis(input.target);
   input.session.db.insert(screenplayAnalysis).values({
     id: input.id,
-    structureModel: input.analysis.structureModel,
+    structureModel: input.target.analysis.structureModel,
     document,
     createdAt: input.now,
     updatedAt: input.now,

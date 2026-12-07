@@ -87,9 +87,15 @@ export function assertPreserved(before, after) {
     removedTables.add('scene_dialogue_audio');
     removedTables.add('scene_dialogue_audio_take');
   }
+  // Migration 0104 (plan 0271) clears every scored Screenplay Analysis; the analyst writes new ones.
+  const analysesCleared = (before.tables.__drizzle_migrations?.length ?? 0) < 105;
   for (const [table, rows] of Object.entries(before.tables)) {
     if (table === '__drizzle_migrations' || removedTables.has(table)) { continue; }
     assert.ok(after.tables[table], `Table disappeared without a preservation rule: ${table}`);
+    if (table === 'screenplay_analysis' && analysesCleared) {
+      assert.equal(after.tables[table].length, 0, 'Scored Screenplay Analyses survived migration 0104');
+      continue;
+    }
     const expected = rows.map((source) => {
       const row = { ...source };
       if (table === 'project_settings') {
@@ -132,6 +138,7 @@ export function assertPreserved(before, after) {
         delete row.asset_id;
         delete row.source_asset_id;
       }
+      if (table === 'screenplay_analysis_state' && analysesCleared) { row.active_analysis_id = null; }
       if (table === 'project' && 'asset_file_backfill_version' in row) { row.asset_file_backfill_version = 1; }
       if (table === 'trash_item' && row.item_kind === 'asset') {
         row.item_kind = 'assetFile';

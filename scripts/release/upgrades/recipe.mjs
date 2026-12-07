@@ -33,7 +33,7 @@ export async function populateProject(sourceProduct, projectFolder, generation) 
     cast: authoredSource.prepare('select id from cast_member limit 1').get().id,
     location: authoredSource.prepare('select id from location limit 1').get().id }; }
   finally { authoredSource.close(); }
-  await authorDocuments(service, input, createDeterministicIdGenerator, authoredContext.scenes, authoredContext.cast, authoredContext.location);
+  await authorDocuments(service, input, createDeterministicIdGenerator, authoredContext.scenes, authoredContext.cast, authoredContext.location, generation);
   const db = new Database(path.join(projectFolder, '.renku/project.sqlite'));
   db.pragma('foreign_keys = ON');
   assert.equal(db.pragma('user_version', { simple: true }), generation);

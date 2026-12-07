@@ -36,10 +36,10 @@ describe('StoryArcPanel', () => {
       .mockResolvedValueOnce(storyArcResource())
       .mockResolvedValueOnce({
         ...storyArcResource(),
-        project: { title: 'Updated Basilica' },
+        project: { title: 'Basilica', logline: 'An updated logline.' },
       });
     render(<StoryArcPanel projectName='basilica' />);
-    expect(await screen.findByText('Basilica')).toBeTruthy();
+    expect(await screen.findByText('A maker faces the cost of his invention.')).toBeTruthy();
 
     act(() => {
       window.dispatchEvent(
@@ -53,7 +53,7 @@ describe('StoryArcPanel', () => {
     });
 
     await waitFor(() => expect(readStoryArcResource).toHaveBeenCalledTimes(2));
-    expect(await screen.findByText('Updated Basilica')).toBeTruthy();
+    expect(await screen.findByText('An updated logline.')).toBeTruthy();
   });
 
   it('keeps a stale analysis visible and explains that it needs refresh', async () => {
@@ -67,21 +67,44 @@ describe('StoryArcPanel', () => {
 
     const badge = await screen.findByText('Needs refresh');
     expect(badge).toBeTruthy();
-    expect(screen.getByText('The Offer')).toBeTruthy();
+    expect(screen.getByText('Places worth a look')).toBeTruthy();
   });
 
-  it('keeps historical analysis prose readable when its Scene no longer exists', async () => {
-    const resource = storyArcResource();
-    resource.activeAnalysis!.actSegments[0]!.sceneIds = ['scene_removed'];
-    resource.activeAnalysis!.sceneAnalyses[0]!.sceneId = 'scene_removed';
-    vi.mocked(readStoryArcResource).mockResolvedValue(resource);
-
+  it('draws the story line, notes and scenes, and opens a scene window with what changes', async () => {
+    vi.mocked(readStoryArcResource).mockResolvedValue(storyArcResource());
     render(<StoryArcPanel projectName='basilica' />);
 
-    expect(await screen.findByText('The Offer')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', {
-      name: 'Open analysis for scene: Unavailable historical Scene',
-    }));
-    expect(screen.getByText('The cannon faces the city.')).toBeTruthy();
+    expect(await screen.findByText('Places worth a look')).toBeTruthy();
+    expect(screen.getByText('Never answered: “Will the walls fall?” (raised 0% in).')).toBeTruthy();
+    expect(screen.getByText(/The lowest the story line goes is Bad, “in debt”/)).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Story line for Urban keeping his craft his own' })).toBeTruthy();
+    expect(screen.queryByText('Scores')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open analysis for scene: 1 - Bombardment' }));
+    expect(await screen.findByText('What changes')).toBeTruthy();
+    expect(screen.getByText('Independence goes from good to bad.')).toBeTruthy();
+    expect(screen.getByText('Urban against his own pride.')).toBeTruthy();
+    expect(screen.getByText('Main question: Will the walls fall?')).toBeTruthy();
+  });
+
+  it('shows a scene added after the analysis as not analysed', async () => {
+    vi.mocked(readStoryArcResource).mockResolvedValue(storyArcResource());
+    render(<StoryArcPanel projectName='basilica' />);
+
+    const added = await screen.findByRole('button', { name: 'Open analysis for scene: 2' });
+    expect(added.getAttribute('data-scene-state')).toBe('notAnalysed');
+    fireEvent.click(added);
+    expect(await screen.findByText('This scene was added after the analysis, so it has not been analysed yet.')).toBeTruthy();
+  });
+
+  it('opens the questions when a note about a question is picked', async () => {
+    vi.mocked(readStoryArcResource).mockResolvedValue(storyArcResource());
+    render(<StoryArcPanel projectName='basilica' />);
+
+    expect(await screen.findByRole('button', { name: 'Show the 1 questions ▾' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Note 1' }));
+    expect(screen.getByRole('button', { name: 'Hide the questions ▴' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Main question: Will the walls fall? (never answered)' })).toBeTruthy();
+    expect(screen.getByText('never answered')).toBeTruthy();
   });
 });

@@ -9,10 +9,7 @@ import type {
   PropDesignDocument,
 } from '../client/department-design.js';
 import type { ScreenplayInput } from '../client/screenplay/index.js';
-import {
-  DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA,
-  type ScreenplayAnalysis,
-} from '../client/screenplay-analysis/index.js';
+import type { ScreenplayAnalysis } from '../client/screenplay-analysis/index.js';
 import { createDeterministicIdGenerator, createProjectDataService } from './index.js';
 import { openCurrentProject, readCurrentProject } from './project-selection/index.js';
 import {
@@ -189,7 +186,18 @@ describe('commands act on the named Project while another is current', () => {
       project: { projectName: 'three-scenes' },
       analysisMethod: { supported: true },
     });
-    const written = await projectData.writeScreenplayAnalysis({ ...target, analysis: threeActAnalysis(sceneIds) });
+    const castApplied = await projectData.applyCastOperations({
+      ...target,
+      document: {
+        kind: 'castOperations',
+        operations: [{ operation: 'castMember.add', castMember: { key: 'walker', handle: 'walker', name: 'Walker' } }],
+      },
+    });
+    const walkerId = castApplied.generatedIds!.find((entry) => entry.key === 'walker')!.id;
+    const written = await projectData.writeScreenplayAnalysis({
+      ...target,
+      analysis: threeActAnalysis(sceneIds, walkerId),
+    });
     expect(written.project).toMatchObject({ projectName: 'three-scenes' });
     await expect(projectData.listScreenplayAnalyses(target))
       .resolves.toMatchObject({ activeAnalysisId: written.activeAnalysisId });
@@ -331,8 +339,7 @@ function threeSceneScreenplay(): ScreenplayInput {
   };
 }
 
-function threeActAnalysis(sceneIds: string[]): ScreenplayAnalysis {
-  const scores = { dramaticEnergy: 70, stakes: 70, characterAgency: 70 };
+function threeActAnalysis(sceneIds: string[], castMemberId: string): ScreenplayAnalysis {
   const critique = (sceneId: string) => ({
     summary: 'A clear turn.',
     strengths: ['Visible choice.'],
@@ -346,13 +353,17 @@ function threeActAnalysis(sceneIds: string[]): ScreenplayAnalysis {
     structureModel: 'threeAct',
     title: 'Targeted analysis',
     summary: 'A short three-act reading.',
-    criteria: [...DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA],
+    storyLine: {
+      castMemberId,
+      centralValue: 'Getting home',
+      levelNames: { good: 'home', bad: 'lost', worse: 'stranded', worst: 'gone for good' },
+      startLevel: 'good',
+    },
     actSegments: acts.map((role, index) => ({
       role,
       title: `Act ${index + 1}`,
       synopsis: `Act ${index + 1} moves the story.`,
       sceneIds: [sceneIds[index]!],
-      scoreByCriterion: scores,
       critique: critique(sceneIds[index]!),
     })),
     keyBeats: roles.map((key, index) => ({
@@ -360,22 +371,29 @@ function threeActAnalysis(sceneIds: string[]): ScreenplayAnalysis {
       label: key,
       sceneId: sceneIds[Math.floor(index / 3)],
       synopsis: `The ${key} beat.`,
-      scoreByCriterion: scores,
       critique: critique(sceneIds[Math.floor(index / 3)]!),
     })),
     sceneGroups: sceneIds.map((sceneId, index) => ({
       title: `Group ${index + 1}`,
       synopsis: `Group ${index + 1}.`,
       sceneIds: [sceneId],
-      scoreByCriterion: scores,
       critique: critique(sceneId),
     })),
     sceneAnalyses: sceneIds.map((sceneId) => ({
       sceneId,
       synopsis: `Analysis for ${sceneId}.`,
-      scoreByCriterion: scores,
+      turn: { valueAtStake: 'Safety', before: 'positive' as const, after: 'negative' as const, reason: 'The road closes.' },
+      storyLineLevel: 'bad' as const,
       critique: critique(sceneId),
     })),
+    audienceQuestions: [{
+      key: 'home',
+      question: 'Will the walker get home?',
+      isMain: true,
+      raisedInSceneId: sceneIds[0]!,
+      answeredInSceneId: sceneIds[2]!,
+      answer: 'Yes, by the last field.',
+    }],
     suggestedScenes: [],
   };
 }

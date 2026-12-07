@@ -7,7 +7,7 @@ import type { CastMemberCastingReadiness } from './casting/model.js';
 import type { CastVoice } from './cast-voices.js';
 import type { Location } from './locations.js';
 import type { Prop } from './props.js';
-import type { ScreenplayAnalysis } from './screenplay-analysis/index.js';
+import type { ScreenplayAnalysis, StoryArcTimeline } from './screenplay-analysis/index.js';
 import type {
   SceneBeats,
 } from './scene-beats/index.js';
@@ -125,6 +125,8 @@ export interface StoryArcResource {
   };
   scenes: StoryArcScene[];
   activeAnalysis: ScreenplayAnalysis | null;
+  /** The active analysis placed on the current screenplay; null when there is no active analysis. */
+  timeline: StoryArcTimeline | null;
   activeAnalysisFreshness: 'current' | 'needsRefresh';
   needsRefresh: boolean;
   freshnessHelp: string | null;

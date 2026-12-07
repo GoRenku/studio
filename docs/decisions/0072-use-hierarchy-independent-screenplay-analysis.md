@@ -11,6 +11,10 @@ ids or order no longer match the current Screenplay.
 Decision 0079 confirms that FDX-backed Screenplays always use the flat analysis
 path. Final Draft planning paragraphs never supply source Act membership.
 
+Decision 0147 replaces the 0–100 criterion scores with a story line, a turn
+for every Scene and audience questions, and has Core place the analysis on the
+film.
+
 ## Context
 
 The previous three-act analysis stored Act and Sequence ids from the mandatory

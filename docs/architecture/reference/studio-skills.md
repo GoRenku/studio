@@ -81,7 +81,7 @@ operational companions that teach agents how to use those contracts.
 
 - Analyzes the current screenplay through `renku screenplay analyze`.
 - Reads direct Project story fields, canonical ordered Scenes and stable Blocks,
-  Cast Member/Location/Prop references, and default analysis criteria.
+  and Cast Member/Location/Prop references.
 - Writes three-act Screenplay Analysis JSON through the CLI. Flat Screenplays
   use analysis-owned segments. FDX-backed Screenplays are always flat, and
   Final Draft planning markers never supply analysis Act membership. Exactly

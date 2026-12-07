@@ -24,18 +24,45 @@ export interface ScreenplayAnalysis {
   structureModel: ScreenplayAnalysisStructureModel;
   title: string;
   summary: string;
-  criteria: ScreenplayAnalysisCriterion[];
+  storyLine: ScreenplayStoryLine;
   actSegments: ScreenplayAnalysisActSegment[];
   keyBeats: ScreenplayAnalysisKeyBeat[];
   sceneGroups?: ScreenplayAnalysisSceneGroup[];
   sceneAnalyses: ScreenplaySceneAnalysis[];
+  audienceQuestions: AudienceQuestion[];
   suggestedScenes: SuggestedScene[];
 }
 
-export interface ScreenplayAnalysisCriterion {
+/** How things stand for the main character on the story's central value, best to worst. */
+export type StoryLineLevel = 'good' | 'bad' | 'worse' | 'worst';
+export const STORY_LINE_LEVELS = ['good', 'bad', 'worse', 'worst'] as const satisfies readonly StoryLineLevel[];
+
+/** The main character's standing on the story's central value, through the film. */
+export interface ScreenplayStoryLine {
+  castMemberId: string;
+  centralValue: string;
+  levelNames: Record<StoryLineLevel, string>;
+  startLevel: StoryLineLevel;
+}
+
+export type SceneValueCharge = 'positive' | 'negative';
+
+/** What is at stake in a Scene for whoever drives it, before and after the Scene. */
+export interface SceneTurn {
+  valueAtStake: string;
+  before: SceneValueCharge;
+  after: SceneValueCharge;
+  reason: string;
+}
+
+/** A question the screenplay makes the audience ask, from the Scene raising it to the Scene answering it. */
+export interface AudienceQuestion {
   key: string;
-  label: string;
-  description: string;
+  question: string;
+  isMain: boolean;
+  raisedInSceneId: string;
+  answeredInSceneId?: string;
+  answer?: string;
 }
 
 export interface ScreenplayAnalysisActSegment {
@@ -43,7 +70,6 @@ export interface ScreenplayAnalysisActSegment {
   title: string;
   synopsis: string;
   sceneIds: string[];
-  scoreByCriterion: ScreenplayAnalysisScoreMap;
   critique: ScreenplayAnalysisCritique;
 }
 
@@ -52,7 +78,6 @@ export interface ScreenplayAnalysisKeyBeat {
   label: string;
   sceneId?: string;
   synopsis: string;
-  scoreByCriterion: ScreenplayAnalysisScoreMap;
   critique: ScreenplayAnalysisCritique;
 }
 
@@ -61,7 +86,6 @@ export interface ScreenplayAnalysisSceneGroup {
   synopsis: string;
   sceneIds: string[];
   beatRole?: ScreenplayAnalysisBeatRole;
-  scoreByCriterion: ScreenplayAnalysisScoreMap;
   critique: ScreenplayAnalysisCritique;
 }
 
@@ -69,11 +93,12 @@ export interface ScreenplaySceneAnalysis {
   sceneId: string;
   synopsis: string;
   beatRole?: ScreenplayAnalysisBeatRole;
-  scoreByCriterion: ScreenplayAnalysisScoreMap;
+  turn: SceneTurn;
+  /** The story line's level after this Scene. */
+  storyLineLevel: StoryLineLevel;
+  conflict?: string;
   critique: ScreenplayAnalysisCritique;
 }
-
-export interface ScreenplayAnalysisScoreMap { [criterionKey: string]: number }
 
 export interface ScreenplayAnalysisCritique {
   summary: string;
@@ -91,18 +116,11 @@ export interface SuggestedScene {
   purpose: string;
   synopsis: string;
   rationale: string;
-  expectedCriterionChanges?: SuggestedCriterionChange[];
 }
 
 export type SuggestedScenePlacement =
   | { beforeSceneId: string; afterSceneId?: never }
   | { beforeSceneId?: never; afterSceneId: string };
-
-export interface SuggestedCriterionChange {
-  criterionKey: string;
-  direction: 'increase' | 'decrease' | 'clarify';
-  reason: string;
-}
 
 export interface ScreenplayAnalysisSummary {
   id: ScreenplayAnalysisId;
@@ -160,7 +178,6 @@ export interface ScreenplayAnalysisContextReport extends ScreenplayAnalysisComma
   }>;
   locations: Array<Pick<Location, 'id' | 'handle' | 'name' | 'timePeriod' | 'description'>>;
   props: Array<Pick<Prop, 'id' | 'handle' | 'name' | 'description'>>;
-  defaultCriteria: ScreenplayAnalysisCriterion[];
   activeAnalysis: ScreenplayAnalysisSummary | null;
   activeAnalysisFreshness: 'current' | 'needsRefresh';
 }
@@ -191,11 +208,3 @@ export interface ScreenplayAnalysisWriteReport extends ScreenplayAnalysisCommand
   activeAnalysisId: ScreenplayAnalysisId;
   changes: ScreenplayAnalysisChange[];
 }
-
-export const DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA = [
-  { key: 'dramaticEnergy', label: 'Dramatic Energy', description: 'How strongly the moment pulls the audience forward.' },
-  { key: 'stakes', label: 'Stakes', description: 'How clearly the audience understands what can be lost or gained.' },
-  { key: 'characterAgency', label: 'Character Agency', description: "How clearly a character's choice drives the story." },
-] as const satisfies ScreenplayAnalysisCriterion[];
-
-export type DefaultScreenplayAnalysisCriterionKey = (typeof DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA)[number]['key'];

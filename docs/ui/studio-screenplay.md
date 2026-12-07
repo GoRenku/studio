@@ -40,9 +40,22 @@ Shot Plans, and Generations.
 
 An active analysis remains visible after screenplay changes. Studio shows a
 keyboard-focusable **Needs refresh** badge with the tooltip “Screenplay changed
-since this analysis.” Historical analysis prose remains readable when a
-referenced Scene no longer exists; navigation to a missing current Scene is
-unavailable rather than crashing the display.
+since this analysis.” The chart always draws the current Scenes: a Scene added
+after the analysis shows as a grey “not analysed” block and the story line
+holds level through it, and questions on removed Scenes are left out with one
+note saying how many.
+
+The Story Arc chart (ADR 0147) runs along the film, each Scene as wide as its
+share of the screenplay in standard script layout, with estimated minutes on
+the axis. From top to bottom it shows the notes (“Places worth a look”), the
+three acts, the nine beats against their usual ranges, the main character's
+story line on four levels, a strip counting the questions the audience is
+waiting on, a **Show the questions** fold-out with one bar per question, and
+the Scene blocks (hatched where nothing changes). Pointing anywhere shows that
+moment's Scene and its open questions; clicking a Scene opens its analysis
+window with what changes, the conflict, the story line after the Scene and the
+questions it raises or answers. Studio draws only what Core places in the
+timeline.
 
 ## Narrative
 

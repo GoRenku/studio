@@ -26,6 +26,7 @@ describe('hierarchy-independent Screenplay Analysis', () => {
   it('validates analytical Acts and optional groups against flat canonical Scene order', () => {
     const screenplay = flatScreenplay();
     const result = validateScreenplayAnalysis({
+      castMemberIds: CAST,
       analysis: validAnalysis(),
       screenplay,
     });
@@ -51,32 +52,68 @@ describe('hierarchy-independent Screenplay Analysis', () => {
       })),
     ];
 
-    expect(validateScreenplayAnalysis({ analysis: validAnalysis(), screenplay: flat }).valid).toBe(true);
-    expect(validateScreenplayAnalysis({ analysis: validAnalysis(), screenplay: organized }).valid).toBe(true);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: validAnalysis(), screenplay: flat }).valid).toBe(true);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: validAnalysis(), screenplay: organized }).valid).toBe(true);
   });
 
-  it('rejects incomplete Scene partitions, organizational fields, missing beats, bad scores, and unknown evidence Scenes', () => {
+  it('rejects incomplete Scene partitions, organizational fields, missing beats, scores, and unknown evidence Scenes', () => {
     const screenplay = flatScreenplay();
 
     const incomplete = validAnalysis();
     incomplete.actSegments[1]!.sceneIds = [];
-    expect(validateScreenplayAnalysis({ analysis: incomplete, screenplay }).valid).toBe(false);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: incomplete, screenplay }).valid).toBe(false);
 
     const organizational = validAnalysis() as ScreenplayAnalysis & { acts?: unknown[] };
     organizational.acts = [];
-    expect(validateScreenplayAnalysis({ analysis: organizational, screenplay }).valid).toBe(false);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: organizational, screenplay }).valid).toBe(false);
 
     const missingBeat = validAnalysis();
     missingBeat.keyBeats = missingBeat.keyBeats.slice(0, 8);
-    expect(validateScreenplayAnalysis({ analysis: missingBeat, screenplay }).valid).toBe(false);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: missingBeat, screenplay }).valid).toBe(false);
 
-    const badScore = validAnalysis();
-    badScore.sceneAnalyses[0]!.scoreByCriterion.stakes = 101;
-    expect(validateScreenplayAnalysis({ analysis: badScore, screenplay }).valid).toBe(false);
+    const scored = validAnalysis() as ScreenplayAnalysis & { criteria?: unknown[] };
+    scored.criteria = [{ key: 'stakes', label: 'Stakes', description: 'How much can be lost.' }];
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: scored, screenplay }).valid).toBe(false);
+
+    const missingTurn = validAnalysis();
+    const { turn: _turn, ...withoutTurn } = missingTurn.sceneAnalyses[1]!;
+    missingTurn.sceneAnalyses[1] = withoutTurn as ScreenplayAnalysis['sceneAnalyses'][number];
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: missingTurn, screenplay }).valid).toBe(false);
 
     const unknownEvidence = validAnalysis();
     unknownEvidence.sceneAnalyses[0]!.critique.evidence[0]!.sceneId = 'scene_missing';
-    expect(validateScreenplayAnalysis({ analysis: unknownEvidence, screenplay }).valid).toBe(false);
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis: unknownEvidence, screenplay }).valid).toBe(false);
+  });
+
+  it('rejects a story line without a current Cast Member and audience questions out of order, collecting every issue', () => {
+    const screenplay = flatScreenplay();
+    const analysis = validAnalysis();
+    analysis.storyLine.castMemberId = 'cast_missing';
+    analysis.audienceQuestions = [
+      { key: 'q1', question: 'Will the maker finish the gun?', isMain: false, raisedInSceneId: 'scene_three', answeredInSceneId: 'scene_one', answer: 'He finishes it first.' },
+      { key: 'q1', question: 'Will the walls hold?', isMain: false, raisedInSceneId: 'scene_missing' },
+      { key: 'q3', question: 'Who pays for the gun?', isMain: false, raisedInSceneId: 'scene_one', answer: 'The Sultan pays.' },
+    ];
+    const result = validateScreenplayAnalysis({ castMemberIds: CAST, analysis, screenplay });
+    expect(result.valid).toBe(false);
+    expect(result.issues.map((entry) => entry.message)).toEqual(expect.arrayContaining([
+      'The story line must belong to a current Cast Member.',
+      'Duplicate audience question key: q1.',
+      'At least one audience question must be a main question.',
+      'An audience question cannot be answered before the Scene that raises it.',
+      'Screenplay Analysis references an unknown Scene.',
+      'An audience question has an answer exactly when it names the Scene that answers it.',
+    ]));
+    expect(result.issues.every((entry) => entry.code === 'PROJECT_DATA330')).toBe(true);
+  });
+
+  it('accepts a question raised and answered in the same Scene, and one never answered', () => {
+    const analysis = validAnalysis();
+    analysis.audienceQuestions = [
+      { key: 'q1', question: 'Will the maker finish the gun?', isMain: true, raisedInSceneId: 'scene_two', answeredInSceneId: 'scene_two', answer: 'He finishes it in the foundry.' },
+      { key: 'q2', question: 'Does the maker regret it?', isMain: false, raisedInSceneId: 'scene_three' },
+    ];
+    expect(validateScreenplayAnalysis({ castMemberIds: CAST, analysis, screenplay: flatScreenplay() }).valid).toBe(true);
   });
 
   it('selects only flat or exactly-three-source-Act analysis and preserves source boundaries', () => {
@@ -134,6 +171,7 @@ describe('hierarchy-independent Screenplay Analysis', () => {
     wrongBoundaries.actSegments[0]!.sceneIds = ['scene_one', 'scene_two'];
     wrongBoundaries.actSegments[1]!.sceneIds = ['scene_three'];
     const validation = validateScreenplayAnalysis({
+      castMemberIds: CAST,
       analysis: wrongBoundaries,
       screenplay: organized,
       expectedActSceneIds: [['scene_one'], ['scene_two'], ['scene_three']],
@@ -172,7 +210,8 @@ describe('hierarchy-independent Screenplay Analysis', () => {
       analysisMethod: { supported: true, model: 'threeAct', sourceActMode: 'flat' },
       activeAnalysisFreshness: 'current',
     });
-    const analysis = validAnalysis(sceneIds);
+    await expect(projectData.readScreenplayAnalysisContext({ homeDir })).resolves.not.toHaveProperty('defaultCriteria');
+    const analysis = validAnalysis(sceneIds, await addMaker(projectData, homeDir));
 
     const analysisIds = createDeterministicIdGenerator();
     const first = await projectData.writeScreenplayAnalysis({
@@ -212,6 +251,9 @@ describe('hierarchy-independent Screenplay Analysis', () => {
     expect(storyArc.scenes.map((scene) => scene.id)).toEqual(sceneIds);
     expect(storyArc.activeAnalysis?.actSegments.flatMap((segment) => segment.sceneIds)).toEqual(sceneIds);
     expect(storyArc).not.toHaveProperty('acts');
+    expect(storyArc.timeline?.scenes.map((scene) => scene.sceneId)).toEqual(sceneIds);
+    expect(storyArc.timeline?.storyLine.castMemberName).toEqual(expect.any(String));
+    expect(storyArc.timeline?.notes.length).toBeGreaterThan(0);
 
     await projectData.applyScreenplayOperations({
       projectName: created.projectName,
@@ -248,6 +290,11 @@ describe('hierarchy-independent Screenplay Analysis', () => {
       scenes: expect.not.arrayContaining([
         expect.objectContaining({ id: sceneIds[0] }),
       ]),
+      timeline: {
+        scenes: expect.not.arrayContaining([
+          expect.objectContaining({ sceneId: sceneIds[0] }),
+        ]),
+      },
       activeAnalysis: {
         sceneAnalyses: expect.arrayContaining([
           expect.objectContaining({ sceneId: sceneIds[0] }),
@@ -351,7 +398,8 @@ describe('hierarchy-independent Screenplay Analysis', () => {
     expect((await projectData.readScreenplayAnalysisContext({ ...project, scenes: '1' })).screenplay.scenes.map((scene) => scene.id))
       .toEqual(sceneIds.slice(0, 1));
 
-    const analysis = validAnalysis(sceneIds);
+    await openCurrentProject(project);
+    const analysis = validAnalysis(sceneIds, await addMaker(projectData, homeDir));
     const validation = await projectData.validateScreenplayAnalysis({ ...project, analysis });
     expect(Object.keys(validation).sort()).toEqual(['project', 'resourceKeys', 'valid', 'warnings']);
     expect(validation).toMatchObject({ valid: true, warnings: [] });
@@ -362,6 +410,8 @@ describe('hierarchy-independent Screenplay Analysis', () => {
     expect(part.analysis?.actSegments).toEqual([expect.objectContaining({ role: 'actTwo', sceneIds: [sceneIds[1]] })]);
     expect(part.analysis?.sceneGroups).toEqual([expect.objectContaining({ title: 'Group 2', sceneIds: [sceneIds[1]] })]);
     expect(part.analysis?.keyBeats).toHaveLength(9);
+    expect(part.analysis?.audienceQuestions).toEqual(analysis.audienceQuestions);
+    expect(part.analysis?.storyLine).toEqual(analysis.storyLine);
     expect((await projectData.readScreenplayAnalysis({ ...project, active: true })).analysis).toEqual(analysis);
 
     for (const scenesRange of ['3-1', '4', '1-', '1-2-3']) {
@@ -371,61 +421,78 @@ describe('hierarchy-independent Screenplay Analysis', () => {
   });
 });
 
-const CRITERIA = [
-  { key: 'dramaticEnergy', label: 'Dramatic Energy', description: 'How strongly the moment pulls the audience forward.' },
-  { key: 'stakes', label: 'Stakes', description: 'How clearly the audience understands what can be lost or gained.' },
-  { key: 'characterAgency', label: 'Character Agency', description: "How clearly a character's choice drives the story." },
-];
+const CAST = new Set(['cast_maker']);
 
-function validAnalysis(sceneIds = ['scene_one', 'scene_two', 'scene_three']): ScreenplayAnalysis {
+async function addMaker(projectData: ReturnType<typeof createProjectDataService>, homeDir: string): Promise<string> {
+  await projectData.applyCastOperations({
+    homeDir,
+    document: {
+      kind: 'castOperations',
+      operations: [{ operation: 'castMember.add', castMember: { key: 'maker', handle: 'maker', name: 'Urban', role: 'protagonist' } }],
+    },
+    idGenerator: createDeterministicIdGenerator(),
+  });
+  const maker = (await projectData.listCastMembers({ homeDir })).find((castMember) => castMember.handle === 'maker');
+  if (!maker) {
+    throw new Error('The test Cast Member was not added.');
+  }
+  return maker.id;
+}
+
+function validAnalysis(sceneIds = ['scene_one', 'scene_two', 'scene_three'], castMemberId = 'cast_maker'): ScreenplayAnalysis {
   const roles = ['hook', 'incitingIncident', 'firstPlotPoint', 'firstPinchPoint', 'midpoint', 'secondPinchPoint', 'secondPlotPoint', 'climax', 'resolution'] as const;
+  const levels = ['bad', 'worst', 'good'] as const;
   return {
     structureModel: 'threeAct',
     title: 'Three-act evidence study',
     summary: 'The maker chooses power and faces the human cost of that choice.',
-    criteria: CRITERIA,
+    storyLine: {
+      castMemberId,
+      centralValue: "The maker's craft serving life",
+      levelNames: { good: 'craft that protects', bad: 'craft for hire', worse: 'craft that kills', worst: 'craft that kills his own' },
+      startLevel: 'bad',
+    },
     actSegments: [
-      scoredAct('actOne', 'The offer', [sceneIds[0]!]),
-      scoredAct('actTwo', 'The bargain', [sceneIds[1]!]),
-      scoredAct('actThree', 'The consequence', [sceneIds[2]!]),
+      act('actOne', 'The offer', [sceneIds[0]!]),
+      act('actTwo', 'The bargain', [sceneIds[1]!]),
+      act('actThree', 'The consequence', [sceneIds[2]!]),
     ],
     keyBeats: roles.map((key, index) => ({
       key,
       label: key,
       sceneId: sceneIds[Math.min(Math.floor(index / 3), 2)],
       synopsis: `Evidence-backed ${key} beat.`,
-      scoreByCriterion: scores(),
       critique: critique(sceneIds[Math.min(Math.floor(index / 3), 2)]!),
     })),
     sceneGroups: sceneIds.map((sceneId, index) => ({
       title: `Group ${index + 1}`,
       synopsis: `Scene group ${index + 1} follows one dramatic movement.`,
       sceneIds: [sceneId],
-      scoreByCriterion: scores(),
       critique: critique(sceneId),
     })),
-    sceneAnalyses: sceneIds.map((sceneId) => ({
+    sceneAnalyses: sceneIds.map((sceneId, index) => ({
       sceneId,
       synopsis: `Analysis for ${sceneId}.`,
-      scoreByCriterion: scores(),
+      turn: { valueAtStake: 'trust', before: 'positive', after: index === 1 ? 'negative' : 'positive', reason: 'The bargain costs the maker his name.' },
+      storyLineLevel: levels[index % levels.length]!,
+      ...(index === 1 ? { conflict: 'The maker against the Emperor who cannot pay him.' } : {}),
       critique: critique(sceneId),
     })),
+    audienceQuestions: [
+      { key: 'q1', question: 'Will the maker build the gun?', isMain: true, raisedInSceneId: sceneIds[0]!, answeredInSceneId: sceneIds[2]!, answer: 'He builds it for the other side.' },
+      { key: 'q2', question: 'Will anyone forgive him?', isMain: false, raisedInSceneId: sceneIds[1]! },
+    ],
     suggestedScenes: [{
       placement: { afterSceneId: sceneIds[0]! },
       title: 'A harder choice',
       purpose: 'Clarify that the maker rejects a viable alternative.',
       synopsis: 'A safe commission is offered and consciously refused.',
       rationale: 'The added decision makes later responsibility legible.',
-      expectedCriterionChanges: [{
-        criterionKey: 'characterAgency',
-        direction: 'increase',
-        reason: 'The protagonist makes the decisive compromise on screen.',
-      }],
     }],
   };
 }
 
-function scoredAct(
+function act(
   role: 'actOne' | 'actTwo' | 'actThree',
   title: string,
   sceneIds: string[],
@@ -435,13 +502,8 @@ function scoredAct(
     title,
     synopsis: `${title} advances the central dramatic question.`,
     sceneIds,
-    scoreByCriterion: scores(),
     critique: critique(sceneIds[0]!),
   };
-}
-
-function scores(): Record<string, number> {
-  return { dramaticEnergy: 75, stakes: 80, characterAgency: 70 };
 }
 
 function critique(sceneId: string): ScreenplayAnalysisCritique {

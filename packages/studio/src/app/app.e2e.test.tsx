@@ -1574,6 +1574,7 @@ function makeStoryArcResource() {
       },
     ],
     activeAnalysis: null,
+    timeline: null,
     activeAnalysisFreshness: 'current',
     needsRefresh: false,
     freshnessHelp: null,

@@ -73,6 +73,7 @@ describe('screenplay Hono route', () => {
         project: { title: 'Preparation of the Siege' },
         scenes: [{ id: 'scene_opening', heading: 'EXT. THEODOSIAN WALLS - DAWN' }],
         activeAnalysis: null,
+        timeline: null,
       },
     });
   });

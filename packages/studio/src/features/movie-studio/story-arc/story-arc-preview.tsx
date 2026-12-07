@@ -34,14 +34,15 @@ export function StoryArcPreview({ sceneCount }: { sceneCount: number }) {
         className='absolute top-24 right-6 left-14 h-[60%] w-[calc(100%-5rem)] text-muted-foreground'
       >
         <path
-          d='M0 230 C 80 160, 140 260, 230 260 S 380 210, 480 220 S 620 120, 700 150 S 860 60, 1000 40'
+          d='M0 60 H 180 L 210 150 H 420 L 450 240 H 560 L 590 150 H 700 L 730 330 H 1000'
           stroke='currentColor'
           strokeWidth='3'
           strokeDasharray='2 10'
           strokeLinecap='round'
+          strokeLinejoin='round'
         />
         <path
-          d='M0 330 C 160 320, 300 280, 480 240 S 800 150, 1000 70'
+          d='M0 400 V 385 H 120 V 370 H 300 V 355 H 520 V 370 H 760 V 385 H 1000 V 400'
           stroke='currentColor'
           strokeOpacity='0.5'
           strokeWidth='2'

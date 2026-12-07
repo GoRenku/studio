@@ -1,7 +1,4 @@
-import {
-  DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA,
-  type ScreenplayAnalysisContextReport,
-} from '../../client/screenplay-analysis/index.js';
+import type { ScreenplayAnalysisContextReport } from '../../client/screenplay-analysis/index.js';
 import { listCastMemberRecords } from '../database/access/cast-members.js';
 import { listLocationRecords } from '../database/access/locations.js';
 import { listPropRecords } from '../database/access/props.js';
@@ -93,7 +90,6 @@ export function projectScreenplayAnalysisContext(input: {
       name: prop.name,
       ...(prop.description ? { description: prop.description } : {}),
     })),
-    defaultCriteria: [...DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA],
     activeAnalysis: active
       ? toScreenplayAnalysisSummary({ session: input.session, row: active, activeAnalysisId: active.id })
       : null,

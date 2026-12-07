@@ -1414,8 +1414,8 @@ Options:
 - `--scenes`: production numbers, `<first>-<last>` or one number. For
   `context` it limits `screenplay.scenes`; for `show` it limits
   `sceneAnalyses`, and the Act segments and Scene groups to those holding a
-  Scene of the range, each listing only those Scenes. Key beats, criteria and
-  suggested Scenes stay whole.
+  Scene of the range, each listing only those Scenes. The story line, key
+  beats, audience questions and suggested Scenes stay whole.
 - `--json`: print machine-readable JSON.
 
 Behavior:
@@ -1423,7 +1423,7 @@ Behavior:
 - Requires a current authoring project and existing screenplay data.
 - `context` returns `analysisMethod`, direct Project story metadata, opening content, canonical
   ordered Scenes and stable Blocks, Cast Member/Location/Prop references,
-  default criteria, and the active analysis summary.
+  and the active analysis summary.
 - `validate` checks a hierarchy-independent Screenplay Analysis without
   writing. A valid analysis answers with `valid`, `warnings`, `project` and
   `resourceKeys` only; an invalid one fails with every issue.
@@ -1449,30 +1449,54 @@ Input JSON shape:
   "structureModel": "threeAct",
   "title": "Three-act screenplay analysis",
   "summary": "Short critique summary.",
-  "criteria": [
-    {
-      "key": "dramaticEnergy",
-      "label": "Dramatic Energy",
-      "description": "How strongly the moment pulls the audience forward."
+  "storyLine": {
+    "castMemberId": "will-bloom",
+    "centralValue": "Will knowing his father",
+    "levelNames": {
+      "good": "understanding his father",
+      "bad": "weary distance",
+      "worse": "estrangement",
+      "worst": "losing him a stranger"
     },
-    {
-      "key": "stakes",
-      "label": "Stakes",
-      "description": "How clearly the audience understands what can be lost or gained."
-    },
-    {
-      "key": "characterAgency",
-      "label": "Character Agency",
-      "description": "How clearly a character's choice drives the story."
-    }
-  ],
+    "startLevel": "good"
+  },
   "actSegments": [],
   "keyBeats": [],
   "sceneGroups": [],
-  "sceneAnalyses": [],
+  "sceneAnalyses": [
+    {
+      "sceneId": "scene_176",
+      "synopsis": "Josephine tells Will that Edward had a stroke.",
+      "turn": {
+        "valueAtStake": "hope of recovery",
+        "before": "positive",
+        "after": "negative",
+        "reason": "Edward will not come back to how he was."
+      },
+      "storyLineLevel": "worst",
+      "critique": { "summary": "", "evidence": [], "suggestions": [] }
+    }
+  ],
+  "audienceQuestions": [
+    {
+      "key": "know-his-father",
+      "question": "Will Will ever really know who his father is?",
+      "isMain": true,
+      "raisedInSceneId": "scene_010",
+      "answeredInSceneId": "scene_193",
+      "answer": "Yes: Will tells the last story himself."
+    }
+  ],
   "suggestedScenes": []
 }
 ```
+
+Each Scene analysis records its `turn`: the value at stake, its charge
+`before` and `after` the Scene (`positive` or `negative`; the same charge
+means nothing changes) and why. `storyLineLevel` is the story line's level
+after the Scene (`good`, `bad`, `worse` or `worst`). `conflict` is optional.
+Read responses add `timeline`, which Core builds from the analysis and the
+screenplay's measured length; see [ADR 0147](../decisions/0147-story-arc-from-turns-and-questions.md).
 
 Validation rules:
 
@@ -1486,10 +1510,11 @@ order to match the current Screenplay.
   current Scene exactly once in canonical order and never store screenplay
   Section ids. With exactly three source Acts, each segment must match the
   source Act's returned Scene membership.
-- Default criteria `dramaticEnergy`, `stakes`, and `characterAgency` are
-  required. Additional criteria are allowed.
-- Scores must be integers from `0` to `100` and must reference declared
-  criteria.
+- `storyLine.castMemberId` must name a current Cast Member.
+- `audienceQuestions` keys are unique and at least one question has
+  `isMain: true`. `raisedInSceneId` and `answeredInSceneId` name current
+  Scenes, a question is never answered before the Scene that raises it, and
+  `answer` is given exactly when `answeredInSceneId` is.
 - `keyBeats` contains every accepted role exactly once; `sceneId` is optional
   for a missing or weak beat.
 - `sceneAnalyses` contains every current Scene exactly once in order. Optional

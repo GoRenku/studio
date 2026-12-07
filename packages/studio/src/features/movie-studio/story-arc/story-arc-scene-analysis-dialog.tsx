@@ -7,11 +7,10 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import type {
-  ScreenplayAnalysisCriterion,
+  AudienceQuestion,
   ScreenplaySceneAnalysis,
   SuggestedScene,
 } from '@gorenku/studio-core/client';
-import { DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA } from '@gorenku/studio-core/client';
 import {
   Dialog,
   DialogContent,
@@ -20,57 +19,58 @@ import {
   DialogTitle,
 } from '@/ui/dialog';
 import { cn } from '@/lib/utils';
-import type { StoryArcResourceResponse } from '@/services/studio-project-contracts';
-import { DEFAULT_CRITERION_COLORS } from './story-arc-chart-model';
-import type { StoryArcScenePoint } from './story-arc-chart-model';
+import { sceneDisplayLabel } from '../screenplay/scene-label';
+import type { StoryArcLookup } from './story-arc-lookup';
+import { DEFAULT_BEAT_LABELS, STORY_LINE_LEVEL_LABELS, VALUE_CHARGE_LABELS } from './story-structure-labels';
 
 interface StoryArcSceneAnalysisDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  scene: StoryArcScenePoint | null;
-  resource: StoryArcResourceResponse;
+  /** The Scene to show; null closes the dialog. */
+  sceneId: string | null;
+  onClose: () => void;
+  lookup: StoryArcLookup;
 }
 
 export function StoryArcSceneAnalysisDialog({
-  open,
-  onOpenChange,
-  scene,
-  resource,
+  sceneId,
+  onClose,
+  lookup,
 }: StoryArcSceneAnalysisDialogProps) {
-  const analysis = scene
-    ? resource.activeAnalysis?.sceneAnalyses.find((candidate) => candidate.sceneId === scene.id)
+  const scene = sceneId ? lookup.sceneById.get(sceneId) : undefined;
+  const analysis = sceneId ? lookup.sceneAnalysisById.get(sceneId) : undefined;
+  const actTitle = sceneId
+    ? lookup.analysis.actSegments.find((segment) => segment.sceneIds.includes(sceneId))?.title
     : undefined;
-  const relatedAdditions = scene
-    ? findRelatedSuggestedSceneAdditions(resource, scene)
-    : [];
+  const relatedAdditions = sceneId ? findRelatedSuggestedSceneAdditions(lookup, sceneId) : [];
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={Boolean(sceneId)} onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent className='max-h-[84vh] max-w-3xl gap-0 overflow-hidden p-0'>
         <DialogHeader className='gap-2 px-6 py-5'>
           <DialogDescription className='text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground'>
-            {scene?.actTitle ?? 'Story arc scene detail'}
+            {actTitle ?? 'Story arc scene detail'}
           </DialogDescription>
           <DialogTitle className='text-xl font-semibold normal-case leading-tight tracking-tight text-foreground'>
-            {scene?.title ?? 'Scene Analysis'}
+            {scene ? sceneDisplayLabel(scene) : 'Scene Analysis'}
           </DialogTitle>
+          {scene?.title ? (
+            <p className='text-xs uppercase tracking-[0.08em] text-muted-foreground'>{scene.heading}</p>
+          ) : null}
           {analysis?.beatRole ? (
             <span className='mt-1 inline-flex w-fit items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-primary'>
               <Sparkles className='h-3 w-3' aria-hidden='true' />
-              {formatBeatRole(analysis.beatRole)}
+              {DEFAULT_BEAT_LABELS[analysis.beatRole]}
             </span>
           ) : null}
         </DialogHeader>
         <div className='max-h-[68vh] space-y-7 overflow-y-auto px-6 py-6'>
-          {scene ? (
+          {sceneId ? (
             <>
               {analysis ? (
-                <SceneAnalysisDetails
-                  analysis={analysis}
-                  criteria={resource.activeAnalysis?.criteria ?? []}
-                />
+                <SceneAnalysisDetails analysis={analysis} lookup={lookup} />
               ) : (
-                <ScenePlacement scene={scene} hasActiveAnalysis={Boolean(resource.activeAnalysis)} />
+                <p className='rounded-lg border border-border/50 bg-muted/20 px-4 py-3 text-sm text-muted-foreground'>
+                  This scene was added after the analysis, so it has not been analysed yet.
+                </p>
               )}
               {relatedAdditions.length > 0 ? (
                 <SuggestedSceneAdditions additions={relatedAdditions} />
@@ -85,46 +85,49 @@ export function StoryArcSceneAnalysisDialog({
 
 function SceneAnalysisDetails({
   analysis,
-  criteria,
+  lookup,
 }: {
   analysis: ScreenplaySceneAnalysis;
-  criteria: ScreenplayAnalysisCriterion[];
+  lookup: StoryArcLookup;
 }) {
-  const defaultCriterionKeys = new Set<string>(
-    DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA.map((criterion) => criterion.key)
-  );
-  const additionalCriteria = criteria.filter(
-    (criterion) =>
-      !defaultCriterionKeys.has(criterion.key) &&
-      typeof analysis.scoreByCriterion[criterion.key] === 'number'
-  );
-
+  const { turn } = analysis;
+  const { storyLine } = lookup.timeline;
+  const raised = lookup.analysis.audienceQuestions.filter((question) => question.raisedInSceneId === analysis.sceneId);
+  const answered = lookup.analysis.audienceQuestions.filter((question) => question.answeredInSceneId === analysis.sceneId);
   return (
     <>
       <Section title='Synopsis'>
         <p className='text-sm leading-7 text-foreground/85'>{analysis.synopsis}</p>
       </Section>
 
-      <Section title='Scores'>
-        <div className='space-y-3.5'>
-          {DEFAULT_SCREENPLAY_ANALYSIS_CRITERIA.map((criterion) => (
-            <ScoreBar
-              key={criterion.key}
-              label={criterion.label}
-              score={analysis.scoreByCriterion[criterion.key]}
-              color={DEFAULT_CRITERION_COLORS[criterion.key] ?? '#f1ac2b'}
-            />
-          ))}
-          {additionalCriteria.map((criterion) => (
-            <ScoreBar
-              key={criterion.key}
-              label={criterion.label}
-              score={analysis.scoreByCriterion[criterion.key]}
-              color='var(--muted-foreground)'
-            />
-          ))}
-        </div>
+      <Section title='What changes'>
+        <p className='text-sm leading-7 text-foreground/85'>
+          <b>
+            {turn.before === turn.after
+              ? `Nothing changes: ${turn.valueAtStake} stays ${VALUE_CHARGE_LABELS[turn.after]}.`
+              : `${capitalize(turn.valueAtStake)} goes from ${VALUE_CHARGE_LABELS[turn.before]} to ${VALUE_CHARGE_LABELS[turn.after]}.`}
+          </b>{' '}
+          {turn.reason}
+        </p>
       </Section>
+
+      {analysis.conflict ? (
+        <Section title='Conflict'>
+          <p className='text-sm leading-7 text-foreground/85'>{analysis.conflict}</p>
+        </Section>
+      ) : null}
+
+      <Section title='Story line after this scene'>
+        <p className='text-sm leading-7 text-foreground/85'>
+          <span className='mr-2 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary'>
+            {STORY_LINE_LEVEL_LABELS[analysis.storyLineLevel]}
+          </span>
+          “{storyLine.levelNames[analysis.storyLineLevel]}”
+        </p>
+      </Section>
+
+      <QuestionList title='Raises' questions={raised} />
+      <QuestionList title='Answers' questions={answered} showAnswer />
 
       <Section title='Critique'>
         <p className='rounded-lg border border-border/50 bg-muted/20 px-4 py-3 text-sm leading-7 text-foreground/85'>
@@ -167,32 +170,36 @@ function SceneAnalysisDetails({
   );
 }
 
-function ScoreBar({
-  label,
-  score,
-  color,
+function QuestionList({
+  title,
+  questions,
+  showAnswer = false,
 }: {
-  label: string;
-  score?: number;
-  color: string;
+  title: string;
+  questions: AudienceQuestion[];
+  showAnswer?: boolean;
 }) {
-  const value = typeof score === 'number' ? score : null;
+  if (questions.length === 0) {
+    return null;
+  }
   return (
-    <div>
-      <div className='flex items-baseline justify-between'>
-        <span className='text-xs font-medium text-foreground/80'>{label}</span>
-        <span className='text-sm font-semibold tabular-nums text-foreground'>
-          {value ?? '—'}
-        </span>
-      </div>
-      <div className='mt-1.5 h-1.5 overflow-hidden rounded-full bg-foreground/10'>
-        <div
-          className='h-full rounded-full transition-[width]'
-          style={{ width: `${value ?? 0}%`, backgroundColor: color }}
-        />
-      </div>
-    </div>
+    <Section title={title}>
+      <ul className='space-y-2'>
+        {questions.map((question) => (
+          <li key={question.key} className='text-sm leading-6 text-foreground/85'>
+            {question.isMain ? <b>Main question: {question.question}</b> : question.question}
+            {showAnswer && question.answer ? (
+              <span className='block text-muted-foreground'>{question.answer}</span>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const TONE_STYLES = {
@@ -240,31 +247,6 @@ function CritiqueList({
   );
 }
 
-function ScenePlacement({
-  scene,
-  hasActiveAnalysis,
-}: {
-  scene: StoryArcScenePoint;
-  hasActiveAnalysis: boolean;
-}) {
-  return (
-    <>
-      {scene.storyFunction.length > 0 ? (
-        <Section title='Story Function'>
-          <p className='text-sm leading-7 text-foreground/85'>
-            {scene.storyFunction.join(' ')}
-          </p>
-        </Section>
-      ) : null}
-      <p className='rounded-lg border border-border/50 bg-muted/20 px-4 py-3 text-sm text-muted-foreground'>
-        {hasActiveAnalysis
-          ? 'No analysis has been saved for this scene yet.'
-          : 'No screenplay analysis has been saved yet. Ask the agent to analyze this screenplay.'}
-      </p>
-    </>
-  );
-}
-
 function SuggestedSceneAdditions({
   additions,
 }: {
@@ -305,17 +287,11 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function findRelatedSuggestedSceneAdditions(
-  resource: StoryArcResourceResponse,
-  scene: StoryArcScenePoint
+  lookup: StoryArcLookup,
+  sceneId: string
 ): SuggestedScene[] {
-  return (
-    resource.activeAnalysis?.suggestedScenes.filter((addition) =>
-        addition.placement?.beforeSceneId === scene.id ||
-        addition.placement?.afterSceneId === scene.id
-    ) ?? []
+  return lookup.analysis.suggestedScenes.filter((addition) =>
+    addition.placement.beforeSceneId === sceneId ||
+    addition.placement.afterSceneId === sceneId
   );
-}
-
-function formatBeatRole(role: string): string {
-  return role.replace(/([A-Z])/g, ' $1').trim();
 }

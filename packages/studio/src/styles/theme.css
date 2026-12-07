@@ -2,6 +2,10 @@
   --timeline-clip-1: #c4b299;
   --timeline-clip-2: #c18e7a;
   --timeline-clip-3: #a5ab88;
+  --story-arc-better: #3f7d5a;
+  --story-arc-worse: #b4532f;
+  --story-arc-still: #b9b4a0;
+  --story-arc-turn: #4f6f9e;
   color-scheme: light;
 
   /* Level 0: App Background */
@@ -120,6 +124,10 @@
   --timeline-clip-1: #786750;
   --timeline-clip-2: #805646;
   --timeline-clip-3: #626947;
+  --story-arc-better: #6fae86;
+  --story-arc-worse: #e08262;
+  --story-arc-still: #6a6a66;
+  --story-arc-turn: #8ea6cc;
   color-scheme: dark;
 
   /* Level 0: App Background */

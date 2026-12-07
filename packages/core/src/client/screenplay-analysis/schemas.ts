@@ -5,11 +5,8 @@ const sceneIds = { type: 'array', minItems: 1, items: nonEmptyString } as const;
 const beatRole = {
   enum: ['hook', 'incitingIncident', 'firstPlotPoint', 'firstPinchPoint', 'midpoint', 'secondPinchPoint', 'secondPlotPoint', 'climax', 'resolution'],
 } as const;
-const scoreMap = {
-  type: 'object',
-  propertyNames: nonEmptyString,
-  additionalProperties: { type: 'integer', minimum: 0, maximum: 100 },
-} as const;
+const storyLineLevel = { enum: ['good', 'bad', 'worse', 'worst'] } as const;
+const valueCharge = { enum: ['positive', 'negative'] } as const;
 const evidence = closed(['text'], { sceneId: nonEmptyString, text: usefulString });
 const critique = closed(['summary', 'evidence', 'suggestions'], {
   summary: usefulString,
@@ -18,57 +15,76 @@ const critique = closed(['summary', 'evidence', 'suggestions'], {
   evidence: { type: 'array', minItems: 1, items: evidence },
   suggestions: { type: 'array', minItems: 1, items: usefulString },
 });
-const scoredAnalysis = {
+const critiqued = {
   synopsis: usefulString,
-  scoreByCriterion: scoreMap,
   critique,
 } as const;
+const storyLine = closed(['castMemberId', 'centralValue', 'levelNames', 'startLevel'], {
+  castMemberId: nonEmptyString,
+  centralValue: usefulString,
+  levelNames: closed(['good', 'bad', 'worse', 'worst'], {
+    good: nonEmptyString,
+    bad: nonEmptyString,
+    worse: nonEmptyString,
+    worst: nonEmptyString,
+  }),
+  startLevel: storyLineLevel,
+});
+const sceneTurn = closed(['valueAtStake', 'before', 'after', 'reason'], {
+  valueAtStake: nonEmptyString,
+  before: valueCharge,
+  after: valueCharge,
+  reason: usefulString,
+});
+const audienceQuestion = closed(['key', 'question', 'isMain', 'raisedInSceneId'], {
+  key: { type: 'string', pattern: '^[a-z][A-Za-z0-9-]*$' },
+  question: usefulString,
+  isMain: { type: 'boolean' },
+  raisedInSceneId: nonEmptyString,
+  answeredInSceneId: nonEmptyString,
+  answer: usefulString,
+});
 
 export const screenplayAnalysisSchema = {
   $id: 'https://schemas.gorenku.com/studio/screenplay-analysis.schema.json',
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   ...closed(
-    ['structureModel', 'title', 'summary', 'criteria', 'actSegments', 'keyBeats', 'sceneAnalyses', 'suggestedScenes'],
+    ['structureModel', 'title', 'summary', 'storyLine', 'actSegments', 'keyBeats', 'sceneAnalyses', 'audienceQuestions', 'suggestedScenes'],
     {
       structureModel: { const: 'threeAct' },
       title: nonEmptyString,
       summary: usefulString,
-      criteria: {
-        type: 'array', minItems: 3, items: closed(['key', 'label', 'description'], {
-          key: { type: 'string', pattern: '^[a-z][A-Za-z0-9]*$' },
-          label: nonEmptyString,
-          description: usefulString,
-        }),
-      },
+      storyLine,
       actSegments: {
         type: 'array', minItems: 3, maxItems: 3, items: closed(
-          ['role', 'title', 'synopsis', 'sceneIds', 'scoreByCriterion', 'critique'],
+          ['role', 'title', 'synopsis', 'sceneIds', 'critique'],
           {
             role: { enum: ['actOne', 'actTwo', 'actThree'] },
             title: nonEmptyString,
             sceneIds,
-            ...scoredAnalysis,
+            ...critiqued,
           },
         ),
       },
       keyBeats: {
         type: 'array', minItems: 9, maxItems: 9, items: closed(
-          ['key', 'label', 'synopsis', 'scoreByCriterion', 'critique'],
-          { key: beatRole, label: nonEmptyString, sceneId: nonEmptyString, ...scoredAnalysis },
+          ['key', 'label', 'synopsis', 'critique'],
+          { key: beatRole, label: nonEmptyString, sceneId: nonEmptyString, ...critiqued },
         ),
       },
       sceneGroups: {
         type: 'array', minItems: 1, items: closed(
-          ['title', 'synopsis', 'sceneIds', 'scoreByCriterion', 'critique'],
-          { title: nonEmptyString, sceneIds, beatRole, ...scoredAnalysis },
+          ['title', 'synopsis', 'sceneIds', 'critique'],
+          { title: nonEmptyString, sceneIds, beatRole, ...critiqued },
         ),
       },
       sceneAnalyses: {
         type: 'array', minItems: 1, items: closed(
-          ['sceneId', 'synopsis', 'scoreByCriterion', 'critique'],
-          { sceneId: nonEmptyString, beatRole, ...scoredAnalysis },
+          ['sceneId', 'synopsis', 'turn', 'storyLineLevel', 'critique'],
+          { sceneId: nonEmptyString, beatRole, turn: sceneTurn, storyLineLevel, conflict: usefulString, ...critiqued },
         ),
       },
+      audienceQuestions: { type: 'array', minItems: 1, items: audienceQuestion },
       suggestedScenes: {
         type: 'array', items: closed(
           ['placement', 'title', 'purpose', 'synopsis', 'rationale'],
@@ -83,16 +99,6 @@ export const screenplayAnalysisSchema = {
             purpose: usefulString,
             synopsis: usefulString,
             rationale: usefulString,
-            expectedCriterionChanges: {
-              type: 'array', minItems: 1, items: closed(
-                ['criterionKey', 'direction', 'reason'],
-                {
-                  criterionKey: nonEmptyString,
-                  direction: { enum: ['increase', 'decrease', 'clarify'] },
-                  reason: usefulString,
-                },
-              ),
-            },
           },
         ),
       },
