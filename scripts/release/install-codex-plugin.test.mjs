@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { installCodexPlugin, refreshCodexPermissions } from '../../distribution/install-codex-plugin.mjs';
+import { EARLIER_PLUGIN_REPOSITORY } from '../../distribution/earlier-plugin-source.mjs';
 
 function fixture({ existing, enabled = true, failure, unavailable = false, verified = true, connections } = {}) {
   const calls = [];
@@ -47,9 +48,22 @@ test('a failed connection switch records false and says so', async () => {
   assert.match(setup.messages[0], /INSTALL014 Renku's Codex connections were not switched: INSTALL012/);
 });
 
-test('updates the existing official marketplace', async () => {
+test('updates the existing official marketplace and leaves its source as it is', async () => {
   const setup = fixture({ existing: { sourceType: 'git', source: 'https://github.com/GoRenku/renku-plugin.git' } });
   assert.equal(await installCodexPlugin(setup.options), true);
+  assert.ok(!setup.calls.some((args) => args[1] === 'remove'));
+  assert.ok(!setup.messages.some((message) => /Moved/.test(message)));
+});
+
+test('moves the earlier source: removes it, then adds the published one, and says so once', async () => {
+  const setup = fixture({ existing: { sourceType: 'git', source: EARLIER_PLUGIN_REPOSITORY } });
+  assert.equal(await installCodexPlugin(setup.options), true);
+  assert.deepEqual(setup.calls.slice(2), [
+    ['marketplace', 'remove', 'renku', '--json'], ['marketplace', 'add', 'GoRenku/renku-plugin', '--json'],
+    ['marketplace', 'upgrade', 'renku', '--json'], ['add', 'renku@renku', '--json'], ['list', '--json'],
+  ]);
+  assert.deepEqual(setup.records, [false, true]);
+  assert.equal(setup.messages.filter((message) => message === 'Moved Renku\'s plugin to its new source.').length, 1);
 });
 
 for (const options of [
@@ -59,13 +73,16 @@ for (const options of [
   { verified: false },
   { enabled: false },
   { existing: { sourceType: 'local', source: '/custom/plugin' } },
+  { existing: { sourceType: 'git', source: 'https://github.com/someone/else.git' } },
+  { existing: { sourceType: 'local', source: EARLIER_PLUGIN_REPOSITORY } },
 ]) {
   test(`records false and reports ${JSON.stringify(options)}`, async () => {
     const setup = fixture(options);
     assert.equal(await installCodexPlugin(setup.options), false);
     assert.deepEqual(setup.records, [false]);
     assert.equal(setup.messages.length, 1);
-    if (options.enabled === false || options.existing) assert.ok(!setup.calls.some((args) => args[0] === 'add'));
+    if (options.enabled === false || options.existing) assert.ok(!setup.calls.some((args) => args[0] === 'add' || args[1] === 'remove'));
+    if (options.existing) assert.match(setup.messages[0], /INSTALL011 The Renku marketplace uses a different source/);
   });
 }
 
@@ -96,7 +113,7 @@ export async function recordCodexPluginInstallation(installed) {
     : '#!/bin/sh\nfor arg in "$@"; do if [ "$arg" = --help ]; then echo "--json --ref"; exit 0; fi; done\necho "Network unavailable" >&2\nexit 1\n', { mode: 0o755 });
   const script = path.join(distribution, 'install-codex-plugin.mjs');
   copyFileSync(new URL('../../distribution/install-codex-plugin.mjs', import.meta.url), script);
-  for (const file of ['codex-cli.mjs', 'codex-app-server.mjs', 'codex-plugin-connections.mjs']) {
+  for (const file of ['codex-cli.mjs', 'codex-app-server.mjs', 'codex-plugin-connections.mjs', 'earlier-plugin-source.mjs']) {
     copyFileSync(new URL(`../../distribution/${file}`, import.meta.url), path.join(distribution, file));
   }
   const state = path.join(root, 'recorded.json');

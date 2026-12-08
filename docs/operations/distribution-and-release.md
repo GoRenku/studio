@@ -137,6 +137,12 @@ codex plugin add renku@renku --json
 codex plugin list --json
 ```
 
+When Codex's `renku` marketplace still has the source Renku v0.1.37 added,
+`https://github.com/GoRenku/studio-skills.git`, setup first runs
+`codex plugin marketplace remove renku --json`, then the commands above, and
+reports "Moved Renku's plugin to its new source." once. That address is named
+only in `distribution/earlier-plugin-source.mjs`.
+
 It checks installed/enabled state, then sets the plugin's two connection
 switches through Codex's own `config/value/write` request to `codex
 app-server` (`distribution/codex-plugin-connections.mjs`): the local panel
@@ -144,7 +150,7 @@ connection `renku` on, and `renku-cloud` off unless Codex already holds a
 Renku Cloud sign-in. It writes only switches that aren't set yet. A failed
 switch is reported with `INSTALL014` and records false. Only then does Core
 record `codex-plugin.json` beside the platform config. CLI absence or unsupported plugin commands records false
-and skips this step. Conflicting sources, disabled plugins, network errors and
+and skips this step. Any other marketplace source, disabled plugins, network errors and
 failed verification are reported with `INSTALL011`; Claude setup still
 runs. Core state failures use `CONFIG017`. Codex CLI is never installed by Renku.
 Both `renku update` and `renku update skills` repeat the plugin step.
@@ -169,36 +175,136 @@ Desktop cache layouts remain observed application details, not a stable API:
 - Mac: `~/Library/Application Support/Claude/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude`.
 - Windows: `%APPDATA%\Claude\claude-code\<version>\<hash>\claude.exe`.
 
-`checkout.mjs` clones `https://github.com/GoRenku/renku-plugin.git` into
-`<install-root>/plugins/claude/renku`. On subsequent setup/update runs it checks
-the origin and clean working tree, fetches the remote default branch, and
-fast-forwards without overwriting local work. The checkout survives runtime
-version changes. Both platforms use this same flow.
+Renku keeps two folders for Claude under `<install-root>/plugins/claude`
+([ADR 0148](../decisions/0148-leave-renku-cloud-out-of-renkus-claude-plugin-folder-until-sign-in.md)):
 
-`plugin.mjs` registers that directory using public marketplace add/update and
-plugin install/update commands, then verifies enabled user scope and the
-checked-out plugin version. Plugin releases must bump the manifest version;
-`renku update` and `renku update skills` refresh the local marketplace source.
-It inherits `CLAUDE_CONFIG_DIR`, preserves disabled plugins and conflicting
-marketplace sources, and reports `INSTALL013` when setup cannot complete.
-Opening Desktop's Code tab or updating Desktop may be necessary to initialize
-a compatible runtime. Start a new local Code session after successful setup.
+- `source/` is a clean clone of `https://github.com/GoRenku/renku-plugin.git`,
+  owned by `checkout.mjs`. On later setup and update runs it checks the origin
+  and a clean working tree, fetches the remote default branch, and
+  fast-forwards without overwriting local work. It reads the plugin manifest
+  at `renku/.claude-plugin/plugin.json`, where the published plugin keeps it.
+  Setup never edits this clone.
+- `renku/` is the folder Claude's `renku` marketplace points at, owned by
+  `plugin-folder.mjs`. Setup builds it from `source/`: the marketplace file
+  `.claude-plugin/marketplace.json` and the plugin folder `renku/`, with the
+  connection file the manifest names in `mcpServers` written with or without
+  the `renku-cloud` entry. It is built in a new folder beside `renku/` and then
+  put in its place; a failure keeps the earlier folder as it was. Claude reads
+  a local-folder marketplace in place at every session start, so the next
+  session loads what setup built.
+
+Both folders survive runtime version changes, and both platforms use the same
+flow. The platform installers pass `<install-root>/plugins/claude/renku` to
+`plugin.mjs`, which runs these steps in order:
+
+1. Reads `claude plugin list` and stops when `renku@renku` is disabled.
+2. Reads Claude's `renku` marketplace. Renku's folder, or no marketplace, goes
+   on. `GoRenku/renku-plugin` on GitHub, which a Renku Cloud person adds by
+   hand, is replaced in step 6. Any other source is refused and kept.
+3. Decides whether Renku Cloud goes into the folder: yes when the built folder
+   already has the `renku-cloud` entry, or when
+   `claude mcp get plugin:renku:renku-cloud` reports it connected; otherwise
+   no.
+4. Updates `source/`.
+5. Builds `renku/`. When `renku/` is still the clone Renku v0.1.37 made of
+   `https://github.com/GoRenku/studio-skills.git`, with no local changes and
+   no commits of its own, the build replaces it and setup reports "Moved
+   Renku's plugin to its new source." once. A clone with changes or commits, a
+   clone of another origin, or files Renku did not put there are kept, and
+   setup stops.
+6. Runs `claude plugin marketplace remove renku` when the marketplace was the
+   published one on GitHub. Then `claude plugin marketplace update renku` for
+   Renku's folder, or `claude plugin marketplace add <folder>`.
+7. Runs `claude plugin update renku@renku --scope user` when a user-scope
+   install exists and the marketplace was not replaced in step 6, and
+   `claude plugin install renku@renku --scope user` otherwise. Then it
+   verifies enabled user scope and the version in `source/`'s manifest.
+
+Plugin releases must bump the manifest version; `renku update` and
+`renku update skills` refresh `source/` and rebuild `renku/`. Setup inherits
+`CLAUDE_CONFIG_DIR` and changes Claude only through `claude plugin` and
+`claude mcp` commands: no file under `distribution/` opens a Claude settings
+file (`scripts/release/distribution-boundaries.test.mjs`). Every failure is
+reported with `INSTALL013`. On Windows, an open Claude session can stop the
+folder replacement: setup keeps the earlier folder and says to close Claude
+and run `renku update skills`. Opening Desktop's Code tab or updating Desktop
+may be necessary to initialize a compatible runtime. Start a new local Code
+session after successful setup.
+
+**Renku Cloud first, then Renku on the computer.** A person who added the
+plugin from `GoRenku/renku-plugin` in Claude and then installs Renku ends with
+the plugin read from Renku's folder (steps 2 and 6). When Claude reports
+Renku Cloud connected, the folder keeps the `renku-cloud` entry; otherwise it
+is left out until `renku cloud sign-in`. A plugin on the person's Claude
+account, added on claude.ai, is not touched by setup.
 
 Existing loose skill files and their enabled/disabled settings are unchanged.
 WSL and Cowork remain outside this native plugin setup scope.
 
-Run `RENKU_TEST_CLAUDE_DESKTOP=1 node --test scripts/release/claude-desktop-native.test.mjs`
-on native hosts for temporary-profile public-repository installation, repeat
-update, and a fixture version advancement verified through fresh Code command
-discovery. The test does not change the real
-Claude profile, send a model request, or prove Desktop UI behavior.
-See [ADR 0109](../decisions/0109-install-claude-desktop-plugin.md) and
-[ADR 0110](../decisions/0110-manage-claude-marketplace-checkout.md).
+See [ADR 0109](../decisions/0109-install-claude-desktop-plugin.md),
+[ADR 0110](../decisions/0110-manage-claude-marketplace-checkout.md) and
+[ADR 0148](../decisions/0148-leave-renku-cloud-out-of-renkus-claude-plugin-folder-until-sign-in.md).
 
 Renku owns the Git checkout to avoid Claude's Windows Git-marketplace
 finalization `EPERM` error, reproduced with cached CLI 2.1.289 and 2.1.288.
 The installer does not repair Claude's cache or change security settings.
 See plan 0224 for native verification evidence and Desktop UI acceptance limits.
+
+### Renku Cloud sign-in and sign-out in the AI apps
+
+`renku cloud sign-in` signs the computer in to Renku Cloud, then Core runs the
+installed product's `distribution/renku-cloud-connection.mjs connect`;
+`renku cloud sign-out` signs the computer out, then runs it with `disconnect`.
+Core passes `RENKU_INSTALL_ROOT`, from which the script finds
+`plugins/claude/renku`. A sign-in to another `--cloud-origin` leaves the AI
+apps as they are.
+
+| Step | Codex | Claude Code |
+|---|---|---|
+| `connect` | Switches `renku-cloud` on, then runs `codex mcp login renku-cloud`. | Puts the `renku-cloud` entry into Renku's folder, then runs `claude mcp login plugin:renku:renku-cloud`. |
+| `disconnect` | Runs `codex mcp logout renku-cloud`, then switches `renku-cloud` off. | Runs `claude mcp logout plugin:renku:renku-cloud`, then takes the entry out of Renku's folder. |
+
+- When Renku's folder has no `renku-cloud` entry, Claude does not know the
+  connection, so `disconnect` runs no logout and reports "Claude Code: Renku
+  Cloud was not on; nothing to sign out of."
+- When `plugins/claude/renku` is not a folder Renku built, Claude's plugin
+  comes from elsewhere and only the sign-in or sign-out runs.
+- An app that isn't on the computer is skipped with a line saying so.
+- Failures are reported with `INSTALL015`. Each sign-in opens in the browser.
+  A Claude session or Codex chat started after the change uses it.
+
+### Native acceptance tests
+
+`pnpm test:release` runs the setup and release script tests, and the release
+workflow runs it on all three runners (see
+[Optional GitHub Actions Release](#optional-github-actions-release)). The
+native acceptance tests run the real `claude` and `codex` in temporary
+profiles, and reach GitHub for the published and earlier plugin sources. They
+never use the real profile, copy credentials, send a model request, or prove
+Desktop UI behavior. Run them on a Mac and on the Windows PC before a release.
+
+`scripts/release/claude-desktop-native.test.mjs` covers a fresh install with
+no Renku Cloud connection in the folder, a fixture version advance, a
+Desktop-only runtime, the Windows command launcher, the move from a v0.1.37
+clone, the move from a GitHub `GoRenku/renku-plugin` marketplace, and a
+folder replacement while a Claude session is open.
+`scripts/release/codex-skills-native.test.mjs` covers a fresh install and
+repeat setup from `GoRenku/renku-plugin`, and the move from a v0.1.37
+marketplace.
+
+On a Mac, in Terminal:
+
+```bash
+RENKU_TEST_CLAUDE_DESKTOP=1 node --test scripts/release/claude-desktop-native.test.mjs
+RENKU_TEST_CODEX_EXECUTABLE="$(command -v codex)" RENKU_TEST_CODEX_PUBLIC_MARKETPLACE=1 node --test scripts/release/codex-skills-native.test.mjs
+```
+
+On the Windows PC, in PowerShell:
+
+```powershell
+$env:RENKU_TEST_CLAUDE_DESKTOP = '1'; node --test scripts/release/claude-desktop-native.test.mjs
+$env:RENKU_TEST_CODEX_EXECUTABLE = (Get-Command codex).Source; $env:RENKU_TEST_CODEX_PUBLIC_MARKETPLACE = '1'; node --test scripts/release/codex-skills-native.test.mjs
+```
 
 ### 3. Start Studio
 
@@ -306,7 +412,9 @@ tag. Publish then:
    packaged Studio server module for the native host target, while structurally
    verifying the bundled Node runtime,
    better-sqlite3 prebuild, esbuild package, release metadata, and content
-   boundary for cross-packaged targets;
+   boundary for cross-packaged targets. Every product must bundle its setup
+   scripts in `distribution/`, among them `earlier-plugin-source.mjs` and
+   `claude/plugin-folder.mjs`; a missing one fails with `RELEASE025`;
 5. records `runtime` or `structural` verification evidence for every artifact;
 6. packages all three target products;
 7. pushes `main` and the annotated tag;
@@ -415,6 +523,9 @@ the download channel and product remain beta.
 
 The retained `.github/workflows/release.yml` builds one self-contained Node 24
 artifact natively for each of `darwin-arm64`, `darwin-x64`, and `win32-x64`.
+Each build job, on `macos-14`, `macos-15-intel` and `windows-2025`, runs
+`pnpm test:release` after `pnpm build`, so the setup tests pass on macOS and
+Windows before a product is assembled.
 
 This is an optional future release path; `release:publish` does not invoke it.
 Explicit dispatch waits for completion and supports immutable-tag retry:
@@ -452,9 +563,8 @@ the installer from a terminal, so Windows does not replace its running Node bina
 
 ## Studio Skills Release
 
-Studio Skills uses the version in `.codex-plugin/plugin.json`; the versions in
-`.claude-plugin/plugin.json`, `.codex-plugin-cloud/plugin.json` and
-`.claude-plugin-cloud/plugin.json` must match. Its operator-only `package.json`
+Studio Skills uses the version in `.codex-plugin/plugin.json`; the version in
+`.claude-plugin/plugin.json` must match. Its operator-only `package.json`
 has no version and adds no runtime dependency.
 
 From a clean local `main` that exactly matches `origin/main`:
@@ -725,9 +835,12 @@ There is no built-in uninstaller yet. For default installation locations:
 
 First uninstall the Renku plugin through Claude's plugin interface, or use
 `claude plugin uninstall renku@renku --scope user` when a Claude CLI is available.
-Remove its marketplace registration through Claude as well before deleting the
-Renku-managed checkout. That checkout is under `plugins/claude/renku` in the
-installation root; it is not inside a versioned runtime directory.
+Remove its marketplace registration through Claude as well
+(`claude plugin marketplace remove renku`) before deleting Renku's Claude
+folders. Both, `plugins/claude/source` and `plugins/claude/renku`, are under
+`plugins/claude` in the installation root; they are not inside a versioned
+runtime directory. In Codex, run `codex plugin remove renku@renku`, then
+`codex plugin marketplace remove renku`.
 
 - macOS: stop Studio; remove `~/.local/share/renku` and the
   `~/.local/bin/renku` launcher. Remove the marked Renku PATH block from the shell
@@ -745,7 +858,7 @@ installation root; it is not inside a versioned runtime directory.
   Select only Renku skills and repeat for each installation scope and agent, or
   remove their individual folders from the selected agents' skill directories.
   Do not delete the agents' entire shared skills folders.
-- On Windows, also remove `%LOCALAPPDATA%\Renku\plugins\claude\renku` after
+- On Windows, also remove `%LOCALAPPDATA%\Renku\plugins\claude` after
   unregistering the Claude marketplace. Keep other agents' directories intact.
 - Preserve the Project Library, including the default `~/Movies/Renku` on macOS
   or `%USERPROFILE%\Videos\Renku` on Windows, and any custom Project locations.

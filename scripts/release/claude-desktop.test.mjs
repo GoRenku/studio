@@ -7,6 +7,9 @@ import test from 'node:test';
 import { findClaudeCli } from '../../distribution/claude/discovery.mjs';
 import { installClaudePlugin } from '../../distribution/claude/plugin.mjs';
 import { claudeCommand } from '../../distribution/claude/command.mjs';
+import { prepareClaudeMarketplaceCheckout } from '../../distribution/claude/checkout.mjs';
+import { buildClaudePluginFolder } from '../../distribution/claude/plugin-folder.mjs';
+import { claudeMarketplaceFixture } from './fixtures/claude-marketplace.mjs';
 
 test('script entrypoint reports Desktop absence through a linked installation path', () => {
   const root = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'renku-claude-entry-')));
@@ -15,7 +18,8 @@ test('script entrypoint reports Desktop absence through a linked installation pa
   copyFileSync(new URL('../../distribution/claude/plugin.mjs', import.meta.url), path.join(release, 'plugin.mjs'));
   copyFileSync(new URL('../../distribution/claude/command.mjs', import.meta.url), path.join(release, 'command.mjs'));
   writeFileSync(path.join(release, 'discovery.mjs'), 'export function findClaudeCli() { return null; }\n');
-  writeFileSync(path.join(release, 'checkout.mjs'), 'export function prepareClaudeMarketplaceCheckout() { throw new Error("Unexpected checkout"); }\n');
+  writeFileSync(path.join(release, 'checkout.mjs'), 'export function prepareClaudeMarketplaceCheckout() { throw new Error("Unexpected checkout"); }\nexport function claudePluginSourcePath() { throw new Error("Unexpected checkout"); }\n');
+  writeFileSync(path.join(release, 'plugin-folder.mjs'), 'export const CLAUDE_RENKU_CLOUD_CONNECTION = "plugin:renku:renku-cloud";\nexport function buildClaudePluginFolder() { throw new Error("Unexpected folder"); }\nexport function readClaudePluginFolderCloudConnection() { throw new Error("Unexpected folder"); }\n');
   const current = path.join(root, 'current');
   symlinkSync(release, current, process.platform === 'win32' ? 'junction' : 'dir');
   for (const directory of [release, current]) {
@@ -134,20 +138,41 @@ test('Windows registration query is UTF-8 and preserves malformed registration a
   assert.throws(() => findClaudeCli({ ...options, execute: () => ({ status: 0, stdout: '{}' }) }), /INSTALL013.*registration/);
 });
 
-function pluginFixture({ installed = [], marketplaces = [], mutation = { outcome: 'ok' }, verified = [{ id: 'renku@renku', scope: 'user', enabled: true, version: '0.1.0' }], failedCommand } = {}) {
+const MCP_STATUS = {
+  connected: { status: 0, stdout: 'plugin:renku:renku-cloud:\r\n  Scope: Dynamic config\r\n  Status: \u2714 Connected\r\n  Type: http\r\n' },
+  'needs authentication': { status: 0, stdout: 'plugin:renku:renku-cloud:\n  Status: ! Needs authentication\n' },
+  failed: { status: 0, stdout: 'plugin:renku:renku-cloud:\n  Status: \u2718 Failed to connect\n' },
+  missing: { status: 1, stdout: 'No MCP server named "plugin:renku:renku-cloud". Run `claude mcp add` to add one.\n' },
+};
+
+/** The arguments of a Windows `.cmd` launch, read back from its encoded PowerShell script: `& 'launcher' 'argument' ...`. */
+function launcherArguments(args) {
+  const script = Buffer.from(args.at(-1), 'base64').toString('utf16le');
+  const launch = script.slice(script.indexOf('& '));
+  return [...launch.matchAll(/'((?:[^']|'')*)'/g)].map((match) => match[1].replaceAll("''", "'")).slice(1);
+}
+
+function pluginFixture({ installed = [], marketplaces = [], mutation = { outcome: 'ok' }, verified = [{ id: 'renku@renku', scope: 'user', enabled: true, version: '0.1.0' }], failedCommand, mcpStatus = 'missing', movedFromEarlierSource = false, marketplaceDirectory = path.resolve('/temporary marketplace'), platform, executable = '/native cache/claude' } = {}) {
   const calls = [];
+  const events = [];
   const reports = [];
+  const builds = [];
   let lists = 0;
-  const env = { CLAUDE_CONFIG_DIR: '/temporary profile' };
+  const env = { CLAUDE_CONFIG_DIR: '/temporary profile', SystemRoot: 'C:\\Windows' };
   const options = {
-    marketplaceDirectory: path.resolve('/temporary marketplace'),
-    prepare: (directory) => ({ directory, version: '0.1.0' }),
-    discover: () => '/native cache/claude', env, report: (message) => reports.push(message),
-    execute(file, args, settings) {
-      assert.equal(file, '/native cache/claude');
+    marketplaceDirectory, platform,
+    prepare: (directory) => { events.push(['prepare', directory]); return { directory, version: '0.1.0' }; },
+    build: (request) => { events.push(['build']); builds.push(request); return { directory: request.folder, movedFromEarlierSource }; },
+    discover: () => executable, env, report: (message) => reports.push(message),
+    execute(file, launched, settings) {
       assert.equal(settings.env, env);
-      calls.push(args.slice(1));
+      const args = platform === 'win32' ? launcherArguments(launched) : launched;
+      assert.equal(file, platform === 'win32' ? 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe' : executable);
+      const call = args[0] === 'plugin' ? args.slice(1) : args;
+      calls.push(call);
+      events.push(call);
       if (args[1] === failedCommand) return { status: 1, stderr: 'network failure' };
+      if (args[0] === 'mcp') return MCP_STATUS[mcpStatus];
       let stdout = '';
       if (args[1] === 'list') stdout = JSON.stringify(lists++ === 0 ? installed : verified);
       else if (args[1] === 'marketplace' && args[2] === 'list') stdout = JSON.stringify(marketplaces);
@@ -155,37 +180,94 @@ function pluginFixture({ installed = [], marketplaces = [], mutation = { outcome
       return { status: 0, stdout };
     },
   };
-  return { options, calls, reports };
+  return { options, calls, events, reports, builds };
 }
+
+const publishedMarketplace = { name: 'renku', source: 'github', repo: 'GoRenku/renku-plugin' };
+const folderMarketplace = { name: 'renku', source: 'directory', path: path.resolve('/temporary marketplace') };
 
 test('absent Desktop returns the distinct skip status', () => {
   assert.equal(installClaudePlugin({ discover: () => null }), 2);
 });
 
-test('fresh installation uses public marketplace and verifies enabled user scope', () => {
-  const { options, calls } = pluginFixture();
+test('fresh installation builds Renku\'s folder from the clone beside it, without Renku Cloud, and verifies enabled user scope', () => {
+  const { options, calls, events, builds } = pluginFixture();
   assert.equal(installClaudePlugin(options), 0);
   assert.deepEqual(calls, [
     ['list', '--json'], ['marketplace', 'list', '--json'],
     ['marketplace', 'add', options.marketplaceDirectory],
     ['install', 'renku@renku', '--scope', 'user', '--json'], ['list', '--json'],
   ]);
+  assert.deepEqual(events[2], ['prepare', path.join(path.dirname(options.marketplaceDirectory), 'source')]);
+  assert.deepEqual(builds.map(({ folder, cloudConnection }) => ({ folder, cloudConnection })), [{ folder: options.marketplaceDirectory, cloudConnection: false }]);
 });
 
-test('repeat setup refreshes marketplace and updates the user installation', () => {
-  const { options, calls } = pluginFixture({ installed: [{ id: 'renku@renku', scope: 'user', enabled: true }], marketplaces: [{ name: 'renku', source: 'directory', path: path.resolve('/temporary marketplace') }] });
+test('repeat setup rebuilds the folder, refreshes the marketplace and updates the user installation', () => {
+  const { options, calls, builds } = pluginFixture({ installed: [{ id: 'renku@renku', scope: 'user', enabled: true }], marketplaces: [folderMarketplace] });
   assert.equal(installClaudePlugin(options), 0);
-  assert.deepEqual(calls.slice(2, 4), [['marketplace', 'update', 'renku'], ['update', 'renku@renku', '--scope', 'user', '--json']]);
+  assert.deepEqual(calls.slice(2, 5), [['mcp', 'get', 'plugin:renku:renku-cloud'], ['marketplace', 'update', 'renku'], ['update', 'renku@renku', '--scope', 'user', '--json']]);
+  assert.equal(builds[0].cloudConnection, false);
+});
+
+test('Renku Cloud stays in when the folder already has it in', () => {
+  const fixture = claudeMarketplaceFixture();
+  const checkout = prepareClaudeMarketplaceCheckout(fixture.checkout, { repository: fixture.repository });
+  buildClaudePluginFolder({ checkout, folder: fixture.folder, cloudConnection: true });
+  const { options, calls, builds } = pluginFixture({ marketplaceDirectory: fixture.folder, marketplaces: [{ name: 'renku', source: 'directory', path: fixture.folder }], installed: [{ id: 'renku@renku', scope: 'user', enabled: true }] });
+  assert.equal(installClaudePlugin(options), 0);
+  assert.equal(builds[0].cloudConnection, true);
+  assert.ok(!calls.some((args) => args[0] === 'mcp'), 'the folder answers; Claude is not asked');
+});
+
+for (const [mcpStatus, cloudConnection] of [['connected', true], ['needs authentication', false], ['failed', false], ['missing', false]]) {
+  test(`an earlier folder moves with Renku Cloud ${cloudConnection ? 'in' : 'out'} when Claude reports it ${mcpStatus}`, () => {
+    const { options, builds, reports } = pluginFixture({ marketplaces: [folderMarketplace], installed: [{ id: 'renku@renku', scope: 'user', enabled: true }], mcpStatus, movedFromEarlierSource: true });
+    assert.equal(installClaudePlugin(options), 0);
+    assert.equal(builds[0].cloudConnection, cloudConnection);
+    assert.equal(reports.filter((line) => line === 'Moved Renku\'s plugin to its new source.').length, 1);
+    if (!cloudConnection) assert.ok(!reports.some((line) => /Renku Cloud/.test(line)), 'setup says nothing about Renku Cloud to a person who has not signed in');
+  });
+}
+
+for (const [mcpStatus, cloudConnection] of [['connected', true], ['needs authentication', false]]) {
+  test(`a GitHub GoRenku/renku-plugin marketplace is replaced by Renku's folder, Renku Cloud ${cloudConnection ? 'kept on' : 'off'} (${mcpStatus})`, () => {
+    const { options, events, builds, reports } = pluginFixture({ marketplaces: [publishedMarketplace], installed: [{ id: 'renku@renku', scope: 'user', enabled: true }], mcpStatus });
+    assert.equal(installClaudePlugin(options), 0);
+    assert.equal(builds[0].cloudConnection, cloudConnection);
+    const steps = events.map((event) => event.slice(0, 3).join(' '));
+    assert.deepEqual(steps.slice(2), [
+      'mcp get plugin:renku:renku-cloud', `prepare ${path.join(path.dirname(options.marketplaceDirectory), 'source')}`, 'build',
+      'marketplace remove renku', `marketplace add ${options.marketplaceDirectory}`, 'install renku@renku --scope', 'list --json',
+    ]);
+    assert.ok(!reports.some((line) => /Moved/.test(line)));
+  });
+}
+
+test('a GitHub marketplace is kept when the clone cannot be updated', () => {
+  const { options, calls, reports } = pluginFixture({ marketplaces: [publishedMarketplace] });
+  options.prepare = () => { throw new Error('Cannot prepare Claude marketplace: git clone failed'); };
+  assert.equal(installClaudePlugin(options), 1);
+  assert.ok(!calls.some((args) => args.includes('remove') || args.includes('add')));
+  assert.match(reports.at(-1), /^INSTALL013 /);
+});
+
+test('Windows command launchers run the Renku Cloud check and the replacement through PowerShell', () => {
+  const { options, calls, builds } = pluginFixture({ platform: 'win32', executable: 'C:\\Users\\O\'Brien\\claude.cmd', marketplaces: [publishedMarketplace], mcpStatus: 'connected' });
+  assert.equal(installClaudePlugin(options), 0);
+  assert.equal(builds[0].cloudConnection, true);
+  assert.deepEqual(calls.slice(2, 4), [['mcp', 'get', 'plugin:renku:renku-cloud'], ['marketplace', 'remove', 'renku']]);
 });
 
 for (const [name, fixture] of Object.entries({
   disabled: { installed: [{ id: 'renku@renku', scope: 'user', enabled: false }] },
   conflict: { marketplaces: [{ name: 'renku', source: 'github', repo: 'someone/else' }] },
+  'local folder elsewhere': { marketplaces: [{ name: 'renku', source: 'directory', path: path.resolve('/somewhere else') }] },
 })) {
   test(`${name} preserves existing user choices without mutation`, () => {
-    const { options, calls, reports } = pluginFixture(fixture);
+    const { options, calls, events, reports } = pluginFixture(fixture);
     assert.equal(installClaudePlugin(options), 1);
     assert.ok(calls.every((args) => args.includes('list')));
+    assert.ok(!events.some(([step]) => step === 'prepare' || step === 'build'));
     assert.match(reports.at(-1), /INSTALL013/);
   });
 }

@@ -56,6 +56,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - name: Setup and release script tests
+        run: pnpm test:release
       - name: Native database lifecycle regressions
         run: pnpm --dir packages/core exec vitest run src/server/database/lifecycle --no-file-parallelism
       - name: Download private Node runtime

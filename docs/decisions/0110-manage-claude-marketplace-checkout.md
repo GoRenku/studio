@@ -5,6 +5,7 @@ Date: 2026-10-07
 Status: accepted
 
 Checkout source updated by [ADR 0145](0145-one-renku-plugin.md): `https://github.com/GoRenku/renku-plugin.git`.
+Updated by [ADR 0148](0148-leave-renku-cloud-out-of-renkus-claude-plugin-folder-until-sign-in.md): the clone is `plugins/claude/source`, and Claude reads `plugins/claude/renku`, which Renku builds from it with `renku-cloud` left out until sign-in.
 
 Renku clones `https://github.com/GoRenku/studio-skills.git` into
 `<install-root>/plugins/claude/renku` and registers that directory through Claude's

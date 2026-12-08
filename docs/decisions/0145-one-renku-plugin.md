@@ -4,6 +4,8 @@ Date: 2026-11-27
 
 Status: accepted
 
+Updated by [ADR 0148](0148-leave-renku-cloud-out-of-renkus-claude-plugin-folder-until-sign-in.md): on a computer with Renku, Claude's `renku-cloud` connection stays out of the folder Claude reads until `renku cloud sign-in`.
+
 Implemented by [plan 0269](../../plans/active/0269-one-renku-plugin.md).
 Updates [ADR 0078](0078-use-independent-releases-and-codex-marketplace.md),
 [ADR 0106](0106-install-codex-plugin-and-route-generation-review.md),

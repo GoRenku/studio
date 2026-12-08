@@ -12,7 +12,7 @@ export const RENKU_CLOUD_MCP_SERVER = { name: 'renku-cloud', version: '1.0.0' };
  */
 const RENKU_CLOUD_MCP_GUIDANCE = [
   'Renku Cloud holds the person\'s Renku Cloud projects: each one\'s database and files are here, not in your working folder.',
-  'They may also have Renku on this computer: if you can run commands and `renku project list --json` runs, show the projects of both places, labelled Renku Cloud and This computer, with the current one of each (`project current --json`), and ask which one unless the person named one; then work where it is.',
+  'They may also have Renku on this computer: if you can run commands and `renku project list --json` runs, first, before any other command and also when the person names a project, list the projects of both places, labelled Renku Cloud and This computer, with the current one of each (`project current --json`); a named project that is in one place is worked on there and never in the other, a name that is in both places, by title or project name, is said to be in both and the person is asked which one before anything is read or changed, and with none named the person is asked which one; keep that place for the rest of the task.',
   'If `renku` does not run, work here and don\'t mention the computer.',
   'renku_command runs renku on the current Renku Cloud project; ["project", "list", "--json"] lists them.',
   'A file the person asks for in their project goes up with renku_upload; renku_download brings project files to your computer, and renku_view previews images.',

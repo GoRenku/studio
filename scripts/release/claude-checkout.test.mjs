@@ -5,13 +5,13 @@ import test from 'node:test';
 import { prepareClaudeMarketplaceCheckout } from '../../distribution/claude/checkout.mjs';
 import { claudeMarketplaceFixture } from './fixtures/claude-marketplace.mjs';
 
-test('checkout clones and fast-forwards the remote default branch across plugin versions', () => {
+test('checkout clones and fast-forwards the remote default branch across plugin versions, in the published layout', () => {
   const fixture = claudeMarketplaceFixture();
   const options = { repository: fixture.repository };
   assert.equal(prepareClaudeMarketplaceCheckout(fixture.checkout, options).version, '0.1.0');
   fixture.release('0.2.0', 'updated-command');
   assert.equal(prepareClaudeMarketplaceCheckout(fixture.checkout, options).version, '0.2.0');
-  assert.match(readFileSync(path.join(fixture.checkout, 'skills/updated-command/SKILL.md'), 'utf8'), /0.2.0/);
+  assert.match(readFileSync(path.join(fixture.checkout, 'renku/skills/updated-command/SKILL.md'), 'utf8'), /0.2.0/);
   assert.equal(prepareClaudeMarketplaceCheckout(fixture.checkout, options).version, '0.2.0');
 });
 

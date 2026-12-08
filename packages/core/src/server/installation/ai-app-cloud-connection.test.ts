@@ -21,6 +21,11 @@ describe('Renku Cloud in the AI apps', () => {
     expect(spawnSync).toHaveBeenNthCalledWith(2, process.execPath, ['/custom/product/distribution/renku-cloud-connection.mjs', 'disconnect'], expect.objectContaining({ stdio: ['inherit', process.stderr, 'inherit'] }));
   });
 
+  it('passes the install folder, which holds Renku\'s Claude plugin folder', () => {
+    connectAiAppsToRenkuCloud();
+    expect(spawnSync).toHaveBeenCalledWith(process.execPath, expect.any(Array), expect.objectContaining({ env: expect.objectContaining({ RENKU_INSTALL_ROOT: '/custom/root' }) }));
+  });
+
   it('fails with a structured error when the setup step does not complete', () => {
     vi.mocked(spawnSync).mockReturnValue({ status: 1 } as ReturnType<typeof spawnSync>);
     expect(() => connectAiAppsToRenkuCloud()).toThrow(StructuredError);

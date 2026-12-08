@@ -119,8 +119,10 @@ describe('what the agent is told about the plugin', () => {
 
   it('tells an agent that has read no skill that the computer may hold projects too', () => {
     const guidance = renkuCloudMcpInstructions(null, 'other');
-    expect(guidance).toContain('if you can run commands and `renku project list --json` runs, show the projects of both places, labelled Renku Cloud and This computer');
-    expect(guidance).toContain('ask which one unless the person named one');
+    expect(guidance).toContain('if you can run commands and `renku project list --json` runs, first, before any other command and also when the person names a project, list the projects of both places, labelled Renku Cloud and This computer');
+    expect(guidance).toContain('a named project that is in one place is worked on there and never in the other');
+    expect(guidance).toContain('a name that is in both places, by title or project name, is said to be in both and the person is asked which one before anything is read or changed');
+    expect(guidance).toContain('keep that place for the rest of the task');
     expect(guidance).toContain('If `renku` does not run, work here and don\'t mention the computer.');
   });
 });

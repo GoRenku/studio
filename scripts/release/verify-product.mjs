@@ -62,7 +62,10 @@ export function verifyProductStructure(productRoot) {
   if (!existsSync(path.join(productRoot, 'distribution', 'codex-cli.mjs'))) {
     throw new Error(`RELEASE025 Missing bundled Codex CLI discovery for ${target.id}.`);
   }
-  for (const name of ['discovery.mjs', 'command.mjs', 'checkout.mjs', 'plugin.mjs']) {
+  if (!existsSync(path.join(productRoot, 'distribution', 'earlier-plugin-source.mjs'))) {
+    throw new Error(`RELEASE025 Missing bundled earlier plugin source for ${target.id}.`);
+  }
+  for (const name of ['discovery.mjs', 'command.mjs', 'checkout.mjs', 'plugin-folder.mjs', 'plugin.mjs']) {
     if (!existsSync(path.join(productRoot, 'distribution', 'claude', name))) {
       throw new Error(`RELEASE025 Missing bundled Claude plugin module ${name} for ${target.id}.`);
     }
