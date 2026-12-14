@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from 'react';
-import type { StudioSelection } from '@gorenku/studio-core/client';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { STUDIO_CONNECTION_PING, type StudioSelection } from '@gorenku/studio-core/client';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './app';
 import { ThemeProvider } from './theme-provider';
@@ -10,6 +10,11 @@ import type {
   ProjectShellWithHttp,
   StudioAssetFileResponse,
 } from '@/services/studio-project-contracts';
+import type {
+  StudioBrowserPresence,
+  StudioConnectionEventsMessage,
+  StudioEvent,
+} from '@/services/studio-current-contracts';
 
 const readRenkuSetupMock = vi.hoisted(() => vi.fn());
 
@@ -27,6 +32,9 @@ describe('App', () => {
       storageRoot: '/tmp/projects',
     });
     vi.useRealTimers();
+    StudioConnectionStandIn.opened = [];
+    StudioConnectionStandIn.history = [];
+    vi.stubGlobal('WebSocket', StudioConnectionStandIn);
     window.history.pushState({}, '', '/');
     window.__RENKU_STUDIO_BOOTSTRAP__ = { studioApiToken: 'test-token' };
     Object.defineProperty(window, 'matchMedia', {
@@ -343,14 +351,8 @@ describe('App', () => {
       if (url === '/studio-api/studio/events/current') {
         return jsonResponse(emptyStudioCurrent());
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-changes'
-      ) {
-        return jsonResponse({});
-      }
-      if (url.startsWith('/studio-api/studio/events')) {
-        return jsonResponse({ events: [], nextCursor: '0', warnings: [] });
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       return jsonResponse({});
     });
@@ -472,6 +474,9 @@ describe('App', () => {
 
   it('does not replay historical focus requests when opening the project library route', async () => {
     let selectWasCalled = false;
+    StudioConnectionStandIn.history = [
+      focusRequestedEvent('studio_event_old_focus', { type: 'projectInformation' }),
+    ];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = requestUrl(input);
       if (url === '/studio-api/projects') {
@@ -482,50 +487,36 @@ describe('App', () => {
           },
         });
       }
+      if (url === '/studio-api/projects/constantinople') {
+        return jsonResponse({ project: makeProject() });
+      }
+      if (url === '/studio-api/studio/events/focus-requests/validate') {
+        return jsonResponse({ valid: true });
+      }
       if (url === '/studio-api/studio/events/current') {
         return jsonResponse(emptyStudioCurrent());
       }
-      if (url === '/studio-api/studio/events/browser-sessions/active') {
-        return jsonResponse({});
-      }
-      if (url === '/studio-api/studio/events') {
-        return jsonResponse({
-          events: [
-            {
-              id: 'studio_event_old_focus',
-              type: 'studio.focusRequested',
-              createdAt: '2026-05-11T00:00:00.000Z',
-              projectRef: {
-                name: 'constantinople',
-                id: 'project_test0001',
-                storageRoot: '/tmp',
-              },
-              focus: {
-                screen: 'movieStudio',
-                selection: { type: 'projectInformation' },
-              },
-            },
-          ],
-          nextCursor: '100',
-          warnings: [],
-        });
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       if (url.includes('/select')) {
         selectWasCalled = true;
       }
-      return jsonResponse({ events: [], nextCursor: '100', warnings: [] });
+      return jsonResponse({});
     });
 
     renderApp();
 
     await screen.findByText('Project Library');
+    const connection = await openedStudioConnection();
+    expect(connection.messages()[0]).not.toHaveProperty('after');
+    await deliverAndWaitUntilApplied(connection, []);
     expect(window.location.pathname).toBe('/');
     expect(selectWasCalled).toBe(false);
   });
 
   it('lets fresh coordination focus requests navigate through the project route', async () => {
     let selectWasCalled = false;
-    let eventReadCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, _init) => {
       const url = requestUrl(input);
       if (url === '/studio-api/projects') {
@@ -545,41 +536,11 @@ describe('App', () => {
       if (url === '/studio-api/studio/events/focus-requests/validate') {
         return jsonResponse({ valid: true });
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-changes'
-      ) {
-        return jsonResponse({});
-      }
       if (url === '/studio-api/studio/events/focus-failures') {
         return jsonResponse({});
       }
-      if (url.startsWith('/studio-api/studio/events')) {
-        eventReadCount += 1;
-        return jsonResponse(
-          eventReadCount === 1
-            ? { events: [], nextCursor: '100', warnings: [] }
-            : {
-                events: [
-                  {
-                    id: 'studio_event_new_focus',
-                    type: 'studio.focusRequested',
-                    createdAt: '2026-05-11T00:00:00.000Z',
-                    projectRef: {
-                      name: 'constantinople',
-                      id: 'project_test0001',
-                      storageRoot: '/tmp',
-                    },
-                    focus: {
-                      screen: 'movieStudio',
-                      selection: { type: 'projectInformation' },
-                    },
-                  },
-                ],
-                nextCursor: '200',
-                warnings: [],
-              }
-        );
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       if (url.includes('/select')) {
         selectWasCalled = true;
@@ -589,10 +550,13 @@ describe('App', () => {
 
     renderApp();
 
+    const connection = await openedStudioConnection();
+    connection.deliver([
+      focusRequestedEvent('studio_event_new_focus', { type: 'projectInformation' }),
+    ]);
     await waitFor(() => {
-      expect(eventReadCount).toBeGreaterThan(1);
       expect(window.location.pathname).toBe('/projects/constantinople');
-    }, { timeout: 2_500 });
+    });
     await screen.findByText('Screenplay');
     expect(selectWasCalled).toBe(false);
   });
@@ -669,9 +633,7 @@ describe('App', () => {
   ] satisfies Array<[string, StudioSelection, string]>)(
     'routes CLI-style pending focus requests for %s to the canonical URL',
     async (_label, selection, expectedPath) => {
-    const reportedAppliedRequestIds: string[] = [];
-    const reportedAppliedFocuses: unknown[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = requestUrl(input);
       if (url === '/studio-api/projects') {
         return jsonResponse({
@@ -711,22 +673,11 @@ describe('App', () => {
       if (url === '/studio-api/studio/events/focus-requests/validate') {
         return jsonResponse({ valid: true });
       }
-      if (url === '/studio-api/studio/events/focus-changes') {
-        const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (body.appliedRequestId) {
-          reportedAppliedRequestIds.push(body.appliedRequestId);
-          reportedAppliedFocuses.push(body.focus);
-        }
+      if (url === '/studio-api/studio/events/focus-failures') {
         return jsonResponse({});
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-failures'
-      ) {
-        return jsonResponse({});
-      }
-      if (url.startsWith('/studio-api/studio/events')) {
-        return jsonResponse({ events: [], nextCursor: '100', warnings: [] });
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       return jsonResponse({});
     });
@@ -737,9 +688,9 @@ describe('App', () => {
       expect(currentTestRoutePath()).toBe(expectedPath);
     }, { timeout: 2_500 });
     await waitFor(() => {
-      expect(reportedAppliedRequestIds).toContain('studio_event_selection_focus');
+      expect(appliedFocusReports().map((report) => report.appliedRequestId)).toContain('studio_event_selection_focus');
     });
-    expect(reportedAppliedFocuses).toContainEqual({
+    expect(appliedFocusReports().map((report) => report.presence.focus)).toContainEqual({
       screen: 'movieStudio',
       selection,
     });
@@ -751,7 +702,6 @@ describe('App', () => {
       '',
       '/projects/constantinople/scenes/scene_1_1?shot=shot_001'
     );
-    const reportedAppliedRequestIds: string[] = [];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = requestUrl(input);
       if (url === '/studio-api/projects') {
@@ -797,21 +747,11 @@ describe('App', () => {
       if (url === '/studio-api/studio/events/focus-requests/validate') {
         return jsonResponse({ valid: true });
       }
-      if (url === '/studio-api/studio/events/focus-changes') {
-        const body = requestJsonBody<{ appliedRequestId?: string }>(init);
-        if (body.appliedRequestId) {
-          reportedAppliedRequestIds.push(body.appliedRequestId);
-        }
+      if (url === '/studio-api/studio/events/focus-failures') {
         return jsonResponse({});
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-failures'
-      ) {
-        return jsonResponse({});
-      }
-      if (url.startsWith('/studio-api/studio/events')) {
-        return jsonResponse({ events: [], nextCursor: '100', warnings: [] });
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       return jsonResponse({});
     });
@@ -824,16 +764,13 @@ describe('App', () => {
       );
     }, { timeout: 2_500 });
     await waitFor(() => {
-      expect(reportedAppliedRequestIds).toContain('studio_event_scene_focus');
+      expect(appliedFocusReports().map((report) => report.appliedRequestId)).toContain('studio_event_scene_focus');
     });
   });
 
-  it('applies only the newest focus request from a polling batch', async () => {
-    let eventReadCount = 0;
+  it('applies only the newest focus request in one events message', async () => {
     let validationCount = 0;
-    const reportedAppliedRequestIds: string[] = [];
-    const reportedAppliedFocuses: unknown[] = [];
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = requestUrl(input);
       if (url === '/studio-api/projects') {
         return jsonResponse({
@@ -853,73 +790,28 @@ describe('App', () => {
         validationCount += 1;
         return jsonResponse({ valid: true });
       }
-      if (url === '/studio-api/studio/events/focus-changes') {
-        const body = init?.body ? JSON.parse(String(init.body)) : {};
-        if (body.appliedRequestId) {
-          reportedAppliedRequestIds.push(body.appliedRequestId);
-          reportedAppliedFocuses.push(body.focus);
-        }
-        return jsonResponse({});
-      }
-      if (url === '/studio-api/studio/events/browser-sessions/active') {
-        return jsonResponse({});
-      }
-      if (url.startsWith('/studio-api/studio/events')) {
-        eventReadCount += 1;
-        return jsonResponse(
-          eventReadCount === 1
-            ? { events: [], nextCursor: '100', warnings: [] }
-            : {
-                events: [
-                  {
-                    id: 'studio_event_old_focus',
-                    type: 'studio.focusRequested',
-                    createdAt: '2026-05-11T00:00:00.000Z',
-                    projectRef: {
-                      name: 'constantinople',
-                      id: 'project_test0001',
-                      storageRoot: '/tmp',
-                    },
-                    focus: {
-                      screen: 'movieStudio',
-                      selection: { type: 'storyArc' },
-                    },
-                  },
-                  {
-                    id: 'studio_event_new_focus',
-                    type: 'studio.focusRequested',
-                    createdAt: '2026-05-11T00:00:01.000Z',
-                    projectRef: {
-                      name: 'constantinople',
-                      id: 'project_test0001',
-                      storageRoot: '/tmp',
-                    },
-                    focus: {
-                      screen: 'movieStudio',
-                      selection: { type: 'projectInformation' },
-                    },
-                  },
-                ],
-                nextCursor: '200',
-                warnings: [],
-              }
-        );
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       return jsonResponse({});
     });
 
     renderApp();
 
+    const connection = await openedStudioConnection();
+    connection.deliver([
+      focusRequestedEvent('studio_event_old_focus', { type: 'storyArc' }),
+      focusRequestedEvent('studio_event_new_focus', { type: 'projectInformation' }),
+    ]);
     await waitFor(() => {
-      expect(eventReadCount).toBeGreaterThan(1);
       expect(window.location.pathname).toBe('/projects/constantinople');
-    }, { timeout: 2_500 });
+    });
     await waitFor(() => {
-      expect(reportedAppliedRequestIds).toContain('studio_event_new_focus');
+      expect(appliedFocusReports().map((report) => report.appliedRequestId)).toContain('studio_event_new_focus');
     });
     expect(validationCount).toBe(1);
-    expect(reportedAppliedRequestIds).not.toContain('studio_event_old_focus');
-    expect(reportedAppliedFocuses).toContainEqual({
+    expect(appliedFocusReports().map((report) => report.appliedRequestId)).not.toContain('studio_event_old_focus');
+    expect(appliedFocusReports().map((report) => report.presence.focus)).toContainEqual({
       screen: 'movieStudio',
       selection: { type: 'projectInformation' },
     });
@@ -940,8 +832,8 @@ describe('App', () => {
       if (url === '/studio-api/projects/constantinople') {
         return jsonResponse({ project: makeProject() });
       }
-      if (url === '/studio-api/studio/events') {
-        return jsonResponse({ events: [], nextCursor: '100', warnings: [] });
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       if (url === '/studio-api/studio/events/current') {
         return jsonResponse({
@@ -965,12 +857,6 @@ describe('App', () => {
       if (url === '/studio-api/studio/events/focus-requests/validate') {
         return jsonResponse({ valid: true });
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-changes'
-      ) {
-        return jsonResponse({});
-      }
       if (url === '/studio-api/studio/events/focus-failures') {
         return jsonResponse({});
       }
@@ -989,8 +875,7 @@ describe('App', () => {
     expect(selectWasCalled).toBe(false);
   });
 
-  it('does not apply a startup pending focus request again when it appears in polling', async () => {
-    let eventReadCount = 0;
+  it('does not apply a startup pending focus request again when it arrives over the connection', async () => {
     let validationCount = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = requestUrl(input);
@@ -1028,44 +913,11 @@ describe('App', () => {
         validationCount += 1;
         return jsonResponse({ valid: true });
       }
-      if (
-        url === '/studio-api/studio/events/browser-sessions/active' ||
-        url === '/studio-api/studio/events/focus-changes'
-      ) {
-        return jsonResponse({});
-      }
       if (url === '/studio-api/studio/events/focus-failures') {
         return jsonResponse({});
       }
-      if (url.startsWith('/studio-api/studio/events')) {
-        eventReadCount += 1;
-        return jsonResponse(
-          eventReadCount === 1
-            ? { events: [], nextCursor: '100', warnings: [] }
-            : eventReadCount === 2
-              ? {
-                  events: [
-                    {
-                      id: 'studio_event_pending_focus',
-                      type: 'studio.focusRequested',
-                      createdAt: '2026-05-12T00:00:00.000Z',
-                      projectRef: {
-                        name: 'constantinople',
-                        id: 'project_test0001',
-                        storageRoot: '/tmp',
-                      },
-                      focus: {
-                        screen: 'movieStudio',
-                        selection: { type: 'projectInformation' },
-                      },
-                      refresh: { project: true },
-                    },
-                  ],
-                  nextCursor: '200',
-                  warnings: [],
-                }
-              : { events: [], nextCursor: '200', warnings: [] }
-        );
+      if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+        return jsonResponse({ requestEventIds: [], previews: [] });
       }
       return jsonResponse({});
     });
@@ -1077,8 +929,11 @@ describe('App', () => {
     });
     await screen.findByText('Project Name');
     await waitFor(() => {
-      expect(eventReadCount).toBeGreaterThan(1);
-    }, { timeout: 2_500 });
+      expect(appliedFocusReports().map((report) => report.appliedRequestId)).toContain('studio_event_pending_focus');
+    });
+    await deliverAndWaitUntilApplied(await openedStudioConnection(), [
+      focusRequestedEvent('studio_event_pending_focus', { type: 'projectInformation' }),
+    ]);
     expect(validationCount).toBe(1);
   });
 
@@ -1142,6 +997,139 @@ describe('App', () => {
     expect(screen.getByRole('tab', { name: 'Settings' })).toBeTruthy();
   });
 });
+
+const WAITING_PREVIEWS_PATH = '/studio-api/studio/events/generation-previews/waiting';
+
+interface StudioConnectionTabMessage {
+  type: 'studio.connection.open' | 'studio.connection.presence' | 'studio.connection.close';
+  after?: string;
+  engaged: boolean;
+  presence: StudioBrowserPresence;
+  appliedRequestId?: string;
+}
+
+/**
+ * The browser's WebSocket with a Studio server behind it: it answers `open`
+ * as the server does, from the end of the event log for a tab without a
+ * cursor, and the test delivers later events.
+ */
+class StudioConnectionStandIn {
+  static readonly CONNECTING = 0;
+  static readonly OPEN = 1;
+  static readonly CLOSED = 3;
+  static opened: StudioConnectionStandIn[] = [];
+  /** Events the server's log held before the tab connected. */
+  static history: StudioEvent[] = [];
+
+  readyState: number = StudioConnectionStandIn.CONNECTING;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: ((event: { code: number }) => void) | null = null;
+  private readonly sent: string[] = [];
+  private cursor = 100;
+
+  constructor(readonly url: string) {
+    StudioConnectionStandIn.opened.push(this);
+    setTimeout(() => {
+      if (this.readyState !== StudioConnectionStandIn.CONNECTING) return;
+      this.readyState = StudioConnectionStandIn.OPEN;
+      act(() => this.onopen?.());
+    });
+  }
+
+  send(data: string) {
+    this.sent.push(data);
+    if (data === STUDIO_CONNECTION_PING) return;
+    const message = JSON.parse(data) as StudioConnectionTabMessage;
+    if (message.type !== 'studio.connection.open') return;
+    const resetCursor = message.after === undefined;
+    setTimeout(() => this.answer(resetCursor ? [] : StudioConnectionStandIn.history, resetCursor));
+  }
+
+  close() {
+    this.readyState = StudioConnectionStandIn.CLOSED;
+  }
+
+  /** Sends events the server wrote after the tab connected. */
+  deliver(events: StudioEvent[]) {
+    this.cursor += 100;
+    this.answer(events, false);
+  }
+
+  messages(): StudioConnectionTabMessage[] {
+    return this.sent
+      .filter((data) => data !== STUDIO_CONNECTION_PING)
+      .map((data) => JSON.parse(data) as StudioConnectionTabMessage);
+  }
+
+  private answer(events: StudioEvent[], resetCursor: boolean) {
+    if (this.readyState !== StudioConnectionStandIn.OPEN) return;
+    const message: StudioConnectionEventsMessage = {
+      type: 'studio.connection.events',
+      events,
+      nextCursor: String(this.cursor),
+      warnings: [],
+      resetCursor,
+    };
+    act(() => this.onmessage?.({ data: JSON.stringify(message) }));
+  }
+}
+
+/** The tab's one connection, once the tab has opened it and checked for a pending request. */
+async function openedStudioConnection(): Promise<StudioConnectionStandIn> {
+  await waitFor(() => {
+    expect(StudioConnectionStandIn.opened).toHaveLength(1);
+    expect(StudioConnectionStandIn.opened[0]!.messages()[0]?.type).toBe('studio.connection.open');
+    expect(vi.mocked(fetch).mock.calls.map(([input]) => requestUrl(input))).toContain(
+      '/studio-api/studio/events/current'
+    );
+  });
+  return StudioConnectionStandIn.opened[0]!;
+}
+
+/** Delivers events and waits for the tab to apply them: it reads the library again for the last one. */
+async function deliverAndWaitUntilApplied(
+  connection: StudioConnectionStandIn,
+  events: StudioEvent[]
+): Promise<void> {
+  const libraryReads = () =>
+    vi.mocked(fetch).mock.calls.filter(([input]) => requestUrl(input) === '/studio-api/projects').length;
+  const before = libraryReads();
+  connection.deliver([
+    ...events,
+    {
+      id: 'studio_event_library_changed',
+      type: 'studio.projectRefreshRequested',
+      createdAt: '2026-05-13T00:00:00.000Z',
+      projectRef: { name: 'another-project', id: 'project_test0002', storageRoot: '/tmp' },
+      surface: 'projectLibrary',
+    },
+  ]);
+  await waitFor(() => {
+    expect(libraryReads()).toBeGreaterThan(before);
+  });
+}
+
+/** What the tab reported over its connection when it applied a focus request. */
+function appliedFocusReports(): StudioConnectionTabMessage[] {
+  return StudioConnectionStandIn.opened
+    .flatMap((connection) => connection.messages())
+    .filter((message) => message.appliedRequestId !== undefined);
+}
+
+function focusRequestedEvent(id: string, selection: StudioSelection): StudioEvent {
+  return {
+    id,
+    type: 'studio.focusRequested',
+    createdAt: '2026-05-11T00:00:00.000Z',
+    projectRef: {
+      name: 'constantinople',
+      id: 'project_test0001',
+      storageRoot: '/tmp',
+    },
+    focus: { screen: 'movieStudio', selection },
+  };
+}
 
 function renderApp() {
   return render(
@@ -1301,14 +1289,8 @@ function mockStudioFetch(input: {
     if (url === '/studio-api/studio/events/current') {
       return jsonResponse(emptyStudioCurrent());
     }
-    if (
-      url === '/studio-api/studio/events/browser-sessions/active' ||
-      url === '/studio-api/studio/events/focus-changes'
-    ) {
-      return jsonResponse({});
-    }
-    if (url.startsWith('/studio-api/studio/events')) {
-      return jsonResponse({ events: [], nextCursor: '0', warnings: [] });
+    if (url.startsWith(WAITING_PREVIEWS_PATH)) {
+      return jsonResponse({ requestEventIds: [], previews: [] });
     }
     return jsonResponse({});
   });

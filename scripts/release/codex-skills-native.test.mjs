@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, realpathSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { createCodexCli } from '../../distribution/codex-cli.mjs';
 import { openCodexAppServer } from '../../distribution/codex-app-server.mjs';
@@ -26,7 +28,21 @@ function temporaryCodex() {
     record: async (installed) => records.push(installed),
     report: (message) => reports.push(message),
   };
-  return { home, cli, records, reports, options };
+  return { home, env, cli, records, reports, options };
+}
+
+/**
+ * The same Codex, whose Git reads the earlier source as it was at v0.5.1, the
+ * last release with its own marketplace. Codex still records the GitHub address.
+ */
+function codexWithEarlierSource(env) {
+  const folder = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'renku-earlier-source-')));
+  const repository = path.join(folder, 'studio-skills.git');
+  execFileSync('git', ['clone', '--quiet', '--bare', EARLIER_PLUGIN_REPOSITORY, repository]);
+  execFileSync('git', ['-C', repository, 'update-ref', 'refs/heads/main', 'v0.5.1^{commit}']);
+  const gitConfig = path.join(folder, 'gitconfig');
+  writeFileSync(gitConfig, `[url "${pathToFileURL(repository).href}"]\n\tinsteadOf = ${EARLIER_PLUGIN_REPOSITORY}\n`);
+  return createCodexCli({ env: { ...env, GIT_CONFIG_GLOBAL: gitConfig } });
 }
 
 async function assertSkillsLoaded({ cli, home }) {
@@ -57,8 +73,9 @@ test('public Renku marketplace installs and updates through the installer', { sk
 // S2: Codex as Renku v0.1.37 left it, with the `renku` marketplace from the earlier source.
 test('a v0.1.37 Codex moves from the earlier source to the published marketplace', { skip: !enabled }, async () => {
   const codex = temporaryCodex();
-  codex.cli.plugin(['marketplace', 'add', EARLIER_PLUGIN_REPOSITORY, '--json']);
-  codex.cli.plugin(['add', 'renku@renku', '--json']);
+  const earlier = codexWithEarlierSource(codex.env);
+  earlier.plugin(['marketplace', 'add', EARLIER_PLUGIN_REPOSITORY, '--json']);
+  earlier.plugin(['add', 'renku@renku', '--json']);
   assert.deepEqual(renkuMarketplaceSource(codex.cli), { sourceType: 'git', source: EARLIER_PLUGIN_REPOSITORY });
   assert.equal(await installCodexPlugin(codex.options), true, codex.reports.join('\n'));
   assert.equal(codex.reports.filter((message) => message === 'Moved Renku\'s plugin to its new source.').length, 1, codex.reports.join('\n'));
