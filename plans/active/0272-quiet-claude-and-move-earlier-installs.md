@@ -159,7 +159,8 @@ says otherwise.
 
 ### Windows
 
-Nothing was run on Windows on 2026-12-07.
+Nothing was run on Windows on 2026-12-07. The Windows PC ran on 2026-12-08;
+see "Windows Results (2026-12-08)" below.
 
 | # | What can differ | Test in this plan |
 |---|---|---|
@@ -259,10 +260,10 @@ Built in both repositories, nothing committed. Run on macOS with real Claude
   authentication" and `claude mcp logout plugin:renku:renku-cloud` exits 0, so
   `renku cloud sign-out` takes the connection out.
 - **Still open.**
-  - Windows: nothing has run there. The release workflow's new
-    `pnpm test:release` step on `windows-2025` is the first run; the native
-    acceptance tests need the Windows PC. One named risk: deleting the moved
-    v0.1.37 clone, whose Git pack files are read-only.
+  - Windows: the Windows PC ran on 2026-12-08, see "Windows Results
+    (2026-12-08)" below. Not yet run there: the release workflow's
+    `pnpm test:release` step on `windows-2025`, `install.ps1`, and the
+    by-hand checks.
   - A3 to A7 against the deployed Renku Cloud (Release Order step 2).
   - A6 and A8 have no agent check; A8 is a by-hand check.
   - By hand: S4, S5, A8, W4, W5; the Claude desktop app's Code tab with the
@@ -270,6 +271,34 @@ Built in both repositories, nothing committed. Run on macOS with real Claude
   - A folder at `plugins/claude/renku` that is a clone of
     `GoRenku/renku-plugin` (left by running `main`'s installer on a
     development computer) is refused and kept. No released install has one.
+
+## Windows Results (2026-12-08)
+
+Run on the maintainer's Windows PC (Windows 11, build 26200) at commit
+`28cb9993`, in one test folder, with Node 24.22.1 and pnpm 11.7.0.
+Dependencies were installed with `sfw pnpm install --frozen-lockfile`. The
+real Claude and Codex came from the desktop apps on the PC: Claude Code
+2.1.335 and Codex 0.174.0-alpha.17. Every run used temporary profiles. The
+PC's own Claude and Codex files, and its installed Renku 0.1.31, were the
+same before and after each run.
+
+- **Root checks.** `pnpm build` clean. `pnpm test:release` 216 tests, 165
+  pass, 0 fail, 51 skipped: the 9 opt-in native tests, run on their own
+  below, and 42 tests of the macOS installer script.
+- **Native acceptance, Claude.** 7 pass, 0 skipped: S1 fresh install, the
+  Windows `claude.cmd` launcher (W1), S2 the move from a v0.1.37 clone, S3
+  Cloud first then the computer, S6 a folder replaced while a session is
+  open.
+  - S6: the replacement went through with the session open. The
+    `INSTALL013` path (W2) did not occur in this run; its unit test passes.
+  - S2: the earlier clone's Git files are read-only on Windows, and setup
+    replaced the clone. The fixture's clone has read-only loose object files
+    and no pack files, so a clone with pack files, as a real v0.1.37 install
+    has, is not yet shown.
+- **Native acceptance, Codex.** 2 pass: fresh install and repeat from
+  `GoRenku/renku-plugin`, and the move from a v0.1.37 marketplace.
+- **Not run on Windows.** `install.ps1` (W3); the by-hand checks S4, S5, A8,
+  W4 and W5; an update of the PC's real Renku 0.1.31 install.
 
 ## Context
 
@@ -564,7 +593,7 @@ Each step waits for the maintainer's go-ahead.
 - [x] Throwaway-profile runs from v0.1.37, from fresh and from Cloud first,
       recorded here.
 - [ ] The three questions asked of real Claude, recorded here.
-- [ ] Native acceptance on a Mac and on the Windows PC, recorded here.
+- [x] Native acceptance on a Mac and on the Windows PC, recorded here.
 - [ ] By-hand checks S4, S5, A8, W4 and W5 on macOS and Windows, recorded
       here.
 - [ ] Desktop app and sign-in checks on the maintainer's computer, recorded

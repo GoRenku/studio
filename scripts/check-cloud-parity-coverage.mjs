@@ -6,7 +6,8 @@
 //     (also `it.each(…)('<ID>: …')`), in packages/*/{src,tests,e2e} and in the
 //     studio-skills repository's own test files;
 //   - an agent eval under studio-skills scripts/cloud-evals/ whose front matter
-//     lists the id, `cases: [B1, C3]`;
+//     lists the id, `cases: [B1, C3]` (a plan's own case, `0272:A5`, proves no
+//     parity case);
 //   - a real-account release check in docs/operations/cloud-release-checks.md
 //     with a `Cases: F6, G1` line.
 // A case whose Suites cell in the document's per-case test table is "None"
@@ -27,6 +28,8 @@ const caseListHeading = '## The complete case list';
 const caseTestsHeading = '## How every case is tested';
 const testFilePattern = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const caseIdPattern = /^[A-Z]\d{1,2}$/;
+// `0272:A5` is case A5 of plan 0272's own case matrix, not a parity case.
+const planCaseIdPattern = /^\d{4}:[A-Z]\d{1,2}$/;
 // `it(` or `test(`, optionally `.each<…>(table)`, then the title's opening quote and `<ID>:`.
 const testTitlePattern = /\b(?:it|test)(?:\.each\s*(?:<[^>]*>)?\s*\([^;]{0,4000}?\)\s*)?\(\s*['"`]([A-Z]\d{1,2}):/g;
 const releaseCasesLinePattern = /^\s*(?:[-*]\s+)?(?:\*\*)?Cases(?:\*\*)?:(?:\*\*)?\s*(.+)$/i;
@@ -143,7 +146,9 @@ async function collectEvalProofs(folder) {
       issues.push(`${where}: front matter "cases" must be a list of case ids.`);
       continue;
     }
-    for (const id of cases) addProof(id, where, true);
+    for (const id of cases) {
+      if (!planCaseIdPattern.test(id)) addProof(id, where, true);
+    }
   }
 }
 
