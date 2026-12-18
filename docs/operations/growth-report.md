@@ -159,7 +159,9 @@ count machines rather than people.
 
 The **Renku growth** dashboard in the Renku Website PostHog project shows
 everything collected so far: website visits and actions (gorenku.com),
-downloads, Renku Studio usage statistics, GitHub, and Latent Matinee. The
+downloads, Renku Studio usage statistics and GitHub. Latent Matinee has its
+own **Latent Matinee** dashboard, published from the `ai-films` repository
+(`scripts/analytics/publish-dashboard.mjs`). The
 Renku Studio section counts only installs that turned usage statistics on
 (ADR 0120). Its charts are defined in
 `scripts/growth-dashboard/`, one file per section, and follow the counting

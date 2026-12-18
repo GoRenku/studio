@@ -2,7 +2,7 @@ import { DOWNLOAD_CHARTS } from './download-charts.mjs';
 import { GITHUB_CHARTS } from './github-charts.mjs';
 import { OVERVIEW_CHARTS } from './overview-charts.mjs';
 import { STUDIO_CHARTS } from './studio-charts.mjs';
-import { MATINEE_CHARTS, WEBSITE_CHARTS } from './website-charts.mjs';
+import { WEBSITE_CHARTS } from './website-charts.mjs';
 
 export const DASHBOARD_NAME = 'Renku growth';
 export const DASHBOARD_DESCRIPTION = 'Website visits, GitHub activity, Renku downloads and Studio usage statistics in one place.';
@@ -29,7 +29,6 @@ const SECTIONS = [
     charts: STUDIO_CHARTS,
   },
   { heading: '## GitHub', charts: GITHUB_CHARTS },
-  { heading: '## Latent Matinee', charts: MATINEE_CHARTS },
 ];
 
 /** Every tile in dashboard order, each with its grid position. */

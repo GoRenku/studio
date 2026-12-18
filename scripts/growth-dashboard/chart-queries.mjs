@@ -5,11 +5,6 @@ export const WEBSITE = [
   { key: 'surface', value: ['website'], operator: 'exact', type: 'event' },
 ];
 
-export const MATINEE = [
-  { key: '$host', value: ['latentmatinee.com'], operator: 'exact', type: 'event' },
-  { key: 'surface', value: ['matinee'], operator: 'exact', type: 'event' },
-];
-
 export const STUDIO = [
   { key: 'surface', value: ['studio'], operator: 'exact', type: 'event' },
 ];

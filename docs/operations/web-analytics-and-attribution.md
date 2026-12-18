@@ -88,7 +88,8 @@ Property values:
 
 `github_link_clicked` and `matinee_feature_interaction` are sent with the
 `sendBeacon` transport because the page may navigate away. The **Latent
-Matinee** section of the growth dashboard reads `matinee_feature_interaction`;
+Matinee** dashboard (published from the `ai-films` repository's
+`scripts/analytics/publish-dashboard.mjs`) reads `matinee_feature_interaction`;
 the `ai-films` repository's `scripts/featured-engagement.mjs` runs the same
 per-work query for the homepage slate review.
 

@@ -38,9 +38,9 @@ test('growth report charts take the highest stored value per reading', () => {
   }
 });
 
-test('trends charts are limited to the live sites or to Studio usage statistics', () => {
+test('trends charts are limited to gorenku.com or to Studio usage statistics', () => {
   for (const chart of charts.filter(({ query }) => query.kind === 'InsightVizNode')) {
-    assert.match(JSON.stringify(chart.query.source.properties), /gorenku\.com|latentmatinee\.com|"value":\["studio"\]/, chart.name);
+    assert.match(JSON.stringify(chart.query.source.properties), /gorenku\.com|"value":\["studio"\]/, chart.name);
   }
 });
 
